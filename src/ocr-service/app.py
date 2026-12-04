@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Shared OCR service (ticket 59) — platform capability, spec: replica/platform-ocr-spec.md.
 
-Stateless FastAPI service wrapping PaddleOCR (PP-OCRv6):
+Stateless FastAPI service wrapping RapidOCR (PP-OCR models, ONNX runtime):
   GET  /health               -> {status, engine, model}
   GET  /health/live          -> same payload (gateway YARP health-check path)
   POST /v1/ocr               -> synchronous OCR of one image
@@ -39,12 +39,9 @@ from pydantic import BaseModel
 # ---------------------------------------------------------------------------
 PORT = int(os.environ.get("OCR_PORT", "5300"))
 MIN_CONFIDENCE = float(os.environ.get("OCR_MIN_CONFIDENCE", "0.5"))
-ENABLE_MKLDNN = os.environ.get("OCR_ENABLE_MKLDNN", "false").strip().lower() in (
-    "1", "true", "yes", "on")
 JOB_TTL_SECONDS = int(os.environ.get("OCR_JOB_TTL_SECONDS", "600"))
-LANG = os.environ.get("OCR_LANG", "ch")
-ENGINE_NAME = "paddleocr"
-MODEL_NAME = "PP-OCRv6"
+ENGINE_NAME = "rapidocr"
+MODEL_NAME = "PP-OCR (RapidOCR, ONNX)"
 
 # ---------------------------------------------------------------------------
 # Punctuation normalization: full-width -> half-width.
@@ -136,17 +133,10 @@ def get_engine():
     if _engine is None:
         with _engine_lock:
             if _engine is None:
-                from paddleocr import PaddleOCR
+                # Same engine and pins as the Fidelity backend (rapidocr-onnxruntime 1.2.3).
+                from rapidocr_onnxruntime import RapidOCR
 
-                _engine = PaddleOCR(
-                    lang=LANG,
-                    use_doc_orientation_classify=False,
-                    use_doc_unwarping=False,
-                    use_textline_orientation=False,
-                    # paddlepaddle 3.3.1 OneDNN PIR bug on PP-OCRv6 medium
-                    # models; default off, re-enable via OCR_ENABLE_MKLDNN.
-                    enable_mkldnn=ENABLE_MKLDNN,
-                )
+                _engine = RapidOCR()
     return _engine
 
 
@@ -185,48 +175,19 @@ def run_ocr(image_bytes: bytes) -> dict:
 
 
 def _predict(ocr, img_path: str):
-    """PaddleOCR 3.x predict() with the 2.x ocr() fallback (same approach
-    as the verified sample ~/workspace/ocr-ab/run_ocr.py). Returns a list
-    of (text, confidence, [x0, y0, x1, y1])."""
-    import json as _json
-
+    """RapidOCR one pass over the original image (no preprocessing).
+    Returns a list of (text, confidence, [x0, y0, x1, y1]).
+    RapidOCR returns (result, elapse); result is None when no text is found,
+    and each item is [4 corner points, text, score (a string)]."""
+    result, _elapse = ocr(img_path)
     out = []
-    try:
-        results = ocr.predict(img_path)
-        for res in results:
-            data = res.json if hasattr(res, "json") else res
-            if isinstance(data, str):
-                data = _json.loads(data)
-            res_dict = data.get("res", data) if isinstance(data, dict) else {}
-            if not res_dict.get("rec_texts"):
-                try:
-                    res_dict = {
-                        "rec_texts": res["rec_texts"],
-                        "rec_scores": res["rec_scores"],
-                        "rec_polys": res["rec_polys"],
-                    }
-                except Exception:
-                    pass
-            texts = res_dict.get("rec_texts") or []
-            scores = res_dict.get("rec_scores") or []
-            polys = res_dict.get("rec_polys") or res_dict.get("dt_polys") or []
-            for txt, sc, poly in zip(texts, scores, polys):
-                xs = [float(p[0]) for p in poly]
-                ys = [float(p[1]) for p in poly]
-                out.append((txt, float(sc),
-                            [round(min(xs)), round(min(ys)),
-                             round(max(xs)), round(max(ys))]))
-        return out
-    except Exception:
-        result = ocr.ocr(img_path)
-        if result and result[0]:
-            for box, (txt, sc) in result[0]:
-                xs = [float(p[0]) for p in box]
-                ys = [float(p[1]) for p in box]
-                out.append((txt, float(sc),
-                            [round(min(xs)), round(min(ys)),
-                             round(max(xs)), round(max(ys))]))
-        return out
+    for box, txt, sc in (result or []):
+        xs = [float(p[0]) for p in box]
+        ys = [float(p[1]) for p in box]
+        out.append((str(txt), float(sc),
+                    [round(min(xs)), round(min(ys)),
+                     round(max(xs)), round(max(ys))]))
+    return out
 
 
 # ---------------------------------------------------------------------------

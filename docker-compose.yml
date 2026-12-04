@@ -260,10 +260,10 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
-  # 共享 OCR 服务(2026-10-21,票59):PaddleOCR PP-OCRv6 本地识别,平台能力
+  # 共享 OCR 服务(2026-10-21,票59;2026-12-04 改为 RapidOCR,与 Fidelity 同引擎):本地识别,平台能力
   # (定稿 replica/platform-ocr-spec.md)—— Playbook 入口先行接入,其余模块
   # 经网关 /api/ocr/** 共用同一服务,禁止各模块自攒 OCR。无状态、无 DB 依赖;
-  # 配置全走 env(OCR_*),mkldnn 默认关(paddlepaddle 3.3.1 OneDNN bug 绕行)。
+  # 配置全走 env(OCR_*)。
   ocr-service:
     build:
       context: ./src/ocr-service
@@ -273,7 +273,6 @@ services:
     environment:
       OCR_PORT: "5300"
       OCR_MIN_CONFIDENCE: "${OCR_MIN_CONFIDENCE:-0.5}"
-      OCR_ENABLE_MKLDNN: "${OCR_ENABLE_MKLDNN:-false}"
       OCR_JOB_TTL_SECONDS: "${OCR_JOB_TTL_SECONDS:-600}"
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:5300/health', timeout=3)\" || exit 1"]

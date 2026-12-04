@@ -5,7 +5,7 @@ stateless OCR service behind the YARP gateway for every module — Playbook
 intake (first consumer, ticket 59), Tracker Smart paste, Resume, Tech Stack.
 Consumers must not grow their own OCR implementations.
 
-- **Engine:** PaddleOCR, PP-OCRv6 (medium det+rec), original image as-is.
+- **Engine:** RapidOCR (PP-OCR models, ONNX runtime, CPU), `rapidocr-onnxruntime==1.2.3` — the same engine and pins as the Fidelity backend. Original image as-is.
   **No upscaling preprocessing** — 2× upscale was measured slower *and*
   worse in the same-image A/B test (`fix-verify/system-audit-20261021/ocr-test/AB-RESULT.md`).
 - **Processing layer (in-service):** confidence noise filtering (dropped
@@ -34,9 +34,7 @@ to `/**` on this service (`/api/ocr/health`, `/api/ocr/v1/ocr`, …).
 |---|---|---|
 | `OCR_PORT` | `5300` | Listen port |
 | `OCR_MIN_CONFIDENCE` | `0.5` | Lines below this confidence are dropped (and counted) |
-| `OCR_ENABLE_MKLDNN` | `false` | Re-enable OneDNN. Keep `false` on paddlepaddle 3.3.1 (PIR bug with PP-OCRv6 medium); revisit when the paddle version is bumped |
 | `OCR_JOB_TTL_SECONDS` | `600` | Async job retention |
-| `OCR_LANG` | `ch` | PaddleOCR language (mixed Chinese/English) |
 
 Sync vs async is a *consumer* choice — latency must be re-measured on the
 target deployment machine before deciding (the sandbox figure, ~77 s per

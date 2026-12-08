@@ -20,8 +20,9 @@ namespace YourInterview.Services.Interviews.Tests;
 /// </summary>
 public sealed class StarStoryUpsertRaceTests : IAsyncLifetime
 {
-    private const string Cs =
-        "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=postgres";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
 
     private readonly Guid _user = Guid.NewGuid();
     private readonly Guid _other = Guid.NewGuid();

@@ -25,7 +25,9 @@ namespace YourInterview.Services.Knowledge.Tests;
 /// </summary>
 public sealed class Ticket91PublishPointTests : IAsyncLifetime
 {
-    private const string Cs = "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=<redacted>";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
 
     private static readonly Guid Owner = Guid.NewGuid();
     private KnowledgeDbContext _db = null!;

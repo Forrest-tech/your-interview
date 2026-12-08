@@ -759,8 +759,9 @@ public sealed class PrepReportTicket133ExportTests
 /// <summary>Handle 黑盒(DB 门控):AI 路结构 + 提示词捕获 + 本地兜底 + 卡题归一化。</summary>
 public sealed class PrepReportTicket133DbTests : IAsyncLifetime
 {
-    private static readonly string Cs = Environment.GetEnvironmentVariable("INTERVIEWS_TEST_CS")
-        ?? "Host=localhost;Port=5432;Database=yourinterview;Username=postgres";
+    private static readonly string Cs = Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? Environment.GetEnvironmentVariable("INTERVIEWS_TEST_CS")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
     private InterviewsDbContext _db = null!;
     private bool _available;
 

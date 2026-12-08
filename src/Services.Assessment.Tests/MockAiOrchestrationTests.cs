@@ -19,8 +19,9 @@ namespace YourInterview.Services.Assessment.Tests;
 public sealed class MockAiOrchestrationTests : IAsyncLifetime
 {
     private static readonly string Cs =
-        Environment.GetEnvironmentVariable("T95_TEST_CS")
-        ?? "Host=localhost;Port=5432;Database=yi_t95;Username=postgres;Password=postgres";
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? Environment.GetEnvironmentVariable("T95_TEST_CS")
+        ?? "Host=localhost;Port=5434;Database=yi_t95;Username=postgres;Password=postgres";
     private bool _available;
 
     public async Task InitializeAsync()

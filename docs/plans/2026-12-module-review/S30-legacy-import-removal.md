@@ -1,0 +1,67 @@
+# S30: Remove legacy import code and rewrite the backup
+
+Priority **P3**. Depends on S16 (preferences import), S18 and S19 (TechStackCategory superseded).
+
+## 1. Goal and decisions implemented
+- M0 cleanup (d): remove the one-time localStorage import code once migration is confirmed. No data is lost.
+- The Tracker CSV/JSON backup is locked behaviour, so it must keep working without the legacy keys.
+- Clean-up steps that S19 and the legacy-table decision postponed.
+
+## 2. Current state
+- **Frontend shims** (backend is the source of truth; each imports once):
+  - `PlaybookLocalService` (`core/api/playbook-local.service.ts:74,155,160`), injected by `playbook.component.ts:120`.
+  - `TechStackLocalService` (`core/api/techstack-local.service.ts:240,263`), injected by `techstack.component.ts:131` and `category-manager.component.ts:42`.
+  - `TrackerPreferencesService` (`core/api/tracker-preferences.service.ts:72,130`, which calls TrackerApi `:225,248`).
+  - Plus the S16 preferences import.
+- **Import endpoints:**
+  - Interviews: `star-stories/import` (`InterviewsController.cs:778`), `legacy-debriefs/import` (`:804`), `legacy-pasted/import` (`:825`).
+  - Knowledge: `custom-categories/import` (`:301`), `review-activity/import` (`:333`).
+  - Jobs: `favorites/import` (`JobsController.cs:884`), `applications/{id}/questions/import` (`:929`).
+  - S16 adds `preferences/import`.
+- **Tracker backup:**
+  - `exportBackup` (`features/tracker/tracker.component.ts:299-350`) still reads localStorage `pb.starStories`, `pb.debrief.*` and `pb-pasted-*`.
+  - `importBackup` (`:353-385`) writes those keys back to localStorage only.
+- **Legacy tables** (`legacy_debriefs`, `legacy_pasted_materials`) are kept. Check whether the UI still displays them; if a GET exists and is used, keep it.
+- **Columns and tables left over from S19:** the `KnowledgeItem.Topic` column and the `tech_stack_categories` table.
+
+## 3. Model / DB
+- **Knowledge migration `S30_DropTopicAndTechStackCategory`:** drop `knowledge_items.Topic` (now that `CategoryId` is the source of truth) and `tech_stack_categories`. This runs only after S19 has been live for one release.
+- **Legacy debrief and pasted tables:** keep them, read-only.
+
+## 4. API / backend
+- Delete the 8 import endpoints and their handlers and request types.
+- Delete the `custom-categories` CRUD endpoints, which S19 had delegated.
+- **Backup API:**
+  - New `GET /api/jobs/backup` returns a JSON bundle with applications, companies, favorites, questions, answer templates, communications and preferences.
+  - New `GET /api/interviews/backup` returns star stories and legacy debriefs and pasted text.
+  - Import goes through the existing bulk-import (`JobsController.cs:309`) plus new `POST /api/jobs/backup/restore`, which is idempotent and upserts by id.
+
+## 5. UI
+- **Confirm the migration first:** before deleting anything, read the shim "imported" flags in Forrest's browser and the backend row counts. Record both as evidence.
+- Delete the 3 shim services and their call sites.
+- **Rebuild the Tracker backup:**
+  - Export calls the two backup endpoints and downloads one JSON file, or CSV for applications.
+  - Import calls restore.
+  - Old backup files are still accepted: their `pb.*` sections map to star stories, debriefs and pasted text through the Interviews restore. Add `POST /api/interviews/backup/restore`.
+- **Leave alone:** localStorage keys that are only UI state (view, status filter, widths).
+
+## 6. Integration
+None.
+
+## 7. Libraries and assets
+None.
+
+## 8. Tests
+- **Jobs.Tests and Interviews.Tests:** backup export, then restore into a fresh user, gives the same data.
+- **Jest:** the old-backup-format mapper.
+- **Playwright:** `s30-backup-roundtrip.spec.ts` covers export, delete one item, import, and the item is back.
+- **Regression:** the existing tracker specs stay green.
+
+## 9. Done when
+- [ ] Migration is confirmed with evidence, then the shims and the 8 import endpoints are removed.
+- [ ] The Topic column and the TechStackCategory table are dropped after the S19 release window.
+- [ ] The Tracker backup is rebuilt on the backend APIs, and old backup files still import.
+- [ ] Tests are green.
+
+## 10. Risks and open items
+- **Other browsers:** if Forrest has data in another browser that hasn't been imported yet, it's lost once the shims are gone. The evidence step must check every browser and device he uses.

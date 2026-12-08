@@ -38,7 +38,9 @@ namespace YourInterview.Services.Jobs.Tests;
 /// </summary>
 public sealed class DeleteAuthorizationApiTests : IAsyncLifetime
 {
-    private const string Cs = "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=<redacted>";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
     private const string SigningKey = "t68-host-test-signing-key-0123456789abcdef";
     private const string Issuer = "your-interview.identity";
     private const string Audience = "your-interview.api";

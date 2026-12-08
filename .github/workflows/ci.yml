@@ -22,9 +22,9 @@ name: CI
 
 on:
   push:
-    branches: [develop-new-features]
+    branches: [develop-new-features, main]
   pull_request:
-    branches: [develop-new-features]
+    branches: [develop-new-features, main]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -114,11 +114,16 @@ jobs:
           Services.AiGateway aigateway
           EOF
 
-      - name: 全量测试 + 覆盖率采集(7 个测试项目)
+      - name: 全量测试 + 覆盖率采集(9 个测试项目)
+        env:
+          # 测试项目读 TEST_DB_CONNECTION（S00 / P2）；CI 库是本 job 的 postgres 服务（5432）
+          TEST_DB_CONNECTION: 'Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=postgres'
         run: |
           set -euo pipefail
           mkdir -p coverage
           for p in \
+            Services.Identity.Tests \
+            Services.AiGateway.Tests \
             Services.Jobs.Tests \
             Services.Interviews.Tests \
             Services.Knowledge.Tests \
@@ -207,6 +212,10 @@ jobs:
 
       - name: Custom JWT 回归 harness(票 257,node --test)
         run: node --test docs/logto/custom-jwt.test.js
+
+      - name: Jest(单测)
+        working-directory: web
+        run: npx jest --ci
 
       - name: ng build
         working-directory: web

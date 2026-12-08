@@ -31,7 +31,9 @@ namespace YourInterview.Services.Interviews.Tests;
 /// </summary>
 public sealed class RemindersApiTests : IAsyncLifetime
 {
-    private const string Cs = "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=postgres";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
     // 票 168:必须与 StartTranscriptionApiTests 的 SigningKey 取同一值(见该文件注释)。
     private const string SigningKey = "cal2-host-test-signing-key-0123456789abcdef";
     private const string Issuer = "your-interview.identity";

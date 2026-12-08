@@ -19,8 +19,9 @@ namespace YourInterview.Services.Assessment.Tests;
 /// </summary>
 public sealed class SessionHandlerBehaviorTests : IAsyncLifetime
 {
-    private const string Cs =
-        "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=<redacted>";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
     private bool _available;
     private readonly List<Guid> _users = [];
 

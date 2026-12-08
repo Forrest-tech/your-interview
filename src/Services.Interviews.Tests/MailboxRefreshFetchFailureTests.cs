@@ -22,7 +22,9 @@ namespace YourInterview.Services.Interviews.Tests;
 /// </summary>
 public sealed class MailboxRefreshFetchFailureTests : IAsyncLifetime, IDisposable
 {
-    private const string Cs = "Host=localhost;Port=5432;Database=yourinterview;Username=postgres";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
     private bool _available;
     private readonly List<Guid> _users = [];
     private readonly List<string> _tempRoots = [];

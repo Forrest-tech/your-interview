@@ -17,7 +17,9 @@ namespace YourInterview.Services.Knowledge.Tests;
 /// </summary>
 public sealed class TechStackLocalDataRaceTests : IAsyncLifetime
 {
-    private const string Cs = "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=postgres;Search Path=knowledge";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres;Search Path=knowledge";
 
     private readonly Guid _user = Guid.NewGuid();
     private KnowledgeDbContext _db = null!;

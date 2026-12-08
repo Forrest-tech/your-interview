@@ -47,8 +47,9 @@ namespace YourInterview.Services.Interviews.Tests;
 /// </summary>
 public sealed class StartTranscriptionApiTests : IAsyncLifetime
 {
-    private const string Cs =
-        "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=<redacted>";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
     // 票 168:必须与 RemindersApiTests 的 SigningKey 取同一值。两类同属
     // Interviews.Tests 程序集、同进程,各自 Initialize/Dispose 都写/清进程级
     // Jwt__SigningKey;WAF 在 CreateClient 建厂时急切快照环境变量,xUnit 跨类并行
@@ -65,6 +66,8 @@ public sealed class StartTranscriptionApiTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
+        // 与 RemindersApiTests 同口径:WAF 必须读测试库,绝不回落到 appsettings 的 127.0.0.1:5432(真实库)
+        Environment.SetEnvironmentVariable("ConnectionStrings__InterviewsDb", Cs);
         var opts = new DbContextOptionsBuilder<InterviewsDbContext>().UseNpgsql(Cs).Options;
         _db = new InterviewsDbContext(opts, new TestCurrentUser());
         try { _available = await _db.Database.CanConnectAsync(); }
@@ -124,6 +127,7 @@ public sealed class StartTranscriptionApiTests : IAsyncLifetime
     {
         _client?.Dispose();
         _factory?.Dispose();
+        Environment.SetEnvironmentVariable("ConnectionStrings__InterviewsDb", null);
         Environment.SetEnvironmentVariable("Jwt__SigningKey", null);
         Environment.SetEnvironmentVariable("Messaging__Enabled", null);
         Environment.SetEnvironmentVariable("Mailbox__DataProtectionKeysDir", null);

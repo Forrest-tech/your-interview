@@ -10,6 +10,7 @@
 # 之后每次数据迁移（S03、S10、S19、S23、S30）前都必须先跑一次。
 # =============================================================================
 set -euo pipefail
+umask 077   # 备份含全部用户数据：仅属主可读写
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="$REPO/../recordings/db-backups"
@@ -18,6 +19,8 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 OUT="$DEST/yourinterview-$STAMP.dump"
 
 mkdir -p "$DEST"
+trap 'rm -f "$OUT.partial"' ERR   # 失败时不留半成品
 docker exec "$CONTAINER" pg_dump -U postgres -d yourinterview -Fc > "$OUT.partial"
 mv "$OUT.partial" "$OUT"
+trap - ERR
 echo "备份完成：$OUT ($(du -h "$OUT" | cut -f1))"

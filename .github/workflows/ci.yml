@@ -2,8 +2,8 @@
 # CI(票 88 / 系统提升 A1)
 #
 # 仓库此前零 CI。本流水线只做守护,不改产品代码:
-#   - 触发:push / PR 到 develop-new-features(**不是 main** —— main 合并另需 Forrest 点头)
-#   - 后端:build + 全量测试(7 个测试项目)+ 覆盖率门(只升不降)
+#   - 触发:push / PR 到 develop-new-features 与 main（main 合并须 CI 全绿，见 PROTOCOL v1.1 §8）
+#   - 后端:build + 全量测试(9 个测试项目)+ 覆盖率门(只升不降)
 #   - 前端:tsc --noEmit + check-templates + Jest + ng build(票 315 补 check-templates 与 Jest)
 #
 # 覆盖率口径复用票 28 已落地的基建,不另立一套:
@@ -156,8 +156,11 @@ jobs:
           set -euo pipefail
           # 单独进程、仅跑本例,无并行兄弟测试建 store 污染堆度量;不采集覆盖率,
           # 覆盖率口径仍以全量 run 为准(不覆盖/不改写 coverage/Services.Assessment.Tests/)。
+          # 过滤器匹配 0 例时 dotnet test 也返回 0,必须显式拒绝(否则改名后"假绿")
           dotnet test "src/Services.Assessment.Tests" -c Debug --no-build --nologo \
-            --filter "FullyQualifiedName=YourInterview.Services.Assessment.Tests.DictionaryStartupBudgetTests.StartupBudget_LoadUnder2s_MemoryUnder320MB"
+            --filter "FullyQualifiedName=YourInterview.Services.Assessment.Tests.DictionaryStartupBudgetTests.StartupBudget_LoadUnder2s_MemoryUnder320MB" \
+            | tee budget.log
+          grep -q "Passed!  - Failed:     0, Passed:     1, " budget.log || { echo "::error::预算隔离单跑未恰好执行 1 例"; exit 1; }
 
       - name: 合并覆盖率 + 门(只升不降)
         run: |

@@ -29,6 +29,7 @@ namespace YourInterview.Services.Interviews.Tests;
 /// 种子走真实聚合(Entry.AddRound/UpdateRound),用户为随机 Guid 的 Owner/Other,
 /// 直连库上下文带参数化当前用户。无沙盒 DB 时整组跳过(同仓内先例)。
 /// </summary>
+[Collection("InterviewsWafEnv")]
 public sealed class RemindersApiTests : IAsyncLifetime
 {
     private static readonly string Cs =

@@ -45,6 +45,7 @@ namespace YourInterview.Services.Interviews.Tests;
 ///  (code=面试条目.NotFound);无材料 409 ProblemDetails(code=Transcription.InvalidState)。
 /// 顺带同型:StartAssetTranscription(同命令同形态包装)成功转发 + 未知材料 409 两路。
 /// </summary>
+[Collection("InterviewsWafEnv")]
 public sealed class StartTranscriptionApiTests : IAsyncLifetime
 {
     private static readonly string Cs =

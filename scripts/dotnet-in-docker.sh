@@ -37,6 +37,15 @@ case "$VERB" in
 esac
 
 # 容器内若没有 dotnet-ef 则装一次到持久卷（nuget 与工具缓存各一个卷，加速复跑）
+# 安全闸：本脚本只许连测试库。任何参数里出现真实库端口 5432 即拒绝（真实库只能走单独的 backup/迁移流程）。
+for arg in "$@"; do
+  case "$arg" in
+    *Port=5432*|*:5432*|*localhost:5432*|*127.0.0.1:5432*)
+      echo "拒绝：参数里出现真实库端口 5432（本脚本只连测试库 5434）" >&2
+      exit 3 ;;
+  esac
+done
+
 INSTALL_EF=0
 [ "$VERB" = "ef" ] && INSTALL_EF=1
 
@@ -47,6 +56,8 @@ docker run --rm \
   -e DOTNET_CLI_TELEMETRY_OPTOUT=1 \
   -e DOTNET_NOLOGO=1 \
   -e INSTALL_EF="$INSTALL_EF" \
+  -e HOST_UID="$(id -u)" \
+  -e HOST_GID="$(id -g)" \
   -v "$REPO":/src \
   -v yi-nuget-cache:/root/.nuget/packages \
   -v yi-dotnet-tools:/root/.dotnet/tools \
@@ -54,8 +65,11 @@ docker run --rm \
   "$IMAGE" \
   bash -c 'set -e
     if [ "$INSTALL_EF" = "1" ] && [ ! -x /root/.dotnet/tools/dotnet-ef ]; then
-      dotnet tool install --tool-path /root/.dotnet/tools dotnet-ef --version "8.*" >/dev/null
+      dotnet tool install --global dotnet-ef --version "8.*" >/dev/null
     fi
     export PATH="/root/.dotnet/tools:$PATH"
-    exec "$@"' \
+    set +e; "$@"; rc=$?
+    # 产物交还宿主用户：容器以 root 运行，bin/obj 不能留成 root 所有
+    find /src -type d \( -name bin -o -name obj \) -prune -exec chown -R "$HOST_UID:$HOST_GID" {} + 2>/dev/null
+    exit $rc' \
   bash "${CMD[@]}"

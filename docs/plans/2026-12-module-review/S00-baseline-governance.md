@@ -32,7 +32,7 @@ None.
 
 ## 6. Integration
 - **Branch sync:** merge `main` into `develop-new-features`. It should fast-forward or produce a merge commit with no conflicts. Verify the result with `git ls-remote`.
-- **PROTOCOL.md v1.1** (written by Forrest or by the reviewer with Forrest's approval, as §0 requires):
+- **PROTOCOL.md v1.2** (approved as v1.1, renumbered because v1.1 was already used on 2026-11-11) (written by Forrest or by the reviewer with Forrest's approval, as §0 requires):
   - §10: remove the model lock.
   - §6: allow `feature/*` branches merged into `develop-new-features`.
   - §8: "merge to `main` is allowed once Backend, Frontend and E2E CI are all green on the PR". Record who merged.

@@ -67,8 +67,12 @@ services:
     container_name: yourinterview-ocr-test
   gateway:
     container_name: yourinterview-gateway-test
+    ports: !override
+      - "127.0.0.1:5200:8080"
   logto:
     container_name: yourinterview-logto-test
+    ports: !override
+      - "127.0.0.1:3001:3001"
   analysis-worker:
     container_name: yourinterview-analysis-worker-test
     environment: *test-conn

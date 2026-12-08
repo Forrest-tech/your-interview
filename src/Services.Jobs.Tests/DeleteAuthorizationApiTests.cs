@@ -36,6 +36,7 @@ namespace YourInterview.Services.Jobs.Tests;
 ///     (票03 跨用户隔离不变项 —— 归属由 Handler 按 UserId 校验,不靠权限点把关)。
 /// DB 不可达时 ② 整组跳过(同仓内先例)。
 /// </summary>
+[Collection("JobsWafEnv")]
 public sealed class DeleteAuthorizationApiTests : IAsyncLifetime
 {
     private static readonly string Cs =

@@ -19,8 +19,8 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 OUT="$DEST/yourinterview-$STAMP.dump"
 
 mkdir -p "$DEST"
-trap 'rm -f "$OUT.partial"' ERR   # 失败时不留半成品
+chmod 700 "$DEST"   # 备份目录仅属主可访问
+trap 'rm -f "$OUT.partial"' EXIT INT TERM   # 任何退出（含中断）都不留半成品
 docker exec "$CONTAINER" pg_dump -U postgres -d yourinterview -Fc > "$OUT.partial"
 mv "$OUT.partial" "$OUT"
-trap - ERR
 echo "备份完成：$OUT ($(du -h "$OUT" | cut -f1))"

@@ -148,8 +148,8 @@ Status values follow PROTOCOL: TODO / DOING / PUSHED / VERIFIED / BLOCKED-DECISI
 **Progress:** 0 / 32 slices VERIFIED.
 
 **Regression floor (S00 baseline, 2026-12-08, local, `develop-new-features` @ `0304c25` + S00 edits):**
-- .NET (Docker SDK, test DB on 5434): Identity 93/93 · AiGateway 26/26 · Analysis.Worker 116/116 · BuildingBlocks 230/230 · Analytics 83/83 · Jobs 514/514 · Knowledge 170/170 · Interviews 575/575 · Assessment 553/554.
-  - Assessment `DictionaryStartupBudgetTests.StartupBudget_LoadUnder2s_MemoryUnder320MB` fails under full parallel load and passes 2/2 when run alone. Treated as a timing flake, to be watched in CI.
+- .NET (Docker SDK, test DB on 5434): Identity 93/93 · AiGateway 26/26 · Analysis.Worker 116/116 · BuildingBlocks 230/230 · Analytics 83/83 · Jobs 514/514 · Knowledge 170/170 · Interviews 575/575 · Assessment 553/553 (full run) + 1/1 budget test run in isolation.
+  - Assessment `DictionaryStartupBudgetTests.StartupBudget_LoadUnder2s_MemoryUnder320MB` is excluded from the full run and run in its own step, as ticket 238 set up and as CI already does. Its body and budgets (2000 ms / 320 MB) are frozen by the ticket 130 red line and were not changed. An earlier figure of 553/554 came from an unfiltered local run that did not match CI.
 - Jest: 66/66 suites · 1158/1158 tests (after `npm ci`; a stale `node_modules` had failed one suite on a missing `dompurify`).
 
 

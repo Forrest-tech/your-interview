@@ -1,7 +1,7 @@
 # Module review 2026-12: overall plan
 
 > **Status:** Expand done and prerequisites agreed (2026-12-08). Access, Build and Verify have not started.
-> **Owner:** Forrest. **Queue rules:** `docs/fix-program/PROTOCOL.md` (v1.1 per [S00](S00-baseline-governance.md)).
+> **Owner:** Forrest. **Queue rules:** `docs/fix-program/PROTOCOL.md` (v1.2 per [S00](S00-baseline-governance.md); approved as "v1.1", renumbered because v1.1 was already used on 2026-11-11).
 > Slices S00–S31 become tickets 176–207 in `docs/fix-program/FIX-STATUS.md`.
 
 ## 0. Prerequisites
@@ -33,7 +33,7 @@ Each slice is built end-to-end: model, DB, API, UI, tests and integration. Every
 9. Done when
 10. Risks
 
-Baseline for "intended behaviour": the module specs in `docs/fix-program/source/specs/`, plus the user-ordered tickets 135–175, refined by the decisions below. Code baseline: `main` @ `87e9dfe`.
+Baseline for "intended behaviour": the module specs in `docs/fix-program/source/specs/`, plus the user-ordered tickets 135–175, refined by the decisions below. Code baseline: `develop-new-features` @ `ad9b6c5` (includes `main` @ `87e9dfe`, PR #12, and PR #13).
 
 ## 2. Decisions log
 
@@ -112,7 +112,7 @@ Status values follow PROTOCOL: TODO / DOING / PUSHED / VERIFIED / BLOCKED-DECISI
 
 | Slice | Title | P | Depends on | Ticket | Status | Commit | Evidence |
 |---|---|---|---|---|---|---|---|
-| [S00](S00-baseline-governance.md) | Baseline and governance | P0 | – | 176 | DOING | | |
+| [S00](S00-baseline-governance.md) | Baseline and governance | P0 | – | 176 | PUSHED | ad9b6c5 | CI run 48091837446 green |
 | [S01](S01-gateway-auth-ratelimit-404.md) | Gateway auth, rate limits, 404 | P0 | S00 | 177 | TODO | | |
 | [S02](S02-own-data-permissions.md) | Own-data permissions | P0 | S00 | 178 | TODO | | |
 | [S03](S03-credential-vault.md) | Encrypted credential vault | P0 | S02 | 179 | TODO | | |
@@ -138,7 +138,7 @@ Status values follow PROTOCOL: TODO / DOING / PUSHED / VERIFIED / BLOCKED-DECISI
 | [S23](S23-mock-honest-scoring-voice.md) | Mock honest scoring + voice | P1 | S03, S21 | 199 | TODO | | |
 | [S24](S24-mock-context-per-mode.md) | Mock context per mode | P2 | S23, S16 | 200 | TODO | | |
 | [S25](S25-dictionary-attribution.md) | Dictionary audio credits | P0 | – | 201 | TODO | | |
-| [S26](S26-legal-public-privacy-cors.md) | Legal public, privacy, CORS | P0 | S08, S09 | 202 | TODO | | |
+| [S26](S26-legal-public-privacy-cors.md) | Legal public, privacy, CORS | P0 | S08, S09, S25 | 202 | TODO | | |
 | [S27](S27-ocr-more-consumers.md) | OCR for Resume/Tracker/Tech Stack | P2 | S01 | 203 | TODO | | |
 | [S28](S28-frontend-api-clients.md) | One API client per area | P3 | S18 | 204 | TODO | | |
 | [S29](S29-backend-message-i18n.md) | Localised backend messages | P2 | S28 | 205 | TODO | | |
@@ -431,7 +431,7 @@ Each list mirrors that slice's **Done when** section (§9 in the slice file). Ti
 - **Waiting on Forrest:**
   - Prerequisites in §0.
   - Approve the ticket 73 mockup (S16).
-  - Approve the PROTOCOL v1.1 diff (S00).
+  - Approve the PROTOCOL v1.2 diff (S00; approved as v1.1).
   - OK each real-DB migration after it passes on the test DB (P1).
   - Review translation quality (S29).
   - Choose what to do with any pre-existing duplicate Playbook entries (S11).

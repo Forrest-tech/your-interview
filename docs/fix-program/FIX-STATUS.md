@@ -67,7 +67,7 @@
 
 | 票号 | Slice | 标题 | 优先级 | 依赖 | 状态 |
 |---|---|---|---|---|---|
-| 176 | S00 | Baseline and governance | P0 | – | DOING |
+| 176 | S00 | Baseline and governance | P0 | – | PUSHED（`ad9b6c5`，CI 48091837446 全绿；未满足的 Done-when 项见计划 §6） |
 | 177 | S01 | Gateway auth, rate limits, 404 | P0 | S00 | TODO |
 | 178 | S02 | Own-data permissions | P0 | S00 | TODO |
 | 179 | S03 | Encrypted credential vault | P0 | S02 | TODO |

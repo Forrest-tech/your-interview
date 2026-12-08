@@ -32,15 +32,15 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: yourinterview
     ports: !override
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
     volumes: !override
       - pgdata_test:/var/lib/postgresql/data
 
   rabbitmq:
     container_name: yourinterview-rabbit-test
     ports: !override
-      - "5673:5672"
-      - "15673:15672"
+      - "127.0.0.1:5673:5672"
+      - "127.0.0.1:15673:15672"
 
   identity:
     container_name: yourinterview-identity-test

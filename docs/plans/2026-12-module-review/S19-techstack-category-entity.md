@@ -17,7 +17,7 @@ Priority **P2**. Depends on S18 (the heatmap and review-activity code is gone). 
   - It never touches `TechStackCategory`.
 - **Delete topic** (`:183-199`): cards fall back to "Uncategorized".
 - **Frontend.**
-  - The category manager (`web/.../techstack/category-manager/category-manager.component.ts`) merges the two category sources on the client (`techstack.component.ts:250-282`).
+  - The category manager (`web/src/app/features/techstack/category-manager/category-manager.component.ts`) merges the two category sources on the client (`techstack.component.ts:250-282`).
   - Renaming an empty category calls PUT then DELETE (`techstack-local.service.ts:185-210`).
 - **Practice reads these topics.** The tree calls `getTopics()` and then `getItemsByTopic(topic,100)` (`practice-material-tree.ts:793-861`), so the topic contract must stay intact.
 - **Analytics mastery topics** are also case-sensitive (`AnalyticsHandlers.cs:109-114`). Fixed in S22.

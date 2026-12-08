@@ -26,8 +26,8 @@ public sealed class JsonFieldStorageTests : IAsyncLifetime
     {
         var opts = new DbContextOptionsBuilder<InterviewsDbContext>().UseNpgsql(Cs).Options;
         _db = new InterviewsDbContext(opts, new TestCurrentUser());
-        try { _available = await _db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await _db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
     }
 
     public async Task DisposeAsync() => await _db.DisposeAsync();

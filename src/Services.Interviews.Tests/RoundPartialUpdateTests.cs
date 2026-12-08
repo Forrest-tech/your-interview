@@ -38,9 +38,9 @@ public sealed class RoundPartialUpdateTests : IAsyncLifetime
         _db = new InterviewsDbContext(opts, new TestCurrentUser());
         try
         {
-            _available = await _db.Database.CanConnectAsync();
+            _available = await _db.Database.CanConnectAsync(); TestDbGate.Check(_available);
         }
-        catch { _available = false; }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
     }
 
     public async Task DisposeAsync() => await _db.DisposeAsync();

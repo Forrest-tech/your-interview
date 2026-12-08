@@ -10,7 +10,7 @@ Priority **P2**. Depends on S00. Unblocks S24 and S30.
 
 ## 2. Current state
 - **Frontend-only thresholds.** Neither threshold exists on the backend:
-  - `STALE_DAYS = 14` covers Applied, Screen and Interview, measured from `updatedAt` (`web/.../tracker/tracker.component.ts:654-681`).
+  - `STALE_DAYS = 14` covers Applied, Screen and Interview, measured from `updatedAt` (`web/src/app/features/tracker/tracker.component.ts:654-681`).
   - The ghosting banner (`loadGhosting()`, `:755-778`) fetches 200 Applied applications and uses `updatedAt` ≥ **21** days. Dismissals are stored in localStorage `yi.ghostingDismissed` (`:759`).
 - **Browser-only preferences.** Weekly goal: localStorage `yi-tracker-weekly-goal`, default 5 (`:702-715`, `tracker-goal.helpers.ts`). View and status keys `yi-tracker-view` and `yi-tracker-status` (`:84-96`, `:603`) stay local because they're per-device UI state.
 - **Favorites backend.** `ApplicationFavorite` (`src/Services.Jobs/Domain/TrackerPreferences.cs:16`), with endpoints at `JobsController.cs:854-890`. The single frontend path is `core/api/tracker-preferences.service.ts`.

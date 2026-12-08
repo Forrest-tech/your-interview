@@ -36,8 +36,8 @@ public sealed class Ticket91PublishPointTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _db = NewDb();
-        try { _available = await _db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await _db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
     }
 
     public async Task DisposeAsync()

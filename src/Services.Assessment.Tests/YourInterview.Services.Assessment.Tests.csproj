@@ -29,4 +29,7 @@
     <EmbeddedResource Include="zh-snapshot.json" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\TestShared\TestDbGate.cs" Link="TestShared\TestDbGate.cs" />
+  </ItemGroup>
 </Project>

@@ -9,7 +9,7 @@ Priority **P1**. Depends on S10.
 - **Locked layout stays as it is:** the horizontal timeline and the round card.
 
 ## 2. Current state
-- **Timeline** (`web/.../playbook/playbook-detail.component.html:218-245`): shows `scheduledDate ?? 'Date TBD'`. Past rounds get no special treatment.
+- **Timeline** (`web/src/app/features/playbook/playbook-detail.component.html:218-245`): shows `scheduledDate ?? 'Date TBD'`. Past rounds get no special treatment.
 - **Ordering and numbering** (`redesign/v2.helpers.ts:229-262`): `sortRoundsByDate`, and the display number is the position in that sort.
 - **"Next step"** (`v2.helpers.ts:340-370`): skips Pending rounds dated in the past.
 - **Default selected round:** set at `v2.helpers.ts:384-390`.

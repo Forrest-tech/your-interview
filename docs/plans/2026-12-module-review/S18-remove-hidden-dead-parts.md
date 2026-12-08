@@ -12,7 +12,7 @@ M6 removes every hidden part. Stored data is kept. For these items this replaces
 
 ## 2. Current state
 - **Ticket 166.**
-  - `hideReviewTodos = true` at `web/.../playbook/playbook-detail.component.ts:138`.
+  - `hideReviewTodos = true` at `web/src/app/features/playbook/playbook-detail.component.ts:138`.
   - Template gate at `playbook-detail.component.html:273-300`.
   - `addAction`, `toggleAction` and `saveDebrief` at `.ts:672-693`.
   - API wrappers at `core/api/interviews-api.service.ts:48-57`.

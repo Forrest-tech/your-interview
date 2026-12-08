@@ -12,7 +12,7 @@ Priority **P0** (licence compliance for a public app). No dependencies.
   - `Audio` is a map of `AudioOptionDto{Kind, Key, Available}` (`:67-78`).
   - `Attribution` is `{Source, AudioSource?}` (`:80-85`), where `AudioSource` is a fixed label such as "Wikimedia Commons" (`DictionaryService.cs:472-487`).
   - **Licence and artist are not sent to the frontend.** They only appear in the server-side cache ledger (`AudioResolver.cs:192`).
-- **Frontend.** `web/.../ai-practice/dictionary-card.component.ts`: attribution is rendered at `:339-341`; the DTO type is in `practice-api.service.ts:707-739`.
+- **Frontend.** `web/src/app/features/ai-practice/dictionary-card.component.ts`: attribution is rendered at `:339-341`; the DTO type is in `practice-api.service.ts:707-739`.
 
 ## 3. Model / DB
 None.

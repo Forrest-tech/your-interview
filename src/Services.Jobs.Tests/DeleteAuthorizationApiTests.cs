@@ -56,8 +56,8 @@ public sealed class DeleteAuthorizationApiTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _db = NewDb(Owner);
-        try { _available = await _db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await _db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
         if (!_available) return;
 
         // WAF 宿主定位适配同票115:deps.json 补拷到 runner 目录;建宿主期间 CWD 切测试 bin。

@@ -8,7 +8,7 @@ Priority **P1**. Depends on S10, for the `by-application` lookup and the link lo
 - **Locked:** the four-cell strip layout stays.
 
 ## 2. Current state
-- **Info strip:** template `web/.../playbook/playbook-detail.component.html:124-170`, logic `playbook-detail.component.ts:115-232`, loaders `:415-475`.
+- **Info strip:** template `web/src/app/features/playbook/playbook-detail.component.html:124-170`, logic `playbook-detail.component.ts:115-232`, loaders `:415-475`.
 - **Data sources:**
   - `getApplication(appId)`: `jdText`, `jdSummary`, `companyDescription`.
   - `GET /api/jobs/resume-text`.

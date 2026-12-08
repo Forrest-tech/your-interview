@@ -31,8 +31,8 @@ public sealed class OutcomeMappingBoundaryTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _seedDb = NewDb(Owner);
-        try { _available = await _seedDb.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await _seedDb.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
     }
 
     public async Task DisposeAsync()

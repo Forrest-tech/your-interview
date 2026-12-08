@@ -145,7 +145,8 @@ app.UseSerilogRequestLogging(o =>
 app.UseCors("spa");
 app.UseRateLimiter();
 
-// ---------- 透传认证:网关校验 JWT 后把身份传给下游 ----------
+// ---------- 透传认证 ----------
+// 现状:网关只检查 Authorization 头是否存在并透传;网关侧验签由 S01 实现（未完成前不要把它当作已校验）。
 // 注意:下游服务**仍然自己验签**(不信任网关注入的头),
 // 这是纵深防御 —— 万一内网被绕过,下游不会变成完全不设防。
 app.UseMiddleware<GatewayAuthMiddleware>();

@@ -27,8 +27,8 @@ public sealed class Ticket101ConcurrencyTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         await using var db = NewDb(Guid.NewGuid());
-        try { _available = await db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
     }
 
     public async Task DisposeAsync()

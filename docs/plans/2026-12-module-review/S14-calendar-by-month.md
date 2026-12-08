@@ -8,7 +8,7 @@ Priority **P2**. Depends on S12 (display states and outcome chips).
 - Fixes CONF-CAL-1: today, months beyond the loaded window show empty with no explanation.
 
 ## 2. Current state
-- **Frontend.** `web/.../playbook/playbook-calendar.component.ts`:
+- **Frontend.** `web/src/app/features/playbook/playbook-calendar.component.ts`:
   - Calls `getUpcomingRounds(60)` (`:124`).
   - Builds a 42-cell grid starting on Monday.
   - Skips rounds with no date (`:55-62`).

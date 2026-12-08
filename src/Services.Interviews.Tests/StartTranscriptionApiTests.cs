@@ -45,6 +45,7 @@ namespace YourInterview.Services.Interviews.Tests;
 ///  (code=面试条目.NotFound);无材料 409 ProblemDetails(code=Transcription.InvalidState)。
 /// 顺带同型:StartAssetTranscription(同命令同形态包装)成功转发 + 未知材料 409 两路。
 /// </summary>
+[Collection("InterviewsWafEnv")]
 public sealed class StartTranscriptionApiTests : IAsyncLifetime
 {
     private static readonly string Cs =
@@ -70,8 +71,8 @@ public sealed class StartTranscriptionApiTests : IAsyncLifetime
         Environment.SetEnvironmentVariable("ConnectionStrings__InterviewsDb", Cs);
         var opts = new DbContextOptionsBuilder<InterviewsDbContext>().UseNpgsql(Cs).Options;
         _db = new InterviewsDbContext(opts, new TestCurrentUser());
-        try { _available = await _db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await _db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
         if (!_available) return;
 
         // WAF 两处按宿主进程定位文件,xunit console 宿主下都偏离测试 bin:

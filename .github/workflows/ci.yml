@@ -118,6 +118,8 @@ jobs:
         env:
           # 测试项目读 TEST_DB_CONNECTION（S00 / P2）；CI 库是本 job 的 postgres 服务（5432）
           TEST_DB_CONNECTION: 'Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=postgres'
+          # 测试库不可达必须失败,不得静默跳过(本 PR 起)
+          REQUIRE_TEST_DB: '1'
         run: |
           set -euo pipefail
           mkdir -p coverage

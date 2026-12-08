@@ -13,7 +13,7 @@ Priority **P1**. Depends on S10.
 - **Consumer idempotency bug.** The Interviews consumer `InterviewInviteRecordedConsumer` (`src/Services.Interviews/Application/EventConsumers.cs:21-82`) is idempotent on `(JobApplicationId, RoundNo)` (`:31`). A round-2 invite can therefore create a second entry.
 - **Create endpoint is already idempotent.** `CreateEntryCommandHandler` (`InterviewCommandHandlers.cs:20-41`) is idempotent per (UserId, JobApplicationId) and returns the oldest existing entry. It always creates at least one round.
 - **Tracker callers:**
-  - `prepareInterview` (`web/.../tracker/tracker.component.ts:486-505`)
+  - `prepareInterview` (`web/src/app/features/tracker/tracker.component.ts:486-505`)
   - `maybeGeneratePrepPlan` on status → Interview (`:206,227-258`)
 - **Real data:** 9 applications are in Interview, but only 6 have an entry.
 

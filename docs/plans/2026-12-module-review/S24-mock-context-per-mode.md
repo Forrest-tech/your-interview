@@ -53,7 +53,7 @@ Priority **P2**. Depends on S23 and S16 (`lastActivityAt` is not needed; S16 is 
 - **Compose:** Assessment needs `Services__Jobs`, `Services__Interviews`, `Services__Analytics` and `Services__Knowledge` URLs.
 
 ## 5. UI
-- **Mock create dialog** (`web/.../mock/mock.component.ts`): when the mode is CompanyStyle or FullLoop, a required application picker appears (search by company or role; recent and Interview-stage applications first).
+- **Mock create dialog** (`web/src/app/features/mock/mock.component.ts`): when the mode is CompanyStyle or FullLoop, a required application picker appears (search by company or role; recent and Interview-stage applications first).
 - **Context preview** (collapsible): shows which sources will be used, for example "JD ✓, Resume ✓, 3 links fetched, 2 failed", with a "Refresh links" option.
 - **"Start mock" buttons:** in the Tracker application drawer and in the Playbook entry header. They open the dialog with the application filled in and the mode set to CompanyStyle.
 - **Session page:** shows a "Based on: {company} · {role}" chip, and the context snapshot is viewable.

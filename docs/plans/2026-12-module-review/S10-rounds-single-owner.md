@@ -19,7 +19,7 @@ Priority **P1**. Depends on S00. Unblocks S11, S12, S13 and S14.
 - **Readers of that copy:**
   - Application detail DTO (`JobMapping.cs:26`, `JobDtos.cs:29`).
   - Stats, which count "interviewed" as `Rounds.Count > 0` (`JobStatsHandlers.cs:44-45,124-125`).
-  - The Tracker drawer (`web/.../tracker/application-detail-dialog.component.ts:350-372`).
+  - The Tracker drawer (`web/src/app/features/tracker/application-detail-dialog.component.ts:350-372`).
 - **Unused write endpoints.** `POST/PUT applications/{id}/rounds` (`JobsController.cs:254,265`) have no frontend caller.
 - **Interviews owns the real round.** `InterviewRound` (`InterviewAggregates.cs:1031-1150`) has `InterviewRoundOutcome` values Pending, Passed, **Rejected**, Ghosted, Cancelled, NoShow (`:1155`).
 - **Bugs found:**

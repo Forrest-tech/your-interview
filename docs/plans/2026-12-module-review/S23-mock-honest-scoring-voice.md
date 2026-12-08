@@ -14,7 +14,7 @@ Priority **P1**. Depends on S03 (user Speech key) and S21 (`MockAnswerScored` ev
 - **Data model** (`src/Services.Assessment/Domain/AssessmentAggregates.cs`):
   - `MockQuestion` (`:330-381`) has `AnswerText`, `AnswerAudioPath`, `AnswerDurationSeconds`, `AnswerTranscriptJson`, and `Scores` as six `DimensionScores` (`:60-86`, ints).
 - **Answer endpoint:** `POST sessions/{id}/questions/{qid}/answer` (`AssessmentController.cs:158`), body `AnswerBody` (`:905-908`), handler `AssessmentHandlers.cs:404-427`.
-  - The frontend always sends text and null audio (`web/.../mock/mock-session.component.ts:310-312`).
+  - The frontend always sends text and null audio (`web/src/app/features/mock/mock-session.component.ts:310-312`).
 - **Scoring prompt** (`MockAiOrchestration.cs:154-166`): asks the LLM for all six dimensions, including pronunciation and fluency, from text alone.
 - **Speech scoring code to share** (Worker only today):
   - `src/Analysis.Worker/Analysis/DiagnoseStage.cs` (`Score(SpeechMetrics)` at `:100-160`)

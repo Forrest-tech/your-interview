@@ -16,6 +16,7 @@ namespace YourInterview.Services.Assessment.Tests;
 /// 预热经最小 ServiceCollection 解析依赖（与生产同形态：依赖在 RunAsync 内懒解析、逐段收口），
 /// 被测单例均为手工构造的真实类，不走假管线。
 /// </summary>
+[Collection("DictionaryWarmupTiming")]
 public class DictionaryTicket130Tests
 {
     private static string TempRoot() => Path.Combine(Path.GetTempPath(), "dict130-" + Guid.NewGuid().ToString("N"));

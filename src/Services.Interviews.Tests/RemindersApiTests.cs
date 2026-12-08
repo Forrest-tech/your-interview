@@ -51,8 +51,8 @@ public sealed class RemindersApiTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _db = NewDb(Owner);
-        try { _available = await _db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await _db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
         // DB 可达时迁移失败必须让测试红(不吞)。但多测试类并行 Initialize 时
         // 并发 MigrateAsync 会抢同一条 DDL(23505 pg_type / 42P07),故先拿
         // advisory lock 把「检查+迁移」串行化;已迁移时为 no-op。

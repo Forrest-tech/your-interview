@@ -34,10 +34,10 @@ public sealed class MailboxRefreshFetchFailureTests : IAsyncLifetime, IDisposabl
         await using var db = NewDb(Guid.NewGuid());
         try
         {
-            _available = await db.Database.CanConnectAsync();
+            _available = await db.Database.CanConnectAsync(); TestDbGate.Check(_available);
             if (_available) await db.Database.MigrateAsync();
         }
-        catch { _available = false; }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
     }
 
     public async Task DisposeAsync()

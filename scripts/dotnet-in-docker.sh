@@ -52,6 +52,7 @@ INSTALL_EF=0
 docker run --rm \
   --add-host=host.docker.internal:host-gateway \
   -e TEST_DB_CONNECTION="$TEST_DB_CONNECTION" \
+  -e REQUIRE_TEST_DB=1 \
   -e DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 \
   -e DOTNET_CLI_TELEMETRY_OPTOUT=1 \
   -e DOTNET_NOLOGO=1 \

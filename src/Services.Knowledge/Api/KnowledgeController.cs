@@ -195,7 +195,7 @@ public sealed class KnowledgeController(ISender sender, ICurrentUser currentUser
     }
 
     [HttpDelete("{id:guid}")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeDelete)]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
     public async Task<IResult> Delete(Guid id, CancellationToken ct,
         [FromHeader(Name = "If-Match")] string? ifMatch = null)
     {

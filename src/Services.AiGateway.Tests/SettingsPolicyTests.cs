@@ -18,6 +18,7 @@ public sealed class SettingsPolicyTests
     [InlineData(nameof(AiController.SaveSetting))]
     [InlineData(nameof(AiController.DeleteSetting))]
     [InlineData(nameof(AiController.SavePrepSourceSettings))]
+    [InlineData(nameof(AiController.TestCredential))] // S02:保存前的凭据校验属于设置写入流程
     public void SettingsWrite_RequiresSettingsWritePolicy(string methodName)
     {
         PolicyOf(methodName).Should().Be(PermissionPolicy.Prefix + Permissions.SettingsWrite);

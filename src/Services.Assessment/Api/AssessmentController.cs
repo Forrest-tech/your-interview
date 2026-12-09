@@ -760,7 +760,7 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
     /// 绝不用 401/403 —— 那些码在前端意味着"会话失效",会把用户踢回登录页。
     /// </summary>
     [HttpPost("speech/test-credential")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockManage)]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.SettingsWrite)]
     public async Task<IResult> TestSpeechCredential([FromBody] SpeechCredentialBody body,
         CancellationToken ct)
     {

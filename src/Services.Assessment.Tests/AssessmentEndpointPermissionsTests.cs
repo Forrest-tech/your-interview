@@ -157,7 +157,6 @@ public sealed class AssessmentEndpointPermissionsTests
 
     [Theory] // 邻居回归:管理级写仍 MockManage(User 本就不可达,非本票造成)
     [InlineData(nameof(AssessmentController.SaveMaterials))]
-    [InlineData(nameof(AssessmentController.TestSpeechCredential))] // 票86 定责同族锚点:候选凭据测试本就 MockManage
     public void ManageEndpoints_StillRequireMockManage(string methodName)
         => PolicyOf(methodName)
             .Should().Be(PermissionPolicy.Prefix + Permissions.MockManage);
@@ -174,6 +173,7 @@ public sealed class AssessmentEndpointPermissionsTests
 
     [Theory]
     [InlineData(nameof(AssessmentController.SaveSpeechSettings))]
+    [InlineData(nameof(AssessmentController.TestSpeechCredential))] // S02:保存前的凭据校验属于设置写入流程
     public void SettingsWrite_RequiresSettingsWritePolicy(string methodName)
         => PolicyOf(methodName)
             .Should().Be(PermissionPolicy.Prefix + Permissions.SettingsWrite);

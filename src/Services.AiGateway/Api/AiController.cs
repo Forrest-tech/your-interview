@@ -66,7 +66,7 @@ public sealed class AiController(ISender sender, ICurrentUser currentUser) : Con
 
     /// <summary>只验证凭据连通性,不写库。前端流程:填 key → 本端点 → 通过才保存。</summary>
     [HttpPost("test-credential")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockManage)]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.SettingsWrite)]
     public async Task<IResult> TestCredential([FromBody] AiSettingsBody body, CancellationToken ct)
     {
         var r = await sender.Send(new TestAiCredentialCommand(body.Protocol, body.ApiKey ?? string.Empty,

@@ -502,15 +502,49 @@ public sealed class DictionaryService
             return new AudioOptionDto { Kind = "oxford", Key = ek, Available = true };
         var core = _audio.ResolveCore(lemma, accent);
         if (core is not null && !Excluded(core.Value.Key))
-            return new AudioOptionDto { Kind = "commons", Key = core.Value.Key, Available = true };
+            return CommonsOption(core.Value.Key);
         var rec = PickIndexRec(lemma, accent);
         if (rec is not null)
         {
             var indexKey = AudioResolver.Mp3FileName(rec);
             if (!Excluded(indexKey))
-                return new AudioOptionDto { Kind = "commons", Key = indexKey, Available = true };
+                return CommonsOption(indexKey, rec);
         }
         return new AudioOptionDto { Kind = null, Key = null, Available = false };
+    }
+
+    // ---------- S25 署名 ----------
+
+    private Dictionary<string, AudioFileRec>? _recByKey;
+
+    /// <summary>按 Mp3FileName 反查索引记录（懒建一次），供核心包命中时补署名。</summary>
+    private AudioFileRec? RecForKey(string key)
+    {
+        _recByKey ??= Open.AudioIndex.Values.SelectMany(v => v)
+            .GroupBy(AudioResolver.Mp3FileName)
+            .ToDictionary(g => g.Key, g => g.First());
+        return _recByKey.TryGetValue(key, out var r) ? r : null;
+    }
+
+    /// <summary>
+    /// Commons 真人录音选项；能查到索引记录则带上许可、作者、文件与页面链接。
+    /// 查不到（核心包无索引记录）时只给 key，不编造署名。
+    /// </summary>
+    private AudioOptionDto CommonsOption(string key, AudioFileRec? rec = null)
+    {
+        rec ??= RecForKey(key);
+        if (rec is null)
+            return new AudioOptionDto { Kind = "commons", Key = key, Available = true };
+        return new AudioOptionDto
+        {
+            Kind = "commons",
+            Key = key,
+            Available = true,
+            License = AudioCredit.NormalizeLicense(rec.License),
+            Artist = AudioCredit.NormalizeArtist(rec.Artist),
+            SourceFile = rec.File,
+            SourcePageUrl = AudioCredit.PageUrl(rec.File),
+        };
     }
 
     private AudioFileRec? PickIndexRec(string word, string accent)
@@ -545,13 +579,13 @@ public sealed class DictionaryService
         }
         var core = _audio.ResolveCore(formText, accent);
         if (core is not null && !Excluded(core.Value.Key))
-            return new AudioOptionDto { Kind = "commons", Key = core.Value.Key, Available = true };
+            return CommonsOption(core.Value.Key);
         var rec = PickIndexRec(formText, accent);
         if (rec is not null)
         {
             var key = AudioResolver.Mp3FileName(rec);
             if (!Excluded(key))
-                return new AudioOptionDto { Kind = "commons", Key = key, Available = true };
+                return CommonsOption(key, rec);
         }
         return null;
     }

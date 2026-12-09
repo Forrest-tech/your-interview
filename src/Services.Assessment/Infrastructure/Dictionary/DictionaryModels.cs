@@ -82,6 +82,17 @@ public sealed class AudioOptionDto
     public string? Key { get; init; }
     /// <summary>true = 有音频可播（真人录音或标注的合成音频）；false = 该口音无音频（前端不渲染播放钮）。</summary>
     public required bool Available { get; init; }
+
+    // ---- S25 署名字段（仅 Wikimedia 真人录音可能携带；合成音频与牛津音频恒为 null） ----
+
+    /// <summary>许可证名称，如 "CC BY-SA 4.0"；公有领域为 "Public domain"。</summary>
+    public string? License { get; init; }
+    /// <summary>作者/发音人，已规整为单行并截断至 200 字符。</summary>
+    public string? Artist { get; init; }
+    /// <summary>Commons 文件名（不含 File: 前缀）。</summary>
+    public string? SourceFile { get; init; }
+    /// <summary>Commons 文件页 URL：https://commons.wikimedia.org/wiki/File:{escaped}。</summary>
+    public string? SourcePageUrl { get; init; }
 }
 
 public sealed class AttributionDto

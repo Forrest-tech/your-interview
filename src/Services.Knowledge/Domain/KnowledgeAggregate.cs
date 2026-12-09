@@ -70,6 +70,8 @@ public sealed class KnowledgeItem : AuditableAggregateRoot
     public string Title { get; private set; } = string.Empty;
     /// <summary>分类,如 C# / Angular / SQL / 微服务 / 系统设计 / 行为题。前端左侧目录树按它分组。</summary>
     public string Topic { get; private set; } = string.Empty;
+    /// <summary>所属分类(S19):指向 knowledge_categories。写入路径必须经 <see cref="AssignCategory"/> 设置。</summary>
+    public Guid CategoryId { get; private set; }
     public string? SubTopic { get; private set; }
     /// <summary>面试原题原文(英文就保留英文,中文就保留中文)。</summary>
     public string Question { get; private set; } = string.Empty;
@@ -154,6 +156,15 @@ public sealed class KnowledgeItem : AuditableAggregateRoot
     public IReadOnlyCollection<KnowledgeRelation> Relations => _relations.AsReadOnly();
 
     // ---------- 领域行为 ----------
+
+    /// <summary>归入分类(S19):同时同步 Topic 副本为分类的显示名。</summary>
+    public void AssignCategory(Guid categoryId, string categoryName)
+    {
+        if (categoryId == Guid.Empty) throw new ArgumentException("分类 ID 不能为空", nameof(categoryId));
+        CategoryId = categoryId;
+        Topic = categoryName;
+        Touch();
+    }
 
     /// <summary>仅改分类(分类管理用)。null/空 → "Uncategorized"。</summary>
     public void SetTopic(string? topic)

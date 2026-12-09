@@ -441,18 +441,20 @@ public sealed class KnowledgeHandlerBehaviorTests : IAsyncLifetime
     }
 
     [Fact] // boundary: 状态流转 —— 改名大小写不敏感匹配全部条目并计数;同名(忽略大小写)no-op 返回 0;他人条目不动
-    public async Task RenameTopic_ScopeAndNoOp()
+    public async Task RenameTopic_ScopeAndCaseOnly()
     {
         if (!_available) return;
         var user = NewUser(); var other = NewUser();
-        await CreateAsync(user, title: "一", topic: "MixedCase");
+        var first = await CreateAsync(user, title: "一", topic: "MixedCase");
         await CreateAsync(user, title: "二", topic: "mixedcase");
         var foreign = await CreateAsync(other, title: "三", topic: "MixedCase");
         await using (var db = NewDb(user))
         {
             var noop = await new RenameTopicCommandHandler(db).Handle(
                 new RenameTopicCommand(user, "MixedCase", "MIXEDCASE"), default);
-            noop.IsSuccess.Should().BeTrue(); noop.Value.Should().Be(0);
+            // S19:仅改大小写现已允许(分类改名唯一实现),两条卡片的显示名一并改写
+            noop.IsSuccess.Should().BeTrue(); noop.Value.Should().Be(2);
+            (await GetAsync(user, first)).Topic.Should().Be("MIXEDCASE");
             var r = await new RenameTopicCommandHandler(db).Handle(
                 new RenameTopicCommand(user, "mixedCASE", "Renamed"), default);
             r.IsSuccess.Should().BeTrue(); r.Value.Should().Be(2);

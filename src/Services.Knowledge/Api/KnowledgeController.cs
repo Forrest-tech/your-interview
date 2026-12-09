@@ -230,6 +230,55 @@ public sealed class KnowledgeController(ISender sender, ICurrentUser currentUser
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
+    // ---------------- 分类(S19) ----------------
+
+    /// <summary>分类列表(含空分类),带卡片计数。</summary>
+    [HttpGet("categories")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeRead)]
+    public async Task<IResult> ListCategories(CancellationToken ct)
+    {
+        var r = await sender.Send(new ListKnowledgeCategoriesQuery(Me), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>新建分类;同名(大小写不敏感)返回 409 category.exists。</summary>
+    [HttpPost("categories")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
+    public async Task<IResult> CreateCategory([FromBody] CategoryNameBody body, CancellationToken ct)
+    {
+        var r = await sender.Send(new CreateKnowledgeCategoryCommand(Me, body.Name ?? string.Empty), ct);
+        return r.IsSuccess
+            ? Results.Created($"/api/knowledge/categories/{r.Value}", new { id = r.Value })
+            : r.ToProblemDetails();
+    }
+
+    /// <summary>改名(允许仅改大小写);占用他人名字返回 409 category.exists(提示用合并)。</summary>
+    [HttpPut("categories/{id:guid}")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
+    public async Task<IResult> RenameCategory(Guid id, [FromBody] CategoryNameBody body, CancellationToken ct)
+    {
+        var r = await sender.Send(new RenameKnowledgeCategoryCommand(Me, id, body.Name ?? string.Empty), ct);
+        return r.IsSuccess ? Results.Ok(new { moved = r.Value }) : r.ToProblemDetails();
+    }
+
+    /// <summary>删除分类:卡片回落 Uncategorized;Uncategorized 本身不可删(409)。</summary>
+    [HttpDelete("categories/{id:guid}")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
+    public async Task<IResult> DeleteCategory(Guid id, CancellationToken ct)
+    {
+        var r = await sender.Send(new DeleteKnowledgeCategoryCommand(Me, id), ct);
+        return r.IsSuccess ? Results.Ok(new { moved = r.Value }) : r.ToProblemDetails();
+    }
+
+    /// <summary>合并分类:源分类卡片迁入目标,源分类软删。</summary>
+    [HttpPost("categories/merge")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
+    public async Task<IResult> MergeCategories([FromBody] MergeCategoriesBody body, CancellationToken ct)
+    {
+        var r = await sender.Send(new MergeKnowledgeCategoriesCommand(Me, body.SourceId, body.TargetId), ct);
+        return r.IsSuccess ? Results.Ok(new { moved = r.Value }) : r.ToProblemDetails();
+    }
+
     /// <summary>记录一次复习 —— 会按 SM-2 算法重算下次复习时间。</summary>
     [HttpPost("{id:guid}/review")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
@@ -352,6 +401,8 @@ public sealed record ImportBody(List<ImportKnowledgeRow> Items);
 public sealed record MergeBody(Guid KeepId, Guid MergeId);
 
 public sealed record RenameTopicBody(string OldName, string NewName);
+public sealed record CategoryNameBody(string? Name);
+public sealed record MergeCategoriesBody(Guid SourceId, Guid TargetId);
 
 // COD-10c/票16 请求体
 public sealed record ImportCategoriesBody(List<string>? Names);

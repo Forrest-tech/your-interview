@@ -38,6 +38,9 @@ public sealed class CreateKnowledgeCommandHandler(KnowledgeDbContext db)
             item.LinkToInterview(Guid.Empty, request.SourceCompanyName, request.SourceDate,
                 request.SourceRoundNo, request.SourceRoundStage, request.SourceJobApplicationId);
 
+        var createdCategory = await KnowledgeCategoryOps.ResolveAsync(db, request.UserId, item.Topic, ct);
+        KnowledgeCategoryOps.Assign(item, createdCategory);
+
         db.Items.Add(item);
         await db.SaveChangesAsync(ct);
         return Result.Success(item.Id);
@@ -64,6 +67,7 @@ public sealed class UpdateKnowledgeCommandHandler(KnowledgeDbContext db)
             request.KeyPointsJson, request.CommonMistakesJson, request.FollowUpsJson,
             request.SourcesJson);
         ReferenceApplier.ApplyReferences(k, request.ReferencesJson);
+        KnowledgeCategoryOps.Assign(k, await KnowledgeCategoryOps.ResolveAsync(db, request.UserId, k.Topic, ct));
 
         await db.SaveChangesAsync(ct);
         return Result.Success();
@@ -168,15 +172,10 @@ public sealed class RenameTopicCommandHandler(KnowledgeDbContext db)
         // 超长新名回明确 Validation 400,不许落到 Topic 列宽处爆 DB 异常。
         if (newName.Length > TechStackLocalDataRules.MaxCategoryNameLength)
             return Result.Failure<int>(Error.Validation("Topic.TooLong", "分类名不超过 100 字符"));
-        if (oldName.Equals(newName, StringComparison.OrdinalIgnoreCase))
-            return Result.Success(0);
-
-        var items = await db.Items
-            .Where(x => x.UserId == request.UserId && x.Topic != null && x.Topic.ToLower() == oldName.ToLower())
-            .ToListAsync(ct);
-        foreach (var k in items) k.SetTopic(newName);
-        await db.SaveChangesAsync(ct);
-        return Result.Success(items.Count);
+        // S19:分类是唯一真源,改名/合并走共享实现(含仅改大小写)。
+        var source = await KnowledgeCategoryOps.FindByNameAsync(db, request.UserId, oldName, ct);
+        if (source is null) return Result.Success(0);
+        return await KnowledgeCategoryOps.RenameAsync(db, request.UserId, source, newName, ct);
     }
 }
 
@@ -189,12 +188,10 @@ public sealed class DeleteTopicCommandHandler(KnowledgeDbContext db)
         if (string.IsNullOrWhiteSpace(name))
             return Result.Failure<int>(Error.Validation("Topic.Empty", "分类名不能为空"));
 
-        var items = await db.Items
-            .Where(x => x.UserId == request.UserId && x.Topic != null && x.Topic.ToLower() == name.ToLower())
-            .ToListAsync(ct);
-        foreach (var k in items) k.SetTopic(null);
-        await db.SaveChangesAsync(ct);
-        return Result.Success(items.Count);
+        // S19:删分类 = 卡片回落 Uncategorized + 分类软删(共享实现)。
+        var source = await KnowledgeCategoryOps.FindByNameAsync(db, request.UserId, name, ct);
+        if (source is null) return Result.Success(0);
+        return await KnowledgeCategoryOps.DeleteAsync(db, request.UserId, source, ct);
     }
 }
 
@@ -308,6 +305,7 @@ public sealed class ImportKnowledgeCommandHandler(KnowledgeDbContext db)
                 item.LinkToInterview(Guid.Empty, row.SourceCompanyName, null,
                     row.SourceRoundNo, row.SourceRoundStage);
 
+            KnowledgeCategoryOps.Assign(item, await KnowledgeCategoryOps.ResolveAsync(db, request.UserId, item.Topic, ct));
             db.Items.Add(item);
             created++;
         }

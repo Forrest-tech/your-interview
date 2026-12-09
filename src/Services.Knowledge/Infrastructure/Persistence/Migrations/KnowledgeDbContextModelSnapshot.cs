@@ -23,6 +23,53 @@ namespace YourInterview.Services.Knowledge.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("YourInterview.Services.Knowledge.Domain.KnowledgeCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "NormalizedName")
+                        .IsUnique()
+                        .HasDatabaseName("IX_knowledge_categories_UserId_NormalizedName_Active")
+                        .HasFilter("NOT \"IsDeleted\"");
+
+                    b.ToTable("knowledge_categories", "knowledge");
+                });
+
             modelBuilder.Entity("YourInterview.Services.Knowledge.Domain.KnowledgeItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -31,6 +78,9 @@ namespace YourInterview.Services.Knowledge.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("BetterAnswer")
                         .HasColumnType("text");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("CommonMistakesJson")
                         .HasColumnType("text");
@@ -154,6 +204,8 @@ namespace YourInterview.Services.Knowledge.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CategoryId");
+
                     b.HasIndex("ImportKey");
 
                     b.HasIndex("Mastery");
@@ -171,6 +223,8 @@ namespace YourInterview.Services.Knowledge.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId");
 
                     b.HasIndex("Mastery", "NextReviewAt");
+
+                    b.HasIndex("UserId", "CategoryId");
 
                     b.ToTable("knowledge_items", "knowledge");
                 });
@@ -323,6 +377,15 @@ namespace YourInterview.Services.Knowledge.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("tech_stack_categories", "knowledge");
+                });
+
+            modelBuilder.Entity("YourInterview.Services.Knowledge.Domain.KnowledgeItem", b =>
+                {
+                    b.HasOne("YourInterview.Services.Knowledge.Domain.KnowledgeCategory", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("YourInterview.Services.Knowledge.Domain.KnowledgeRelation", b =>

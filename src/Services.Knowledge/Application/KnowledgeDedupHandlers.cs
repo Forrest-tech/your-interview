@@ -293,6 +293,7 @@ public sealed class ImportInterviewCandidatesCommandHandler(KnowledgeDbContext d
                 item.LinkToInterview(Guid.Empty, request.Company, request.Date,
                     request.RoundNo, request.RoundStage, request.ApplicationId);
 
+            KnowledgeCategoryOps.Assign(item, await KnowledgeCategoryOps.ResolveAsync(db, request.UserId, item.Topic, ct));
             db.Items.Add(item);
             seen.Add(fp);
             if (kf is not null) seen.Add(kf);

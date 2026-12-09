@@ -172,13 +172,16 @@ public sealed class ImportReviewActivityCommandValidator : AbstractValidator<Imp
 
 // ============================ Handler:自定义分类 ============================
 
+// S19:以下 custom-categories 处理器的真源已切到 knowledge_categories(单一分类实体);
+// 端点契约不变,S30 移除端点时一并删除。TechStackCategory 表保留不删(S30 再删)。
+
 public sealed class ListCustomCategoriesQueryHandler(KnowledgeDbContext db)
     : IRequestHandler<ListCustomCategoriesQuery, Result<IReadOnlyList<CustomCategoryDto>>>
 {
     public async Task<Result<IReadOnlyList<CustomCategoryDto>>> Handle(
         ListCustomCategoriesQuery request, CancellationToken ct)
     {
-        var items = await db.CustomCategories.AsNoTracking()
+        var items = await db.Categories.AsNoTracking()
             .Where(c => c.UserId == request.UserId)
             .OrderBy(c => c.CreatedAt).ThenBy(c => c.Name)
             .Select(c => new CustomCategoryDto(c.Name, c.CreatedAt))
@@ -195,17 +198,9 @@ public sealed class AddCustomCategoryCommandHandler(KnowledgeDbContext db)
         var name = TechStackLocalDataRules.NormalizeCategoryNames([request.Name]).FirstOrDefault();
         if (name is null) return Result.Failure(Error.Validation("Category.Empty", "分类名不能为空"));
 
-        // 含软删行查:删除是软删,重加必须恢复原行 —— (UserId, Name) 唯一索引
-        // 不允许第二行。比较口径与前端查重一致:大小写不敏感(同 RenameTopic 先例的 ToLower 比对)。
-        //
-        // 票92 并发兜底(票90 清单 DbUpdateException 项的本路径单点落地):
-        // 双击/多标签同发时「先查后写」有竞态窗 —— 后插者撞唯一约束 23505、
-        // 并发恢复同一软删行者撞 xmin 并发异常,此前都穿透成 500 且 Dev 口径
-        // 把 EF/Npgsql 全文回给前端示人(N1)。本端点契约是幂等新增:撞异常后
-        // 清跟踪回查、按 DecideAddCategory(raceLost: true) 重新裁决 —— 赢家行
-        // 已在按幂等成功收敛(204,与顺序重复 PUT 同口径);回查仍无行 = 撞了
-        // 别的约束 → 409,绝不回原始异常。最多两轮,第二轮再撞直接 409。
-        // 全局 DbUpdate 映射仍归票90(见 evidence-92 划账)。
+        // 含软删行查:删除是软删,重加必须恢复原行(NormalizedName 唯一索引不允许第二行)。
+        // 票92 并发兜底:撞唯一约束/xmin 冲突后清跟踪回查,按 DecideAddCategory(raceLost: true)
+        // 重新裁决;最多两轮,回查仍无行 → 409,绝不回原始异常。
         for (var attempt = 0; attempt < 2; attempt++)
         {
             var row = await FindAsync(request.UserId, name, ct);
@@ -221,7 +216,8 @@ public sealed class AddCustomCategoryCommandHandler(KnowledgeDbContext db)
                     catch (DbUpdateException) { db.ChangeTracker.Clear(); }
                     break;
                 case TechStackLocalDataRules.CategoryAddDecision.Create:
-                    db.CustomCategories.Add(new TechStackCategory(request.UserId, name));
+                    var sort = await NextSortOrderAsync(request.UserId, ct);
+                    db.Categories.Add(new KnowledgeCategory(request.UserId, name, sort));
                     try { await db.SaveChangesAsync(ct); return Result.Success(); }
                     catch (DbUpdateException) { db.ChangeTracker.Clear(); }
                     break;
@@ -233,12 +229,19 @@ public sealed class AddCustomCategoryCommandHandler(KnowledgeDbContext db)
             "Category.CreateConflict", "分类创建与并发请求冲突,请刷新后重试"));
     }
 
-    private Task<TechStackCategory?> FindAsync(Guid userId, string name, CancellationToken ct)
-        => db.CustomCategories.IgnoreQueryFilters()
-            .Where(c => c.UserId == userId)
-            .FirstOrDefaultAsync(c => c.Name.ToLower() == name.ToLower(), ct);
+    private Task<KnowledgeCategory?> FindAsync(Guid userId, string name, CancellationToken ct)
+    {
+        var norm = KnowledgeCategory.Normalize(name);
+        return db.Categories.IgnoreQueryFilters()
+            .Where(c => c.UserId == userId && c.NormalizedName == norm)
+            .FirstOrDefaultAsync(ct);
+    }
 
-    private static TechStackLocalDataRules.ExistingCategoryState StateOf(TechStackCategory? row)
+    private async Task<int> NextSortOrderAsync(Guid userId, CancellationToken ct)
+        => (await db.Categories.IgnoreQueryFilters()
+                .Where(c => c.UserId == userId).Select(c => (int?)c.SortOrder).MaxAsync(ct) ?? 0) + 1;
+
+    private static TechStackLocalDataRules.ExistingCategoryState StateOf(KnowledgeCategory? row)
         => row is null ? TechStackLocalDataRules.ExistingCategoryState.None
             : row.IsDeleted ? TechStackLocalDataRules.ExistingCategoryState.SoftDeleted
             : TechStackLocalDataRules.ExistingCategoryState.Active;
@@ -252,14 +255,12 @@ public sealed class RemoveCustomCategoryCommandHandler(KnowledgeDbContext db)
         var name = (request.Name ?? string.Empty).Trim();
         if (name.Length == 0) return Result.Success(); // 幂等:空名无可删,按已删处理
 
-        var cat = await db.CustomCategories
-            .Where(c => c.UserId == request.UserId)
-            .FirstOrDefaultAsync(c => c.Name.ToLower() == name.ToLower(), ct);
+        var cat = await KnowledgeCategoryOps.FindByNameAsync(db, request.UserId, name, ct);
         if (cat is null) return Result.Success(); // 幂等:不存在也算删除成功
 
-        cat.MarkDeleted();
-        await db.SaveChangesAsync(ct);
-        return Result.Success();
+        // 删除语义与 DELETE categories/{id} 一致:卡片回落 Uncategorized,分类软删。
+        var r = await KnowledgeCategoryOps.DeleteAsync(db, request.UserId, cat, ct);
+        return r.IsSuccess ? Result.Success() : Result.Failure(r.Error);
     }
 }
 
@@ -271,25 +272,31 @@ public sealed class ImportCustomCategoriesCommandHandler(KnowledgeDbContext db)
     {
         var wanted = TechStackLocalDataRules.NormalizeCategoryNames(request.Names);
 
-        var existing = await db.CustomCategories.IgnoreQueryFilters()
+        var existing = await db.Categories.IgnoreQueryFilters()
             .Where(c => c.UserId == request.UserId)
             .ToListAsync(ct);
-        var existingKeys = existing.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var byKey = existing.ToDictionary(c => c.NormalizedName, c => c);
 
         var imported = 0;
         var restored = 0;
-        foreach (var cat in existing.Where(c => c.IsDeleted &&
-                     wanted.Any(w => string.Equals(w, c.Name, StringComparison.OrdinalIgnoreCase))))
-        { cat.Restore(); restored++; }
-        foreach (var name in wanted.Where(w => !existingKeys.Contains(w)))
+        var sort = existing.Count == 0 ? 0 : existing.Max(c => c.SortOrder);
+        foreach (var name in wanted)
         {
-            db.CustomCategories.Add(new TechStackCategory(request.UserId, name));
+            var norm = KnowledgeCategory.Normalize(name);
+            if (byKey.TryGetValue(norm, out var row))
+            {
+                if (row.IsDeleted) { row.Restore(); restored++; }
+                continue;
+            }
+            var created = new KnowledgeCategory(request.UserId, name, ++sort);
+            db.Categories.Add(created);
+            byKey[norm] = created;
             imported++;
         }
         if (imported > 0 || restored > 0)
             await db.SaveChangesAsync(ct);
 
-        var total = await db.CustomCategories.AsNoTracking()
+        var total = await db.Categories.AsNoTracking()
             .CountAsync(c => c.UserId == request.UserId, ct);
         return Result.Success(new LocalDataImportResultDto(imported, total));
     }

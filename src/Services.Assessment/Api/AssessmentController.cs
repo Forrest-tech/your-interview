@@ -72,7 +72,7 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
     }
 
     [HttpDelete("sessions/{id:guid}")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockManage)]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockAnswer)]
     public async Task<IResult> Delete(Guid id, CancellationToken ct,
         [FromHeader(Name = "If-Match")] string? ifMatch = null)
     {
@@ -517,7 +517,7 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
 
     /// <summary>删除类别;素材由数据库 SetNull 自动回"未分类",数据零丢失。</summary>
     [HttpDelete("categories/{categoryId:guid}")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockManage)]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockAnswer)]
     public async Task<IResult> DeleteCategory(Guid categoryId, CancellationToken ct,
         [FromHeader(Name = "If-Match")] string? ifMatch = null)
     {
@@ -620,7 +620,7 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
 
     /// <summary>删除一条录音(元数据软删 + 尽力删文件)。</summary>
     [HttpDelete("recordings/{id:guid}")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockManage)]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockAnswer)]
     public async Task<IResult> DeleteRecording(Guid id, CancellationToken ct,
         [FromHeader(Name = "If-Match")] string? ifMatch = null)
     {
@@ -723,7 +723,7 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
 
     /// <summary>保存 Azure Speech key / 区域(服务端保管,不进浏览器)。</summary>
     [HttpPut("speech/settings")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockManage)]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.SettingsWrite)]
     public async Task<IResult> SaveSpeechSettings([FromBody] SpeechSettingsBody body, CancellationToken ct)
     {
         var userId = currentUser.RequireUserId();

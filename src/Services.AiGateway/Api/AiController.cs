@@ -28,7 +28,7 @@ public sealed class AiController(ISender sender, ICurrentUser currentUser) : Con
 
     /// <summary>读当前用户的 LLM 配置状态(key 只回掩码)。</summary>
     [HttpGet("settings")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockRead)]
+    [Authorize]
     public async Task<IResult> GetSetting(CancellationToken ct)
     {
         var r = await sender.Send(new GetAiSettingQuery(Me), ct);
@@ -47,7 +47,7 @@ public sealed class AiController(ISender sender, ICurrentUser currentUser) : Con
 
     /// <summary>保存配置(保存前真测凭据,不通不入库)。</summary>
     [HttpPut("settings")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockManage)]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.SettingsWrite)]
     public async Task<IResult> SaveSetting([FromBody] AiSettingsBody body, CancellationToken ct)
     {
         var r = await sender.Send(new SaveAiSettingCommand(Me, body.Protocol, body.ApiKey ?? string.Empty,
@@ -57,7 +57,7 @@ public sealed class AiController(ISender sender, ICurrentUser currentUser) : Con
 
     /// <summary>删除配置。</summary>
     [HttpDelete("settings")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockManage)]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.SettingsWrite)]
     public async Task<IResult> DeleteSetting(CancellationToken ct)
     {
         var r = await sender.Send(new DeleteAiSettingCommand(Me), ct);
@@ -78,7 +78,7 @@ public sealed class AiController(ISender sender, ICurrentUser currentUser) : Con
 
     /// <summary>读当前用户的备考数据源配置(搜索密钥只回掩码)。</summary>
     [HttpGet("prep-sources/settings")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockRead)]
+    [Authorize]
     public async Task<IResult> GetPrepSourceSettings(CancellationToken ct)
     {
         var r = await sender.Send(new GetPrepSourceSettingsQuery(Me), ct);
@@ -87,7 +87,7 @@ public sealed class AiController(ISender sender, ICurrentUser currentUser) : Con
 
     /// <summary>保存备考数据源配置(开关 + 搜索服务商/密钥;密钥为空 = 不改)。</summary>
     [HttpPut("prep-sources/settings")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockManage)]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.SettingsWrite)]
     public async Task<IResult> SavePrepSourceSettings([FromBody] PrepSourceSettingsBody body, CancellationToken ct)
     {
         var r = await sender.Send(new SavePrepSourceSettingsCommand(Me,

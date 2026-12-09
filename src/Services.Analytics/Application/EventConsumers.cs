@@ -43,10 +43,6 @@ public abstract class AnalyticsConsumerBase<TEvent>(AnalyticsDbContext db,
     /// <summary>子类只实现"怎么更新读模型",幂等与台账由基类负责。</summary>
     protected abstract Task Handle(TEvent message, CancellationToken ct);
 
-    /// <summary>六维维度 key —— 与 Assessment 的 DimensionScores 一致。</summary>
-    protected static readonly string[] Dimensions =
-        ["pronunciation", "fluency", "sentenceIntegrity", "structure", "technicalDepth", "relevance"];
-
     /// <summary>
     /// Upsert 一个能力快照。
     /// 同一天同一个"维度+来源"只保留一条 —— 一天内练三次应该取最新值,
@@ -63,6 +59,17 @@ public abstract class AnalyticsConsumerBase<TEvent>(AnalyticsDbContext db,
             Db.AbilitySnapshots.Add(new AbilitySnapshot(userId, today, dimension, score, source));
         else
             existing.UpdateScore(score);
+    }
+
+    /// <summary>逐维写入,跳过 null 维度(S21:null = 未测量,不写 0)。</summary>
+    protected async Task UpsertNonNullAsync(Guid userId, string source, CancellationToken ct,
+        params (string Dimension, int? Score)[] dimensions)
+    {
+        foreach (var (dimension, score) in dimensions)
+        {
+            if (score is { } value)
+                await UpsertAbilityAsync(userId, dimension, value, source, ct);
+        }
     }
 }
 
@@ -205,20 +212,63 @@ public sealed class JobApplicationStatusChangedConsumer(AnalyticsDbContext db,
     }
 }
 
-/// <summary>面试分析完成 → 刷新能力雷达(interview 来源,真实面试的分量更重)。</summary>
+/// <summary>
+/// 面试分析完成 → interview 来源的六维能力快照(S21)。
+/// 只写非 null 维度:null = 本次没测到,不拿 0 冲淡雷达。
+/// </summary>
 public sealed class InterviewAnalysisCompletedConsumer(AnalyticsDbContext db,
     ILogger<InterviewAnalysisCompletedConsumer> logger)
     : AnalyticsConsumerBase<InterviewAnalysisCompleted>(db, logger)
 {
     protected override async Task Handle(InterviewAnalysisCompleted m, CancellationToken ct)
     {
-        // 文本模式下发音为 null:跳过,不拿"没测到"污染能力画像
-        if (m.PronunciationScore.HasValue)
-            await UpsertAbilityAsync(m.UserId, "pronunciation", m.PronunciationScore.Value, "interview", ct);
-        await UpsertAbilityAsync(m.UserId, "structure", m.StructureScore, "interview", ct);
-        await UpsertAbilityAsync(m.UserId, "fluency", m.FluencyScore, "interview", ct);
+        await UpsertNonNullAsync(m.UserId, AbilitySources.Interview, ct,
+            ("pronunciation", m.Pronunciation),
+            ("fluency", m.Fluency),
+            ("sentenceIntegrity", m.SentenceIntegrity),
+            ("structure", m.Structure),
+            ("technicalDepth", m.TechnicalDepth),
+            ("relevance", m.Relevance));
 
-        Logger.LogInformation("真实面试分析完成 Entry={Entry} 发音={P} 结构={S} 流利={F}",
-            m.InterviewSessionId, m.PronunciationScore, m.StructureScore, m.FluencyScore);
+        Logger.LogInformation("真实面试分析完成 Entry={Entry} 已写入六维中非空维度", m.InterviewEntryId);
+    }
+}
+
+/// <summary>
+/// 模拟问答评分 → mock 来源的能力快照(S21)。
+/// 文本作答(AnswerMode 非 voice)不产出口语维度(发音/流利度):它们是打字的臆测,不是测量。
+/// 未知/缺失的 AnswerMode 同样按文本处理(保守,不把猜测写进雷达)。
+/// </summary>
+public sealed class MockAnswerScoredConsumer(AnalyticsDbContext db,
+    ILogger<MockAnswerScoredConsumer> logger)
+    : AnalyticsConsumerBase<MockAnswerScored>(db, logger)
+{
+    protected override async Task Handle(MockAnswerScored m, CancellationToken ct)
+    {
+        var speakingMeasured = string.Equals(m.AnswerMode, "voice", StringComparison.OrdinalIgnoreCase);
+
+        await UpsertNonNullAsync(m.UserId, AbilitySources.Mock, ct,
+            ("pronunciation", speakingMeasured ? m.Pronunciation : null),
+            ("fluency", speakingMeasured ? m.Fluency : null),
+            ("sentenceIntegrity", m.SentenceIntegrity),
+            ("structure", m.Structure),
+            ("technicalDepth", m.TechnicalDepth),
+            ("relevance", m.Relevance));
+
+        Logger.LogDebug("模拟题评分 Session={Session} Question={Question} 口语维度{Measured}",
+            m.SessionId, m.QuestionId, speakingMeasured ? "已计入" : "跳过(文本作答)");
+    }
+}
+
+/// <summary>练习录音发音评分 → practice 来源(发音 + 流利度,S21 / M8)。</summary>
+public sealed class PracticeTakeScoredConsumer(AnalyticsDbContext db,
+    ILogger<PracticeTakeScoredConsumer> logger)
+    : AnalyticsConsumerBase<PracticeTakeScored>(db, logger)
+{
+    protected override async Task Handle(PracticeTakeScored m, CancellationToken ct)
+    {
+        await UpsertNonNullAsync(m.UserId, AbilitySources.Practice, ct,
+            ("pronunciation", m.Pronunciation),
+            ("fluency", m.Fluency));
     }
 }

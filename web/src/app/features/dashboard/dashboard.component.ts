@@ -12,7 +12,7 @@ import { InterviewsApiService } from '../../core/api/interviews-api.service';
 import { AnalyticsApiService } from '../../core/api/analytics-api.service';
 import { ActionCenter, Application, ApplicationStatus, Dashboard, UpcomingRound } from '../../core/models/api.models';
 import { PIPELINE_STAGES, PIPELINE_VERDICT } from '../../core/models/pipeline-stages';
-import { weakestRadarPoints } from '../../core/models/radar.helpers';
+import { weakestRadarBySource } from '../../core/models/radar.helpers';
 import {
   dimensionLabel, localizeInsight, roundFormatLabel, stageLabel
 } from '../../core/i18n/localized-messages.helpers';
@@ -68,7 +68,14 @@ export class DashboardComponent implements OnInit {
   readonly upcomingRounds = signal<UpcomingRound[]>([]);
 
   /** REQ-08:无 scored 数据时为空——雷达面板走 dash.noAnalysis 空态,行动中心不出弱项卡。 */
-  readonly weakest = computed(() => weakestRadarPoints(this.dashboard()?.radar ?? []));
+  readonly weakestPick = computed(() => weakestRadarBySource(this.dashboard()?.radar?.sources));
+  /** S21:弱项取真实面试优先、其次模拟;这里返回取值来源。 */
+  readonly weakest = computed(() => this.weakestPick().points);
+  /** S21:副标题命名来源,例如「来自真实面试」。无来源时为 null。 */
+  readonly weakestSubtitleKey = computed(() => {
+    const src = this.weakestPick().source;
+    return src ? `analytics.weakFrom.${src}` : null;
+  });
 
   /** FUN-07(票35):insight 后端只回 Code+Params,这里本地化为当前语言文案。 */
   private readonly insightText = computed(() =>

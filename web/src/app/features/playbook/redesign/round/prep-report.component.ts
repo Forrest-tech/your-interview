@@ -44,43 +44,6 @@ import { ExportBlock, ExportDoc } from '../export/export-doc';
       @if (notice() && noticeIsError()) { <p class="notice warn">{{ notice() }}</p> }
       @if (tts.error()) { <p class="notice warn">{{ tts.error() }}</p> }
 
-      <!-- 票159：Prep 两框删除，换为读回区——显示本轮当前备考输入资产原文；
-           读回与材料列表是同一资产（编辑/删除都在统一入口与材料列表完成）。 -->
-      <!-- 票198：@if 外移到 readback 包裹层，隐藏时空 div 不渲染（原空 div 的 margin-top:14px 是页头与正文间空白带的一部分）。 -->
-      @if (!hidePrepInputs) {
-      <div class="readback">
-        <div class="rb-block">
-          <div class="rb-head">
-            <span class="rb-title">{{ t('pb.v2.p.inputExpTitle') }}</span>
-            @if (expAsset(); as ea) {
-              <button mat-stroked-button [disabled]="!expLoaded()" (click)="editInput.emit({ purpose: 'experiences', assetId: ea.id, text: expText() })">{{ t('pb.v2.p.editInput') }}</button>
-            } @else {
-              <button mat-stroked-button (click)="editInput.emit({ purpose: 'experiences', assetId: null, text: '' })">{{ t('pb.v2.p.addInput') }}</button>
-            }
-          </div>
-          @if (expAsset()) {
-            <pre class="rb-text">{{ expLoaded() ? expText() : t('pb.v2.d.loading') }}</pre>
-          } @else {
-            <p class="rb-empty">{{ t('pb.v2.p.noInputExp') }}</p>
-          }
-        </div>
-        <div class="rb-block">
-          <div class="rb-head">
-            <span class="rb-title">{{ t('pb.v2.p.inputResumeTitle') }}</span>
-            @if (resumeAsset(); as ra) {
-              <button mat-stroked-button [disabled]="!resumeLoaded()" (click)="editInput.emit({ purpose: 'resume', assetId: ra.id, text: resumeText() })">{{ t('pb.v2.p.editInput') }}</button>
-            } @else {
-              <button mat-stroked-button (click)="editInput.emit({ purpose: 'resume', assetId: null, text: '' })">{{ t('pb.v2.p.addInput') }}</button>
-            }
-          </div>
-          @if (resumeAsset()) {
-            <pre class="rb-text">{{ resumeLoaded() ? resumeText() : t('pb.v2.d.loading') }}</pre>
-          } @else {
-            <p class="rb-empty">{{ t('pb.v2.p.noInputResume') }}</p>
-          }
-        </div>
-      </div>
-      }
         <div class="prep-body">
           <nav class="toc">
             @for (s of displayReport()!.sections; track s.id) {
@@ -275,7 +238,6 @@ import { ExportBlock, ExportDoc } from '../export/export-doc';
     .notice { font-size: 13px; color: var(--yi-text-muted, #475569); }
     .notice.warn { color: #dc2626; }
     /* 票159 读回区：两块输入原文 + 生成口径提示；窄屏自动单列（父级 pv-grid 模式复用）。 */
-    .readback { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; margin-bottom: 12px; max-width: 720px; } /* 票198：下边距承接原 prep-body 上边距 12px，hidePrepInputs 恢复显示时间距不变。 */
     .rb-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
     .rb-title { font-size: 14px; font-weight: 600; }
     .rb-text { font-size: 14px; line-height: 1.6; white-space: pre-wrap; word-break: break-word;
@@ -343,8 +305,6 @@ export class PrepReportComponent {
   @Output() readonly editInput = new EventEmitter<{ purpose: 'experiences' | 'resume'; assetId: string | null; text: string }>();
   /** 票159：生成请求已被消费（父级据此清零，避免切页签回来时重复触发）。 */
   @Output() readonly generateConsumed = new EventEmitter<void>();
-  /** 票174：Prep 页两读回区块暂隐藏（隐藏不是删除：资产、生成取用逻辑、统一入口、i18n 键一律保留；恢复时改回 false 即一处恢复）。 */
-  readonly hidePrepInputs = true;
 
   private readonly api = inject(PlaybookV2Api);
   private readonly snack = inject(MatSnackBar);

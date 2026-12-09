@@ -167,25 +167,6 @@ export function toActivityEntries(map: ReviewActivityMap): ReviewActivityDto[] {
   return Object.keys(map).sort().map((date) => ({ date, count: map[date] }));
 }
 
-/** 后端复习列表 → 前端映射(逐字回填,不做任何日期换算)。 */
-export function toActivityMap(rows: ReviewActivityDto[]): ReviewActivityMap {
-  const result: ReviewActivityMap = {};
-  for (const r of rows ?? []) {
-    if (r && isValidLocalDateKey(r.date) && typeof r.count === 'number' && r.count > 0) {
-      result[r.date] = r.count;
-    }
-  }
-  return result;
-}
-
-/**
- * 热力图档位 —— 与改前 computed 的阈值逐字一致(呈现规则不变):
- * 0 次 → 0;1-2 → 1;3-5 → 2;6-9 → 3;≥10 → 4。未来日期的 -1 由组件处理。
- */
-export function heatmapLevel(count: number): number {
-  return count === 0 ? 0 : count < 3 ? 1 : count < 6 ? 2 : count < 10 ? 3 : 4;
-}
-
 // ---------- 票84:删分类后的本地同步(纯映射,与服务端 DeleteTopic 同语义) ----------
 
 /**

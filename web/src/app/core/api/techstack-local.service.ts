@@ -4,9 +4,9 @@ import { Observable, Subject, catchError, forkJoin, map, of, switchMap, tap, thr
 import { ApiClient } from './api-client';
 import { AuthService } from '../auth/auth.service';
 import {
-  CustomCategoryDto, EnsureState, ReviewActivityDto, ReviewActivityMap,
-  localDateKey, parseCustomCategories, parseReviewActivity, shouldAttemptImport,
-  shouldEnsureLoad, toActivityEntries, toActivityMap, validateCategoryName,
+  CustomCategoryDto, EnsureState, ReviewActivityMap,
+  parseCustomCategories, parseReviewActivity, shouldAttemptImport,
+  shouldEnsureLoad, toActivityEntries, validateCategoryName,
 } from './techstack-local.helpers';
 
 interface ImportResult { imported: number; total: number }
@@ -18,7 +18,7 @@ interface ImportResult { imported: number; total: number }
  * 此前两类数据只存 localStorage:自定义空分类(ts.customCategories)与
  * 复习活动(ts.reviewActivity,本地日期 → 次数)。现在:
  *   - 真源 = Knowledge 后端(tech_stack_categories / review_activities 表),
- *     本服务两个信号是全应用各一份(Tech Stack 页与分类弹窗共用);
+ *     本服务的分类信号是全应用唯一一份(Tech Stack 页与分类弹窗共用);
  *   - 首次加载一次性导入本地存量:导入成功后打标(ts.localData.imported.*),
  *     后续不再重复发起;后端导入本身幂等(分类按名去重、复习同日取 max),
  *     双保险 —— 标记丢失也不会产生重复/虚增;
@@ -49,8 +49,6 @@ export class TechStackLocalService {
 
   /** 全应用唯一一份自定义分类状态(名字列表,录入序)。 */
   readonly customCategories = signal<string[]>([]);
-  /** 全应用唯一一份复习活动状态(本地日期串 → 次数)。 */
-  readonly reviewActivity = signal<ReviewActivityMap>({});
 
   /**
    * 票84:分类删除成功事件(被删名)。分类管理器在删除落服务端后发出,
@@ -105,29 +103,24 @@ export class TechStackLocalService {
     this.state = 'loading';
     const runUserId = uid;
 
-    forkJoin({
-      cats: this.api.get<CustomCategoryDto[]>('/api/knowledge/custom-categories')
-        .pipe(catchError(() => of(null))),
-      acts: this.api.get<ReviewActivityDto[]>('/api/knowledge/review-activity')
-        .pipe(catchError(() => of(null))),
-    }).subscribe(({ cats, acts }) => {
-      if (cats === null || acts === null) {
-        // 后端不可达:回落本地旧数据展示,但不闩锁(下次进页面重试导入)
-        this.customCategories.set(this.readLocalCategories());
-        this.reviewActivity.set(this.readLocalActivity());
-        this.settle(runUserId, false);
-        return;
-      }
-      forkJoin({
-        catsRes: this.importCategoriesIfNeeded((cats ?? []).map((c) => c.name), runUserId !== null),
-        actRes: this.importActivityIfNeeded(toActivityMap(acts ?? []), runUserId !== null),
-      }).subscribe(({ catsRes, actRes }) => {
-        this.customCategories.set(catsRes.names);
-        this.reviewActivity.set(actRes.map);
-        // 部分成功同理:失败的那类下次只重试它自己(成功类已打标不再重发)
-        this.settle(runUserId, catsRes.complete && actRes.complete);
+    this.api.get<CustomCategoryDto[]>('/api/knowledge/custom-categories')
+      .pipe(catchError(() => of(null)))
+      .subscribe((cats) => {
+        if (cats === null) {
+          // 后端不可达:回落本地旧分类展示,但不闩锁(下次进页面重试导入)
+          this.customCategories.set(this.readLocalCategories());
+          this.settle(runUserId, false);
+          return;
+        }
+        forkJoin({
+          catsRes: this.importCategoriesIfNeeded(cats.map((c) => c.name), runUserId !== null),
+          actComplete: this.importActivityIfNeeded(runUserId !== null),
+        }).subscribe(({ catsRes, actComplete }) => {
+          this.customCategories.set(catsRes.names);
+          // 部分成功同理:失败的那类下次只重试它自己(成功类已打标不再重发)
+          this.settle(runUserId, catsRes.complete && actComplete);
+        });
       });
-    });
   }
 
   /** 本轮结束结算:完整且仍是同一用户才闩锁 loaded,否则回 idle 待重试。 */
@@ -239,14 +232,13 @@ export class TechStackLocalService {
     );
   }
 
-  private importActivityIfNeeded(
-    serverMap: ReviewActivityMap, authenticated: boolean
-  ): Observable<{ map: ReviewActivityMap; complete: boolean }> {
+  /** 复习活动只导入不回读(无页面消费该数据);返回本类是否完整结束。 */
+  private importActivityIfNeeded(authenticated: boolean): Observable<boolean> {
     const local = this.readLocalActivity();
     if (!shouldAttemptImport(authenticated,
       this.isImported(TechStackLocalService.ACTIVITY_IMPORTED_KEY),
       Object.keys(local).length)) {
-      return of({ map: serverMap, complete: true });
+      return of(true);
     }
     let landed = false;
     return this.api.post<ImportResult>('/api/knowledge/review-activity/import', {
@@ -256,9 +248,8 @@ export class TechStackLocalService {
         landed = true;
         this.markImported(TechStackLocalService.ACTIVITY_IMPORTED_KEY);
       }),
-      switchMap(() => this.api.get<ReviewActivityDto[]>('/api/knowledge/review-activity')),
-      map((rows) => ({ map: toActivityMap(rows ?? []), complete: true })),
-      catchError(() => of({ map: serverMap, complete: landed })),
+      map(() => true),
+      catchError(() => of(landed)),
     );
   }
 
@@ -266,12 +257,6 @@ export class TechStackLocalService {
     this.api.get<CustomCategoryDto[]>('/api/knowledge/custom-categories')
       .pipe(catchError(() => of([] as CustomCategoryDto[])))
       .subscribe((rows) => this.customCategories.set((rows ?? []).map((c) => c.name)));
-  }
-
-  private reloadActivity(): void {
-    this.api.get<ReviewActivityDto[]>('/api/knowledge/review-activity')
-      .pipe(catchError(() => of([] as ReviewActivityDto[])))
-      .subscribe((rows) => this.reviewActivity.set(toActivityMap(rows ?? [])));
   }
 
   private readLocalCategories(): string[] {

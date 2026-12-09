@@ -1,5 +1,7 @@
+using System.Globalization;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using YourInterview.Services.Knowledge.Domain;
 using YourInterview.Services.Knowledge.Application;
 using YourInterview.Services.Knowledge.Infrastructure.Persistence;
 using Xunit;
@@ -50,6 +52,21 @@ public sealed class TechStackLocalDataTests : IAsyncLifetime
     {
         var opts = new DbContextOptionsBuilder<KnowledgeDbContext>().UseNpgsql(Cs).Options;
         return new KnowledgeDbContext(opts, new TestCurrentUser(currentUser));
+    }
+
+    private static async Task SeedActivityAsync(KnowledgeDbContext db, Guid user, string date, int count)
+    {
+        db.ReviewActivities.Add(new ReviewActivityDay(user,
+            DateOnly.ParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture), count));
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<List<ReviewActivityDto>> ReadActivityAsync(KnowledgeDbContext db, Guid user)
+    {
+        var rows = await db.ReviewActivities.IgnoreQueryFilters()
+            .Where(a => a.UserId == user).OrderBy(a => a.Date).ToListAsync();
+        return rows.Select(a => new ReviewActivityDto(
+            a.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), a.Count)).ToList();
     }
 
     // ---------- 纯规则:本地日期解析 ----------
@@ -183,19 +200,6 @@ public sealed class TechStackLocalDataTests : IAsyncLifetime
 
     // ---------- DB:复习记录 / 累加 / 导入合并 ----------
 
-    [Fact] // 功能:record 同日累加、跨日分开,返回当天计数
-    public async Task Record_IncrementsSameDay()
-    {
-        if (!_available) return;
-        var handler = new RecordReviewActivityCommandHandler(_db);
-        var r1 = await handler.Handle(new RecordReviewActivityCommand(Owner, "2026-10-22"), default);
-        r1.Value.Should().Be(new ReviewActivityDto("2026-10-22", 1));
-        var r2 = await handler.Handle(new RecordReviewActivityCommand(Owner, "2026-10-22"), default);
-        r2.Value.Should().Be(new ReviewActivityDto("2026-10-22", 2));
-        var r3 = await handler.Handle(new RecordReviewActivityCommand(Owner, "2026-10-23"), default);
-        r3.Value.Should().Be(new ReviewActivityDto("2026-10-23", 1));
-    }
-
     [Fact] // 功能 + 对账:导入逐字保真、重复导入 {0,total} 且计数不虚增(max 口径)
     public async Task ImportActivity_VerbatimAndIdempotent()
     {
@@ -210,8 +214,7 @@ public sealed class TechStackLocalDataTests : IAsyncLifetime
         var r2 = await handler.Handle(new ImportReviewActivityCommand(Owner, entries), default);
         r2.Value.Should().Be(new LocalDataImportResultDto(0, 2));
 
-        var rows = (await new GetReviewActivityQueryHandler(_db)
-            .Handle(new GetReviewActivityQuery(Owner), default)).Value;
+        var rows = await ReadActivityAsync(_db, Owner);
         rows.Should().Contain(new ReviewActivityDto("2026-10-20", 3));
         rows.Should().Contain(new ReviewActivityDto("2026-10-21", 12));
     }
@@ -220,23 +223,19 @@ public sealed class TechStackLocalDataTests : IAsyncLifetime
     public async Task ImportActivity_MaxMergeOnlyRaises()
     {
         if (!_available) return;
-        var record = new RecordReviewActivityCommandHandler(_db);
-        await record.Handle(new RecordReviewActivityCommand(Owner, "2026-09-30"), default);
-        await record.Handle(new RecordReviewActivityCommand(Owner, "2026-09-30"), default);
+        await SeedActivityAsync(_db, Owner, "2026-09-30", 2);
 
         var handler = new ImportReviewActivityCommandHandler(_db);
         var lower = await handler.Handle(new ImportReviewActivityCommand(Owner,
             [new ReviewActivityImportItem("2026-09-30", 1)]), default);
         lower.Value.Imported.Should().Be(0);
-        var rows = (await new GetReviewActivityQueryHandler(_db)
-            .Handle(new GetReviewActivityQuery(Owner), default)).Value;
+        var rows = await ReadActivityAsync(_db, Owner);
         rows.Single(a => a.Date == "2026-09-30").Count.Should().Be(2);
 
         var higher = await handler.Handle(new ImportReviewActivityCommand(Owner,
             [new ReviewActivityImportItem("2026-09-30", 9)]), default);
         higher.Value.Imported.Should().Be(0);
-        rows = (await new GetReviewActivityQueryHandler(_db)
-            .Handle(new GetReviewActivityQuery(Owner), default)).Value;
+        rows = await ReadActivityAsync(_db, Owner);
         rows.Single(a => a.Date == "2026-09-30").Count.Should().Be(9);
     }
 
@@ -244,35 +243,23 @@ public sealed class TechStackLocalDataTests : IAsyncLifetime
     public async Task Activity_CrossUserIsolated()
     {
         if (!_available) return;
-        await new RecordReviewActivityCommandHandler(_db)
-            .Handle(new RecordReviewActivityCommand(Owner, "2026-08-15"), default);
+        await SeedActivityAsync(_db, Owner, "2026-08-15", 1);
         await using var otherDb = NewDb(Other);
-        var otherRows = (await new GetReviewActivityQueryHandler(otherDb)
-            .Handle(new GetReviewActivityQuery(Other), default)).Value;
-        otherRows.Should().BeEmpty();
-        var otherRecord = await new RecordReviewActivityCommandHandler(otherDb)
-            .Handle(new RecordReviewActivityCommand(Other, "2026-08-15"), default);
-        otherRecord.Value.Count.Should().Be(1); // 他人自己的第一条,不受我方影响
+        (await ReadActivityAsync(otherDb, Other)).Should().BeEmpty(); // 他人读不到我的记录
+        await SeedActivityAsync(otherDb, Other, "2026-08-15", 1);
+        (await ReadActivityAsync(otherDb, Other)).Should().ContainSingle(a => a.Count == 1);
     }
 
     [Fact] // boundary: 空账号(Guid.Empty)——record 只落 Guid.Empty 名下,不串入真实账号(票81 补特征测试;后端逻辑未改)
-    public async Task Record_EmptyUserId_IsolatedBucket()
+    public async Task Activity_EmptyUserId_IsolatedBucket()
     {
         if (!_available) return;
         var emptyDb = NewDb(Guid.Empty);
         try
         {
-            var r = await new RecordReviewActivityCommandHandler(emptyDb)
-                .Handle(new RecordReviewActivityCommand(Guid.Empty, "2026-07-04"), default);
-            r.Value.Should().Be(new ReviewActivityDto("2026-07-04", 1));
-
-            var emptyRows = (await new GetReviewActivityQueryHandler(emptyDb)
-                .Handle(new GetReviewActivityQuery(Guid.Empty), default)).Value;
-            emptyRows.Should().Contain(new ReviewActivityDto("2026-07-04", 1));
-
-            var ownerRows = (await new GetReviewActivityQueryHandler(_db)
-                .Handle(new GetReviewActivityQuery(Owner), default)).Value;
-            ownerRows.Should().NotContain(a => a.Date == "2026-07-04");
+            await SeedActivityAsync(emptyDb, Guid.Empty, "2026-07-04", 1);
+            (await ReadActivityAsync(emptyDb, Guid.Empty)).Should().Contain(new ReviewActivityDto("2026-07-04", 1));
+            (await ReadActivityAsync(_db, Owner)).Should().NotContain(a => a.Date == "2026-07-04");
         }
         finally
         {

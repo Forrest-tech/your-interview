@@ -73,8 +73,8 @@
 | 票号 | Slice | 标题 | 优先级 | 依赖 | 状态 |
 |---|---|---|---|---|---|
 | 176 | S00 | Baseline and governance | P0 | – | PUSHED（`ad9b6c5`，CI 48091837446 全绿；未满足的 Done-when 项见计划 §6） |
-| 177 | S01 | Gateway auth, rate limits, 404 | P0 | S00 | TODO |
-| 178 | S02 | Own-data permissions | P0 | S00 | TODO |
+| 177 | S01 | Gateway auth, rate limits, 404 | P0 | S00 | PUSHED |
+| 178 | S02 | Own-data permissions | P0 | S00 | PUSHED |
 | 179 | S03 | Encrypted credential vault | P0 | S02 | TODO |
 | 180 | S04 | Worker uses the user's Speech key | P0 | S03 | TODO |
 | 181 | S05 | Email platform + verification | P0 | S01 | TODO |
@@ -89,15 +89,15 @@
 | 190 | S14 | Calendar by month | P2 | S12 | TODO |
 | 191 | S15 | Email reminders | P2 | S05, S14 | TODO |
 | 192 | S16 | Tracker prefs, stale, favorites (73) | P2 | S00 | TODO |
-| 193 | S17 | Resume server-first | P1 | – | TODO |
-| 194 | S18 | Remove hidden/dead parts | P3 | – | TODO |
-| 195 | S19 | Tech Stack category entity | P2 | S18 | TODO |
+| 193 | S17 | Resume server-first | P1 | – | PUSHED |
+| 194 | S18 | Remove hidden/dead parts | P3 | – | PUSHED |
+| 195 | S19 | Tech Stack category entity | P2 | S18 | DOING |
 | 196 | S20 | Weak-question suggestions | P2 | S03, S19 | TODO |
 | 197 | S21 | Ability events + radar per source | P1 | S00 | TODO |
 | 198 | S22 | Funnel + mastery aggregation | P2 | S21 | TODO |
 | 199 | S23 | Mock honest scoring + voice | P1 | S03, S21 | TODO |
 | 200 | S24 | Mock context per mode | P2 | S23, S16 | TODO |
-| 201 | S25 | Dictionary audio credits | P0 | – | TODO |
+| 201 | S25 | Dictionary audio credits | P0 | – | PUSHED |
 | 202 | S26 | Legal public, privacy, CORS | P0 | S08, S09 | TODO |
 | 203 | S27 | OCR for Resume/Tracker/Tech Stack | P2 | S01 | TODO |
 | 204 | S28 | One API client per area | P3 | S18 | TODO |
@@ -1032,3 +1032,9 @@
 - **票 311b1 实现完成（时间线节点模型纯函数，2026-11-14，执行者 Claude）** — 新增 `web/src/app/features/playbook/redesign/round/mail-timeline.helpers.ts` 与同目录 spec。`timelineMailOf` 邮件判定/日期与 materials-list `isEmailAsset`/`displayDate` 同口径；`buildMailTimeline(assets, rounds)` 归属一律走 311a `attributeEmails`：每轮一个节点（含零邮件轮次），`sortRoundsByDate` 序、展示编号；未指派节点仅在有未指派邮件时出现、排最后；节点内日期正序、同日保持输入原序（不编造时刻）；记录日期跨度、每封归属依据（供 311b2 小标签）与 needsReview；`defaultOpenKey` = 最后一个轮次节点（决策 4）。无调用方、无界面、无后端改动。验证（Windows 10 / Node v20.20.2）：新 spec 17/17（连续 3 轮；性能例计时前预热一次，阈值 200ms 不放宽——冷启动单次曾抖到 233ms）；全量 Jest 66 套件 / 1158/1158（= 65/1141 + 1/17）；tsc --noEmit 0；check-templates 30/30；mail-html 门禁 OK；ng build 成功。后端零改动，后端套件未跑。状态：~~PUSHED~~ → **VERIFIED（2026-11-15）**：PR #8（提交 `082fd78`）CI 三项全绿（Frontend 内 Jest 实跑含本 spec），合并提交 `0d0fa85`，`git ls-remote` 确认 `refs/heads/develop-new-features` = `0d0fa85`。
 - **票 316 实现完成（ECDICT 载入栈溢出，2026-11-15，执行者 Claude，用户授权"所有问题自行修复"）** — 现象：Windows 本机 Assessment 服务启动即 `Stack overflow` 进程崩溃，Assessment 测试宿主同样崩溃（票 311a 本机复验时发现，CI 在 Linux 上绿）。根因：`OpenLayerStore.LoadEcdict` 在逐行循环内 `stackalloc Range[8]`；stackalloc 内存到方法返回才释放，91,599 行累积约 5.6 MB，超过 Windows 默认 1 MB 线程栈（`Load` 用 LongRunning 专用线程，默认栈）；Linux 默认 8 MB 侥幸未触发，但行数增长到约 13 万行时 Linux 同样会崩。修复：`stackalloc` 移到循环外复用（每行只读本行写入的 cols，语义不变），一处改动。新增回归测试 `DictionaryLoadStackTests`（合成 20 万行 ≈ 12.8 MB 旧占用，两个平台都会崩）：**修复前实测** `Test host process crashed : Stack overflow`，修复后 1/1 通过，并断言 20 万词条、归一表 10 万条完整。验证（Windows 10 / .NET SDK 8.0.428）：Assessment 全量（CI 同口径排除 StartupBudget）553/553；StartupBudget 隔离单跑 1/1（此前在 Windows 上崩溃，从未跑通）；本机原生起服务，Assessment 不再需要 `DOTNET_DefaultStackSize` 也能启动。前端零改动。状态：~~PUSHED~~ → **VERIFIED（2026-11-15）**：PR #9（提交 `c16da28`）CI 三项全绿（Linux 上新回归测试同样通过），合并提交 `99a7b04`，`git ls-remote` 确认 `refs/heads/develop-new-features` = `99a7b04`。
 - **票 317 实现完成（Windows / 非 UTC 时区下的后端测试与提醒写库，2026-11-15，执行者 Claude，用户授权"所有问题自行修复"）** — 背景：票 311a 本机复验记录的 Windows 专属失败（Interviews 15、BuildingBlocks 17）此前归为"环境问题"，细查后分三类处理：① **产品缺陷（Interviews 15 例）**：`ReminderSchedule` 按服务器本地时区给出带本地 offset 的时刻（设计如此），`RoundReminder` 原样保存，Npgsql 写 timestamptz 只接受 offset 0 → 服务器时区非 UTC 时（Windows 开发机、本机原生运行）保存轮次/同步提醒即抛 `ArgumentException`；CI 与容器是 UTC 所以从未暴露。修复：`RoundReminder` 构造与 `Reschedule` 一律 `ToUniversalTime()` 保存（同一时刻、只换表示；DateTimeOffset 比较按时刻，同步对账不变）；`ReminderSchedule` 不动，墙钟口径与其单测保持原样。② **测试写死 Unix 路径（BuildingBlocks 17 例）**：`Root` 改为 `Path.GetFullPath("/data/interviews")`、临时目录改 `Path.GetTempPath()`、一处 `/data/assessment` 期望同样取全路径——Linux 上取值不变，Windows 上与被测 `GetFullPath` 口径一致；断言本身不放宽。③ **偶发计时失败（`Provider_Pacing_SpacesMeteredCalls`）**：冷启动（HttpClient 管线/JSON 首次 JIT）发生在节流打点之后、请求到桩之前，慢机上吃掉近 100 ms；用另一实例先走一遍冷路径再计时，150 ms 阈值不变。验证（Windows 10，系统时区 EST）：Interviews 575/575 连续 2 轮（修复前 559–560/575）；BuildingBlocks 230/230（修复前 213/230）。至此 Windows 本机 7 个后端测试项目无已知失败。状态：~~PUSHED~~ → **VERIFIED（2026-11-15）**：PR #10（提交 `a55355b`）CI 三项全绿（Linux/UTC 下改后测试同样通过），合并提交 `720b73a`，`git ls-remote` 确认 `refs/heads/develop-new-features` = `720b73a`；本机活体：Eastern 时区下经网关新建带排期轮次，提醒写库成功（RemindAt 以 UTC 保存、时刻正确），此前同一路径抛异常。
+
+---
+
+## module-review 进度同步（2026-12-09）
+
+`docs/plans/2026-12-module-review/PLAN.md` §5 与本台账同步：已合并且 CI 绿的切片标 PUSHED，S19 为 DOING（后端已合并并经独立验证，前端未做）。核验报告中的未决项（S18 其余 `hide*` 旗标、行数基线、i18n；S19 前端、Playwright、真库合并报告）未在本次关单，见各 evidence 文件。

@@ -37,9 +37,9 @@ public sealed class TechStackLocalDataTests : IAsyncLifetime
     {
         if (_available)
         {
-            var cats = await _db.CustomCategories.IgnoreQueryFilters()
+            var cats = await _db.Categories.IgnoreQueryFilters()
                 .Where(c => c.UserId == Owner || c.UserId == Other).ToListAsync();
-            _db.CustomCategories.RemoveRange(cats);
+            _db.Categories.RemoveRange(cats);
             var acts = await _db.ReviewActivities.IgnoreQueryFilters()
                 .Where(a => a.UserId == Owner || a.UserId == Other).ToListAsync();
             _db.ReviewActivities.RemoveRange(acts);
@@ -181,7 +181,7 @@ public sealed class TechStackLocalDataTests : IAsyncLifetime
 
         // 重加恢复:仍只有一行(含软删视角)
         (await add.Handle(new AddCustomCategoryCommand(Owner, "Solo"), default)).IsSuccess.Should().BeTrue();
-        var all = await _db.CustomCategories.IgnoreQueryFilters()
+        var all = await _db.Categories.IgnoreQueryFilters()
             .Where(c => c.UserId == Owner && c.Name == "Solo").ToListAsync();
         all.Should().ContainSingle().Which.IsDeleted.Should().BeFalse();
     }

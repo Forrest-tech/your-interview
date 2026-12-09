@@ -36,9 +36,9 @@ public sealed class TechStackLocalDataRaceTests : IAsyncLifetime
     {
         if (_available)
         {
-            var cats = await _db.CustomCategories.IgnoreQueryFilters()
+            var cats = await _db.Categories.IgnoreQueryFilters()
                 .Where(c => c.UserId == _user).ToListAsync();
-            _db.CustomCategories.RemoveRange(cats);
+            _db.Categories.RemoveRange(cats);
             await _db.SaveChangesAsync();
         }
         await _db.DisposeAsync();
@@ -92,7 +92,7 @@ public sealed class TechStackLocalDataRaceTests : IAsyncLifetime
         var results = await Task.WhenAll(t1, t2);
         results.Should().OnlyContain(r => r.IsSuccess);
 
-        var rows = await _db.CustomCategories.IgnoreQueryFilters()
+        var rows = await _db.Categories.IgnoreQueryFilters()
             .Where(c => c.UserId == _user && c.Name == "RaceSame").ToListAsync();
         rows.Should().ContainSingle().Which.IsDeleted.Should().BeFalse();
     }
@@ -108,7 +108,7 @@ public sealed class TechStackLocalDataRaceTests : IAsyncLifetime
             .Handle(new AddCustomCategoryCommand(_user, "RaceB"), default);
         var results = await Task.WhenAll(t1, t2);
         results.Should().OnlyContain(r => r.IsSuccess);
-        var rows = await _db.CustomCategories.IgnoreQueryFilters()
+        var rows = await _db.Categories.IgnoreQueryFilters()
             .Where(c => c.UserId == _user && (c.Name == "RaceA" || c.Name == "RaceB")).ToListAsync();
         rows.Should().HaveCount(2);
     }
@@ -130,7 +130,7 @@ public sealed class TechStackLocalDataRaceTests : IAsyncLifetime
             gate.SetResult();
             var results = await Task.WhenAll(tasks);
             results.Should().OnlyContain(r => r.IsSuccess);
-            var rows = await _db.CustomCategories.IgnoreQueryFilters()
+            var rows = await _db.Categories.IgnoreQueryFilters()
                 .Where(c => c.UserId == _user && c.Name == "RaceFour").ToListAsync();
             rows.Should().ContainSingle().Which.IsDeleted.Should().BeFalse();
         }
@@ -150,7 +150,7 @@ public sealed class TechStackLocalDataRaceTests : IAsyncLifetime
         var add = new AddCustomCategoryCommandHandler(_db);
         (await add.Handle(new AddCustomCategoryCommand(_user, "SeqCase"), default)).IsSuccess.Should().BeTrue();
         (await add.Handle(new AddCustomCategoryCommand(_user, "SEQCASE"), default)).IsSuccess.Should().BeTrue();
-        var rows = await _db.CustomCategories.IgnoreQueryFilters()
+        var rows = await _db.Categories.IgnoreQueryFilters()
             .Where(c => c.UserId == _user && c.Name.ToLower() == "seqcase").ToListAsync();
         rows.Should().ContainSingle();
     }
@@ -173,7 +173,7 @@ public sealed class TechStackLocalDataRaceTests : IAsyncLifetime
             gate.SetResult();
             var results = await Task.WhenAll(tasks);
             results.Should().OnlyContain(r => r.IsSuccess);
-            var rows = await _db.CustomCategories.IgnoreQueryFilters()
+            var rows = await _db.Categories.IgnoreQueryFilters()
                 .Where(c => c.UserId == _user && c.Name.ToLower() == "racecase").ToListAsync();
             rows.Should().ContainSingle().Which.IsDeleted.Should().BeFalse();
         }
@@ -199,7 +199,7 @@ public sealed class TechStackLocalDataRaceTests : IAsyncLifetime
             .Handle(new AddCustomCategoryCommand(_user, "RaceRevive"), default);
         var results = await Task.WhenAll(t1, t2);
         results.Should().OnlyContain(r => r.IsSuccess);
-        var rows = await _db.CustomCategories.IgnoreQueryFilters()
+        var rows = await _db.Categories.IgnoreQueryFilters()
             .Where(c => c.UserId == _user && c.Name == "RaceRevive").ToListAsync();
         rows.Should().ContainSingle().Which.IsDeleted.Should().BeFalse();
     }

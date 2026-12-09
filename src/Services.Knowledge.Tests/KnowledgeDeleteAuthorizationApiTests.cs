@@ -114,10 +114,19 @@ public sealed class KnowledgeDeleteAuthorizationApiTests : IAsyncLifetime
     private async Task<KnowledgeItem> SeedEntryAsync(Guid userId)
     {
         var e = new KnowledgeItem("S02-" + Guid.NewGuid().ToString("N")[..8], "C#", "什么是 record？", userId: userId);
-        _db.Items.Add(e);
+        await AddItemAsync(e);
         await _db.SaveChangesAsync();
         _db.ChangeTracker.Clear();
         return e;
+    }
+
+
+    /// <summary>S19:卡片必须挂分类才能落库;测试直接造卡时经 KnowledgeCategoryOps 解析分类。</summary>
+    private async Task AddItemAsync(KnowledgeItem item)
+    {
+        var cat = await KnowledgeCategoryOps.ResolveAsync(_db, item.UserId, item.Topic, default);
+        KnowledgeCategoryOps.Assign(item, cat);
+        _db.Items.Add(item);
     }
 
     private static string Token(Guid sub, params string[] permissions)

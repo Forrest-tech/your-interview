@@ -51,6 +51,15 @@ public sealed class Ticket91PublishPointTests : IAsyncLifetime
         await _db.DisposeAsync();
     }
 
+
+    /// <summary>S19:卡片必须挂分类才能落库;测试直接造卡时经 KnowledgeCategoryOps 解析分类。</summary>
+    private async Task AddItemAsync(KnowledgeItem item)
+    {
+        var cat = await KnowledgeCategoryOps.ResolveAsync(_db, item.UserId, item.Topic, default);
+        KnowledgeCategoryOps.Assign(item, cat);
+        _db.Items.Add(item);
+    }
+
     private static KnowledgeDbContext NewDb()
     {
         var opts = new DbContextOptionsBuilder<KnowledgeDbContext>().UseNpgsql(Cs).Options;
@@ -216,7 +225,7 @@ public sealed class Ticket91PublishPointTests : IAsyncLifetime
     {
         if (!_available) return;
         var item = new KnowledgeItem("t91-pub", "T91Topic", "q", userId: Owner);
-        _db.Items.Add(item);
+        await AddItemAsync(item);
         await _db.SaveChangesAsync();
         item.PromoteMastery(MasteryLevel.Mastered);
         await _db.SaveChangesAsync();
@@ -246,7 +255,7 @@ public sealed class Ticket91PublishPointTests : IAsyncLifetime
     {
         if (!_available) return;
         var item = new KnowledgeItem("t91-pub-del", "T91Topic", "q", userId: Owner);
-        _db.Items.Add(item);
+        await AddItemAsync(item);
         await _db.SaveChangesAsync();
         item.PromoteMastery(MasteryLevel.Familiar);
         item.MarkDeleted();

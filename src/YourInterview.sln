@@ -43,6 +43,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "YourInterview.Services.AiGa
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "YourInterview.Services.Identity.Tests", "Services.Identity.Tests\YourInterview.Services.Identity.Tests.csproj", "{D906E3CE-1BD1-4ED4-8062-04B0BAC45735}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "YourInterview.Services.Gateway.Tests", "Services.Gateway.Tests\YourInterview.Services.Gateway.Tests.csproj", "{5BCE9814-DD91-4CEF-AA5F-814AC4EBDBE6}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -132,5 +134,9 @@ Global
 		{D906E3CE-1BD1-4ED4-8062-04B0BAC45735}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{D906E3CE-1BD1-4ED4-8062-04B0BAC45735}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{D906E3CE-1BD1-4ED4-8062-04B0BAC45735}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5BCE9814-DD91-4CEF-AA5F-814AC4EBDBE6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5BCE9814-DD91-4CEF-AA5F-814AC4EBDBE6}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5BCE9814-DD91-4CEF-AA5F-814AC4EBDBE6}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5BCE9814-DD91-4CEF-AA5F-814AC4EBDBE6}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

@@ -124,10 +124,10 @@ public static class ServiceDefaults
     public const long MaxRequestBodySizeBytes = 64L * 1024 * 1024;
 
     /// <summary>JWT Issuer 兜底(ARC-09/票18:以 Jobs 旧口径为准的统一默认值)。</summary>
-    public const string DefaultJwtIssuer = "your-interview.identity";
+    public const string DefaultJwtIssuer = YourInterview.SharedContracts.Security.JwtValidation.DefaultIssuer;
 
     /// <summary>JWT Audience 兜底(ARC-09/票18:以 Jobs 旧口径为准的统一默认值)。</summary>
-    public const string DefaultJwtAudience = "your-interview.api";
+    public const string DefaultJwtAudience = YourInterview.SharedContracts.Security.JwtValidation.DefaultAudience;
 
     public static WebApplicationBuilder AddServiceDefaults(
         this WebApplicationBuilder builder,
@@ -243,37 +243,7 @@ public static class ServiceDefaults
     /// 纯函数(只读 <see cref="IConfiguration"/>),口径由 BuildingBlocks.Tests 特征测试锁定。
     /// </summary>
     public static TokenValidationParameters BuildTokenValidationParameters(IConfiguration configuration)
-    {
-        ArgumentNullException.ThrowIfNull(configuration);
-
-        var signingKey = configuration["Jwt:SigningKey"];
-        if (string.IsNullOrWhiteSpace(signingKey))
-            throw new InvalidOperationException(
-                "缺少 Jwt:SigningKey 配置。请在本地 appsettings.Development.json 或环境变量 Jwt__SigningKey 中配置" +
-                "(需与 Services.Identity 签发的密钥一致,至少 32 字符)。");
-
-        var parameters = new TokenValidationParameters
-        {
-            ValidateIssuer = true,
-            ValidateAudience = true,
-            ValidateLifetime = true,
-            ValidateIssuerSigningKey = true,
-            // 注:?? 只兜底 null —— 配置为空串时原样保留(Jobs 旧口径,特征测试锁定,不顺手改)。
-            ValidIssuer = configuration["Jwt:Issuer"] ?? DefaultJwtIssuer,
-            ValidAudience = configuration["Jwt:Audience"] ?? DefaultJwtAudience,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
-            ClockSkew = TimeSpan.FromSeconds(30),
-            // Jobs/Identity 旧显式值;其余五服务未显式设时框架默认同为 ClaimTypes.Role —— 等值显式化。
-            RoleClaimType = ClaimTypes.Role
-        };
-
-        // 票241 修订:本函数永远只返回票18 旧单发行方口径。双轨期的 Logto
-        // scheme 另有 LogtoTokenValidation.Build(见 AddJwtAuthentication),
-        // 单 scheme 多发行方 allowlist 已废弃(一个 JwtBearer scheme 只有一个
-        // metadata 文档/一套密钥,ValidIssuers  alone 拉不到两家 JWKS)。
-
-        return parameters;
-    }
+        => YourInterview.SharedContracts.Security.JwtValidation.Build(configuration);
 
     /// <summary>
     /// ARC-09(票18):JWT Bearer 注册的**唯一入口**。校验参数一律由

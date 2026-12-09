@@ -1,7 +1,10 @@
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using Serilog;
 using YourInterview.Services.Gateway.Middleware;
+using YourInterview.SharedContracts.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -27,6 +30,18 @@ builder.Host.UseSerilog((ctx, cfg) => cfg
 // =====================================================================================
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
+
+// ---------- 网关鉴权(S01):真正验签 ----------
+// 与下游同一份校验参数(SharedContracts.JwtValidation,ARC-09 唯一定义)。
+// 下游仍会自己验签 —— 网关是第一道边界,不是唯一边界(纵深防御)。
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(o => o.TokenValidationParameters = JwtValidation.Build(builder.Configuration));
+
+// YARP 路由通过 AuthorizationPolicy 引用这两个名字:
+//   "authenticated" → 必须有效 token;"anonymous" 为 YARP 内置的匿名放行(路由 appsettings 中显式声明)。
+builder.Services.AddAuthorization(o =>
+    o.AddPolicy("authenticated", p => p.RequireAuthenticatedUser()));
 
 // ---------- 健康检查:网关盯着**已启用**的下游 ----------
 //
@@ -107,8 +122,10 @@ builder.Services.AddRateLimiter(options =>
 
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
     {
+        // S01:ctx.User 已由 JwtBearer 验签填充;按已认证用户分区,未认证回落 IP。
         var key = ctx.User.Identity?.IsAuthenticated == true
             ? ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+              ?? ctx.User.FindFirst("sub")?.Value
               ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous"
             : ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
 
@@ -126,10 +143,27 @@ builder.Services.AddRateLimiter(options =>
         ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
         _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 20,
+            // 默认每 IP 每分钟 20 次；E2E 在 CI 同一 IP 上反复登录，由 CI 通过环境变量放宽（见 ci.yml）。
+            PermitLimit = builder.Configuration.GetValue("RateLimiting:AuthPermitPerMinute", 20),
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         }));
+
+    // S01:OCR 按用户限 30 次/分钟(令牌桶,容量 30,每分钟回满)。未认证请求不会走到这里(先被 401 拦下)。
+    options.AddPolicy("ocr", ctx =>
+    {
+        var user = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                   ?? ctx.User.FindFirst("sub")?.Value
+                   ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
+        return RateLimitPartition.GetTokenBucketLimiter(user, _ => new TokenBucketRateLimiterOptions
+        {
+            TokenLimit = 30,
+            TokensPerPeriod = 30,
+            ReplenishmentPeriod = TimeSpan.FromMinutes(1),
+            AutoReplenishment = true,
+            QueueLimit = 0,
+        });
+    });
 });
 
 var app = builder.Build();
@@ -143,13 +177,9 @@ app.UseSerilogRequestLogging(o =>
 });
 
 app.UseCors("spa");
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseRateLimiter();
-
-// ---------- 透传认证 ----------
-// 现状:网关只检查 Authorization 头是否存在并透传;网关侧验签由 S01 实现（未完成前不要把它当作已校验）。
-// 注意:下游服务**仍然自己验签**(不信任网关注入的头),
-// 这是纵深防御 —— 万一内网被绕过,下游不会变成完全不设防。
-app.UseMiddleware<GatewayAuthMiddleware>();
 
 app.MapHealthChecks("/health/live");
 app.MapHealthChecks("/health/ready");
@@ -169,4 +199,14 @@ app.MapGet("/api/gateway/info", (IConfiguration cfg) => Results.Ok(new
 
 app.MapReverseProxy();
 
+// S01:未知 /api 路径 → 网关自己的 404 ProblemDetails(不再代理到 Identity 的 catch-all)。
+app.MapFallback("/api/{**path}", () => Results.Problem(
+    statusCode: StatusCodes.Status404NotFound,
+    title: "Route not found",
+    detail: "The requested API route does not exist.",
+    extensions: new Dictionary<string, object?> { ["code"] = "gateway.routeNotFound" }));
+
 app.Run();
+
+// 供 Services.Gateway.Tests 的 WebApplicationFactory<Program> 引用(顶层语句默认 internal)。
+public partial class Program;

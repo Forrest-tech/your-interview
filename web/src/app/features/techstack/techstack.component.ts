@@ -145,8 +145,6 @@ export class TechStackComponent implements OnInit, OnDestroy {
 
   /** 是否进入"今日复习"专注模式:进入后隐藏列表/筛选,改走闪卡队列。 */
   readonly reviewMode = signal(false);
-  /** 票 138:复习热力图先隐藏（用户 2026-10-25 令）——面板代码保留，改 true 即恢复；数据记录（recordReview）不受影响。 */
-  readonly showReviewHeatmap = false;
   /** ★ 回收站模式:显示已删除的卡片,可恢复。 */
   readonly trashMode = signal(false);
   readonly trashItems = signal<KnowledgeItem[]>([]);
@@ -1278,7 +1276,6 @@ export class TechStackComponent implements OnInit, OnDestroy {
               .replace('{grade}', this.reviewLabel(result))
               .replace('{date}', this.fmtDate(outcome.nextReviewAt)));
           this.applyReviewOutcome(item.id, outcome);
-          this.recordReviewActivity(); // ★ #9:记录复习活动(热力图)——与 grade() 同接线,此前 Log review 漏调致热力图无痕(票81)
         },
         error: (e: Error) => {
           this.acting.set(false);
@@ -1404,7 +1401,6 @@ export class TechStackComponent implements OnInit, OnDestroy {
           this.reviewLoading.set(false);
           this.reviewReviewed.update((n) => n + 1);
           this.updateQueueItem(card.id, o);
-          this.recordReviewActivity(); // ★ #9:记录复习活动(热力图)
           this.advance();
         },
         error: (e: Error) => {
@@ -1432,66 +1428,9 @@ export class TechStackComponent implements OnInit, OnDestroy {
     );
   }
 
-  /** ★ #9:记录每日复习数 (票16:后端真源,经 TechStackLocalService;日期仍按本地口径)。 */
-  private recordReviewActivity(): void {
-    this.tsLocal.recordReview();
-  }
 
-  /** ★ #9:过去 12 周的热力图数据。(票16:数据源改后端信号;网格/档位规则逐字不变,键统一走 localDateKey 本地口径) */
-  readonly heatmapWeeks = computed(() => {
-    const data: Record<string, number> = this.tsLocal.reviewActivity();
-    const weeks: { date: string; count: number; level: number }[][] = [];
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const dayOfWeek = (today.getDay() + 6) % 7;
-    const start = new Date(today);
-    start.setDate(start.getDate() - dayOfWeek - 7 * 11);
-    for (let w = 0; w < 12; w++) {
-      const week: { date: string; count: number; level: number }[] = [];
-      for (let d = 0; d < 7; d++) {
-        const dt = new Date(start);
-        dt.setDate(dt.getDate() + w * 7 + d);
-        const key = localDateKey(dt);
-        const count = dt > today ? -1 : (data[key] || 0);
-        const level = count < 0 ? -1 : heatmapLevel(count);
-        week.push({ date: key, count, level });
-      }
-      weeks.push(week);
-    }
-    return weeks;
-  });
 
-  /**
-   * ★ 票123 R-10:热力图窗口内的复习总数 —— 窗口内过去的日子 count 之和。
-   *
-   * 未来日子 count 为 -1(不是 0),不参与求和。
-   * 为 0 时热力图是一片灰格,没有一句话也没有一个行动 —— 面板要改成一次邀请。
-   */
-  readonly heatmapTotalCount = computed(() => {
-    let total = 0;
-    for (const week of this.heatmapWeeks()) {
-      for (const day of week) {
-        if (day.count > 0) total += day.count;
-      }
-    }
-    return total;
-  });
 
-  /** ★ #9:当前连击 (连续复习天数)。(票16:数据源改后端信号;算法逐字不变) */
-  readonly reviewStreak = computed(() => {
-    const data: Record<string, number> = this.tsLocal.reviewActivity();
-    let streak = 0;
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    const todayKey = localDateKey(d);
-    if (!data[todayKey]) d.setDate(d.getDate() - 1);
-    while (true) {
-      const key = localDateKey(d);
-      if (data[key]) { streak++; d.setDate(d.getDate() - 1); }
-      else break;
-    }
-    return streak;
-  });
 
   /** ★ #11:冲刺模式 (按面试倒计时重排复习优先级)。 */
   /** 推进到下一张:收起答案;若已是最后一张则结束本轮。 */

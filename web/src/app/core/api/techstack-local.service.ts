@@ -215,17 +215,6 @@ export class TechStackLocalService {
       );
   }
 
-  /**
-   * 记录一次复习(grade 成功后调用):日期键按本地日历口径现算,信号先
-   * 乐观 +1,后端 record 累加为准;失败则回读纠正。
-   */
-  recordReview(): void {
-    const key = localDateKey(new Date());
-    this.reviewActivity.update((m) => ({ ...m, [key]: (m[key] ?? 0) + 1 }));
-    this.api.post<ReviewActivityDto>('/api/knowledge/review-activity/record', { date: key })
-      .subscribe({ error: () => this.reloadActivity() });
-  }
-
   // ---------- 内部 ----------
 
   private importCategoriesIfNeeded(

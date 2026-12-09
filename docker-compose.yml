@@ -343,6 +343,8 @@ services:
       ReverseProxy__Clusters__analytics__Destinations__d1__Address: "http://analytics:8080/"
       ReverseProxy__Clusters__aigateway__Destinations__d1__Address: "http://aigateway:8080/"
       ReverseProxy__Clusters__ocr__Destinations__d1__Address: "http://ocr-service:5300/"
+      # S01:认证端点每 IP 每分钟上限。默认 20；仅 CI 的 E2E 通过 .env 放宽（同一 IP 反复登录）。
+      RateLimiting__AuthPermitPerMinute: "${GATEWAY_AUTH_PERMIT_PER_MINUTE:-20}"
     ports:
       - "5200:8080"          # 唯一对外暴露的端口,前端连它
     depends_on:

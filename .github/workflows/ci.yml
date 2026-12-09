@@ -253,6 +253,8 @@ jobs:
           ADMIN_PASSWORD=Admin@2026
           DEMO_PASSWORD=Admin@2026
           JWT_SIGNING_KEY=${{ secrets.JWT_SIGNING_KEY || 'ci-jwt-signing-key-at-least-32-characters-long' }}
+          # E2E 在同一 runner IP 上多次登录，放宽网关认证限流（默认 20/分钟，见 S01）
+          GATEWAY_AUTH_PERMIT_PER_MINUTE=1000
           EOF
 
       - name: 起全套后端（容器）

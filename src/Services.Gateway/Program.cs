@@ -143,7 +143,8 @@ builder.Services.AddRateLimiter(options =>
         ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
         _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 20,
+            // 默认每 IP 每分钟 20 次；E2E 在 CI 同一 IP 上反复登录，由 CI 通过环境变量放宽（见 ci.yml）。
+            PermitLimit = builder.Configuration.GetValue("RateLimiting:AuthPermitPerMinute", 20),
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         }));

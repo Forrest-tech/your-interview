@@ -34,6 +34,10 @@ public static class Permissions
     // 判定 ?ownerUserId= 是否 honoured —— 普通人类角色(含 PowerUser)不持有,带了也忽略。
     public const string AnalyticsWriteback = "analytics.writeback";
 
+    // 自有设置写入(S02 / 票68):用户管理自己的 AI / 语音 / 检索 / 存储设置。
+    // 普通用户角色持有;不再借用 mock.manage 或 jobs.write 这类无关权限。
+    public const string SettingsWrite = "settings.write";
+
     // 管理面
     public const string AdminUsersRead = "admin.users.read";
     public const string AdminUsersWrite = "admin.users.write";
@@ -49,6 +53,7 @@ public static class Permissions
         KnowledgeRead, KnowledgeWrite, KnowledgeDelete,
         MockRead, MockAnswer, MockManage,
         AnalyticsRead, AnalyticsWrite, AnalyticsWriteback,
+        SettingsWrite,
         AdminUsersRead, AdminUsersWrite, AdminRolesWrite,
         AdminContentModerate, AdminAuditRead, AdminSystemWrite
     ];
@@ -76,6 +81,7 @@ public static class Roles
             Permissions.KnowledgeRead, Permissions.KnowledgeWrite, Permissions.KnowledgeDelete,
             Permissions.MockRead, Permissions.MockAnswer, Permissions.MockManage,
             Permissions.AnalyticsRead, Permissions.AnalyticsWrite,
+            Permissions.SettingsWrite,
             Permissions.AdminAuditRead
         ],
         [User] =
@@ -84,7 +90,8 @@ public static class Roles
             Permissions.InterviewsRead, Permissions.InterviewsWrite, Permissions.InterviewsAnalyze,
             Permissions.KnowledgeRead, Permissions.KnowledgeWrite,
             Permissions.MockRead, Permissions.MockAnswer,
-            Permissions.AnalyticsRead
+            Permissions.AnalyticsRead,
+            Permissions.SettingsWrite
         ],
         [Viewer] =
         [

@@ -420,22 +420,22 @@ public sealed class ParseInviteCommandHandler(IAiGatewayClient ai)
 
 /// <summary>
 /// 一键关联:把解析出的邀请落到某条投递上 —— 登记轮次 + 推进到面试中。
-/// 走聚合的 AddRound 而不是直接改状态:轮次是邀请的载体,
-/// 而且 AddRound 会自动发出"邀请已登记"事件去建机经草稿(既有链路,不重复实现)。
+/// 走聚合的 RegisterInvitation:S10 起轮次只归 Interviews 持有,Jobs 不再建轮次投影;
+/// 聚合只推进投递状态并发出"邀请已登记"事件,由 Interviews 消费后建条目与轮次。
 /// </summary>
 public sealed record LinkInviteCommand(
     Guid UserId, Guid ApplicationId, string? Stage, DateOnly? ScheduledDate, string? Interviewer,
     string? Format, string? Notes)
     : IRequest<Result<LinkInviteResultDto>>;
 
-public sealed record LinkInviteResultDto(Guid ApplicationId, Guid RoundId, int RoundNo, string Status);
+public sealed record LinkInviteResultDto(Guid ApplicationId, int RoundNo, string Status);
 
 public sealed class LinkInviteCommandHandler(JobsDbContext db)
     : IRequestHandler<LinkInviteCommand, Result<LinkInviteResultDto>>
 {
     public async Task<Result<LinkInviteResultDto>> Handle(LinkInviteCommand request, CancellationToken ct)
     {
-        var app = await db.Applications.Include(x => x.Rounds)
+        var app = await db.Applications.Include(x => x.History)
             .FirstOrDefaultAsync(x => x.Id == request.ApplicationId && x.UserId == request.UserId, ct);
         if (app is null) return Result.Failure<LinkInviteResultDto>(Error.NotFound("投递记录"));
 
@@ -443,12 +443,13 @@ public sealed class LinkInviteCommandHandler(JobsDbContext db)
 
         // 已在终局状态(已拒/失联/已录用)时不再推进状态 —— 但轮次照记,
         // 用户明确点"关联"就说明这条信息要留下,不该因为状态机被吞掉。
-        // 是否真的推进由聚合内的 AddRound 判断(只有 已投递/初筛 会转面试中)。
-        var round = app.AddRound(stage, request.ScheduledDate, NullIfBlank(request.Interviewer),
-            NullIfBlank(request.Format), NullIfBlank(request.Notes));
+        // 是否真的推进由聚合内的 RegisterInvitation 判断(只有 已投递/初筛 会转面试中)。
+        // notes 不再落库:轮次记录已移交 Interviews,邀请事件契约不携带 notes(S10 已知缺口,见交付报告)。
+        var roundNo = app.RegisterInvitation(stage, request.ScheduledDate, NullIfBlank(request.Interviewer),
+            NullIfBlank(request.Format));
 
         await db.SaveChangesAsync(ct);
-        return Result.Success(new LinkInviteResultDto(app.Id, round.Id, round.Order, app.Status.ToString()));
+        return Result.Success(new LinkInviteResultDto(app.Id, roundNo, app.Status.ToString()));
     }
 
     private static string? NullIfBlank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();

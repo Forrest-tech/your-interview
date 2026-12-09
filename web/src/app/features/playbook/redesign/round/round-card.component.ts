@@ -114,7 +114,7 @@ const ROUND_STAGE_OPTIONS = ['Screen', 'Technical', 'SystemDesign', 'Behavioral'
             <select class="fld" [ngModel]="eOutcome()" (ngModelChange)="eOutcome.set($event)">
               <option value="Pending">{{ t('pb.v2.r.ocPending') }}</option>
               <option value="Passed">{{ t('outcome.Passed') }}</option>
-              <option value="Failed">{{ t('outcome.Failed') }}</option>
+              <option value="Rejected">{{ t('outcome.Failed') }}</option>
               <option value="Cancelled">{{ t('pb.v2.r.ocCancelled') }}</option>
             </select>
           </label>

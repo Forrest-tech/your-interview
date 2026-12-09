@@ -46,6 +46,15 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
+    /// <summary>S10:按 Tracker 投递反查 Playbook 条目及轮次摘要(Tracker 抽屉只读轮次区,"Open in Playbook" 用其 entryId)。</summary>
+    [HttpGet("by-application/{applicationId:guid}")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
+    public async Task<IResult> GetByApplication(Guid applicationId, CancellationToken ct = default)
+    {
+        var r = await sender.Send(new GetEntryByApplicationQuery(Me, applicationId), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
     /// <summary>按公司聚合(前端左侧"公司树")。</summary>
     [HttpGet("companies")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]

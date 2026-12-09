@@ -151,22 +151,6 @@ public sealed record UpdateQuestionMasteryCommand(Guid UserId, Guid EntryId, Gui
     uint? Version = null) // 票101 Version:题目行 xmin
     : IRequest<Result>;
 
-/// <summary>A2:待办列表。</summary>
-public sealed record ListActionsQuery(Guid UserId, Guid EntryId) : IRequest<Result<IReadOnlyList<ActionDto>>>;
-
-/// <summary>A2:新增待办。</summary>
-public sealed record CreateActionCommand(
-    Guid UserId, Guid EntryId, string Title, string? Detail = null, DateTimeOffset? DueDate = null)
-    : IRequest<Result<Guid>>;
-
-/// <summary>A2:部分更新待办(null 字段不动)。</summary>
-public sealed record UpdateActionCommand(
-    Guid UserId, Guid EntryId, Guid ActionId, string? Title = null, bool? IsDone = null,
-    DateTimeOffset? DueDate = null) : IRequest<Result>;
-
-/// <summary>A2:删除待办。</summary>
-public sealed record DeleteActionCommand(Guid UserId, Guid EntryId, Guid ActionId) : IRequest<Result>;
-
 /// <summary>A3 最新快照:返回最近一条快照全文,没有快照时返回 null(前端显示"首次分析")。</summary>
 public sealed record GetLatestSnapshotQuery(Guid UserId, Guid EntryId)
     : IRequest<Result<AnalysisSnapshotDto?>>;

@@ -26,7 +26,7 @@ import {
 } from './redesign/intake/intake-dialog-host.component';
 import {
   entryEndKey, entryResultOutcome, entryStatusBadgeKey, formatEnteredDate, formatLabel, htmlToPlainText, latestPrepInputAsset, makeV2Fmt, makeV2T,
-  PREP_INPUT_EXPERIENCES, PREP_INPUT_RESUME, resolveActionDoneState, resolveRoundNodeStatus, resolveScoreJd, roundDisplayNo, scoreTierKey, sortRoundsByDate
+  PREP_INPUT_EXPERIENCES, PREP_INPUT_RESUME, resolveRoundNodeStatus, resolveScoreJd, roundDisplayNo, scoreTierKey, sortRoundsByDate
 } from './redesign/v2.helpers';
 import { derivedCompanyFromJd } from '../tracker/jd-sections.helpers';
 import { RoundCardComponent } from './redesign/round/round-card.component';
@@ -804,18 +804,6 @@ export class PlaybookDetailComponent implements OnDestroy {
     }
   }
 
-  // ---------------- 复盘与待办 ----------------
-
-}
-
-function parseDebrief(json: string | null | undefined): string {
-  if (!json) return '';
-  try {
-    const j = JSON.parse(json) as { text?: string; notes?: string };
-    return j.text ?? j.notes ?? '';
-  } catch {
-    return json;
-  }
 }
 
 function countPendingFromAssets(e: InterviewDetail): number {

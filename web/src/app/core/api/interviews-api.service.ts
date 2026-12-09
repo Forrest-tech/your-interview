@@ -45,18 +45,6 @@ export class InterviewsApiService {
     return this.api.post(`${InterviewsApiService.BASE}/${id}/link-application`, { jobApplicationId: applicationId });
   }
 
-  createAction(id: string, title: string): Observable<unknown> {
-    return this.api.post(`${InterviewsApiService.BASE}/${id}/actions`, { title });
-  }
-
-  updateAction(id: string, actionId: string, isDone: boolean): Observable<unknown> {
-    return this.api.patch(`${InterviewsApiService.BASE}/${id}/actions/${actionId}`, { isDone });
-  }
-
-  deleteAction(id: string, actionId: string): Observable<unknown> {
-    return this.api.delete(`${InterviewsApiService.BASE}/${id}/actions/${actionId}`);
-  }
-
   getCompanies(): Observable<CompanySummary[]> {
     return this.api.get<CompanySummary[]>(`${InterviewsApiService.BASE}/companies`);
   }

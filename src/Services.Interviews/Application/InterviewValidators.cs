@@ -134,27 +134,6 @@ public sealed class UpdateQuestionMasteryCommandValidator
     }
 }
 
-public sealed class CreateActionCommandValidator : AbstractValidator<CreateActionCommand>
-{
-    public CreateActionCommandValidator()
-    {
-        RuleFor(x => x.EntryId).NotEmpty();
-        RuleFor(x => x.Title).NotEmpty().WithMessage("待办标题不能为空")
-            .MaximumLength(500).WithMessage("待办标题长度不能超过 {MaxLength} 个字符");
-        RuleFor(x => x.Detail).MaximumLength(8000);
-    }
-}
-
-public sealed class UpdateActionCommandValidator : AbstractValidator<UpdateActionCommand>
-{
-    public UpdateActionCommandValidator()
-    {
-        RuleFor(x => x.EntryId).NotEmpty();
-        RuleFor(x => x.ActionId).NotEmpty();
-        RuleFor(x => x.Title).MaximumLength(500).When(x => x.Title is not null);
-    }
-}
-
 public sealed class UpdateRoundEmailsCommandValidator : AbstractValidator<UpdateRoundEmailsCommand>
 {
     public UpdateRoundEmailsCommandValidator()

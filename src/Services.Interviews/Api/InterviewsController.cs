@@ -110,7 +110,7 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
     }
 
     [HttpDelete("{id:guid}")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsDelete)]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsWrite)]
     public async Task<IResult> Delete(Guid id, CancellationToken ct,
         [FromHeader(Name = "If-Match")] string? ifMatch = null)
     {

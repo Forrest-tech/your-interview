@@ -132,26 +132,6 @@ public sealed class DeleteActionCommandHandler(InterviewsDbContext db)
     }
 }
 
-/// <summary>A3:分析趋势 —— 该条目的快照按时间 asc,只返回 id/createdAt/overallScore。</summary>
-public sealed class GetAnalysisTrendQueryHandler(InterviewsDbContext db)
-    : IRequestHandler<GetAnalysisTrendQuery, Result<IReadOnlyList<AnalysisTrendPointDto>>>
-{
-    public async Task<Result<IReadOnlyList<AnalysisTrendPointDto>>> Handle(
-        GetAnalysisTrendQuery request, CancellationToken ct)
-    {
-        var exists = await db.Entries.AnyAsync(x => x.Id == request.EntryId && x.UserId == request.UserId, ct);
-        if (!exists)
-            return Result.Failure<IReadOnlyList<AnalysisTrendPointDto>>(Error.NotFound("面试条目"));
-
-        var list = await db.AnalysisSnapshots.AsNoTracking()
-            .Where(s => s.InterviewEntryId == request.EntryId)
-            .OrderBy(s => s.CreatedAt)
-            .Select(s => new AnalysisTrendPointDto(s.Id, s.CreatedAt, s.OverallScore))
-            .ToListAsync(ct);
-        return Result.Success<IReadOnlyList<AnalysisTrendPointDto>>(list);
-    }
-}
-
 /// <summary>A3 最新快照全文:按 CreatedAt desc 取第一条。</summary>
 public sealed class GetLatestSnapshotQueryHandler(InterviewsDbContext db)
     : IRequestHandler<GetLatestSnapshotQuery, Result<AnalysisSnapshotDto?>>
@@ -171,54 +151,6 @@ public sealed class GetLatestSnapshotQueryHandler(InterviewsDbContext db)
         var s = snap is null ? null : new AnalysisSnapshotDto(
             snap.Id, snap.CreatedAt, snap.OverallScore, snap.DimensionsJson, snap.SummaryBulletsJson);
         return Result.Success(s);
-    }
-}
-
-/// <summary>
-/// A4:该题在其它面试中的回答版本。
-/// 匹配规则:v1 只做归一化(小写去标点去空白)后的精确相等,不做语义相似(按 spec)。
-/// 归一化函数进不了 SQL 翻译,先拉候选行再内存过滤 —— 问答表是用户个人数据,量级可控。
-/// </summary>
-public sealed class GetQuestionHistoryQueryHandler(InterviewsDbContext db)
-    : IRequestHandler<GetQuestionHistoryQuery, Result<IReadOnlyList<QuestionHistoryDto>>>
-{
-    public async Task<Result<IReadOnlyList<QuestionHistoryDto>>> Handle(
-        GetQuestionHistoryQuery request, CancellationToken ct)
-    {
-        var target = await db.Questions.AsNoTracking()
-            .Where(q => q.Id == request.QuestionId && q.InterviewEntryId == request.EntryId)
-            .Select(q => q.QuestionText)
-            .FirstOrDefaultAsync(ct);
-        if (target is null)
-            return Result.Failure<IReadOnlyList<QuestionHistoryDto>>(Error.NotFound("问题"));
-
-        var normalized = PlaybookText.NormalizeQuestionText(target);
-        if (string.IsNullOrEmpty(normalized))
-            return Result.Success<IReadOnlyList<QuestionHistoryDto>>([]);
-
-        var rows = await db.Entries.AsNoTracking()
-            .Where(e => e.UserId == request.UserId)
-            .SelectMany(e => e.Questions, (e, q) => new { e, q })
-            .Where(x => x.q.Id != request.QuestionId)
-            .Select(x => new
-            {
-                InterviewId = x.e.Id,
-                x.e.CompanyName,
-                x.e.Role,
-                x.e.InterviewDate,
-                x.q.QuestionText,
-                x.q.MyAnswerText,
-                x.q.Mastery
-            })
-            .ToListAsync(ct);
-
-        var list = rows
-            .Where(x => PlaybookText.NormalizeQuestionText(x.QuestionText) == normalized)
-            .OrderByDescending(x => x.InterviewDate ?? DateOnly.MinValue)
-            .Select(x => new QuestionHistoryDto(x.InterviewId, x.CompanyName, x.Role,
-                x.InterviewDate, x.MyAnswerText, x.Mastery))
-            .ToList();
-        return Result.Success<IReadOnlyList<QuestionHistoryDto>>(list);
     }
 }
 

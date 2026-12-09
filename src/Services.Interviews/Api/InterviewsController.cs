@@ -382,30 +382,12 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
 
     // ---------------- 分析快照趋势(A3) ----------------
 
-    /// <summary>A3:分析趋势 —— 该条目的快照按时间 asc,只返回 id/createdAt/overallScore。</summary>
-    [HttpGet("{id:guid}/analysis/trend")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
-    public async Task<IResult> AnalysisTrend(Guid id, CancellationToken ct)
-    {
-        var r = await sender.Send(new GetAnalysisTrendQuery(Me, id), ct);
-        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
-    }
-
     /// <summary>A3:最新分析快照全文(结论 bullets + 维度 JSON)。无快照时返回 null。</summary>
     [HttpGet("{id:guid}/analysis/latest")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
     public async Task<IResult> LatestSnapshot(Guid id, CancellationToken ct)
     {
         var r = await sender.Send(new GetLatestSnapshotQuery(Me, id), ct);
-        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
-    }
-
-    /// <summary>A4:该题在其它面试中的回答版本(归一化题干精确匹配,排除自己)。</summary>
-    [HttpGet("{id:guid}/questions/{questionId:guid}/history")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
-    public async Task<IResult> QuestionHistory(Guid id, Guid questionId, CancellationToken ct)
-    {
-        var r = await sender.Send(new GetQuestionHistoryQuery(Me, id, questionId), ct);
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
@@ -452,24 +434,6 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
     {
         var r = await sender.Send(new AcknowledgeReminderCommand(Me, id), ct);
         return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
-    }
-
-    /// <summary>轮次通过概率:基于历史同 stage 通过率 + 准备度。</summary>
-    [HttpGet("rounds/{roundId:guid}/pass-probability")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
-    public async Task<IResult> RoundPassProbability(Guid roundId, CancellationToken ct = default)
-    {
-        var r = await sender.Send(new GetRoundPassProbabilityQuery(Me, roundId), ct);
-        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
-    }
-
-    /// <summary>整单 offer 概率:漏斗模型。</summary>
-    [HttpGet("{id:guid}/offer-probability")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
-    public async Task<IResult> OfferProbability(Guid id, CancellationToken ct = default)
-    {
-        var r = await sender.Send(new GetOfferProbabilityQuery(Me, id), ct);
-        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
     /// <summary>轮次:新增一轮(Order 自动递增)。</summary>
@@ -689,18 +653,6 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
     {
         var r = await sender.Send(new RenameSpeakerCommand(Me, id, roundId, body.From, body.To), ct);
         return r.IsSuccess ? Results.Ok(new { changed = r.Value }) : r.ToProblemDetails();
-    }
-
-    /// <summary>
-    /// 问答候选(缺口3):把该条目的问答转成候选列表,前端勾选后调
-    /// POST /api/knowledge/import-candidates 导入 TechStack。
-    /// </summary>
-    [HttpGet("{id:guid}/question-candidates")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
-    public async Task<IResult> ListQuestionCandidates(Guid id, CancellationToken ct)
-    {
-        var r = await sender.Send(new ListQuestionCandidatesQuery(Me, id), ct);
-        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
     /// <summary>任务台账:该条目的分析任务历史(投递尝试/失败原因,排障第一入口)。</summary>

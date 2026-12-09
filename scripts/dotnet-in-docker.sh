@@ -37,14 +37,17 @@ case "$VERB" in
 esac
 
 # 容器内若没有 dotnet-ef 则装一次到持久卷（nuget 与工具缓存各一个卷，加速复跑）
-# 安全闸：本脚本只许连测试库。任何参数里出现真实库端口 5432 即拒绝（真实库只能走单独的 backup/迁移流程）。
-for arg in "$@"; do
-  case "$arg" in
-    *Port=5432*|*:5432*|*localhost:5432*|*127.0.0.1:5432*)
-      echo "拒绝：参数里出现真实库端口 5432（本脚本只连测试库 5434）" >&2
-      exit 3 ;;
-  esac
-done
+# 安全闸：脚本只许连测试库。检查 **生效的**连接串（环境变量 TEST_DB_CONNECTION + 参数），
+# 任何端口为 5432、或未显式写明端口（Npgsql 默认 5432）的一律拒绝。
+EFFECTIVE="$TEST_DB_CONNECTION $*"
+if printf '%s' "$EFFECTIVE" | grep -qiE 'Port *= *5432|:5432([^0-9]|$)'; then
+  echo "拒绝：连接串指向真实库端口 5432（本脚本只连测试库 5434）" >&2
+  exit 3
+fi
+if printf '%s' "$TEST_DB_CONNECTION" | grep -qiE 'Host *=' && ! printf '%s' "$TEST_DB_CONNECTION" | grep -qiE 'Port *= *[0-9]+'; then
+  echo "拒绝：TEST_DB_CONNECTION 未显式写明 Port（默认会落到 5432）" >&2
+  exit 3
+fi
 
 INSTALL_EF=0
 [ "$VERB" = "ef" ] && INSTALL_EF=1

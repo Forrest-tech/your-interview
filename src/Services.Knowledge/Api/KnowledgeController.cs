@@ -306,26 +306,6 @@ public sealed class KnowledgeController(ISender sender, ICurrentUser currentUser
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
-    /// <summary>当前用户的全部复习活动(热力图/连击的后端真源,日期升序)。</summary>
-    [HttpGet("review-activity")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeRead)]
-    public async Task<IResult> GetReviewActivity(CancellationToken ct)
-    {
-        var r = await sender.Send(new GetReviewActivityQuery(Me), ct);
-        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
-    }
-
-    /// <summary>
-    /// 记录一次复习:前端按本地日历口径算好日期上报,后端按 (用户, 日期) 累加。
-    /// </summary>
-    [HttpPost("review-activity/record")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
-    public async Task<IResult> RecordReviewActivity([FromBody] RecordReviewActivityBody body, CancellationToken ct)
-    {
-        var r = await sender.Send(new RecordReviewActivityCommand(Me, body.Date ?? string.Empty), ct);
-        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
-    }
-
     /// <summary>
     /// 一次性导入本地复习记录(localStorage ts.reviewActivity)。幂等(同日取
     /// max 不虚增),返回对账 { imported, total }(total = 总天数)。
@@ -375,7 +355,6 @@ public sealed record RenameTopicBody(string OldName, string NewName);
 
 // COD-10c/票16 请求体
 public sealed record ImportCategoriesBody(List<string>? Names);
-public sealed record RecordReviewActivityBody(string? Date);
 public sealed record ImportReviewActivityBody(List<ReviewActivityImportItem>? Entries);
 
 /// <summary>

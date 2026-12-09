@@ -33,7 +33,7 @@ import {
 } from '../../core/models/api.models';
 import { TechStackLocalService } from '../../core/api/techstack-local.service';
 import {
-  UNCATEGORIZED_TOPIC, heatmapLevel, localDateKey, remapDeletedCategoryTopic, remapTopicName,
+  UNCATEGORIZED_TOPIC, remapDeletedCategoryTopic, remapTopicName,
   topicDetailsAfterCategoryDelete, topicDetailsAfterCategoryRename,
   topicNamesAfterCategoryDelete, topicNamesAfterCategoryRename,
 } from '../../core/api/techstack-local.helpers';

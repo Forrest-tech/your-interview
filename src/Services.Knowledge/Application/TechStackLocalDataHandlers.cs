@@ -117,17 +117,6 @@ public sealed record ImportCustomCategoriesCommand(Guid UserId, IReadOnlyList<st
 
 // ============================ 复习活动 ============================
 
-public sealed record GetReviewActivityQuery(Guid UserId)
-    : IRequest<Result<IReadOnlyList<ReviewActivityDto>>>;
-
-/// <summary>
-/// 记录一次复习(前端 grade 成功后调用)。Date 由前端按本地日历口径算好后
-/// 上报,后端只校验格式并按 (UserId, Date) 累加 —— 后端不用自身时钟推导
-/// 「今天」,避免 UTC 口径悄悄替换本地口径。返回累加后的当天数据。
-/// </summary>
-public sealed record RecordReviewActivityCommand(Guid UserId, string Date)
-    : IRequest<Result<ReviewActivityDto>>;
-
 /// <summary>
 /// 一次性导入本地复习记录(localStorage ts.reviewActivity → 后端)。
 /// 合并口径 = 同日取 max(只升不降):首次导入后端为空,原值逐字保真;
@@ -159,16 +148,6 @@ public sealed class ImportCustomCategoriesCommandValidator : AbstractValidator<I
             .WithMessage("一次导入的分类数过多");
         RuleForEach(x => x.Names).MaximumLength(TechStackLocalDataRules.MaxCategoryNameLength)
             .WithMessage("分类名不超过 100 字符"); // 票83:文案含上限值(票75 同族口径)
-    }
-}
-
-public sealed class RecordReviewActivityCommandValidator : AbstractValidator<RecordReviewActivityCommand>
-{
-    public RecordReviewActivityCommandValidator()
-    {
-        RuleFor(x => x.Date)
-            .Must(d => TechStackLocalDataRules.TryParseLocalDate(d, out _))
-            .WithMessage("日期必须是 YYYY-MM-DD 格式的真实日历日");
     }
 }
 
@@ -317,52 +296,6 @@ public sealed class ImportCustomCategoriesCommandHandler(KnowledgeDbContext db)
 }
 
 // ============================ Handler:复习活动 ============================
-
-public sealed class GetReviewActivityQueryHandler(KnowledgeDbContext db)
-    : IRequestHandler<GetReviewActivityQuery, Result<IReadOnlyList<ReviewActivityDto>>>
-{
-    public async Task<Result<IReadOnlyList<ReviewActivityDto>>> Handle(
-        GetReviewActivityQuery request, CancellationToken ct)
-    {
-        var rows = await db.ReviewActivities.AsNoTracking()
-            .Where(a => a.UserId == request.UserId)
-            .OrderBy(a => a.Date)
-            .ToListAsync(ct);
-        var items = rows
-            .Select(a => new ReviewActivityDto(
-                a.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), a.Count))
-            .ToList();
-        return Result.Success<IReadOnlyList<ReviewActivityDto>>(items);
-    }
-}
-
-public sealed class RecordReviewActivityCommandHandler(KnowledgeDbContext db)
-    : IRequestHandler<RecordReviewActivityCommand, Result<ReviewActivityDto>>
-{
-    public async Task<Result<ReviewActivityDto>> Handle(
-        RecordReviewActivityCommand request, CancellationToken ct)
-    {
-        if (!TechStackLocalDataRules.TryParseLocalDate(request.Date, out var date))
-            return Result.Failure<ReviewActivityDto>(
-                Error.Validation("ReviewActivity.InvalidDate", "日期必须是 YYYY-MM-DD 格式的真实日历日"));
-
-        var row = await db.ReviewActivities
-            .FirstOrDefaultAsync(a => a.UserId == request.UserId && a.Date == date, ct);
-        if (row is null)
-        {
-            row = new ReviewActivityDay(request.UserId, date, 1);
-            db.ReviewActivities.Add(row);
-        }
-        else
-        {
-            row.Increment();
-        }
-        await db.SaveChangesAsync(ct);
-
-        return Result.Success(new ReviewActivityDto(
-            date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), row.Count));
-    }
-}
 
 public sealed class ImportReviewActivityCommandHandler(KnowledgeDbContext db)
     : IRequestHandler<ImportReviewActivityCommand, Result<LocalDataImportResultDto>>

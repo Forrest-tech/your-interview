@@ -115,29 +115,6 @@ public sealed class TechStackLocalDataBoundaryTests
         HasError(v, new ImportCustomCategoriesCommand(User, [new string('x', 101)]), "Names").Should().BeTrue();
     }
 
-    // ---------- 记录复习 ----------
-
-    [Theory] // boundary: 日期临界 —— 月末/年末/闰日放行
-    [InlineData("2026-01-31")]
-    [InlineData("2026-12-31")]
-    [InlineData("2024-02-29")]
-    public void Record_ValidBoundaryDates_Accepted(string date)
-    {
-        var v = new RecordReviewActivityCommandValidator();
-        v.Validate(new RecordReviewActivityCommand(User, date)).IsValid.Should().BeTrue();
-    }
-
-    [Theory] // boundary: 日期临界 —— 不存在日期/空/格式漂移拒
-    [InlineData("2026-04-31")]  // 4 月无 31 日
-    [InlineData("2026-02-29")]  // 2026 非闰年
-    [InlineData("")]
-    [InlineData("2026/10/22")]
-    public void Record_InvalidDates_Rejected(string date)
-    {
-        var v = new RecordReviewActivityCommandValidator();
-        HasError(v, new RecordReviewActivityCommand(User, date), "Date").Should().BeTrue();
-    }
-
     // ---------- 导入复习 ----------
 
     [Fact] // boundary: 空/null —— null 列表拒且不抛;空列表放行

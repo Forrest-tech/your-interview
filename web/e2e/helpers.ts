@@ -117,20 +117,6 @@ export async function deleteKnowledgeItem(
   }
 }
 
-/** 读复习活动(GET /api/knowledge/review-activity)。票81 用它做服务端旁证。 */
-export async function listReviewActivity(
-  request: APIRequestContext,
-  token: string
-): Promise<{ date: string; count: number }[]> {
-  const r = await request.get(`${API}/api/knowledge/review-activity`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!r.ok()) {
-    throw new Error(`[e2e] 读复习活动失败: HTTP ${r.status()}`);
-  }
-  return (await r.json()) as { date: string; count: number }[];
-}
-
 /** 本地日历日期键 YYYY-MM-DD —— 与前端 localDateKey、后端存储口径一致(不用 UTC)。 */
 export function localDateKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

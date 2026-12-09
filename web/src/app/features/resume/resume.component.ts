@@ -43,6 +43,7 @@ export class ResumeComponent implements OnInit {
   private readonly jobsApi = inject(JobsApiService);
 
   readonly t = (key: string): string => this.i18n.t(key);
+  readonly tf = (key: string, params: Record<string, string | number>): string => this.i18n.tf(key, params);
 
   /** 简历草稿(文本域绑定)。 */
   resumeDraft = '';

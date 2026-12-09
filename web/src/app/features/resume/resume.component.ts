@@ -13,6 +13,9 @@ import { JobsApiService } from '../../core/api/jobs-api.service';
 import { extractPdfText } from '../../core/utils/pdf-text';
 import { PdfContentViewerComponent } from '../../shared/pdf-viewer/pdf-content-viewer.component';
 import { resumeSaveBlock } from './resume.helpers';
+import {
+  RESUME_DRAFT_KEY, RESUME_LEGACY_KEY, ResumeDraft, ServerResume, decideInitialState,
+} from './resume-draft.helpers';
 
 /**
  * 简历配置页(独立页面,不再放在 profile/account 里)。
@@ -65,33 +68,80 @@ export class ResumeComponent implements OnInit {
   }
   savedResumePreview = signal('');
   savedResumeDate = signal('');
-  private readonly resumeKey = 'yi-my-resume';
+  /** S17：有未保存草稿时展示的横幅数据（非 null 即显示）。 */
+  restoreDraft = signal<ResumeDraft | null>(null);
+  /** S17：服务端已保存的正文与更新时间（真源）。 */
+  private serverText = '';
+  private serverUpdatedAt: string | null = null;
   private readonly resumeMetaKey = 'yi-my-resume-meta';
   private readonly sanitizer = inject(DomSanitizer);
 
   ngOnInit(): void {
-    this.refreshResumePreview();
+    this.loadServerState();
     this.loadPdfPreview();
-    // 有已存简历时,把全文载入编辑框,方便直接改。
+  }
+
+  /** S17：服务端优先 —— 总是先 GET，草稿只用于恢复。 */
+  private loadServerState(): void {
+    this.jobsApi.getResumeText().subscribe({
+      next: (r) => this.applyServerState(
+        { text: r.resumeText ?? null, rowVersion: r.rowVersion ?? null },
+        (r as { updatedAt?: string | null }).updatedAt ?? null),
+      error: () => this.applyServerState({ text: null, rowVersion: null }, null),
+    });
+  }
+
+  private applyServerState(server: ServerResume, updatedAt: string | null): void {
+    let draft: ResumeDraft | null = null;
+    let legacy: string | null = null;
     try {
-      const text = localStorage.getItem(this.resumeKey) ?? '';
-      if (text.trim()) {
-        this.resumeDraft = text;
-      } else {
-        // localStorage 为空时,从后端拉(用户可能在别处存过)
-        this.jobsApi.getResumeText().subscribe({
-          next: (r) => {
-            this.backendRowVersion = r.rowVersion ?? null;
-            if (r.resumeText?.trim()) {
-              this.resumeDraft = r.resumeText;
-              try { localStorage.setItem(this.resumeKey, r.resumeText); } catch { /* 忽略 */ }
-              this.refreshResumePreview();
-            }
-          },
-          error: () => { /* 后端没简历就保持空,不阻断 */ }
-        });
-      }
-    } catch { /* 忽略 */ }
+      const raw = localStorage.getItem(RESUME_DRAFT_KEY);
+      draft = raw ? (JSON.parse(raw) as ResumeDraft) : null;
+      legacy = localStorage.getItem(RESUME_LEGACY_KEY);
+    } catch { draft = null; legacy = null; }
+
+    const state = decideInitialState(server, draft, legacy);
+    this.serverText = state.editorText;
+    this.serverUpdatedAt = updatedAt;
+    this.backendRowVersion = state.rowVersion;
+    this.resumeDraft = state.editorText;
+    this.restoreDraft.set(state.restoreDraft);
+    // 迁移：旧版键只读一次。若它与服务端不同，已作为草稿候选出横幅，之后删除。
+    try { localStorage.removeItem(RESUME_LEGACY_KEY); } catch { /* 忽略 */ }
+    this.refreshResumePreview();
+    this.syncEditing();
+  }
+
+  /** 编辑框变化：只把未保存修改写进草稿（与服务端一致时清除草稿）。 */
+  onDraftChange(text: string): void {
+    this.resumeDraft = text;
+    if (text === this.serverText) { this.clearDraft(); return; }
+    try {
+      const d: ResumeDraft = { text, basedOnVersion: this.backendRowVersion, savedAt: new Date().toISOString() };
+      localStorage.setItem(RESUME_DRAFT_KEY, JSON.stringify(d));
+    } catch { /* 忽略：草稿写不进去不阻断编辑 */ }
+  }
+
+  restoreLocalDraft(): void {
+    const d = this.restoreDraft();
+    if (!d) return;
+    this.restoreDraft.set(null);
+    this.editing.set(true);
+    this.onDraftChange(d.text);
+  }
+
+  discardDraft(): void {
+    this.clearDraft();
+    this.restoreDraft.set(null);
+    this.resumeDraft = this.serverText;
+  }
+
+  draftTime(d: ResumeDraft): string {
+    return d.savedAt ? new Date(d.savedAt).toLocaleString() : '';
+  }
+
+  private clearDraft(): void {
+    try { localStorage.removeItem(RESUME_DRAFT_KEY); } catch { /* 忽略 */ }
   }
 
   /** 从后端拉 PDF 预览(有才显示)。 */
@@ -120,27 +170,27 @@ export class ResumeComponent implements OnInit {
       return;
     }
     const text = this.resumeDraft;
-    try {
-      localStorage.setItem(this.resumeKey, text);
-      const meta = JSON.stringify({
-        fileName: this.resumeFileName() || '',
-        savedAt: new Date().toISOString()
-      });
-      localStorage.setItem(this.resumeMetaKey, meta);
-      this.refreshResumePreview();
-    } catch {
-      this.snack.open(this.t('profile.resumeSaveFailed'), this.t('common.close'), { duration: 3000 });
-      return;
-    }
-    // 同步到后端 —— 求职信生成、简历匹配都从这里读
     this.jobsApi.saveResumeText({ resumeText: text, rowVersion: this.backendRowVersion }).subscribe({
-      next: () => {
+      next: (res) => {
+        const r = res as { rowVersion?: number | null; updatedAt?: string | null };
+        this.serverText = text;
+        this.backendRowVersion = r.rowVersion ?? this.backendRowVersion;
+        this.serverUpdatedAt = r.updatedAt ?? new Date().toISOString();
+        this.clearDraft();
+        this.restoreDraft.set(null);
+        this.refreshResumePreview();
         this.snack.open(this.t('profile.resumeSaved'), this.t('common.close'), { duration: 2500 });
         this.editing.set(false);
       },
-      error: () => {
-        // 后端同步失败:localStorage 已存,提示用户但不算失败
-        this.snack.open(this.t('profile.resumeSavedLocalOnly'), this.t('common.close'), { duration: 4000 });
+      error: (err: { status?: number } | null) => {
+        if (err?.status === 409) {
+          // 服务端已被别处修改：保留草稿，提供"重新加载"（会丢弃本地未保存修改，须用户主动点）
+          this.snack.open(this.t('resume.draft.conflict'), this.t('resume.draft.reload'), { duration: 10000 })
+            .onAction().subscribe(() => this.loadServerState());
+        } else {
+          // 网络或其他错误：草稿已在本地保留
+          this.snack.open(this.t('resume.draft.notSaved'), this.t('common.close'), { duration: 4000 });
+        }
       }
     });
     // 有待上传的 PDF:一起存到后端(Documents tab 预览 + 去重引用都从这里读)
@@ -162,9 +212,13 @@ export class ResumeComponent implements OnInit {
 
   clearResume(): void {
     try {
-      localStorage.removeItem(this.resumeKey);
+      localStorage.removeItem(RESUME_DRAFT_KEY);
+      localStorage.removeItem(RESUME_LEGACY_KEY);
       localStorage.removeItem(this.resumeMetaKey);
     } catch { /* 忽略 */ }
+    this.serverText = '';
+    this.serverUpdatedAt = null;
+    this.restoreDraft.set(null);
     this.resumeDraft = '';
     this.resumeFileName.set('');
     this.pendingPdf = null;
@@ -181,32 +235,14 @@ export class ResumeComponent implements OnInit {
   }
 
   private refreshResumePreview(): void {
+    // S17：预览来自服务端正文（真源），localStorage 不再参与展示。
+    this.savedResumePreview.set(this.serverText);
+    this.savedResumeDate.set(this.serverUpdatedAt ? new Date(this.serverUpdatedAt).toLocaleDateString() : '');
     try {
-      const text = localStorage.getItem(this.resumeKey) ?? '';
       const metaRaw = localStorage.getItem(this.resumeMetaKey);
       const meta = metaRaw ? JSON.parse(metaRaw) : {};
-      if (text.trim()) {
-        // 只作"有已存文本简历"的状态标志用(编辑态/卡片头显隐),不再截取摘录展示。
-        this.savedResumePreview.set(text);
-        this.savedResumeDate.set(meta.savedAt ? new Date(meta.savedAt).toLocaleDateString() : '');
-        if (meta.fileName) this.resumeFileName.set(meta.fileName);
-      } else {
-        this.savedResumePreview.set('');
-        this.savedResumeDate.set('');
-      }
-    } catch {
-      this.savedResumePreview.set('');
-    }
-    this.syncEditing();
-  }
-
-  /** 供备战材料对话框调用:取存好的简历。 */
-  static getSavedResume(): string {
-    try {
-      return localStorage.getItem('yi-my-resume') ?? '';
-    } catch {
-      return '';
-    }
+      if (meta.fileName) this.resumeFileName.set(meta.fileName);
+    } catch { /* 忽略 */ }
   }
 
   /** 上传简历文件:txt/md 直接读,PDF 用 pdf.js 提取文字。 */

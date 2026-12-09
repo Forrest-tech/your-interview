@@ -5,6 +5,16 @@
   </div>
 
   <mat-card class="resume-card">
+    <!-- S17:服务端是真源;未保存草稿只以横幅形式让用户决定恢复或丢弃 -->
+    @if (restoreDraft(); as d) {
+      <div class="draft-banner" role="status" data-resume-draft-banner>
+        <mat-icon>edit_note</mat-icon>
+        <span>{{ tf('resume.draft.banner', { time: draftTime(d) }) }}</span>
+        <button mat-button (click)="restoreLocalDraft()">{{ t('resume.draft.restore') }}</button>
+        <button mat-button (click)="discardDraft()">{{ t('resume.draft.discard') }}</button>
+      </div>
+    }
+
     @if (savedResumePreview()) {
       <div class="saved-resume">
         <div class="saved-resume-head">
@@ -38,7 +48,7 @@
     <!-- 简历全文编辑框:带现值,可直接改/粘贴;上传文件提取的文字也落在这里供检查修改 -->
     <mat-form-field class="resume-field" appearance="outline">
       <mat-label>{{ t('profile.resumeLabel') }}</mat-label>
-      <textarea matInput [(ngModel)]="resumeDraft" rows="18"
+      <textarea matInput [ngModel]="resumeDraft" (ngModelChange)="onDraftChange($event)" rows="18"
                 [placeholder]="t('profile.resumePh')"></textarea>
     </mat-form-field>
     }

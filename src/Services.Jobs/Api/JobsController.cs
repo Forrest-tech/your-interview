@@ -525,7 +525,13 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
     {
         var r = await sender.Send(new SaveResumeCommand(Me, body.ResumeText ?? string.Empty, body.RowVersion), ct);
         return r.IsSuccess
-            ? Microsoft.AspNetCore.Http.Results.Ok(new { version = r.Value.Version, updatedAt = r.Value.UpdatedAt })
+            // S17:回传新的 rowVersion,前端据此继续下一次保存,不必再 GET 一次(否则第二次保存必 409)。
+            ? Microsoft.AspNetCore.Http.Results.Ok(new
+              {
+                  version = r.Value.Version,
+                  updatedAt = r.Value.UpdatedAt,
+                  rowVersion = r.Value.RowVersion
+              })
             : r.ToProblemDetails();
     }
 

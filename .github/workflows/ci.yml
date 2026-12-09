@@ -131,6 +131,7 @@ jobs:
             Services.Knowledge.Tests \
             Services.Assessment.Tests \
             Services.Analytics.Tests \
+            Services.Gateway.Tests \
             BuildingBlocks.Tests \
             Analysis.Worker.Tests; do
             case "$p" in

@@ -305,6 +305,8 @@ services:
   # (定稿 replica/platform-ocr-spec.md)—— Playbook 入口先行接入,其余模块
   # 经网关 /api/ocr/** 共用同一服务,禁止各模块自攒 OCR。无状态、无 DB 依赖;
   # 配置全走 env(OCR_*)。
+  # S01:OCR 服务本身无鉴权。认证（需登录）与按用户限流（30/分钟）只在网关完成。
+  # 绝不能发布宿主机端口（不写 ports:）；只允许网关经 compose 内部网络访问。
   ocr-service:
     build:
       context: ./src/ocr-service

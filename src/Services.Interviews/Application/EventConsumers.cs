@@ -22,15 +22,23 @@ public sealed class InterviewInviteRecordedConsumer(
     InterviewsDbContext db,
     ILogger<InterviewInviteRecordedConsumer> logger) : IConsumer<InterviewInviteRecorded>
 {
-    public async Task Consume(ConsumeContext<InterviewInviteRecorded> context)
+    public Task Consume(ConsumeContext<InterviewInviteRecorded> context)
+        => ApplyAsync(db, logger, context.Message, context.CancellationToken);
+
+    /// <summary>
+    /// 消费逻辑本体(静态,便于不借助 MassTransit ConsumeContext 直接测试)。
+    /// Notes:智能粘贴一键关联的邀请备注,写入新建/补全的轮次 Notes(空白视为无)。
+    /// </summary>
+    public static async Task ApplyAsync(InterviewsDbContext db, ILogger logger,
+        InterviewInviteRecorded e, CancellationToken ct)
     {
-        var e = context.Message;
+        var notes = string.IsNullOrWhiteSpace(e.Notes) ? null : e.Notes.Trim();
 
         // COD-01:消费者无 HTTP 上下文 —— IgnoreQueryFilters 后以事件 UserId 显式收口归属
         var entry = await db.Entries.IgnoreQueryFilters().Include(x => x.Rounds).FirstOrDefaultAsync(x =>
             x.JobApplicationId == e.ApplicationId && x.RoundNo == e.RoundNo
             && x.UserId == e.UserId && !x.IsDeleted,
-            context.CancellationToken);
+            ct);
 
         if (entry is null)
         {
@@ -41,7 +49,7 @@ public sealed class InterviewInviteRecordedConsumer(
             //   前端只能合成占位轮次,用户往里存邮件/转写会直接 404(幽灵轮次陷阱)。
             var round = entry.AddRound();
             entry.UpdateRound(round.Id, round.Stage, e.InterviewDate, e.Interviewers,
-                e.Format, null, round.Outcome, null, null);
+                e.Format, null, round.Outcome, notes, null);
             db.Entries.Add(entry);
             logger.LogInformation("邀请登记自动建稿:{Company} · {Role} 第 {Round} 轮(申请 {AppId})",
                 e.CompanyName, e.Role, e.RoundNo, e.ApplicationId);
@@ -64,7 +72,13 @@ public sealed class InterviewInviteRecordedConsumer(
                 entry.UpdateRound(round.Id, round.Stage,
                     entry.InterviewDate ?? e.InterviewDate,
                     entry.Interviewers ?? e.Interviewers,
-                    entry.InterviewFormat ?? e.Format, null, round.Outcome, null, null);
+                    entry.InterviewFormat ?? e.Format, null, round.Outcome, notes, null);
+            }
+            else if (notes is not null && entry.Rounds.First() is { Notes: null } r0)
+            {
+                // 已有轮次且尚无备注:补空不覆盖(用户手填过的 Notes 保留)。
+                entry.UpdateRound(r0.Id, r0.Stage, r0.ScheduledDate, r0.Interviewers, r0.Format,
+                    r0.Location, r0.Outcome, notes, r0.Feedback);
             }
             logger.LogInformation("邀请登记补全草稿:{Company} 第 {Round} 轮(申请 {AppId})",
                 entry.CompanyName, entry.RoundNo, e.ApplicationId);
@@ -77,6 +91,6 @@ public sealed class InterviewInviteRecordedConsumer(
             return;
         }
 
-        await db.SaveChangesAsync(context.CancellationToken);
+        await db.SaveChangesAsync(ct);
     }
 }

@@ -310,7 +310,7 @@ public sealed class JobApplication : AuditableAggregateRoot
         // 邀请登记(直接切状态,还没登记具体轮次):视为"下一轮"的邀请。
         // Rounds 里已有 2 轮却直接切 Interview → 第 3 轮草稿。
         if (target == ApplicationStatus.Interview && !fromAddRound)
-            RaiseInvitation(InterviewEntryCount(), null, null, null, null);
+            RaiseInvitation(InterviewEntryCount(), null, null, null, null, null);
         Touch();
     }
 
@@ -464,7 +464,8 @@ public sealed class JobApplication : AuditableAggregateRoot
     /// (2) 发出 InterviewInvitationRecordedDomainEvent,由 Interviews 消费后建条目与轮次。
     /// 返回轮次号(= 已进入面试状态的历史次数 + 1)。
     /// </summary>
-    public int RegisterInvitation(string stage, DateOnly? scheduledDate, string? interviewer, string? format)
+    public int RegisterInvitation(string stage, DateOnly? scheduledDate, string? interviewer, string? format,
+        string? notes = null)
     {
         var roundNo = InterviewEntryCount() + 1;
         if (Status is ApplicationStatus.Applied or ApplicationStatus.Screen)
@@ -472,14 +473,14 @@ public sealed class JobApplication : AuditableAggregateRoot
         else
             Touch();
 
-        RaiseInvitation(roundNo, stage, scheduledDate, interviewer, format);
+        RaiseInvitation(roundNo, stage, scheduledDate, interviewer, format, notes);
         return roundNo;
     }
 
     private void RaiseInvitation(int roundNo, string? stage, DateOnly? scheduledDate,
-        string? interviewer, string? format)
+        string? interviewer, string? format, string? notes)
         => RaiseDomainEvent(new InterviewInvitationRecordedDomainEvent(
-            Id, CompanyId, Role, roundNo, stage, scheduledDate, interviewer, format, UserId));
+            Id, CompanyId, Role, roundNo, stage, scheduledDate, interviewer, format, UserId, notes));
 
     /// <summary>
     /// 面试结果回写(M1.5;票04 REQ-02+ARC-07 重写语义):把实战机经里登记的结果落到对应轮次。
@@ -616,7 +617,7 @@ public sealed record JobApplicationStatusChangedDomainEvent(
 public sealed record InterviewInvitationRecordedDomainEvent(
     Guid ApplicationId, Guid CompanyId, string Role, int RoundNo,
     string? Stage, DateOnly? ScheduledDate, string? Interviewer, string? Format,
-    Guid UserId = default)
+    Guid UserId = default, string? Notes = null)
     : DomainEventBase;
 
 /// <summary>

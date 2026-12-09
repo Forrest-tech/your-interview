@@ -12,6 +12,8 @@ namespace YourInterview.Services.Interviews.Infrastructure.Persistence;
 /// - 只补"缺失"的轮次:某 Jobs 轮次所属投递恰有一个未删除的 Interviews 条目,
 ///   且该条目下没有同序号轮次时才插入。
 /// - 无条目的投递:跳过并计数(建条目属于 S11 的职责,本步不建)。
+///   【决策 Forrest】保持跳过、本步不补建条目:这批轮次待 S11 建好条目后再由对账补写,
+///   本步不为此放宽规则。日志里的 "跳过(无条目)" 即这批待 S11 处理的轮次数。
 /// - 多个条目的投递:有歧义,跳过并计数,不猜。
 /// - 字段映射:Stage(截断到 50)、ScheduledDate、Interviewer→Interviewers、Format、Notes、Feedback;
 ///   Outcome 的 Failed → Rejected,其余同名直通。
@@ -79,7 +81,7 @@ ON CONFLICT DO NOTHING";
 
         var summary = new ReconcileSummary(true, missing, noEntry, ambiguous, inserted);
         logger.LogInformation(
-            "S10 对账完成:缺失候选 {Missing},插入 {Inserted},跳过(无条目){NoEntry},跳过(多条目歧义){Ambiguous}",
+            "S10 对账完成:缺失候选 {Missing},插入 {Inserted},跳过(无条目,待 S11 建条目后再补写){NoEntry},跳过(多条目歧义,不猜){Ambiguous}",
             missing, inserted, noEntry, ambiguous);
         return summary;
     }

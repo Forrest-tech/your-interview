@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using YourInterview.Services.Interviews.Application;
 using YourInterview.Services.Interviews.Domain;
 using YourInterview.Services.Interviews.Infrastructure.Persistence;
+using YourInterview.SharedContracts.Events;
 using Xunit;
 
 namespace YourInterview.Services.Interviews.Tests;
@@ -37,7 +38,7 @@ public sealed class S10RoundOutcomeAliasTests
 /// </summary>
 public sealed class S10ReconcileAndByApplicationTests : IAsyncLifetime
 {
-    private const string Cs =
+    private static readonly string Cs =
         Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
         ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
 
@@ -250,6 +251,70 @@ public sealed class S10ReconcileAndByApplicationTests : IAsyncLifetime
 
         r.IsSuccess.Should().BeTrue(); // 旧别名不再 400
         (await ReadRoundsAsync(entryId)).Single().Outcome.Should().Be("Rejected");
+    }
+}
+
+/// <summary>
+/// S10 / 智能粘贴一键关联:邀请备注(Notes)经 InterviewInviteRecorded 事件落到 Interviews 新建轮次的 Notes。
+/// 纯内存库直接调用消费者本体(ApplyAsync),不依赖真实库或 MassTransit 总线。
+/// </summary>
+public sealed class S10InviteNotesSurviveTests
+{
+    private static InterviewsDbContext NewDb()
+    {
+        var opts = new DbContextOptionsBuilder<InterviewsDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        return new InterviewsDbContext(opts, new FixedUser(Guid.Empty));
+    }
+
+    private static InterviewInviteRecorded Invite(Guid user, Guid app, string? notes) =>
+        new(app, user, Guid.NewGuid(), "Acme", "Backend Engineer", null, 1, "Technical",
+            new DateOnly(2027, 3, 1), "Video", "Ada", notes);
+
+    [Fact]
+    public async Task Notes_FromSmartAddInvite_LandOnCreatedRound_Trimmed()
+    {
+        await using var db = NewDb();
+        var user = Guid.NewGuid();
+
+        await InterviewInviteRecordedConsumer.ApplyAsync(db, NullLogger<InterviewInviteRecordedConsumer>.Instance,
+            Invite(user, Guid.NewGuid(), "  bring laptop, ask about pricing  "), CancellationToken.None);
+
+        var entry = await db.Entries.IgnoreQueryFilters().Include(x => x.Rounds).SingleAsync();
+        entry.Rounds.Should().ContainSingle().Subject.Notes.Should().Be("bring laptop, ask about pricing");
+    }
+
+    [Fact]
+    public async Task Notes_Blank_StayNullOnRound()
+    {
+        await using var db = NewDb();
+
+        await InterviewInviteRecordedConsumer.ApplyAsync(db, NullLogger<InterviewInviteRecordedConsumer>.Instance,
+            Invite(Guid.NewGuid(), Guid.NewGuid(), "   "), CancellationToken.None);
+
+        var entry = await db.Entries.IgnoreQueryFilters().Include(x => x.Rounds).SingleAsync();
+        entry.Rounds.Should().ContainSingle().Subject.Notes.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Notes_ReplayFillsEmptyRoundNotes_WithoutOverwritingExisting()
+    {
+        await using var db = NewDb();
+        var user = Guid.NewGuid();
+        var app = Guid.NewGuid();
+        var log = NullLogger<InterviewInviteRecordedConsumer>.Instance;
+
+        // 首次投递无备注,重放携带备注:空备注被补上
+        await InterviewInviteRecordedConsumer.ApplyAsync(db, log, Invite(user, app, null), CancellationToken.None);
+        await InterviewInviteRecordedConsumer.ApplyAsync(db, log, Invite(user, app, "later note"), CancellationToken.None);
+
+        var entry = await db.Entries.IgnoreQueryFilters().Include(x => x.Rounds).SingleAsync();
+        entry.Rounds.Should().ContainSingle().Subject.Notes.Should().Be("later note");
+
+        // 再重放一个不同备注:已有备注不被覆盖
+        await InterviewInviteRecordedConsumer.ApplyAsync(db, log, Invite(user, app, "should not win"), CancellationToken.None);
+        entry = await db.Entries.IgnoreQueryFilters().Include(x => x.Rounds).SingleAsync();
+        entry.Rounds.Single().Notes.Should().Be("later note");
     }
 }
 

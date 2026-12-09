@@ -444,9 +444,10 @@ public sealed class LinkInviteCommandHandler(JobsDbContext db)
         // 已在终局状态(已拒/失联/已录用)时不再推进状态 —— 但轮次照记,
         // 用户明确点"关联"就说明这条信息要留下,不该因为状态机被吞掉。
         // 是否真的推进由聚合内的 RegisterInvitation 判断(只有 已投递/初筛 会转面试中)。
-        // notes 不再落库:轮次记录已移交 Interviews,邀请事件契约不携带 notes(S10 已知缺口,见交付报告)。
+        // notes 随邀请事件(InterviewInviteRecorded.Notes)交给 Interviews,由其写入新建轮次的 Notes;
+        // Jobs 侧不落库(轮次只归 Interviews 持有)。
         var roundNo = app.RegisterInvitation(stage, request.ScheduledDate, NullIfBlank(request.Interviewer),
-            NullIfBlank(request.Format));
+            NullIfBlank(request.Format), NullIfBlank(request.Notes));
 
         await db.SaveChangesAsync(ct);
         return Result.Success(new LinkInviteResultDto(app.Id, roundNo, app.Status.ToString()));

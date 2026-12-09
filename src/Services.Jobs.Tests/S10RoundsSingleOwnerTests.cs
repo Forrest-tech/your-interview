@@ -40,6 +40,18 @@ public sealed class S10AggregateRoundOwnershipTests
         evt.ScheduledDate.Should().Be(new DateOnly(2027, 1, 15));
         evt.Interviewer.Should().Be("Ada");
         evt.Format.Should().Be("Video");
+        evt.Notes.Should().BeNull(); // 未传备注 → 事件备注为空(可选字段,既有调用方不受影响)
+    }
+
+    [Fact]
+    public void RegisterInvitation_CarriesNotesOntoEvent()
+    {
+        var app = Applied();
+
+        app.RegisterInvitation("Technical", null, null, null, "bring laptop, ask about pricing");
+
+        var evt = app.DomainEvents.OfType<InterviewInvitationRecordedDomainEvent>().Should().ContainSingle().Subject;
+        evt.Notes.Should().Be("bring laptop, ask about pricing");
     }
 
     [Fact]
@@ -160,7 +172,7 @@ public sealed class S10AggregateRoundOwnershipTests
 
 public sealed class S10DbRoundOwnershipTests : IAsyncLifetime
 {
-    private const string Cs =
+    private static readonly string Cs =
         Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
         ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
 

@@ -8,7 +8,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import {
   DictAccent, DictCardState, DictPlayStatus, accentButtonVisible, blockHasChinese as blockHasChineseOf,
   cardHasAnyAudio as cardHasAnyAudioOf, displayHeadword, foldView, formPlayable, lemmaRoleLabels,
-  loadDictAccent, saveDictAccent, tabEnabled as tabEnabledOf,
+  loadDictAccent, saveDictAccent, tabEnabled as tabEnabledOf, audioCreditOf,
 } from './dictionary.helpers';
 import {
   DictShadowAction, DictShadowView, shadowErrorLabelKey, shadowSettleFocusSelectors,
@@ -107,6 +107,33 @@ export type DictPlayRequest =
                       </button>
                       @if (showSyntheticTag(c, acc)) {
                         <span class="dict-synth-tag">{{ t('dict.audioSynthetic') }}</span>
+                      }
+                      @if (accentCredit(c, acc); as cr) {
+                        <span class="dict-credit" data-dict-credit>
+                          @if (cr.pageHref) {
+                            <a [href]="cr.pageHref" target="_blank" rel="noopener">
+                              {{ t('dict.audioCredit') }}:
+                              @if (cr.artist) { <span>{{ cr.artist }}</span> }
+                              @if (cr.isPublicDomain) {
+                                · <span>{{ t('dict.publicDomain') }}</span>
+                              } @else if (cr.licenseLabel) {
+                                · @if (cr.licenseHref) {
+                                  <a [href]="cr.licenseHref" target="_blank" rel="noopener">{{ cr.licenseLabel }}</a>
+                                } @else {
+                                  <span>{{ cr.licenseLabel }}</span>
+                                }
+                              }
+                            </a>
+                          } @else {
+                            {{ t('dict.audioCredit') }}:
+                            @if (cr.artist) { <span>{{ cr.artist }}</span> }
+                            @if (cr.isPublicDomain) {
+                              · <span>{{ t('dict.publicDomain') }}</span>
+                            } @else if (cr.licenseLabel) {
+                              · <span>{{ cr.licenseLabel }}</span>
+                            }
+                          }
+                        </span>
                       }
                     }
                   </span>
@@ -443,6 +470,8 @@ export type DictPlayRequest =
     }
     .dict-play-retry:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
     .dict-noaudio { font-size: 13px; color: var(--ink-2); }
+    .dict-credit { font-size: 12px; color: var(--ink-2); margin-left: 6px; }
+    .dict-credit a { color: inherit; }
     .dict-shadow { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--hairline); }
     .dict-shadow-head { display: flex; align-items: baseline; gap: 8px; }
     .dict-shadow-title {
@@ -614,6 +643,11 @@ export class DictionaryCardComponent implements AfterViewInit, OnChanges {
 
   protected accentVisible(c: NonNullable<ReturnType<typeof this.card>>, acc: DictAccent): boolean {
     return accentButtonVisible(c.audio, acc);
+  }
+
+  /** S25:该口音真人录音的署名视图；合成/牛津/无音频返回 null，不渲染署名行。 */
+  protected accentCredit(c: NonNullable<ReturnType<typeof this.card>>, acc: DictAccent) {
+    return audioCreditOf(c.audio?.[acc]);
   }
 
   /**

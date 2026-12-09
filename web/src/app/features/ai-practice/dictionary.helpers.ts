@@ -168,6 +168,11 @@ export interface DictAudioOption {
   kind?: 'oxford' | 'commons' | 'synthetic' | null;
   key?: string | null;
   available: boolean;
+  /** S25 署名（仅 Wikimedia 真人录音）。 */
+  license?: string | null;
+  artist?: string | null;
+  sourceFile?: string | null;
+  sourcePageUrl?: string | null;
 }
 
 export type DictAccent = 'us' | 'uk';
@@ -375,4 +380,61 @@ export interface DictCardData {
  */
 export function negativeCardLines(query: string, noEntryText: string): string[] {
   return [query, noEntryText];
+}
+
+// ---------- S25 音频署名 ----------
+
+/** 许可证名 → 官方 deed 链接（规范化大小写与空白后匹配）。未知许可证不编造链接。 */
+const LICENSE_DEED_MAP: Readonly<Record<string, string>> = {
+  'cc by 2.0': 'https://creativecommons.org/licenses/by/2.0/',
+  'cc by 2.5': 'https://creativecommons.org/licenses/by/2.5/',
+  'cc by 3.0': 'https://creativecommons.org/licenses/by/3.0/',
+  'cc by 4.0': 'https://creativecommons.org/licenses/by/4.0/',
+  'cc by-sa 2.0': 'https://creativecommons.org/licenses/by-sa/2.0/',
+  'cc by-sa 2.5': 'https://creativecommons.org/licenses/by-sa/2.5/',
+  'cc by-sa 3.0': 'https://creativecommons.org/licenses/by-sa/3.0/',
+  'cc by-sa 4.0': 'https://creativecommons.org/licenses/by-sa/4.0/',
+  'cc0': 'https://creativecommons.org/publicdomain/zero/1.0/',
+};
+
+function normalizeLicenseKey(license: string): string {
+  return license.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/** 许可证 deed 链接；无法识别返回 null。 */
+export function licenseDeedUrl(license: string | null | undefined): string | null {
+  if (!license) return null;
+  return LICENSE_DEED_MAP[normalizeLicenseKey(license)] ?? null;
+}
+
+/** 是否公有领域（后端对 PD 文件给出 "Public domain"）。 */
+export function isPublicDomainLicense(license: string | null | undefined): boolean {
+  return !!license && normalizeLicenseKey(license) === 'public domain';
+}
+
+export interface AudioCreditView {
+  /** 有作者才给；合成/牛津音频恒无。 */
+  artist: string | null;
+  /** 原始许可证文本（非公有领域时展示）。 */
+  licenseLabel: string | null;
+  isPublicDomain: boolean;
+  /** 许可证 deed 链接；未知许可证为 null，不展示链接。 */
+  licenseHref: string | null;
+  /** Commons 文件页；无则不包链接。 */
+  pageHref: string | null;
+}
+
+/** 把后端音频选项转为署名视图；无作者也无许可证时返回 null（不渲染署名行）。 */
+export function audioCreditOf(option: DictAudioOption | null | undefined): AudioCreditView | null {
+  if (!option) return null;
+  const artist = option.artist?.trim() || null;
+  const license = option.license?.trim() || null;
+  if (!artist && !license) return null;
+  return {
+    artist,
+    licenseLabel: isPublicDomainLicense(license) ? null : license,
+    isPublicDomain: isPublicDomainLicense(license),
+    licenseHref: licenseDeedUrl(license),
+    pageHref: option.sourcePageUrl?.trim() || null,
+  };
 }

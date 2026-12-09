@@ -785,6 +785,11 @@ export interface DictionaryAudioOptionDto {
   kind?: 'oxford' | 'commons' | 'synthetic' | null;
   key?: string | null;
   available: boolean;
+  /** S25 署名:仅 Wikimedia 真人录音携带;合成与牛津音频为空。 */
+  license?: string | null;
+  artist?: string | null;
+  sourceFile?: string | null;
+  sourcePageUrl?: string | null;
 }
 
 export interface DictionarySenseDto {

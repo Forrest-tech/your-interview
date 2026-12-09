@@ -1593,6 +1593,8 @@ const DICT: Record<string, Record<Lang, string>> = {
   'dict.playForm': { zh: '播放词形 {form} 的发音', en: 'Play pronunciation of {form}', fr: 'Écouter la prononciation de {form}' },
   'dict.moreSenses': { zh: '还有 {n} 条义项', en: '{n} more senses', fr: '{n} sens de plus' },
   'dict.fewerSenses': { zh: '收起', en: 'Show less', fr: 'Réduire' },
+  'dict.audioCredit': { zh: '音频', en: 'Audio', fr: 'Audio' },
+  'dict.publicDomain': { zh: '公有领域', en: 'Public domain', fr: 'Domaine public' },
   'dict.pronunciationSource': { zh: '发音来源', en: 'Pronunciation', fr: 'Prononciation' },
   'dict.noAudio': { zh: '暂无发音', en: 'No pronunciation available', fr: 'Aucune prononciation disponible' },
   'dict.audioSynthetic': { zh: 'AI 朗读', en: 'AI voice', fr: 'Voix IA' },

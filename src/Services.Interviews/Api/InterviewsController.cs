@@ -337,49 +337,6 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
         return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
     }
 
-    // ---------------- 待办事项 Next actions(A2) ----------------
-
-    /// <summary>A2:待办列表(未完成在前)。</summary>
-    [HttpGet("{id:guid}/actions")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
-    public async Task<IResult> ListActions(Guid id, CancellationToken ct)
-    {
-        var r = await sender.Send(new ListActionsQuery(Me, id), ct);
-        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
-    }
-
-    /// <summary>A2:新增待办。</summary>
-    [HttpPost("{id:guid}/actions")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsWrite)]
-    public async Task<IResult> CreateAction(Guid id, [FromBody] CreateActionBody body,
-        CancellationToken ct)
-    {
-        var r = await sender.Send(new CreateActionCommand(Me, id, body.Title, body.Detail,
-            body.DueDate), ct);
-        return r.IsSuccess
-            ? Results.Created($"/api/interviews/{id}/actions/{r.Value}", new { id = r.Value })
-            : r.ToProblemDetails();
-    }
-
-    /// <summary>A2:部分更新待办(null 字段不动)。</summary>
-    [HttpPatch("{id:guid}/actions/{actionId:guid}")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsWrite)]
-    public async Task<IResult> UpdateAction(Guid id, Guid actionId,
-        [FromBody] UpdateActionBody body, CancellationToken ct)
-    {
-        var r = await sender.Send(new UpdateActionCommand(Me, id, actionId, body.Title,
-            body.IsDone, body.DueDate), ct);
-        return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
-    }
-
-    [HttpDelete("{id:guid}/actions/{actionId:guid}")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsWrite)]
-    public async Task<IResult> DeleteAction(Guid id, Guid actionId, CancellationToken ct)
-    {
-        var r = await sender.Send(new DeleteActionCommand(Me, id, actionId), ct);
-        return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
-    }
-
     // ---------------- 分析快照趋势(A3) ----------------
 
     /// <summary>A3:最新分析快照全文(结论 bullets + 维度 JSON)。无快照时返回 null。</summary>
@@ -909,14 +866,6 @@ public sealed record UpdateQuestionBody(
 
 /// <summary>A1:body { mastery: int }。</summary>
 public sealed record SetQuestionMasteryBody(int Mastery, uint? Version = null); // 票101 Version:题目行 xmin
-
-/// <summary>A2:POST body { title, detail?, dueDate? }。</summary>
-public sealed record CreateActionBody(
-    string Title, string? Detail = null, DateTimeOffset? DueDate = null);
-
-/// <summary>A2:PATCH body { isDone?, title?, dueDate? }(null 字段不动)。</summary>
-public sealed record UpdateActionBody(
-    string? Title = null, bool? IsDone = null, DateTimeOffset? DueDate = null);
 
 /// <summary>A7:body { emails: [{from, subject, date, snippet}] }。</summary>
 public sealed record UpdateRoundEmailsBody(List<RoundEmailItem> Emails, uint? Version = null); // 票101 Version:轮次行 xmin

@@ -44,18 +44,6 @@ public sealed class ValidatorMessageSplitTests
             ErrorsFor(v.Validate(Entry(role: S('岗', 301))), "Role"));
     }
 
-    // ---------- CreateAction.Title(500,B 组) ----------
-
-    [Fact]
-    public void ActionTitle_TwoWays()
-    {
-        var v = new CreateActionCommandValidator();
-        Assert.Equal(new[] { "待办标题不能为空" },
-            ErrorsFor(v.Validate(new CreateActionCommand(User, Guid.NewGuid(), "")), "Title"));
-        Assert.Equal(new[] { "待办标题长度不能超过 500 个字符" },
-            ErrorsFor(v.Validate(new CreateActionCommand(User, Guid.NewGuid(), S('待', 501))), "Title"));
-    }
-
     // ---------- UploadAssetFile.FileName(500) ----------
 
     private static UploadAssetFileCommand Upload(string fileName) => new(

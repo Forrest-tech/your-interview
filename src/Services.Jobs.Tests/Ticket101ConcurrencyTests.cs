@@ -447,4 +447,24 @@ public sealed class Ticket101ConcurrencyTests : IAsyncLifetime
         var act = () => new SaveResumeCommandHandler(dbB).Handle(new SaveResumeCommand(user, "RESUME-B-stale", rv), default);
         await act.Should().ThrowAsync<DbUpdateConcurrencyException>();
     }
+
+    [Fact] // S17:保存返回的 RowVersion 必须可用于下一次保存（否则前端第二次保存必 409）
+    public async Task ResumeText_SaveReturnsRowVersion_UsableForNextSave()
+    {
+        if (!_available) return;
+        var user = NewUser();
+        uint first;
+        await using (var db = NewDb(user))
+        {
+            var r = await new SaveResumeCommandHandler(db).Handle(new SaveResumeCommand(user, "RESUME-1"), default);
+            r.IsSuccess.Should().BeTrue(r.Error.Description);
+            first = r.Value.RowVersion;
+        }
+        first.Should().BeGreaterThan(0u);
+
+        await using var db2 = NewDb(user);
+        var second = await new SaveResumeCommandHandler(db2).Handle(new SaveResumeCommand(user, "RESUME-2", first), default);
+        second.IsSuccess.Should().BeTrue(second.Error.Description);
+        second.Value.RowVersion.Should().BeGreaterThan(0u);
+    }
 }

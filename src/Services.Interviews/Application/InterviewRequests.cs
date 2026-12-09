@@ -167,17 +167,9 @@ public sealed record UpdateActionCommand(
 /// <summary>A2:删除待办。</summary>
 public sealed record DeleteActionCommand(Guid UserId, Guid EntryId, Guid ActionId) : IRequest<Result>;
 
-/// <summary>A3:分析趋势(按时间 asc 的快照列表)。</summary>
-public sealed record GetAnalysisTrendQuery(Guid UserId, Guid EntryId)
-    : IRequest<Result<IReadOnlyList<AnalysisTrendPointDto>>>;
-
 /// <summary>A3 最新快照:返回最近一条快照全文,没有快照时返回 null(前端显示"首次分析")。</summary>
 public sealed record GetLatestSnapshotQuery(Guid UserId, Guid EntryId)
     : IRequest<Result<AnalysisSnapshotDto?>>;
-
-/// <summary>A4:该题在其它面试中的回答版本(归一化题干精确匹配)。</summary>
-public sealed record GetQuestionHistoryQuery(Guid UserId, Guid EntryId, Guid QuestionId)
-    : IRequest<Result<IReadOnlyList<QuestionHistoryDto>>>;
 
 /// <summary>A5:全局技术覆盖图谱(按 Category 聚合)。</summary>
 public sealed record GetCoverageQuery(Guid UserId) : IRequest<Result<IReadOnlyList<CoverageCategoryDto>>>;

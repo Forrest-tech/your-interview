@@ -179,25 +179,3 @@ public sealed class ListGuidanceVersionsQueryHandler(InterviewsDbContext db)
 
 // ============================ 问答候选(缺口3) ============================
 
-/// <summary>把该条目的问答转成候选列表,供前端勾选导入 TechStack。默认全选由前端做。</summary>
-public sealed record ListQuestionCandidatesQuery(Guid UserId, Guid EntryId)
-    : IRequest<Result<IReadOnlyList<QuestionCandidateDto>>>;
-
-public sealed class ListQuestionCandidatesQueryHandler(InterviewsDbContext db)
-    : IRequestHandler<ListQuestionCandidatesQuery, Result<IReadOnlyList<QuestionCandidateDto>>>
-{
-    public async Task<Result<IReadOnlyList<QuestionCandidateDto>>> Handle(
-        ListQuestionCandidatesQuery request, CancellationToken ct)
-    {
-        var exists = await db.Entries.AnyAsync(x => x.Id == request.EntryId && x.UserId == request.UserId, ct);
-        if (!exists) return Result.Failure<IReadOnlyList<QuestionCandidateDto>>(Error.NotFound("面试条目"));
-
-        var list = await db.Questions
-            .Where(q => q.InterviewEntryId == request.EntryId)
-            .OrderBy(q => q.Sequence)
-            .Select(q => q.ToCandidateDto())
-            .ToListAsync(ct);
-        return Result.Success<IReadOnlyList<QuestionCandidateDto>>(list);
-    }
-}
-

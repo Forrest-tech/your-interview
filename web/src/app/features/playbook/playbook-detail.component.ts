@@ -228,10 +228,6 @@ export class PlaybookDetailComponent implements OnDestroy {
   readonly expandedCell = signal<'jd' | 'company' | 'resume' | 'score' | null>(null);
   readonly editingBasic = signal(false);
   readonly confirmDelete = signal(false);
-  readonly newActionTitle = signal('');
-  readonly debriefDraft = signal('');
-  // 票 166：Review & to-dos 区块暂隐藏（隐藏不是删除：数据模型、saveDebrief()、debriefJson、i18n 键一律保留；恢复时改回 false 即一处恢复）。
-  readonly hideReviewTodos = true;
   // 票 178：详情页头状态胶囊暂隐藏（隐藏不是删除：状态数据模型、statusText() 计算逻辑、i18n 键一律保留；恢复时改回 false 即一处恢复）。
   readonly hideStatusBadge = true;
   // 票 185：轨道行末「加一轮」按钮暂隐藏（隐藏不是删除：按钮、openIntake handler、i18n 键一律保留；入口由触发行新按钮承接，恢复时改回 false 即一处恢复）。
@@ -517,7 +513,6 @@ export class PlaybookDetailComponent implements OnDestroy {
       const e = await this.interviewsApi.getEntry(this.id()).toPromise();
       if (!e) throw new Error('empty');
       this.entry.set(e);
-      this.debriefDraft.set(parseDebrief(e.debriefJson));
       if (e.jobApplicationId) {
         this.loadApplication(e.jobApplicationId);
         void this.refreshPendingComm(e.jobApplicationId);
@@ -811,78 +806,6 @@ export class PlaybookDetailComponent implements OnDestroy {
 
   // ---------------- 复盘与待办 ----------------
 
-  async addAction(): Promise<void> {
-    const title = this.newActionTitle().trim();
-    if (!title) return;
-    try {
-      await this.interviewsApi.createAction(this.id(), title).toPromise();
-      this.newActionTitle.set('');
-      await this.load();
-    } catch {
-      this.snack.open(this.t('pb.v2.d.addFailed'), this.t('common.close'), { duration: 3000 });
-    }
-  }
-
-  async toggleAction(actionId: string, ev?: Event): Promise<void> {
-    const action = this.entry()?.actions?.find(a => a.id === actionId);
-    if (!action) return;
-    const beforeDone = action.isDone;
-    let failed = false;
-    try {
-      await this.interviewsApi.updateAction(this.id(), actionId, !beforeDone).toPromise();
-    } catch {
-      failed = true;
-      this.snack.open(this.t('pb.v2.d.toggleFailed'), this.t('common.close'), { duration: 3000 });
-    }
-    await this.load();
-    if (failed) {
-      // 票116 F-H1:点击已由浏览器原生翻转 checkbox DOM,而失败后 load() 载回的
-      // isDone 与点前同值,[checked] 单向绑定不会重写 DOM —— 显式按回读后的
-      // 服务端真值回写该 checkbox,使勾选态/标签(done 类同源真值)/服务端三方一致。
-      const box = ev?.target as HTMLInputElement | null;
-      if (box) box.checked = resolveActionDoneState(this.entry()?.actions, actionId, beforeDone);
-    }
-  }
-
-  async deleteAction(actionId: string): Promise<void> {
-    // 票116 O-H4(票80 同项):改前 .catch(() => undefined) 静默吞错,删除失败
-    // 用户无感、列表与服务端真值可不一致。对齐票12/75 族与本文件 deleteEntry
-    // 先例:失败 snack 明示(pb.v2.d.deleteFailed 既有键),成败都 load() 以
-    // 服务端真值刷新;成功路径(请求→load)逐字守恒。
-    try {
-      await this.interviewsApi.deleteAction(this.id(), actionId).toPromise();
-    } catch {
-      this.snack.open(this.t('pb.v2.d.deleteFailed'), this.t('common.close'), { duration: 3000 });
-    }
-    await this.load();
-  }
-
-  async saveDebrief(): Promise<void> {
-    const e = this.entry();
-    if (!e) return;
-    try {
-      await this.interviewsApi.updateEntry(e.id, {
-        companyName: e.companyName,
-        role: e.role,
-        companyProfile: e.companyProfile ?? null,
-        jdText: e.jdText ?? null,
-        jdSummary: e.jdSummary ?? null,
-        roundNo: e.roundNo,
-        interviewDate: e.interviewDate ?? null,
-        interviewFormat: e.interviewFormat ?? null,
-        interviewers: e.interviewers ?? null,
-        location: e.location ?? null,
-        result: e.result ?? null,
-        notes: e.notes ?? null,
-        questionsToAskJson: e.questionsToAskJson ?? null,
-        debriefJson: JSON.stringify({ text: this.debriefDraft() }),
-        version: e.version ?? null
-      }).toPromise();
-      this.snack.open(this.t('pb.v2.d.debriefSaved'), this.t('common.close'), { duration: 2000 });
-    } catch {
-      this.snack.open(this.t('pb.v2.d.saveFailed'), this.t('common.close'), { duration: 3000 });
-    }
-  }
 }
 
 function parseDebrief(json: string | null | undefined): string {

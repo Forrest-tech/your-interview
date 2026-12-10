@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using YourInterview.BuildingBlocks.Results;
 using YourInterview.BuildingBlocks.Security;
 using YourInterview.BuildingBlocks.Web;
 using YourInterview.Services.Interviews.Application;
@@ -374,6 +375,30 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
         var r = await sender.Send(new GetUpcomingRoundsQuery(Me, days), ct);
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
+
+    /// <summary>日历按月:from/to(yyyy-MM-dd,闭区间)内带日期的轮次,含过去与结果。</summary>
+    [HttpGet("rounds")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
+    public async Task<IResult> RoundsInRange([FromQuery] string? from, [FromQuery] string? to, CancellationToken ct)
+    {
+        if (!TryParseDay(from, out var f) || !TryParseDay(to, out var t))
+            return Result.Failure(Error.Validation("Rounds.RangeInvalid", "from / to 须为 yyyy-MM-dd")).ToProblemDetails();
+        var r = await sender.Send(new GetRoundsInRangeQuery(Me, f, t), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>日历「无日期轮次」侧栏:全部未设日期的轮次。</summary>
+    [HttpGet("rounds/undated")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
+    public async Task<IResult> UndatedRounds(CancellationToken ct)
+    {
+        var r = await sender.Send(new GetUndatedRoundsQuery(Me), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    private static bool TryParseDay(string? s, out DateOnly day) =>
+        DateOnly.TryParseExact(s, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out day);
 
     /// <summary>CONF-CAL-2:我的轮次提醒(待触发,按触发时刻升序;含 IsDue 标记)。</summary>
     [HttpGet("reminders")]

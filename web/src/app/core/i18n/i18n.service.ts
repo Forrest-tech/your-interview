@@ -2321,7 +2321,11 @@ const DICT: Record<string, Record<Lang, string>> = {
   'pb.cal.prev': { zh: '上个月', en: 'Previous month', fr: 'Mois précédent' },
   'pb.cal.next': { zh: '下个月', en: 'Next month', fr: 'Mois suivant' },
   'pb.cal.today': { zh: '今天', en: 'Today', fr: 'Aujourd\'hui' },
-  'pb.cal.empty': { zh: '未来 60 天没有排期的面试', en: 'No interviews scheduled in the next 60 days', fr: 'Aucun entretien prévu' },
+  'pb.cal.empty': { zh: '本月没有排期的面试', en: 'No interviews scheduled this month', fr: 'Aucun entretien prévu ce mois-ci' },
+  // S14(模块复审 2026-12):日历按月、无日期轮次侧栏、加载失败
+  'pb.cal.undated': { zh: '无日期的轮次', en: 'Rounds without a date', fr: 'Tours sans date' },
+  'pb.cal.undatedNone': { zh: '没有无日期的轮次', en: 'No rounds without a date', fr: 'Aucun tour sans date' },
+  'pb.cal.loadFailed': { zh: '日历加载失败', en: 'Could not load the calendar', fr: 'Impossible de charger le calendrier' },
   'pb.cal.reminderTitle': { zh: '面试提醒', en: 'Interview reminder', fr: 'Rappel d’entretien' },
   'pb.cal.reminderAck': { zh: '知道了', en: 'Got it', fr: 'Compris' },
   'pb.br.cov.title': { zh: '技术覆盖图谱', en: 'Tech coverage map', fr: 'Tech coverage map' },

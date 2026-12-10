@@ -1,6 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -29,7 +28,7 @@ export const PASTE_JD_MAX_LENGTH = 200_000;
 @Component({
   selector: 'app-paste-jd-dialog',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatDialogModule, MatButtonModule],
+  imports: [CommonModule, MatDialogModule, MatButtonModule],
   template: `
     <h2 mat-dialog-title>{{ t('pb.v2.strip.jdTitle') }}</h2>
     <mat-dialog-content class="pjd-body">
@@ -38,7 +37,7 @@ export const PASTE_JD_MAX_LENGTH = 200_000;
         <span class="pjd-row">
           <input class="fld" data-testid="paste-jd-url" type="url"
                  [placeholder]="t('pb.v2.strip.jdUrlPh')"
-                 [ngModel]="url()" (ngModelChange)="url.set($event)">
+                 [value]="url()" (input)="url.set($any($event.target).value)">
           <button mat-stroked-button type="button" data-testid="paste-jd-fetch"
                   [disabled]="!url().trim() || fetching()" (click)="fetchFromUrl()">
             {{ t('pb.v2.strip.jdFetch') }}
@@ -49,7 +48,7 @@ export const PASTE_JD_MAX_LENGTH = 200_000;
         {{ t('pb.v2.strip.jdText') }}
         <textarea class="fld pjd-area" data-testid="paste-jd-text" rows="12"
                   [placeholder]="t('pb.v2.strip.jdTextPh')"
-                  [ngModel]="text()" (ngModelChange)="text.set($event)"></textarea>
+                  [value]="text()" (input)="text.set($any($event.target).value)"></textarea>
       </label>
       <p class="pjd-hint">{{ t('pb.v2.strip.jdHint') }}</p>
     </mat-dialog-content>

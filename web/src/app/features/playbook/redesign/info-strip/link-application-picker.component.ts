@@ -1,6 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -34,13 +33,13 @@ const CANDIDATE_PAGE_SIZE = 200;
 @Component({
   selector: 'app-link-application-picker',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatDialogModule, MatButtonModule],
+  imports: [CommonModule, MatDialogModule, MatButtonModule],
   template: `
     <h2 mat-dialog-title>{{ t('pb.v2.strip.linkTitle') }}</h2>
     <mat-dialog-content class="lap-body">
       <input class="fld" data-testid="link-search" type="search"
              [placeholder]="t('pb.v2.strip.linkSearch')"
-             [ngModel]="query()" (ngModelChange)="query.set($event)">
+             [value]="query()" (input)="query.set($any($event.target).value)">
       @if (loading()) {
         <p class="lap-hint">{{ t('common.loading') }}</p>
       } @else if (candidates().length) {

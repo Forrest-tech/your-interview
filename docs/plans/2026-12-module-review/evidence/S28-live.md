@@ -29,5 +29,8 @@ Command: `E2E_API=http://127.0.0.1:5290 E2E_WEB=http://127.0.0.1:4390 npx playwr
   - `s22-funnel-mastery`: `/api/analytics/funnel` 404 (see above).
 - Both failing specs are outside the API paths S28 moved.
 
+## Scope of this evidence
+The page-load and Playwright results above were taken on the S28 commit before merging `develop-new-features` (2752d972). After that merge, tsc, `ng build`, check-templates and Jest were rerun and pass. The live page-load was not repeated on the merged tree.
+
 ## Teardown
 `docker compose -p s28live down` (without `-v`), run after this file was written.

@@ -21,7 +21,7 @@ import {
 } from '../../../../core/models/api.models';
 import { AssetMeta, TranscriptSegment, safeJson } from '../v2.models';
 import { I18nService } from '../../../../core/i18n/i18n.service';
-import { derivePhase, extractMeetingLink, formatInterviewHeadTime, formatLabel, isAudioAsset, isPrepInputPurpose, joinNames, makeV2Fmt, makeV2T, normalizeThreadSubject, roundDisplayNo, shortEmailTitle } from '../v2.helpers';
+import { derivePhase, extractMeetingLink, formatInterviewHeadTime, formatLabel, formatSourceTag, isAudioAsset, isPrepInputPurpose, joinNames, makeV2Fmt, makeV2T, normalizeThreadSubject, roundDisplayNo, shortEmailTitle } from '../v2.helpers';
 import { normalizeEmailBodyText, segmentEmailBody, EmailBodySegmentation } from '../email-body-segments';
 
 /** 票165：邮件卡挂载即取的全文状态（仅邮件 kind；id → 取数状态）。 */
@@ -284,7 +284,7 @@ interface EmailBodyState { loading: boolean; error: boolean; text: string; seg: 
                 <select class="fld sm" [ngModel]="a.roundId ?? ''" (ngModelChange)="reassign(a, $event)">
                   <option value="">{{ t('pb.v2.m.commOption') }}</option>
                   @for (r of rounds(); track r.id) {
-                    <option [value]="r.id">Round {{ roundNo(r) }} · {{ r.stage }}</option>
+                    <option [value]="r.id">{{ roundOptionLabel(r) }}</option>
                   }
                 </select>
               </label>
@@ -501,6 +501,11 @@ export class MaterialsListComponent implements OnDestroy, OnInit {
   /** 票30(REQ-10):归属下拉编号与详情页 stepper 同一日期序口径(helper 内部自排序,input 顺序无关)。 */
   roundNo(r: InterviewRound): number {
     return roundDisplayNo(this.rounds(), r);
+  }
+
+  /** S12:轮次选项文案(Round N · 阶段),只拼非空片段,不留尾随 " · "。 */
+  roundOptionLabel(r: InterviewRound): string {
+    return formatSourceTag({ roundNo: this.roundNo(r), stage: r.stage });
   }
   @Output() readonly changed = new EventEmitter<void>();
 

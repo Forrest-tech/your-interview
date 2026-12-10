@@ -75,6 +75,19 @@ export interface ImportResultDto {
   total: number;
 }
 
+/** 票73 / S16:账号级 Tracker 偏好(停滞阈值、每周目标)。version = 读时 xmin,保存时回传。 */
+export interface TrackerPreferencesDto {
+  staleDays: number;
+  weeklyGoal: number;
+  version: number;
+}
+
+/** 票73 / S16:一次性本地导入的结果。 */
+export interface TrackerPreferencesImportResultDto {
+  weeklyGoalImported: boolean;
+  ghostingDismissalsImported: number;
+}
+
 /** 建档结果。 */
 export interface SmartAddResult {
   applicationId: string;
@@ -345,6 +358,34 @@ export class JobsApiService {
       `${JobsApiService.BASE}/applications/${applicationId}/questions/import`, { questions });
   }
 
+  // ---------- 票73 / S16:账号级偏好、停滞阈值、「不再提示」(按投递) ----------
+
+  getPreferences(): Observable<TrackerPreferencesDto> {
+    return this.api.get<TrackerPreferencesDto>(`${JobsApiService.BASE}/preferences`);
+  }
+
+  /** 整体保存(后端校验区间;version 回传用于乐观并发)。 */
+  putPreferences(body: { staleDays: number; weeklyGoal: number; version?: number }): Observable<TrackerPreferencesDto> {
+    return this.api.put<TrackerPreferencesDto>(`${JobsApiService.BASE}/preferences`, body);
+  }
+
+  /** 一次性导入 localStorage 旧数据:只填补缺失值,幂等。 */
+  importPreferences(body: { weeklyGoal?: number | null; ghostingDismissed: string[] }): Observable<TrackerPreferencesImportResultDto> {
+    return this.api.post<TrackerPreferencesImportResultDto>(`${JobsApiService.BASE}/preferences/import`, body);
+  }
+
+  listGhostingDismissals(): Observable<string[]> {
+    return this.api.get<string[]>(`${JobsApiService.BASE}/ghosting-dismissals`);
+  }
+
+  addGhostingDismissal(applicationId: string): Observable<void> {
+    return this.api.put<void>(`${JobsApiService.BASE}/ghosting-dismissals/${applicationId}`, {});
+  }
+
+  removeGhostingDismissal(applicationId: string): Observable<void> {
+    return this.api.delete<void>(`${JobsApiService.BASE}/ghosting-dismissals/${applicationId}`);
+  }
+
   saveApplicationJd<T = void>(id: string, body: { jdText: string | null; jdSourceUrl?: string | null; version?: number | null }): Observable<T> {
     return this.api.put<T>(`${JobsApiService.BASE}/applications/${id}/jd`, body);
   }
@@ -388,12 +429,27 @@ export class JobsApiService {
     return this.api.postForm<T>(`${JobsApiService.BASE}/applications/${appId}/resume`, fd, ApiClient.ifMatch(version));
   }
 
+  /** S13:粘贴定制简历文本(无 PDF)→ 该投递的 tailored 简历。 */
+  saveApplicationResumeText<T = unknown>(appId: string, textContent: string): Observable<T> {
+    return this.api.post<T>(`${JobsApiService.BASE}/applications/${appId}/resume-text`, { textContent });
+  }
+
   deleteApplicationResume<T = unknown>(appId: string): Observable<T> {
     return this.api.delete<T>(`${JobsApiService.BASE}/applications/${appId}/resume`);
   }
 
   getApplicationResumeFile(appId: string): Observable<Blob> {
     return this.api.getBlob(`${JobsApiService.BASE}/applications/${appId}/resume-file`);
+  }
+
+  /** S13:按名称查公司(Playbook 关联/新建投递时用于定位 companyId)。 */
+  listCompanies(search?: string): Observable<Company[]> {
+    return this.api.get<Company[]>(`${JobsApiService.BASE}/companies`, search ? { search } : undefined);
+  }
+
+  /** S13:新建公司(Playbook「从条目新建投递」在无同名公司时调用)。 */
+  createCompany(body: { name: string }): Observable<{ id: string }> {
+    return this.api.post<{ id: string }>(`${JobsApiService.BASE}/companies`, body);
   }
 
   getCompany(id: string): Observable<Company> {

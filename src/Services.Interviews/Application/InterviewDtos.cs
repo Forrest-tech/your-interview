@@ -77,6 +77,12 @@ public sealed record UpcomingRoundDto(
 
 public sealed record GetUpcomingRoundsQuery(Guid UserId, int Days = 30) : IRequest<Result<List<UpcomingRoundDto>>>;
 
+/// <summary>日历按月:[From, To] 闭区间内带日期的轮次(含过去、不限结果)。</summary>
+public sealed record GetRoundsInRangeQuery(Guid UserId, DateOnly From, DateOnly To) : IRequest<Result<List<UpcomingRoundDto>>>;
+
+/// <summary>日历「无日期轮次」侧栏:该用户全部未设日期的轮次。</summary>
+public sealed record GetUndatedRoundsQuery(Guid UserId) : IRequest<Result<List<UpcomingRoundDto>>>;
+
 public sealed record GuidanceMaterialDto(
     Guid Id, int Version, string ContentMarkdown, string Model,
     DateTimeOffset GeneratedAt, int? PromptTokens, int? CompletionTokens);

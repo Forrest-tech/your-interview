@@ -391,6 +391,26 @@ namespace YourInterview.Services.Jobs.Infrastructure.Persistence.Migrations
                     b.ToTable("cover_letters", "jobs");
                 });
 
+            modelBuilder.Entity("YourInterview.Services.Jobs.Domain.GhostingDismissal", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("DismissedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId", "ApplicationId");
+
+                    b.HasIndex("ApplicationId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("ghosting_dismissals", "jobs");
+                });
+
             modelBuilder.Entity("YourInterview.Services.Jobs.Domain.JobApplication", b =>
                 {
                     b.Property<Guid>("Id")
@@ -602,6 +622,35 @@ namespace YourInterview.Services.Jobs.Infrastructure.Persistence.Migrations
                     b.ToTable("resume_files", "jobs");
                 });
 
+            modelBuilder.Entity("YourInterview.Services.Jobs.Domain.TrackerPreference", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("StaleDays")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("WeeklyGoal")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("WeeklyGoalSet")
+                        .HasColumnType("boolean");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("tracker_preferences", "jobs");
+                });
+
             modelBuilder.Entity("YourInterview.Services.Jobs.Domain.UserResume", b =>
                 {
                     b.Property<Guid>("Id")
@@ -678,6 +727,15 @@ namespace YourInterview.Services.Jobs.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("YourInterview.Services.Jobs.Domain.CoverLetter", b =>
+                {
+                    b.HasOne("YourInterview.Services.Jobs.Domain.JobApplication", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YourInterview.Services.Jobs.Domain.GhostingDismissal", b =>
                 {
                     b.HasOne("YourInterview.Services.Jobs.Domain.JobApplication", null)
                         .WithMany()

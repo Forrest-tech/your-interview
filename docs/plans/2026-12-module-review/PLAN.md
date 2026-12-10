@@ -128,7 +128,7 @@ Status values follow PROTOCOL: TODO / DOING / PUSHED / VERIFIED / BLOCKED-DECISI
 | [S13](S13-playbook-inplace-jd-resume.md) | Playbook in-place JD/resume | P1 | S10 | 189 | TODO | | |
 | [S14](S14-calendar-by-month.md) | Calendar by month | P2 | S12 | 190 | TODO | | |
 | [S15](S15-email-reminders.md) | Email reminders | P2 | S05, S14 | 191 | TODO | | |
-| [S16](S16-tracker-prefs-stale-favorites.md) | Tracker prefs, stale, favorites (73) | P2 | S00 | 192 | TODO | | |
+| [S16](S16-tracker-prefs-stale-favorites.md) | Tracker prefs, stale, favorites (73) | P2 | S00 | 192 | VERIFIED | 9f112f8 | [evidence/S16-live.md](evidence/S16-live.md) |
 | [S17](S17-resume-server-first.md) | Resume server-first | P1 | – | 193 | TODO | | |
 | [S18](S18-remove-hidden-dead-parts.md) | Remove hidden/dead parts | P3 | – | 194 | TODO | | |
 | [S19](S19-techstack-category-entity.md) | Tech Stack category entity | P2 | S18 | 195 | TODO | | |
@@ -145,7 +145,7 @@ Status values follow PROTOCOL: TODO / DOING / PUSHED / VERIFIED / BLOCKED-DECISI
 | [S30](S30-legacy-import-removal.md) | Legacy import removal + backup | P3 | S16, S18, S19 | 206 | TODO | | |
 | [S31](S31-docs-spec-reconciliation.md) | Docs and spec reconciliation | P3 | all | 207 | TODO | | |
 
-**Progress:** 0 / 32 slices VERIFIED.
+**Progress:** 1 / 32 slices VERIFIED (S16; S00 PUSHED).
 
 **Regression floor (S00 baseline, 2026-12-08, local, `develop-new-features` @ `0304c25` + S00 edits):**
 - .NET (Docker SDK, test DB on 5434): Identity 93/93 · AiGateway 26/26 · Analysis.Worker 116/116 · BuildingBlocks 230/230 · Analytics 83/83 · Jobs 514/514 · Knowledge 170/170 · Interviews 575/575 · Assessment 553/553 (full run) + 1/1 budget test run in isolation.
@@ -280,8 +280,8 @@ Each list mirrors that slice's **Done when** section (§9 in the slice file). Ti
 - [ ] Tests are green.
 
 ### [S16: Tracker preferences sync, stale rule and favorites (ticket 73)](S16-tracker-prefs-stale-favorites.md)
-- [ ] Preferences and dismissals are stored per account and imported once from localStorage.
-- [ ] One `isStale` rule is used by the badge, the filter and the ghosting banner, with a configurable threshold.
+- [x] Preferences and dismissals are stored per account and imported once from localStorage.
+- [x] One `isStale` rule is used by the badge, the filter and the ghosting banner, with a configurable threshold.
 - [ ] The toolbar settings popover works.
 - [ ] Ticket 73: the mockup is approved by Forrest, and favorites work in the board, list and flow views.
 - [ ] Ticket 73 is moved from BLOCKED-DECISION to VERIFIED.

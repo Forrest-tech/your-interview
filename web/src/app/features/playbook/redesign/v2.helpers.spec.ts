@@ -9,7 +9,7 @@
  * 特征测试锁现状,不改被测函数行为。
  */
 import { describe, expect, it } from '@jest/globals';
-import { entryResultOutcome, extractMeetingLink, formatEnteredDate, formatInterviewHeadTime, isPrepInputPurpose, latestPrepInputAsset, PREP_INPUT_EXPERIENCES, PREP_INPUT_RESUME, prepInputPurposeOf, resolveActionDoneState, resolveRoundNodeStatus, resolveScoreJd, scoreTierKey, shortEmailTitle } from './v2.helpers';
+import { entryResultOutcome, extractMeetingLink, formatEnteredDate, formatInterviewHeadTime, formatSourceTag, isPrepInputPurpose, latestPrepInputAsset, PREP_INPUT_EXPERIENCES, PREP_INPUT_RESUME, prepInputPurposeOf, resolveActionDoneState, resolveRoundNodeStatus, resolveScoreJd, roundDisplayNo, roundDisplayState, scoreTierKey, shortEmailTitle, todayInTimeZone } from './v2.helpers';
 
 describe('entryResultOutcome(枚举全值,源码 switch 逐值)', () => {
   // [枚举-终局] Rejected -> rejected
@@ -350,5 +350,137 @@ describe('票215 extractMeetingLink(取第一个会议链接，夹具全合成)'
     expect(extractMeetingLink('')).toBeNull();
     expect(extractMeetingLink(null)).toBeNull();
     expect(extractMeetingLink(undefined)).toBeNull();
+  });
+});
+
+// ── S12(模块复审 2026-12):轮次展示状态 / 来源标签 / 账号时区今天 ─────────
+describe('roundDisplayState(S12 轮次展示状态)', () => {
+  const TODAY = '2026-12-10';
+
+  it('无日期 → dateTbd(无论结果)', () => {
+    expect(roundDisplayState({ scheduledDate: null, outcome: 'Pending' }, TODAY)).toBe('dateTbd');
+    expect(roundDisplayState({ scheduledDate: undefined, outcome: 'Pending' }, TODAY)).toBe('dateTbd');
+    expect(roundDisplayState({ scheduledDate: '', outcome: 'Passed' }, TODAY)).toBe('dateTbd');
+    expect(roundDisplayState({ scheduledDate: 'not-a-date', outcome: 'Pending' }, TODAY)).toBe('dateTbd');
+  });
+
+  it('过去日期 + Pending → awaitingResult', () => {
+    expect(roundDisplayState({ scheduledDate: '2026-12-09', outcome: 'Pending' }, TODAY)).toBe('awaitingResult');
+    expect(roundDisplayState({ scheduledDate: '2025-01-01', outcome: 'Pending' }, TODAY)).toBe('awaitingResult');
+  });
+
+  it('过去日期 + 空结果值视为 Pending → awaitingResult', () => {
+    expect(roundDisplayState({ scheduledDate: '2026-12-09', outcome: null }, TODAY)).toBe('awaitingResult');
+    expect(roundDisplayState({ scheduledDate: '2026-12-09', outcome: '' }, TODAY)).toBe('awaitingResult');
+  });
+
+  it('今天 + Pending → today', () => {
+    expect(roundDisplayState({ scheduledDate: '2026-12-10', outcome: 'Pending' }, TODAY)).toBe('today');
+  });
+
+  it('未来日期 + Pending → upcoming', () => {
+    expect(roundDisplayState({ scheduledDate: '2026-12-11', outcome: 'Pending' }, TODAY)).toBe('upcoming');
+  });
+
+  it('任何日期 + 已有结果 → done(过去、今天、未来各一例)', () => {
+    for (const d of ['2026-12-09', '2026-12-10', '2026-12-11']) {
+      for (const o of ['Passed', 'Rejected', 'Cancelled', 'NoShow', 'Ghosted']) {
+        expect(roundDisplayState({ scheduledDate: d, outcome: o }, TODAY)).toBe('done');
+      }
+    }
+  });
+
+  it('日期带时间部分时只看日期段', () => {
+    expect(roundDisplayState({ scheduledDate: '2026-12-10T23:30:00', outcome: 'Pending' }, TODAY)).toBe('today');
+    expect(roundDisplayState({ scheduledDate: '2026-12-09T08:00:00', outcome: 'Pending' }, TODAY)).toBe('awaitingResult');
+  });
+});
+
+describe('todayInTimeZone(S12 账号时区今天)', () => {
+  // 2026-12-10 03:00 UTC = 2026-12-09 22:00 America/Toronto(EST)
+  const NOW = new Date('2026-12-10T03:00:00Z');
+
+  it('按账号时区取日期(跨 UTC 午夜的一侧)', () => {
+    expect(todayInTimeZone('America/Toronto', NOW)).toBe('2026-12-09');
+    expect(todayInTimeZone('UTC', NOW)).toBe('2026-12-10');
+    expect(todayInTimeZone('Asia/Shanghai', NOW)).toBe('2026-12-10');
+  });
+
+  it('时区缺失或非法回落本地日期,不抛错', () => {
+    const local = `${NOW.getFullYear()}-${String(NOW.getMonth() + 1).padStart(2, '0')}-${String(NOW.getDate()).padStart(2, '0')}`;
+    expect(todayInTimeZone(null, NOW)).toBe(local);
+    expect(todayInTimeZone(undefined, NOW)).toBe(local);
+    expect(todayInTimeZone('Not/AZone', NOW)).toBe(local);
+  });
+});
+
+describe('formatSourceTag(S12 来源标签,只拼非空片段)', () => {
+  it('全部齐全 → 公司 · Round N · 阶段 · 日期', () => {
+    expect(formatSourceTag({ company: 'Acme', roundNo: 2, stage: 'Technical', date: '2026-12-01' }))
+      .toBe('Acme · Round 2 · Technical · 2026-12-01');
+  });
+
+  it('缺日期 → 不产生尾随 " · "', () => {
+    const tag = formatSourceTag({ company: 'Acme', roundNo: 1, stage: 'Screen', date: null });
+    expect(tag).toBe('Acme · Round 1 · Screen');
+    expect(tag.endsWith(' · ')).toBe(false);
+  });
+
+  it('缺阶段与日期 → 只剩公司与轮次', () => {
+    expect(formatSourceTag({ company: 'Acme', roundNo: 3 })).toBe('Acme · Round 3');
+  });
+
+  it('缺公司 → 不产生前导 " · "', () => {
+    expect(formatSourceTag({ company: '', roundNo: 1, stage: 'Final' })).toBe('Round 1 · Final');
+    expect(formatSourceTag({ company: null, roundNo: 1 })).toBe('Round 1');
+  });
+
+  it('轮次号非正或缺失 → 省略 Round 片段', () => {
+    expect(formatSourceTag({ company: 'Acme', roundNo: 0, stage: 'Screen' })).toBe('Acme · Screen');
+    expect(formatSourceTag({ company: 'Acme', roundNo: null, stage: 'Screen' })).toBe('Acme · Screen');
+    expect(formatSourceTag({ company: 'Acme', roundNo: undefined })).toBe('Acme');
+    expect(formatSourceTag({ company: 'Acme', roundNo: Number.NaN })).toBe('Acme');
+  });
+
+  it('空白片段视为缺失', () => {
+    expect(formatSourceTag({ company: '  ', roundNo: 1, stage: ' ', date: '\t' })).toBe('Round 1');
+  });
+
+  it('全部为空 → 空串', () => {
+    expect(formatSourceTag({})).toBe('');
+    expect(formatSourceTag({ company: null, roundNo: null, stage: null, date: null })).toBe('');
+  });
+
+  it('任何组合都不以 " · " 结尾或开头', () => {
+    const cos = [undefined, null, '', 'Acme'];
+    const nos = [undefined, null, 0, 1];
+    const sts = [undefined, null, '', 'Screen'];
+    const dts = [undefined, null, '', '2026-12-01'];
+    for (const company of cos) for (const roundNo of nos) for (const stage of sts) for (const date of dts) {
+      const tag = formatSourceTag({ company, roundNo, stage, date });
+      expect(tag.startsWith(' · ')).toBe(false);
+      expect(tag.endsWith(' · ')).toBe(false);
+      expect(tag.endsWith('·')).toBe(false);
+    }
+  });
+});
+
+describe('roundDisplayNo(S12 展示编号,混合有日期与无日期轮次)', () => {
+  const rounds = [
+    { id: 'a', order: 1, scheduledDate: '2026-12-05' },
+    { id: 'b', order: 2, scheduledDate: null },
+    { id: 'c', order: 3, scheduledDate: '2026-12-01' },
+    { id: 'd', order: 4, scheduledDate: null },
+  ];
+
+  it('有日期按日期升序排前,无日期排后按 order', () => {
+    expect(roundDisplayNo(rounds, rounds[2])).toBe(1); // 2026-12-01
+    expect(roundDisplayNo(rounds, rounds[0])).toBe(2); // 2026-12-05
+    expect(roundDisplayNo(rounds, rounds[1])).toBe(3); // 无日期,order 2
+    expect(roundDisplayNo(rounds, rounds[3])).toBe(4); // 无日期,order 4
+  });
+
+  it('不在列表中的轮次回落存储 order', () => {
+    expect(roundDisplayNo(rounds, { id: 'zz', order: 9 })).toBe(9);
   });
 });

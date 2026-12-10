@@ -40,8 +40,12 @@ import { initialDrawerWidth } from './detail-drawer-width';
 import { PrepPlanDialogComponent } from './prep-plan-dialog.component';
 import { BackfillReportDialogComponent } from './backfill-report-dialog.component';
 import {
-  favCountsByStatus, favoriteItems, itemsAtStatus, nextFlowStageSelection
+  favCountsByStatus, favoriteItems, favoritesOnly, itemsAtStatus, nextFlowStageSelection
 } from './tracker-flow-favorites.helpers';
+import {
+  isGhostingCandidate, isStale as isStaleByRule, parseStaleDaysInput
+} from './tracker-stale.helpers';
+import { hasLegacyGhostingHidden } from '../../core/api/tracker-preferences.helpers';
 
 /**
  * 投递看板。
@@ -685,14 +689,13 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
     const all = this.displayItems();
     const only = this.statusFilter();
     const hidden = this.hiddenCols();
-    const favs = this.favorites();
-    const favOnly = this.favOnly();
     const statuses = (only ? [only] : this.statusOrder).filter(s => !hidden.has(s));
 
+    // 「只看收藏」已在 displayItems 统一生效(列表与看板同口径)
     return statuses.map((status) => ({
       status,
       label: this.i18n.t('status.' + status),
-      items: all.filter((a) => a.status === status && (!favOnly || favs.has(a.id)))
+      items: all.filter((a) => a.status === status)
     }));
   });
 
@@ -701,17 +704,13 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
   readonly statInterview = computed(() => this.stats()?.inInterview ?? 0);
   readonly statOffer = computed(() => this.stats()?.offers ?? 0);
 
-  // ------------------------------ Simplify 对标:stale 检测 ------------------------------
-  /** 超过多少天无更新算 stale(Simplify 模式:早期阶段 14 天无进展标黄)。 */
-  private static readonly STALE_DAYS = 14;
-  private static readonly STALE_STATUSES: ApplicationStatus[] = ['Applied', 'Screen', 'Interview'];
+  // ------------------------------ 票73 / S16:stale 唯一规则(阈值来自账号偏好) ------------------------------
+  /** 停滞阈值(天)。账号级偏好,默认 14。 */
+  readonly staleDays = this.prefs.staleDays;
 
-  /** 单个投递是否 stale:活跃阶段 + updatedAt 超过 14 天。 */
+  /** 单个投递是否 stale。唯一规则见 tracker-stale.helpers.isStale(徽标 / 筛选 / 幽灵横幅共用)。 */
   isStale(a: Application): boolean {
-    if (!TrackerComponent.STALE_STATUSES.includes(a.status)) return false;
-    const u = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
-    if (!u) return false;
-    return Date.now() - u > TrackerComponent.STALE_DAYS * 86400_000;
+    return isStaleByRule(a, this.prefs.staleDays(), Date.now());
   }
 
   /** 当前列表里的 stale 投递(算一次,模板里复用,避免每行重复算)。 */
@@ -727,7 +726,9 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
   /** 展示用列表:stale 筛选打开时只显示 stale(客户端过滤,不打后端)。 */
   readonly displayItems = computed(() => {
     const all = this.items();
-    return this.showStaleOnly() ? all.filter(a => this.staleIds().has(a.id)) : all;
+    const stale = this.showStaleOnly() ? all.filter(a => this.staleIds().has(a.id)) : all;
+    // ★ 票73 / S16:「只看收藏」在列表与看板统一生效(此前列表忽略该开关)
+    return favoritesOnly(stale, this.prefs.favorites(), this.favOnly());
   });
 
   /** 点击每周目标卡片:站内输入弹窗改数字(票45 REQ-14,替代原生 prompt ——
@@ -748,20 +749,11 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
     });
   }
 
-  // ------------------------------ Simplify 对标:每周目标 ------------------------------
-  private static readonly GOAL_KEY = 'yi-tracker-weekly-goal';
-  /** 每周投递目标,默认 5(Simplify 默认值)。 */
-  readonly weeklyGoal = signal<number>(TrackerComponent.readGoal());
-  private static readGoal(): number {
-    try {
-      const v = parseInt(localStorage.getItem(TrackerComponent.GOAL_KEY) ?? '5', 10);
-      return Number.isFinite(v) && v > 0 && v <= 100 ? v : 5;
-    } catch { return 5; }
-  }
+  // ------------------------------ 每周目标(账号级偏好,票73 / S16) ------------------------------
+  /** 每周投递目标,默认 5。来自 TrackerPreferencesService(账号级,保存防抖)。 */
+  readonly weeklyGoal = this.prefs.weeklyGoal;
   setWeeklyGoal(n: number): void {
-    const v = clampWeeklyGoal(n);
-    this.weeklyGoal.set(v);
-    try { localStorage.setItem(TrackerComponent.GOAL_KEY, String(v)); } catch { /* 忽略 */ }
+    this.prefs.setWeeklyGoal(clampWeeklyGoal(n));
   }
 
   /** 本周一 00:00(本地)。 */
@@ -803,29 +795,50 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
     fetchPage(1, []);
   }
 
-  /** ★ #18:幽灵跟进提醒 (Applied 状态 21 天无更新)。 */
-  readonly ghostingApps = signal<Application[]>([]);
-  /** 2026-10-19:用户点"不再提示"后永久隐藏 ghosting 横幅（localStorage）。 */
-  readonly ghostingDismissed = signal(localStorage.getItem('yi.ghostingDismissed') === '1');
+  /** ★ #18 / 票73 / S16:幽灵跟进横幅 = Applied 且停滞(同一规则、账号阈值)且未「不再提示」。 */
+  private readonly ghostingCandidates = signal<Application[]>([]);
+  /** 本会话点了「忽略」:只隐藏本次横幅,不写账号。 */
+  readonly ghostingHidden = signal(false);
+  /** 旧版本地「不再提示」标记仍在本设备:旧数据无法映射到具体投递,保持隐藏(S16 §10 记录)。 */
+  readonly ghostingDismissed = signal(hasLegacyGhostingHidden(localStorage.getItem('yi.ghostingDismissed')));
+  readonly ghostingApps = computed(() => {
+    if (this.ghostingHidden() || this.ghostingDismissed()) return [];
+    const days = this.prefs.staleDays();
+    const dismissed = this.prefs.ghostingDismissed();
+    const now = Date.now();
+    return this.ghostingCandidates().filter(a => isGhostingCandidate(a, days, now, dismissed));
+  });
+  /** 「不再提示」:按投递写入账号(后端),本次立即隐藏。 */
   dismissGhostingForever(): void {
-    localStorage.setItem('yi.ghostingDismissed', '1');
-    this.ghostingDismissed.set(true);
+    this.prefs.dismissGhosting(this.ghostingApps().map(a => a.id));
+    this.ghostingHidden.set(true);
   }
   loadGhosting(): void {
     this.jobsApi.getApplications<Application>({
       page: 1, pageSize: 200, status: 'Applied'
     }).subscribe({
-      next: (r) => {
-        const now = Date.now();
-        const stale = (r.items ?? []).filter(a => {
-          const updated = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
-          const days = (now - updated) / 86400000;
-          return days >= 21;
-        });
-        this.ghostingApps.set(stale);
-      },
+      next: (r) => this.ghostingCandidates.set(r.items ?? []),
       error: () => { /* 失败就空着,不打扰主流程 */ }
     });
+  }
+
+  // ------------------------------ 票73 / S16:工具栏设置浮层 ------------------------------
+  readonly settingsOpen = signal(false);
+  readonly staleDraftInvalid = signal(false);
+  readonly goalDraftInvalid = signal(false);
+  toggleSettings(): void { this.settingsOpen.update(v => !v); }
+  /** 合法(3–90 整数)才保存;非法只提示,不改动已保存值。 */
+  onStaleDaysInput(raw: string): void {
+    const n = parseStaleDaysInput(raw);
+    this.staleDraftInvalid.set(n === null);
+    if (n !== null) this.prefs.setStaleDays(n);
+  }
+  /** 合法(1–100 整数)才保存。 */
+  onWeeklyGoalInput(raw: string): void {
+    const n = parseWeeklyGoalInput(raw);
+    const ok = n !== null && n <= 100;
+    this.goalDraftInvalid.set(!ok);
+    if (ok && n !== null) this.prefs.setWeeklyGoal(n);
   }
 
   /** 本周已投递数:appliedDate 落在本周一之后(含今天)。全量统计,见 loadWeeklyApplied。 */
@@ -879,9 +892,12 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
     favCountsByStatus(this.flowAllItems(), this.prefs.favorites()));
   readonly flowStripItems = computed(() => {
     const stage = this.flowStage();
-    return stage
+    const favs = this.prefs.favorites();
+    const base = stage
       ? itemsAtStatus(this.flowAllItems(), stage)
-      : favoriteItems(this.flowAllItems(), this.prefs.favorites());
+      : favoriteItems(this.flowAllItems(), favs);
+    // ★ 票73 / S16:「只看收藏」在流程视图条带同样生效
+    return favoritesOnly(base, favs, this.favOnly());
   });
 
   flowFavCount(status: ApplicationStatus): number {
@@ -913,6 +929,7 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
   ngOnInit(): void {
     this.reload();
     this.prefs.ensureFavoritesLoaded(); // ★ 票14:收藏读后端 + 本地旧数据一次性导入
+    this.prefs.ensurePreferencesLoaded(); // ★ 票73 / S16:停滞阈值、每周目标、不再提示
     if (this.viewMode() === 'chart') this.loadFlowAll(); // ★ 票73:刷新后直落流程视图时也要全量缓存
     this.loadGhosting(); // ★ #18
 
@@ -960,6 +977,7 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   ngOnDestroy(): void {
+    this.prefs.flushPreferences(); // 防抖窗口内的偏好修改不丢
     this.subnav.unregister('/tracker');
   }
 

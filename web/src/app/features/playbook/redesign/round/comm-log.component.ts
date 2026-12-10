@@ -13,7 +13,7 @@ import { commFromJobs, isPending } from '../comm-items.helpers';
 import { AssetMeta, CommItem } from '../v2.models';
 import { MaterialsListComponent } from './materials-list.component';
 import { I18nService } from '../../../../core/i18n/i18n.service';
-import { derivePhase, formatLabel, makeV2Fmt, makeV2T, normalizeThreadSubject, roundDisplayNo, sortRoundsByDate } from '../v2.helpers';
+import { derivePhase, formatLabel, formatSourceTag, makeV2Fmt, makeV2T, normalizeThreadSubject, roundDisplayNo, sortRoundsByDate } from '../v2.helpers';
 
 /**
  * 沟通记录(2026-10-20 定稿,条目级时间线):
@@ -97,7 +97,7 @@ import { derivePhase, formatLabel, makeV2Fmt, makeV2T, normalizeThreadSubject, r
                   <select class="fld sm" [ngModel]="''" (ngModelChange)="moveToRound(c, $event)">
                     <option value="">{{ t('pb.v2.c.pickRound') }}</option>
                     @for (r of rounds(); track r.id) {
-                      <option [value]="r.id">Round {{ roundNo(r) }} · {{ r.stage }}</option>
+                      <option [value]="r.id">{{ roundOptionLabel(r) }}</option>
                     }
                   </select>
                 </label>
@@ -181,6 +181,11 @@ export class CommLogComponent {
 
   roundNo(r: InterviewRound): number {
     return roundDisplayNo(this.rounds(), r);
+  }
+
+  /** S12:轮次选项文案(Round N · 阶段),只拼非空片段,不留尾随 " · "。 */
+  roundOptionLabel(r: InterviewRound): string {
+    return formatSourceTag({ roundNo: this.roundNo(r), stage: r.stage });
   }
   readonly entryAssets = computed(() =>
     (this.entry().assets ?? []).filter(a => !a.roundId));

@@ -37,7 +37,7 @@ public sealed record FetchCompanyProfileQuery(Guid UserId, Guid Id) : IRequest<R
 public sealed record ListApplicationsQuery(
     Guid UserId, string? Search, string? Status, string? Priority, Guid? CompanyId,
     string? SortBy = "updated", int Page = 1, int PageSize = 50,
-    bool? Archived = null)
+    bool? Archived = null, bool? Stale = null)
     : IRequest<Result<PagedResult<ApplicationDto>>>;
 
 public sealed record GetApplicationQuery(Guid UserId, Guid Id) : IRequest<Result<ApplicationDto>>;

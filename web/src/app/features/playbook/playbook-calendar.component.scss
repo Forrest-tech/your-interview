@@ -14,6 +14,28 @@
 
 .cal-loading, .cal-empty { text-align: center; padding: 40px 0; opacity: 0.55; }
 
+/* S14:网格在左,无日期轮次侧栏在右;窄屏上下堆叠 */
+.cal-body { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; align-items: start; }
+.cal-main { min-width: 0; }
+.cal-error { text-align: center; padding: 40px 0; p { margin: 0 0 8px; } }
+
+.cal-undated {
+  padding: 12px 14px; border: 1px solid rgba(15, 23, 42, 0.08); border-radius: 8px;
+  h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+}
+.cal-undated-empty { margin: 0; font-size: 13px; opacity: 0.6; }
+.cal-undated-item {
+  appearance: none; border: none; cursor: pointer; width: 100%; text-align: left;
+  padding: 6px 8px; border-radius: 6px; background: var(--signal-tint); color: var(--brand);
+  display: flex; flex-direction: column; gap: 1px; font-size: 12px; line-height: 1.3;
+  &:hover { background: var(--hover-wash); }
+}
+
+@media (max-width: 900px) {
+  .cal-body { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* CONF-CAL-2:到期提醒横幅 */
 .cal-due-banner {
   display: flex; align-items: center; gap: 10px;
@@ -55,6 +77,8 @@
 }
 .cal-cell:last-child { border-right: none; }
 .cal-cell.outside { background: rgba(15, 23, 42, 0.02); }
+.cal-cell.past:not(.outside) { background: rgba(15, 23, 42, 0.03); }
+.cal-cell.past .chip-stage { opacity: 0.6; }
 .cal-cell.outside .cal-date { opacity: 0.35; }
 .cal-cell.today .cal-date {
   background: var(--brand); color: #ffffff;
@@ -78,6 +102,7 @@
 
 .chip-co { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chip-stage { opacity: 0.75; }
+.chip-outcome { font-weight: 600; opacity: 0.9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 @media (max-width: 720px) {
   .cal-cell { min-height: 64px; padding: 4px; }

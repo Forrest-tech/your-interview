@@ -71,8 +71,9 @@ export class AuthService {
     return this._user()?.roles?.includes(role) ?? false;
   }
 
-  login(email: string, password: string): Observable<AuthResult> {
-    return this.api.post<AuthResult>('/api/auth/login', { email, password }).pipe(
+  /** turnstileToken 由登录页 Turnstile 组件签发;后端服务端校验,缺失/无效回 400 auth.botCheckFailed。 */
+  login(email: string, password: string, turnstileToken: string): Observable<AuthResult> {
+    return this.api.post<AuthResult>('/api/auth/login', { email, password, turnstileToken }).pipe(
       tap((r) => this.persist(r)),
       catchError((e) => throwError(() => e))
     );
@@ -161,8 +162,8 @@ export class AuthService {
    * 双轨关闭（logto.enabled=false）的旧环境里仍被注册页调用；灰度期开始后
    * 不要再从任何新入口调用它，调用只会拿到 410。
    */
-  register(email: string, displayName: string, password: string): Observable<AuthResult> {
-    return this.api.post<AuthResult>('/api/auth/register', { email, displayName, password }).pipe(
+  register(email: string, displayName: string, password: string, turnstileToken: string): Observable<AuthResult> {
+    return this.api.post<AuthResult>('/api/auth/register', { email, displayName, password, turnstileToken }).pipe(
       tap((r) => this.persist(r))
     );
   }

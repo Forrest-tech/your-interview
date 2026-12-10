@@ -1,3 +1,4 @@
+using NSubstitute;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using YourInterview.Services.Assessment.Application;
@@ -127,7 +128,7 @@ public sealed class AddQuestionsHandlerTests : IAsyncLifetime
         }
         await using (var db = NewDb())
         {
-            var score = await new ScoreQuestionCommandHandler(db).Handle(
+            var score = await new ScoreQuestionCommandHandler(db, Substitute.For<MassTransit.IPublishEndpoint>()).Handle(
                 new ScoreQuestionCommand(sid, qid, user, 80, 80, 80, 80, 80, 80,
                     "ok", null, null, null,
                     new[] { new IssueDraftIn("结构", "chain issue", null, null, null, 3) }), default);

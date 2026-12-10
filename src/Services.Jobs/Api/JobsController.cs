@@ -97,6 +97,19 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
     }
 
     /// <summary>
+    /// S11 回填:对处于面试中/Offer/已录用的投递补发 InterviewInviteRecorded(RoundNo=0),
+    /// 由 Interviews 为缺条目的投递建 Playbook 条目(已有条目的幂等跳过)。返回符合条件与已发布的数量。
+    /// 跨用户维护操作,故要求 AdminSystemWrite。
+    /// </summary>
+    [HttpPost("maintenance/republish-interview-invites")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.AdminSystemWrite)]
+    public async Task<IResult> RepublishInterviewInvites(CancellationToken ct)
+    {
+        var r = await sender.Send(new RepublishInterviewInvitesCommand(), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>
     /// 票 150:按公司显式触发 logo 刷新(§2.3 乙)。
     /// 路由 {id:guid} 约束:把任意 URL 当 id 传时路由即不匹配(404)、不发生任何
     /// 站外抓取,满足 A-150-10 的“任意 URL 拒绝”口径(批量端点无入参,天然免疫)。
@@ -249,28 +262,6 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.NoContent() : r.ToProblemDetails();
     }
 
-    // ---------- 面试轮次 ----------
-
-    [HttpPost("applications/{id:guid}/rounds")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
-    public async Task<IResult> AddRound(Guid id, [FromBody] AddRoundBody body, CancellationToken ct)
-    {
-        var r = await sender.Send(new AddInterviewRoundCommand(Me, id, body.Stage, body.ScheduledDate,
-            body.Interviewer, body.Format, body.Notes), ct);
-        return r.IsSuccess
-            ? Microsoft.AspNetCore.Http.Results.Created($"/api/jobs/applications/{id}/rounds/{r.Value}", new { id = r.Value })
-            : r.ToProblemDetails();
-    }
-
-    [HttpPut("applications/{id:guid}/rounds/{roundId:guid}")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
-    public async Task<IResult> UpdateRound(Guid id, Guid roundId, [FromBody] UpdateRoundBody body, CancellationToken ct)
-    {
-        var r = await sender.Send(new UpdateInterviewRoundCommand(Me, id, roundId, body.Stage, body.ScheduledDate,
-            body.Interviewer, body.Format, body.Outcome, body.Notes, body.Version), ct);
-        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.NoContent() : r.ToProblemDetails();
-    }
-
     // ---------- 统计 / 看板 ----------
 
     [HttpGet("stats")]
@@ -278,6 +269,18 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
     public async Task<IResult> Stats(CancellationToken ct)
     {
         var r = await sender.Send(new GetTrackerStatsQuery(Me), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>
+    /// 服务间:某用户投递的状态历史(S22,Analytics 重建漏斗读模型用)。
+    /// 仅 Service 角色持有 jobs.internal.read;网关不转发 /api/jobs/internal/**。
+    /// </summary>
+    [HttpGet("internal/status-history")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsInternalRead)]
+    public async Task<IResult> InternalStatusHistory([FromQuery] Guid ownerUserId, CancellationToken ct)
+    {
+        var r = await sender.Send(new GetStatusHistoryQuery(ownerUserId), ct);
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
@@ -466,9 +469,6 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
     public sealed record AnalysisBody(int? ResumeScore, string? PassRateEstimate, string? MatchKeywords, uint? Version = null); // 票101
     public sealed record OutreachBody(string? PosterName, bool NeedsConnectFirst, string? Message, uint? Version = null); // 票101
     public sealed record FollowUpBody(DateTimeOffset? At, uint? Version = null); // 票101
-    public sealed record AddRoundBody(string Stage, DateOnly? ScheduledDate, string? Interviewer, string? Format, string? Notes);
-    public sealed record UpdateRoundBody(string? Stage, DateOnly? ScheduledDate, string? Interviewer,
-        string? Format, string Outcome, string? Notes, uint? Version = null); // 票101:轮次行 xmin
 
     // ---- 智能粘贴请求体 ----
 

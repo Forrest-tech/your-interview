@@ -126,7 +126,6 @@ public sealed class Company : AuditableAggregateRoot
 public sealed class JobApplication : AuditableAggregateRoot
 {
     private readonly List<ApplicationStatusChange> _history = new();
-    private readonly List<InterviewRound> _rounds = new();
 
     private JobApplication() { }
 
@@ -227,7 +226,6 @@ public sealed class JobApplication : AuditableAggregateRoot
     public string? RejectionReason { get; private set; }
 
     public IReadOnlyCollection<ApplicationStatusChange> History => _history.AsReadOnly();
-    public IReadOnlyCollection<InterviewRound> Rounds => _rounds.AsReadOnly();
 
     // ---------- 状态机(合法流转集中在这里,杜绝"乱改状态") ----------
 
@@ -309,15 +307,21 @@ public sealed class JobApplication : AuditableAggregateRoot
         RaiseDomainEvent(new JobApplicationStatusChangedDomainEvent(
             Id, CompanyId, from.ToString(), target.ToString(), UserId));
 
-        // 邀请登记(直接切状态,还没登记具体轮次):视为"下一轮"的邀请。
-        // Rounds 里已有 2 轮却直接切 Interview → 第 3 轮草稿。
+        // S11:直接切到面试中(看板拖拽/状态菜单/回填,没有轮次细节)→ 发 RoundNo=0 的邀请。
+        // 消费者据此保证该申请有且只有一条 Playbook 条目,不建轮次;之后登记的轮次走 AddRound(RoundNo≥1)。
         if (target == ApplicationStatus.Interview && !fromAddRound)
-            RaiseInvitation(_rounds.Count + 1, null, null, null, null);
+            RaiseInvitation(0, null, null, null, null, null);
         Touch();
     }
 
     private void RecordStatusChange(ApplicationStatus status, string? note)
         => _history.Add(new ApplicationStatusChange(Id, status, note));
+
+    /// <summary>
+    /// 已登记的面试轮次数(S11 持久计数,迁移 AddInvitationRoundCount 回填为旧口径的历史次数)。
+    /// 邀请轮次号 = 此计数 + 1;直接切到面试中(RoundNo=0)不增加它。
+    /// </summary>
+    public int InvitationRoundCount { get; private set; }
 
     // ---------- 其它行为 ----------
 
@@ -457,37 +461,31 @@ public sealed class JobApplication : AuditableAggregateRoot
 
     public void MarkOutreachSent() { OutreachSentAt = DateTimeOffset.UtcNow; Touch(); }
 
-    public InterviewRound AddRound(string stage, DateOnly? scheduledDate, string? interviewer,
-        string? format, string? notes)
+    /// <summary>
+    /// 智能粘贴"一键关联"登记一轮邀请。S10:轮次只由 Interviews 持有,Jobs 不再建轮次投影。
+    /// 本方法只做两件事:(1) 已投递/初筛 → 面试中(沿用既有语义,从不回退);
+    /// (2) 发出 InterviewInvitationRecordedDomainEvent,由 Interviews 消费后建条目与轮次。
+    /// 返回轮次号(= 已进入面试状态的历史次数 + 1)。
+    /// </summary>
+    public int RegisterInvitation(string stage, DateOnly? scheduledDate, string? interviewer, string? format,
+        string? notes = null)
     {
-        // 票04:结果回写补建的投影轮次号可不连续(如只有第 2 轮),新轮次号必须取 max+1,
-        // 用 Count+1 会与已有投影轮次撞号(Interviews 侧 AddRound 同口径)。
-        var round = new InterviewRound(Id, _rounds.Count == 0 ? 1 : _rounds.Max(r => r.Order) + 1,
-            stage, scheduledDate, interviewer, format, notes);
-        _rounds.Add(round);
+        // S11:轮次号只数"真正登记过的轮次"(持久计数),不数直接切到面试中的那一次(RoundNo=0)。
+        var roundNo = InvitationRoundCount + 1;
+        InvitationRoundCount = roundNo;
         if (Status is ApplicationStatus.Applied or ApplicationStatus.Screen)
             ChangeStatusCore(ApplicationStatus.Interview, $"新增面试轮次:{stage}", null, fromAddRound: true);
         else
             Touch();
 
-        // 每登记一轮 = 一次"要面试了"—— 带着轮次细节发给 Interviews 建草稿(M1.4)
-        RaiseInvitation(round.Order, round.Stage, round.ScheduledDate, round.Interviewer, round.Format);
-        return round;
+        RaiseInvitation(roundNo, stage, scheduledDate, interviewer, format, notes);
+        return roundNo;
     }
 
     private void RaiseInvitation(int roundNo, string? stage, DateOnly? scheduledDate,
-        string? interviewer, string? format)
+        string? interviewer, string? format, string? notes)
         => RaiseDomainEvent(new InterviewInvitationRecordedDomainEvent(
-            Id, CompanyId, Role, roundNo, stage, scheduledDate, interviewer, format, UserId));
-
-    public void UpdateRound(Guid roundId, string? stage, DateOnly? date, string? interviewer,
-        string? format, RoundOutcome outcome, string? notes)
-    {
-        var round = _rounds.FirstOrDefault(r => r.Id == roundId)
-            ?? throw new KeyNotFoundException("面试轮次不存在");
-        round.Update(stage, date, interviewer, format, outcome, notes);
-        Touch();
-    }
+            Id, CompanyId, Role, roundNo, stage, scheduledDate, interviewer, format, UserId, notes));
 
     /// <summary>
     /// 面试结果回写(M1.5;票04 REQ-02+ARC-07 重写语义):把实战机经里登记的结果落到对应轮次。
@@ -508,15 +506,6 @@ public sealed class JobApplication : AuditableAggregateRoot
     /// </summary>
     public void RecordRoundOutcome(int roundOrder, RoundOutcome outcome, string? note)
     {
-        var round = _rounds.FirstOrDefault(r => r.Order == roundOrder);
-        if (round is null)
-        {
-            round = new InterviewRound(Id, roundOrder, "Technical", null, null, null, note);
-            _rounds.Add(round);
-        }
-
-        round.RecordOutcome(outcome);
-
         switch (outcome)
         {
             case RoundOutcome.Failed when Status is ApplicationStatus.Saved
@@ -569,21 +558,7 @@ public sealed class JobApplication : AuditableAggregateRoot
     /// </summary>
     public void RecordRoundSchedule(int roundOrder, string? stage, DateOnly? scheduledDate)
     {
-        var round = _rounds.FirstOrDefault(r => r.Order == roundOrder);
-        if (round is null)
-        {
-            round = new InterviewRound(Id, roundOrder,
-                string.IsNullOrWhiteSpace(stage) ? "Technical" : stage.Trim(),
-                scheduledDate, null, null, null);
-            _rounds.Add(round);
-        }
-        else
-        {
-            round.RecordSchedule(stage, scheduledDate);
-        }
-
         if (scheduledDate is not null
-            && round.Outcome == RoundOutcome.Pending
             && Status is ApplicationStatus.Saved or ApplicationStatus.Applied
                 or ApplicationStatus.Screen)
         {
@@ -614,62 +589,6 @@ public sealed class ApplicationStatusChange : Entity
     public ApplicationStatus Status { get; private set; }
     public string? Note { get; private set; }
     public DateTimeOffset ChangedAt { get; private set; }
-}
-
-public sealed class InterviewRound : Entity
-{
-    private InterviewRound() { }
-    internal InterviewRound(Guid applicationId, int order, string stage, DateOnly? scheduledDate,
-        string? interviewer, string? format, string? notes)
-    {
-        ApplicationId = applicationId;
-        Order = order;
-        Stage = stage;
-        ScheduledDate = scheduledDate;
-        Interviewer = interviewer;
-        Format = format;
-        Notes = notes;
-        Outcome = RoundOutcome.Pending;
-    }
-
-    public Guid ApplicationId { get; private set; }
-    public int Order { get; private set; }
-    public string Stage { get; private set; } = string.Empty;   // Screen / Technical / SystemDesign / Behavioral / Final
-    public DateOnly? ScheduledDate { get; private set; }
-    public string? Interviewer { get; private set; }
-    public string? Format { get; private set; }                 // Phone / Video / Onsite
-    public string? Notes { get; private set; }
-    public RoundOutcome Outcome { get; private set; }
-    public string? Feedback { get; private set; }
-
-    internal void Update(string? stage, DateOnly? date, string? interviewer, string? format,
-        RoundOutcome outcome, string? notes)
-    {
-        if (!string.IsNullOrWhiteSpace(stage)) Stage = stage;
-        ScheduledDate = date;
-        Interviewer = interviewer;
-        Format = format;
-        Outcome = outcome;
-        Notes = notes;
-    }
-
-    /// <summary>
-    /// 只记结果、不动其它字段(M1.5)—— Update 会把没传的字段抹成 null,
-    /// 结果回写不该清掉用户已填的时间/面试官/形式。
-    /// </summary>
-    internal void RecordOutcome(RoundOutcome outcome) => Outcome = outcome;
-
-    /// <summary>
-    /// 只同步排期、不动结果/其它字段(票114)—— Stage 非空才覆盖(事件 Stage
-    /// 为空时不抹掉投影已有阶段),ScheduledDate 无条件同步(null = 排期撤销)。
-    /// </summary>
-    internal void RecordSchedule(string? stage, DateOnly? scheduledDate)
-    {
-        if (!string.IsNullOrWhiteSpace(stage)) Stage = stage;
-        ScheduledDate = scheduledDate;
-    }
-
-    public void SetFeedback(string? feedback) => Feedback = feedback;
 }
 
 public enum ApplicationStatus
@@ -703,7 +622,7 @@ public sealed record JobApplicationStatusChangedDomainEvent(
 public sealed record InterviewInvitationRecordedDomainEvent(
     Guid ApplicationId, Guid CompanyId, string Role, int RoundNo,
     string? Stage, DateOnly? ScheduledDate, string? Interviewer, string? Format,
-    Guid UserId = default)
+    Guid UserId = default, string? Notes = null)
     : DomainEventBase;
 
 /// <summary>

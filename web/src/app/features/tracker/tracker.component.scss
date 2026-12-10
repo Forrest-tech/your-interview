@@ -345,6 +345,8 @@ mat-form-field { width: 100%; }
 /* 右:状态下拉 */
 .lr-side { flex: 0 0 auto; margin-left: auto; display: flex; align-items: center; gap: 4px; }
 .prep-btn { color: var(--brand); }
+.playbook-chip { color: var(--brand); }
+.chip.playbook-chip { cursor: pointer; border: 0; font: inherit; }
 /* 票 140：状态按钮与 Prep 同款 stroked 按钮，无需额外尺寸规则；旧 .lr-status 输入框规则随控件一并移除。 */
 .fav-btn.mat-warn { color: var(--stop); }
 
@@ -824,4 +826,11 @@ mat-form-field { width: 100%; }
     row-gap: 8px;
   }
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* S22:状态筛选芯片的数字是「当前在该阶段」(时点值) */
+.status-current-note {
+  font-size: 12px;
+  opacity: 0.7;
+  margin: 0 0 4px;
 }

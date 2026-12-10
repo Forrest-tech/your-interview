@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ApiClient } from './api-client';
-import { Application, InterviewDetail, InterviewEntry, Paged, RoundReminderDto, UpcomingRound } from '../models/api.models';
+import { Application, InterviewDetail, InterviewEntry, PlaybookEntrySummary, Paged, RoundReminderDto, UpcomingRound } from '../models/api.models';
 import { CompanySummary, CoverageRow, InterviewStats } from './jobs-api.service';
 
 /** 后端 PrepPlanDto。 */
@@ -20,6 +20,17 @@ export class InterviewsApiService {
   private readonly api = inject(ApiClient);
 
   private static readonly BASE = '/api/interviews';
+
+  /** S10:按 Tracker 投递反查 Playbook 条目与轮次摘要;无条目返回 404。 */
+  getByApplication(applicationId: string): Observable<PlaybookEntrySummary> {
+    return this.api.get<PlaybookEntrySummary>(`${InterviewsApiService.BASE}/by-application/${applicationId}`);
+  }
+
+  /** S11:批量反查投递 → Playbook 条目(Tracker chip);每批不超过 200 个 id,由调用方分批。 */
+  getEntryLinksByApplications(applicationIds: readonly string[]): Observable<{ applicationId: string; entryId: string }[]> {
+    return this.api.get<{ applicationId: string; entryId: string }[]>(
+      `${InterviewsApiService.BASE}/by-applications`, { ids: applicationIds.join(',') });
+  }
 
   getEntries(params?: Record<string, unknown>): Observable<Paged<InterviewEntry>> {
     return this.api.get<Paged<InterviewEntry>>(`${InterviewsApiService.BASE}`, params);

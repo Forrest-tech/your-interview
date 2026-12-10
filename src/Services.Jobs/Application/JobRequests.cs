@@ -110,14 +110,6 @@ public sealed record MarkOutreachSentCommand(Guid UserId, Guid Id) : IRequest<Re
 public sealed record ScheduleFollowUpCommand(Guid UserId, Guid Id, DateTimeOffset? At,
     uint? Version = null) : IRequest<Result>; // 票101 Version:同上
 
-public sealed record AddInterviewRoundCommand(Guid UserId, Guid ApplicationId, string Stage, DateOnly? ScheduledDate,
-    string? Interviewer, string? Format, string? Notes) : IRequest<Result<Guid>>;
-
-public sealed record UpdateInterviewRoundCommand(Guid UserId, Guid ApplicationId, Guid RoundId, string? Stage,
-    DateOnly? ScheduledDate, string? Interviewer, string? Format, string Outcome, string? Notes,
-    uint? Version = null) // 票101:轮次行 xmin 回传钉版
-    : IRequest<Result>;
-
 public sealed record BulkImportApplicationsCommand(Guid UserId, IReadOnlyList<BulkImportRow> Rows) : IRequest<Result<BulkImportResult>>;
 
 public sealed record BulkImportRow(string Company, string Role, string? Location, string? Link, string? Salary,

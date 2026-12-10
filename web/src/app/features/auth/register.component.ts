@@ -10,7 +10,8 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { AuthService } from '../../core/auth/auth.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { LogtoService } from '../../core/auth/logto.service';
-import { HumanCheckComponent } from './human-check.component';
+import { TurnstileWidgetComponent } from '../../shared/turnstile/turnstile-widget.component';
+import { isBotCheckFailure } from '../../shared/turnstile/turnstile.helpers';
 
 /**
  * ★ ML-FIX-UI(W-UI-5):注册页 —— 后端 /api/auth/register 早已是
@@ -24,7 +25,7 @@ import { HumanCheckComponent } from './human-check.component';
   imports: [
     CommonModule, FormsModule, RouterLink, MatFormFieldModule,
     MatInputModule, MatButtonModule, MatIconModule, MatProgressBarModule,
-    HumanCheckComponent
+    TurnstileWidgetComponent
   ],
   templateUrl: './register.component.html',
   styleUrl: './register.component.scss'
@@ -49,24 +50,27 @@ export class RegisterComponent implements OnInit {
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly hidePassword = signal(true);
-  humanOk = false;
-  private readonly humanCheck = viewChild(HumanCheckComponent);
+  /** Cloudflare Turnstile 令牌 —— 有效时才允许提交;服务端校验后即失效。 */
+  turnstileToken: string | null = null;
+  private readonly botCheck = viewChild(TurnstileWidgetComponent);
 
   submit(): void {
-    if (!this.email || !this.displayName || !this.password || !this.humanOk || this.busy()) return;
+    const token = this.turnstileToken;
+    if (!this.email || !this.displayName || !this.password || !token || this.busy()) return;
 
     this.busy.set(true);
     this.error.set(null);
 
-    this.auth.register(this.email.trim(), this.displayName.trim(), this.password).subscribe({
+    this.auth.register(this.email.trim(), this.displayName.trim(), this.password, token).subscribe({
       next: () => {
         this.busy.set(false);
         this.router.navigateByUrl('/dashboard');
       },
       error: (e: Error) => {
         this.busy.set(false);
-        this.humanOk = false;
-        this.humanCheck()?.reset();
+        // 令牌一次性:失败后必须重新过人机验证。
+        this.turnstileToken = null;
+        this.botCheck()?.reset();
         this.error.set(this.friendlyError(e));
       }
     });
@@ -74,6 +78,7 @@ export class RegisterComponent implements OnInit {
 
   /** 与登录页同款:网络/后端不通给中性提示,其余透传后端原因(409 邮箱已注册等)。 */
   private friendlyError(e: Error): string {
+    if (isBotCheckFailure(e)) return this.t('auth.botCheckFailed');
     const msg = (e?.message ?? '').toLowerCase();
     if (!msg || msg.includes('cannot post') || msg.includes('<!doctype') || msg.includes('failed to fetch')) {
       return this.t('auth.errServerUnreachable');

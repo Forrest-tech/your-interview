@@ -37,13 +37,24 @@
         <mat-icon>upload_file</mat-icon> {{ t('profile.resumeUpload') }}
       </button>
       <input #resumeFile type="file" hidden
-             accept=".txt,.md,.pdf,.docx,.doc"
+             accept=".txt,.md,.pdf,.docx,.doc,.png,.jpg,.jpeg"
              (change)="onResumeFile($event)">
       @if (resumeFileName() && !savedResumePreview()) {
         <span class="file-name">{{ resumeFileName() }}</span>
       }
       <span class="extract-hint">{{ t('profile.resumeExtractHint') }}</span>
+      @if (ocrBusy()) {
+        <span class="extract-hint ocr-busy" role="status">{{ t('ocr.reading') }}</span>
+      }
     </div>
+
+    <!-- S27:扫描件 / 图片经 OCR 得到的文字,标注来源并提示核对(视觉兜底单独标注) -->
+    @if (ocrNotice(); as engine) {
+      <p class="ocr-notice" role="note" data-testid="resume-ocr-notice">
+        <mat-icon>{{ engine === 'vision' ? 'auto_awesome' : 'document_scanner' }}</mat-icon>
+        {{ t(engine === 'vision' ? 'ocr.labelledByVision' : 'ocr.reviewing') }}
+      </p>
+    }
 
     <!-- 简历全文编辑框:带现值,可直接改/粘贴;上传文件提取的文字也落在这里供检查修改 -->
     <mat-form-field class="resume-field" appearance="outline">
@@ -66,12 +77,12 @@
           <mat-icon>save</mat-icon> {{ t('common.save') }}
         </button>
         @if (resumePdfRawUrl() || savedResumePreview()) {
-          <button mat-button (click)="editing.set(false)">
+          <button mat-button (click)="endEdit()">
             {{ t('common.cancel') }}
           </button>
         }
       } @else {
-        <button mat-raised-button color="primary" (click)="editing.set(true)">
+        <button mat-raised-button color="primary" (click)="startEdit()">
           <mat-icon>edit</mat-icon> {{ t('common.edit') }}
         </button>
         <button mat-button color="warn" (click)="clearResume()">

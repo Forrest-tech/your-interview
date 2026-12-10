@@ -807,6 +807,7 @@ const DICT: Record<string, Record<Lang, string>> = {
   'tracker.followup': { zh: '待跟进', en: 'Follow up', fr: 'À relancer' },
   'tracker.prepareInterview': { zh: '备战:创建面试准备条目', en: 'Prepare: create interview prep entry', fr: 'Préparer' },
   'tracker.prepShort': { zh: '备战', en: 'Prep', fr: 'Préparer' },
+  'tracker.openPlaybook': { zh: '打开 Playbook', en: 'Open Playbook', fr: 'Ouvrir Playbook' },
   'tracker.prepCreated': { zh: '已创建备战条目,正在跳转', en: 'Prep entry created, navigating', fr: 'Créé' },
   'tracker.firstApp': { zh: '记录第一条投递', en: 'Log your first application', fr: 'Ajoutez votre première candidature' },
   'tracker.insertAnswer': { zh: '插入常用回答', en: 'Insert answer', fr: 'Insérer une réponse' },

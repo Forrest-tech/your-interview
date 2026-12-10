@@ -307,10 +307,10 @@ public sealed class JobApplication : AuditableAggregateRoot
         RaiseDomainEvent(new JobApplicationStatusChangedDomainEvent(
             Id, CompanyId, from.ToString(), target.ToString(), UserId));
 
-        // 邀请登记(直接切状态,还没登记具体轮次):视为"下一轮"的邀请。
-        // Rounds 里已有 2 轮却直接切 Interview → 第 3 轮草稿。
+        // S11:直接切到面试中(看板拖拽/状态菜单/回填,没有轮次细节)→ 发 RoundNo=0 的邀请。
+        // 消费者据此保证该申请有且只有一条 Playbook 条目,不建轮次;之后登记的轮次走 AddRound(RoundNo≥1)。
         if (target == ApplicationStatus.Interview && !fromAddRound)
-            RaiseInvitation(InterviewEntryCount(), null, null, null, null, null);
+            RaiseInvitation(0, null, null, null, null, null);
         Touch();
     }
 

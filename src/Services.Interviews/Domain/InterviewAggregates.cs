@@ -631,11 +631,14 @@ public sealed class InterviewEntry : AuditableAggregateRoot
         return changed;
     }
 
-    /// <summary>新增一轮。Order 自动取 max+1,调用方可显式指定 Stage。</summary>
-    public InterviewRound AddRound(string stage = "Technical")
+    /// <summary>
+    /// 新增一轮。Order 缺省取 max+1;调用方可显式指定 Stage 与 Order
+    /// (S11:邀请事件的 RoundNo 即轮次序号,消费者用它做幂等键)。
+    /// </summary>
+    public InterviewRound AddRound(string stage = "Technical", int? order = null)
     {
-        var order = _rounds.Count == 0 ? 1 : _rounds.Max(r => r.Order) + 1;
-        var r = new InterviewRound(Id, order, string.IsNullOrWhiteSpace(stage) ? "Technical" : stage.Trim());
+        order ??= _rounds.Count == 0 ? 1 : _rounds.Max(r => r.Order) + 1;
+        var r = new InterviewRound(Id, order.Value, string.IsNullOrWhiteSpace(stage) ? "Technical" : stage.Trim());
         _rounds.Add(r);
         Touch();
         return r;

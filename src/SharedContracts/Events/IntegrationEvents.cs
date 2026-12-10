@@ -84,6 +84,13 @@ public sealed record JobApplicationStatusChanged(
 /// JobTracker:邀请登记(状态进入面试 / 新增面试轮次)→
 /// Interviews 收到后自动创建 Playbook 条目草稿(M1.4)。
 /// 面试一确认,用户在实战机经里就有现成的条目等着挂录音,不用再手填公司岗位。
+///
+/// RoundNo 约定(S11):
+///   · RoundNo = 0 —— 申请被直接切到「面试中」(看板拖拽/状态菜单/回填),没有轮次细节。
+///     消费者只保证该申请存在唯一条目,不建轮次。
+///   · RoundNo ≥ 1 —— 登记了具体一轮(智能粘贴/新增轮次)。消费者在已有条目上补这一轮
+///     (同序号已存在则不重复建),不新建第二条条目。
+///   Interviews 以 (UserId, ApplicationId) 找条目,与 RoundNo 无关。
 /// </summary>
 public sealed record InterviewInviteRecorded(
     Guid ApplicationId,

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
 using Serilog;
+using YourInterview.BuildingBlocks.Email;
 using YourInterview.BuildingBlocks.Hosting;
 using YourInterview.BuildingBlocks.Persistence;
 using YourInterview.Services.Identity.Application.Abstractions;
@@ -75,6 +76,13 @@ builder.AddServiceDefaults(ServiceName, services =>
     // ---------- 票248:驳回通知发信器(应用侧 SMTP;未配时停用态,不阻塞删号) ----------
     services.Configure<RejectionEmailOptions>(builder.Configuration.GetSection(RejectionEmailOptions.SectionName));
     services.AddScoped<IRejectionNotifier, SmtpRejectionNotifier>();
+
+    // ---------- S05:邮件平台 + 邮箱验证(Ses 或 Log;出站派发器与 AnalysisJobDispatcher 同款) ----------
+    services.AddEmail(builder.Configuration);
+    services.AddEmailOutboxDispatcher<IdentityDbContext>(db => db.EmailOutbox);
+    services.Configure<EmailVerificationOptions>(builder.Configuration.GetSection(EmailVerificationOptions.SectionName));
+    services.Configure<AppPublicOptions>(builder.Configuration.GetSection(AppPublicOptions.SectionName));
+    services.AddScoped<VerificationMailer>();
 
     // ---------- JWT 认证 ----------
     // 校验参数唯一定义在 ServiceDefaults(ARC-09/票18):其 Issuer/Audience 兜底串与 JwtOptions
@@ -161,6 +169,8 @@ app.MapControllers();
 // ---------- 启动时迁移 + 种子 ----------
 // COD-14/票02:迁移失败即启动失败(fail-fast,共享处置见 ServiceDefaults)—— 不再带病启动假健康
 await app.RunStartupMigrationsOrFailAsync(ServiceName, IdentityDbSeeder.MigrateAndSeedAsync);
+// S05:既有账号邮箱验证回填 —— 默认关闭(EmailVerification:BackfillExistingUsersBefore 未设则不执行)
+await EmailVerificationBackfill.RunIfConfiguredAsync(app.Services);
 
 app.Run();
 

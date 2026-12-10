@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
@@ -11,6 +11,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { LogtoService } from '../../core/auth/logto.service';
 import { HumanCheckComponent } from './human-check.component';
+import { ResendVerificationComponent } from './resend-verification.component';
 
 /**
  * ★ ML-FIX-UI(W-UI-5):注册页 —— 后端 /api/auth/register 早已是
@@ -24,17 +25,17 @@ import { HumanCheckComponent } from './human-check.component';
   imports: [
     CommonModule, FormsModule, RouterLink, MatFormFieldModule,
     MatInputModule, MatButtonModule, MatIconModule, MatProgressBarModule,
-    HumanCheckComponent
+    HumanCheckComponent, ResendVerificationComponent
   ],
   templateUrl: './register.component.html',
   styleUrl: './register.component.scss'
 })
 export class RegisterComponent implements OnInit {
   private readonly auth = inject(AuthService);
-  private readonly router = inject(Router);
   private readonly i18n = inject(I18nService);
   private readonly logto = inject(LogtoService);
   t = (key: string): string => this.i18n.t(key);
+  tf = (key: string, params: Record<string, string | number>): string => this.i18n.tf(key, params);
 
   ngOnInit(): void {
     // 票241 灰度期：注册统一走 Logto hosted 注册页（审批流的唯一入口），
@@ -51,6 +52,8 @@ export class RegisterComponent implements OnInit {
   readonly hidePassword = signal(true);
   humanOk = false;
   private readonly humanCheck = viewChild(HumanCheckComponent);
+  /** S05:注册回执后显示"请查收验证邮件"(此时不签发会话,不进入仪表盘)。 */
+  readonly pendingEmail = signal<string | null>(null);
 
   submit(): void {
     if (!this.email || !this.displayName || !this.password || !this.humanOk || this.busy()) return;
@@ -58,10 +61,11 @@ export class RegisterComponent implements OnInit {
     this.busy.set(true);
     this.error.set(null);
 
-    this.auth.register(this.email.trim(), this.displayName.trim(), this.password).subscribe({
+    const address = this.email.trim();
+    this.auth.register(address, this.displayName.trim(), this.password, this.i18n.lang()).subscribe({
       next: () => {
         this.busy.set(false);
-        this.router.navigateByUrl('/dashboard');
+        this.pendingEmail.set(address);
       },
       error: (e: Error) => {
         this.busy.set(false);

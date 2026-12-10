@@ -147,6 +147,15 @@ services:
       # (旧登录/刷新 410,停发);收敛后回滚时把 IssuanceEnabled 翻回 true 并重启 Identity。
       Auth__LegacyRegistrationEnabled: "${LEGACY_REGISTRATION_ENABLED:-true}"
       Auth__IssuanceEnabled: "${AUTH_ISSUANCE_ENABLED:-true}"
+      # ★ S05 邮件平台:Provider=Ses 真发(需 runbooks/ses-setup.md 全部完成);默认 Log = 只记录、绝不真发。
+      # AWS 凭据只从 .env 注入,本文件只留空占位。
+      Email__Provider: "${EMAIL_PROVIDER:-Log}"
+      Email__FromAddress: "${EMAIL_FROM_ADDRESS:-}"
+      Email__ConfigurationSet: "${EMAIL_CONFIGURATION_SET:-}"
+      AWS_REGION: "${AWS_REGION:-}"
+      AWS_ACCESS_KEY_ID: "${AWS_ACCESS_KEY_ID:-}"
+      AWS_SECRET_ACCESS_KEY: "${AWS_SECRET_ACCESS_KEY:-}"
+      App__PublicBaseUrl: "${APP_PUBLIC_BASE_URL:-http://localhost:4200}"
     depends_on: *service-deps
     healthcheck: *service-health
 
@@ -335,6 +344,8 @@ services:
       ASPNETCORE_URLS: "http://+:8080"
       # YARP 路由表里写的是 127.0.0.1:<port>,容器内要改成服务名。
       # 下面这些覆盖在 Services.Gateway 的配置读取处生效。
+      # S05:/api/auth/dev/** 仅 E2E/CI 开启(默认 false = 网关直接 404)
+      Gateway__AllowDevRoutes: "${GATEWAY_ALLOW_DEV_ROUTES:-false}"
       ReverseProxy__Clusters__identity__Destinations__d1__Address: "http://identity:8080/"
       ReverseProxy__Clusters__jobs__Destinations__d1__Address: "http://jobs:8080/"
       ReverseProxy__Clusters__interviews__Destinations__d1__Address: "http://interviews:8080/"

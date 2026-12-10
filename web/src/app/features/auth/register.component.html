@@ -7,6 +7,15 @@
 
     @if (busy()) { <mat-progress-bar mode="indeterminate" class="top-bar"></mat-progress-bar> }
 
+    @if (pendingEmail(); as pending) {
+      <!-- S05:注册回执 —— 账号已建立,但须先点击验证邮件的链接才能登录 -->
+      <div class="verify-pending" role="status">
+        <mat-icon class="pending-icon">mark_email_unread</mat-icon>
+        <h3>{{ t('auth.verify.checkInbox') }}</h3>
+        <p>{{ tf('auth.verify.sentTo', { email: pending }) }}</p>
+        <app-resend-verification [email]="pending"></app-resend-verification>
+      </div>
+    } @else {
     <form (ngSubmit)="submit()" #f="ngForm" class="register-form">
       <mat-form-field appearance="outline" class="full">
         <mat-label>{{ t('auth.fieldEmail') }}</mat-label>
@@ -57,6 +66,7 @@
         <p class="human-hint">{{ t('auth.humanHint') }}</p>
       }
     </form>
+    }
 
     <p class="switch-link">
       {{ t('auth.haveAccount') }}

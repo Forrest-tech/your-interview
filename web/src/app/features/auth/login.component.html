@@ -89,6 +89,13 @@
           </div>
         }
 
+        @if (unverifiedEmail(); as unverified) {
+          <!-- S05:未验证邮箱 —— 提供重发验证邮件(冷却与限额由后端/组件保证) -->
+          <div class="verify-hint">
+            <app-resend-verification [email]="unverified"></app-resend-verification>
+          </div>
+        }
+
         <button mat-flat-button color="primary" class="full submit"
                 type="submit" [disabled]="busy() || !email || !password || !humanOk">
           {{ busy() ? t('auth.signingIn') : t('auth.signIn') }}

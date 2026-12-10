@@ -26,8 +26,14 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
     <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <!-- S05:邮件(Amazon SES v2)。中央包管理,版本见 Directory.Packages.props -->
+    <PackageReference Include="AWSSDK.SimpleEmailV2" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\SharedContracts\YourInterview.SharedContracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 邮件模板:嵌入资源,逻辑名 Templates/{name}.{lang}.{ext}(见 EmailTemplateRenderer) -->
+    <EmbeddedResource Include="Email\Templates\*.html;Email\Templates\*.txt" LogicalName="Templates/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

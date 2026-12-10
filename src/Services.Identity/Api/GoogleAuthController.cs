@@ -142,6 +142,8 @@ public sealed class GoogleAuthController(
             user.SetAvatar(info.Picture);   // 头像跟随 Google 更新
         }
 
+        // S05:Google 已验证过邮箱(上方 EmailVerified 校验),新建与既有账号一律视为已验证。
+        user.MarkEmailVerified(DateTimeOffset.UtcNow);
         user.RecordSuccessfulLogin();
         await db.SaveChangesAsync(ct);
 

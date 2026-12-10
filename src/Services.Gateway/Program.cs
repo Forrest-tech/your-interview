@@ -197,6 +197,27 @@ app.MapGet("/api/gateway/info", (IConfiguration cfg) => Results.Ok(new
     }).ToList()
 }));
 
+// S05:开发态出站表端点(/api/auth/dev/**,只为 E2E 读验证链接)。
+// 默认 Gateway:AllowDevRoutes=false → 直接 404,不代理到 Identity;只有 E2E/CI 显式开启才放行。
+var allowDevRoutes = builder.Configuration.GetValue<bool>("Gateway:AllowDevRoutes");
+app.Use(async (ctx, next) =>
+{
+    if (!allowDevRoutes && ctx.Request.Path.StartsWithSegments("/api/auth/dev", StringComparison.OrdinalIgnoreCase))
+    {
+        ctx.Response.StatusCode = StatusCodes.Status404NotFound;
+        ctx.Response.ContentType = "application/problem+json";
+        await ctx.Response.WriteAsJsonAsync(new
+        {
+            status = 404,
+            title = "Route not found",
+            detail = "The requested API route does not exist.",
+            code = "gateway.routeNotFound"
+        });
+        return;
+    }
+    await next();
+});
+
 app.MapReverseProxy();
 
 // S01:未知 /api 路径 → 网关自己的 404 ProblemDetails(不再代理到 Identity 的 catch-all)。

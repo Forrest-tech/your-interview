@@ -13,6 +13,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { AuthApiService } from '../../core/api/auth-api.service';
 import { LogtoService } from '../../core/auth/logto.service';
 import { HumanCheckComponent } from './human-check.component';
+import { ResendVerificationComponent } from './resend-verification.component';
 
 /** Google 登录状态(是否配置了凭据)。 */
 interface GoogleLoginStatus {
@@ -25,7 +26,7 @@ interface GoogleLoginStatus {
   imports: [
     CommonModule, FormsModule, RouterLink, MatCardModule, MatFormFieldModule,
     MatInputModule, MatButtonModule, MatIconModule, MatProgressBarModule,
-    HumanCheckComponent
+    HumanCheckComponent, ResendVerificationComponent
   ],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss'
@@ -49,6 +50,11 @@ export class LoginComponent implements OnInit {
   /** 中性提示(区别于红色报错):如改密成功后"请重新登录"。 */
   readonly notice = signal<string | null>(null);
   readonly hidePassword = signal(true);
+  /**
+   * S05:登录被拒因邮箱未验证(auth.emailNotVerified)时,记下该邮箱,
+   * 页面据此显示"请先验证邮箱"并提供重发入口。
+   */
+  readonly unverifiedEmail = signal<string | null>(null);
   /** "I'm not a robot" 验证状态 —— 通过后才允许提交。 */
   humanOk = false;
   private readonly humanCheck = viewChild(HumanCheckComponent);
@@ -89,17 +95,24 @@ export class LoginComponent implements OnInit {
 
     this.busy.set(true);
     this.error.set(null);
+    this.unverifiedEmail.set(null);
+    const address = this.email.trim();
 
-    this.auth.login(this.email.trim(), this.password).subscribe({
+    this.auth.login(address, this.password).subscribe({
       next: () => {
         this.busy.set(false);
         this.router.navigateByUrl(this.returnUrl);
       },
-      error: (e: Error) => {
+      error: (e: Error & { code?: string }) => {
         this.busy.set(false);
         // 验证重置:登录失败后要求重新过人机验证,防止暴力破解。
         this.humanOk = false;
         this.humanCheck()?.reset();
+        if (e?.code === 'auth.emailNotVerified') {
+          this.unverifiedEmail.set(address);
+          this.error.set(this.t('auth.verify.notVerified'));
+          return;
+        }
         this.error.set(this.friendlyError(e));
       }
     });

@@ -35,7 +35,7 @@ public sealed class AuthController(
     /// </summary>
     [HttpPost("register")]
     [AllowAnonymous]
-    [ProducesResponseType(typeof(AuthResult), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IResult> Register([FromBody] RegisterUserCommand command, CancellationToken ct)
@@ -45,9 +45,47 @@ public sealed class AuthController(
                 statusCode: StatusCodes.Status410Gone, title: "旧注册通道已关闭",
                 detail: "请使用 Logto 注册(邮箱验证 + 管理员审批后方可登录)。");
         var result = await sender.Send(command, ct);
+        // S05:注册只建号并发验证邮件,不签发令牌 —— 202 + 回执,用户点击邮件链接后才能登录。
         return result.IsSuccess
-            ? Microsoft.AspNetCore.Http.Results.Created("/api/auth/me", result.Value)
+            ? Microsoft.AspNetCore.Http.Results.Json(
+                new { status = "verificationRequired", email = result.Value.Email },
+                statusCode: StatusCodes.Status202Accepted)
             : result.ToProblemDetails();
+    }
+
+    /// <summary>
+    /// 点击验证邮件的链接后调用:令牌有效则标记邮箱已验证并直接签发会话(200 + AuthResult)。
+    /// 过期回 410(auth.verificationExpired);无效或已用回 400(auth.verificationInvalid)。
+    /// </summary>
+    [HttpPost("verify-email")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(AuthResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status410Gone)]
+    public async Task<IResult> VerifyEmail([FromBody] VerifyEmailCommand command, CancellationToken ct)
+    {
+        var result = await sender.Send(command, ct);
+        if (result.IsSuccess) return Microsoft.AspNetCore.Http.Results.Ok(result.Value);
+        if (result.Error.Code == VerifyEmailCommandHandler.ExpiredCode)
+            return Microsoft.AspNetCore.Http.Results.Problem(
+                statusCode: StatusCodes.Status410Gone, title: "验证链接已过期",
+                detail: result.Error.Description,
+                extensions: new Dictionary<string, object?> { ["code"] = result.Error.Code });
+        return result.ToProblemDetails();
+    }
+
+    /// <summary>
+    /// 重发验证邮件。无论邮箱是否存在、是否已验证、是否超出限额,一律 202 —— 不泄露账号信息。
+    /// 限额见 EmailVerificationOptions(每小时总计 4 封,含注册那封)。
+    /// </summary>
+    [HttpPost("resend-verification")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IResult> ResendVerification([FromBody] ResendVerificationCommand command, CancellationToken ct)
+    {
+        await sender.Send(command, ct);
+        return Microsoft.AspNetCore.Http.Results.Json(new { status = "accepted" }, statusCode: StatusCodes.Status202Accepted);
     }
 
     /// <summary>

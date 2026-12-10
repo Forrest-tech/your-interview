@@ -243,6 +243,8 @@ public sealed class AdminCreateUserCommandHandler(
 
         var user = new AppUser(email, request.DisplayName, hasher.Hash(request.Password));
         user.RequirePasswordChange(); // 管理员代建的账号,首次登录必须改密
+        // S05:管理员代建视为已验证(否则无法登录且没有验证邮件可点)。待 Forrest 确认此口径。
+        user.MarkEmailVerified(DateTimeOffset.UtcNow);
         foreach (var r in validRoles) user.AssignRole(r.Id);
 
         db.Users.Add(user);
@@ -280,6 +282,7 @@ public sealed class AdminImportLogtoUserCommandHandler(
         var user = new AppUser(request.LegacyUserId, email, request.DisplayName,
             hasher.Hash(Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N")));
         user.RequirePasswordChange();
+        user.MarkEmailVerified(DateTimeOffset.UtcNow); // S05:Logto 侧已完成邮箱验证,导入即视为已验证
         // round-13:按 Logto 现态定旧侧启用态(pending/已停用 → 停用,见 MapIsActive)。
         if (!AdminImportLogtoUserCommand.MapIsActive(request.LogtoApproval, request.LogtoSuspended))
             user.Deactivate();

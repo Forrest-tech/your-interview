@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using YourInterview.BuildingBlocks.Email;
 using YourInterview.Services.Identity.Domain;
 
 namespace YourInterview.Services.Identity.Infrastructure.Persistence;
@@ -18,10 +19,25 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<LogtoUserMapping> LogtoUserMappings => Set<LogtoUserMapping>();
+    public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();
+    public DbSet<EmailOutboxMessage> EmailOutbox => Set<EmailOutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.HasDefaultSchema(Schema);
+
+        // S05:邮件出站表(BuildingBlocks 统一映射,表名 email_outbox)
+        b.ApplyEmailOutbox();
+
+        // S05:邮箱验证令牌(只存哈希,24 小时)
+        b.Entity<EmailVerificationToken>(e =>
+        {
+            e.ToTable("email_verification_tokens");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.TokenHash).HasMaxLength(128).IsRequired();
+            e.HasIndex(x => x.TokenHash).IsUnique();
+            e.HasIndex(x => new { x.UserId, x.CreatedAt });
+        });
 
         b.Entity<AppUser>(e =>
         {

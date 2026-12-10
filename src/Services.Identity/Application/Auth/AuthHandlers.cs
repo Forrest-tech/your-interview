@@ -25,8 +25,12 @@ public sealed record UserProfile(
 
 public sealed record AuthResult(AuthTokens Tokens, UserProfile Profile);
 
-public sealed record RegisterUserCommand(string Email, string DisplayName, string Password)
-    : IRequest<Result<AuthResult>>;
+/// <summary>
+/// 注册(S05):只建号并发送验证邮件,不签发任何令牌(回执 <see cref="RegistrationAccepted"/>)。
+/// PreferredLanguage 为注册时的界面语言(zh/en/fr),决定验证邮件文种;缺省按 en。
+/// </summary>
+public sealed record RegisterUserCommand(string Email, string DisplayName, string Password, string? PreferredLanguage = null)
+    : IRequest<Result<RegistrationAccepted>>;
 
 public sealed record LoginCommand(string Email, string Password, string? Device = null)
     : IRequest<Result<AuthResult>>;
@@ -64,6 +68,9 @@ public sealed class RegisterUserCommandValidator : AbstractValidator<RegisterUse
             .Matches("[a-z]").WithMessage("密码需包含小写字母")
             .Matches("[0-9]").WithMessage("密码需包含数字")
             .Matches("[^a-zA-Z0-9]").WithMessage("密码需包含特殊字符");
+        RuleFor(x => x.PreferredLanguage)
+            .Must(l => l is null || l is "zh" or "en" or "fr")
+            .WithMessage("语言仅支持 zh/en/fr");
     }
 }
 
@@ -167,30 +174,32 @@ public sealed class AuthResponseBuilder(
 public sealed class RegisterUserCommandHandler(
     IdentityDbContext db,
     IPasswordHasher hasher,
-    AuthResponseBuilder authBuilder,
-    ICurrentUser currentUser,
+    VerificationMailer mailer,
+    TimeProvider clock,
     ILogger<RegisterUserCommandHandler> logger)
-    : IRequestHandler<RegisterUserCommand, Result<AuthResult>>
+    : IRequestHandler<RegisterUserCommand, Result<RegistrationAccepted>>
 {
-    public async Task<Result<AuthResult>> Handle(RegisterUserCommand request, CancellationToken ct)
+    public async Task<Result<RegistrationAccepted>> Handle(RegisterUserCommand request, CancellationToken ct)
     {
         var email = AppUser.Normalize(request.Email);
 
         if (await db.Users.AnyAsync(u => u.Email == email, ct))
-            return Result.Failure<AuthResult>(Error.Conflict("Auth.EmailTaken", "该邮箱已被注册"));
+            return Result.Failure<RegistrationAccepted>(Error.Conflict("Auth.EmailTaken", "该邮箱已被注册"));
 
         var user = new AppUser(email, request.DisplayName, hasher.Hash(request.Password));
+        user.SetLanguage(request.PreferredLanguage);
         db.Users.Add(user);
 
         // 新用户默认给 User 角色
         var defaultRole = await db.Roles.FirstOrDefaultAsync(r => r.Name == Roles.User, ct);
         if (defaultRole is not null) user.AssignRole(defaultRole.Id);
 
+        // S05:未验证。令牌与验证邮件同一事务入库;不签发任何令牌。
+        mailer.Enqueue(user, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
-        logger.LogInformation("新用户注册 {Email}", email);
+        logger.LogInformation("新用户注册,待验证邮箱 {Email}", email);
 
-        var result = await authBuilder.BuildAsync(user, null, currentUser.IpAddress, ct);
-        return Result.Success(result);
+        return Result.Success(new RegistrationAccepted(email));
     }
 }
 
@@ -202,6 +211,9 @@ public sealed class LoginCommandHandler(
     ILogger<LoginCommandHandler> logger)
     : IRequestHandler<LoginCommand, Result<AuthResult>>
 {
+    /// <summary>未验证邮箱登录被拒的错误码(前端据此显示"请先验证邮箱"并提供重发)。</summary>
+    public const string EmailNotVerifiedCode = "auth.emailNotVerified";
+
     public async Task<Result<AuthResult>> Handle(LoginCommand request, CancellationToken ct)
     {
         var email = AppUser.Normalize(request.Email);
@@ -227,6 +239,11 @@ public sealed class LoginCommandHandler(
             logger.LogWarning("登录失败(密码错误) {Email} 第 {Count} 次", email, user.FailedLoginAttempts);
             return Result.Failure<AuthResult>(Error.Unauthorized("邮箱或密码不正确"));
         }
+
+        // S05:密码验对之后才查验证状态 —— 未验证的账号不能用来探测邮箱是否注册(那一步已在前面统一回 401)。
+        if (!user.IsEmailVerified)
+            return Result.Failure<AuthResult>(new Error(EmailNotVerifiedCode,
+                "邮箱尚未验证,请先点击验证邮件中的链接", ErrorType.Forbidden));
 
         // 参数升级:老哈希强度不够时,登录成功顺手重哈希
         if (hasher.NeedsRehash(user.PasswordHash)) user.ChangePassword(hasher.Hash(request.Password));

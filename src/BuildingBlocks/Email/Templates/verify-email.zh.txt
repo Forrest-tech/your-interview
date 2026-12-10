@@ -1,0 +1,11 @@
+Subject: 请验证你的 YourInterview 邮箱
+
+你好 {{DisplayName}},
+
+感谢注册 YourInterview。请在 24 小时内打开下面的链接,验证你的邮箱地址:
+
+{{VerifyUrl}}
+
+如果这不是你本人的操作,请忽略这封邮件。
+
+— YourInterview 团队

@@ -119,7 +119,7 @@ Status values follow PROTOCOL: TODO / DOING / PUSHED / VERIFIED / BLOCKED-DECISI
 | [S04](S04-worker-user-speech-key.md) | Worker uses the user's Speech key | P0 | S03 | 180 | TODO | | |
 | [S05](S05-email-platform-verification.md) | Email platform + verification | P0 | S01 | 181 | TODO | | |
 | [S06](S06-forgot-reset-password.md) | Forgot / reset password | P0 | S05, S07 | 182 | TODO | | |
-| [S07](S07-turnstile-auth-hardening.md) | Turnstile + auth hardening | P0 | S01 | 183 | TODO | | |
+| [S07](S07-turnstile-auth-hardening.md) | Turnstile + auth hardening | P0 | S01 | 183 | PUSHED | 9a986bd | [evidence/S07-live.md](evidence/S07-live.md) |
 | [S08](S08-account-deletion-purge.md) | Account deletion + purge | P0 | S05 | 184 | TODO | | |
 | [S09](S09-admin-roles-content-view.md) | Admin: read-only roles + content view | P1 | S01, S08 | 185 | TODO | | |
 | [S10](S10-rounds-single-owner.md) | Rounds: single owner | P1 | S00 | 186 | TODO | | |
@@ -218,9 +218,9 @@ Each list mirrors that slice's **Done when** section (§9 in the slice file). Ti
 
 ### [S07: Turnstile bot protection and auth hardening](S07-turnstile-auth-hardening.md)
 - [ ] The fake human check is gone. Turnstile protects register, login and forgot, and is verified on the server.
-- [ ] The client-config endpoint is in place. Keys come from env.
+- [x] The client-config endpoint is in place. Keys come from env.
 - [ ] The `auth.login.failed` audit entry is written. The admin stats now show real numbers.
-- [ ] The auth rate limit is verified.
+- [x] The auth rate limit is verified.
 - [ ] Tests and E2E are green.
 - [ ] **Production go-live** (BLOCKED-EXTERNAL until hosting is chosen): the real Turnstile site and keys are set for the production hostname ([PREREQUISITES](PREREQUISITES.md) P5).
 

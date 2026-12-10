@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ApiClient } from './api-client';
-import { Application, InterviewDetail, InterviewEntry, Paged, RoundReminderDto, UpcomingRound } from '../models/api.models';
+import { Application, InterviewDetail, InterviewEntry, PlaybookEntrySummary, Paged, RoundReminderDto, UpcomingRound } from '../models/api.models';
 import { CompanySummary, CoverageRow, InterviewStats } from './jobs-api.service';
 
 /** 后端 PrepPlanDto。 */
@@ -20,6 +20,17 @@ export class InterviewsApiService {
   private readonly api = inject(ApiClient);
 
   private static readonly BASE = '/api/interviews';
+
+  /** S10:按 Tracker 投递反查 Playbook 条目与轮次摘要;无条目返回 404。 */
+  getByApplication(applicationId: string): Observable<PlaybookEntrySummary> {
+    return this.api.get<PlaybookEntrySummary>(`${InterviewsApiService.BASE}/by-application/${applicationId}`);
+  }
+
+  /** S11:批量反查投递 → Playbook 条目(Tracker chip);每批不超过 200 个 id,由调用方分批。 */
+  getEntryLinksByApplications(applicationIds: readonly string[]): Observable<{ applicationId: string; entryId: string }[]> {
+    return this.api.get<{ applicationId: string; entryId: string }[]>(
+      `${InterviewsApiService.BASE}/by-applications`, { ids: applicationIds.join(',') });
+  }
 
   getEntries(params?: Record<string, unknown>): Observable<Paged<InterviewEntry>> {
     return this.api.get<Paged<InterviewEntry>>(`${InterviewsApiService.BASE}`, params);
@@ -64,6 +75,16 @@ export class InterviewsApiService {
 
   getUpcomingRounds(days = 30): Observable<UpcomingRound[]> {
     return this.api.get<UpcomingRound[]>(`${InterviewsApiService.BASE}/rounds/upcoming`, { days });
+  }
+
+  /** S14 日历按月:[from, to](yyyy-MM-dd,闭区间)内带日期的轮次,含过去与结果;跨度上限 62 天。 */
+  getRoundsInRange(from: string, to: string): Observable<UpcomingRound[]> {
+    return this.api.get<UpcomingRound[]>(`${InterviewsApiService.BASE}/rounds`, { from, to });
+  }
+
+  /** S14 日历「无日期轮次」侧栏:全部未设日期的轮次。 */
+  getUndatedRounds(): Observable<UpcomingRound[]> {
+    return this.api.get<UpcomingRound[]>(`${InterviewsApiService.BASE}/rounds/undated`);
   }
 
   /** CONF-CAL-2:我的全部待触发轮次提醒(后端查询时对账生成,按触发时刻升序)。 */

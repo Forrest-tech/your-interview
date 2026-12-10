@@ -1,9 +1,11 @@
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Results;
 using YourInterview.BuildingBlocks.Security;
 using YourInterview.Services.Assessment.Domain;
 using YourInterview.Services.Assessment.Infrastructure.Persistence;
 using YourInterview.Services.Assessment.Infrastructure.Storage;
+using YourInterview.SharedContracts.Events;
 
 namespace YourInterview.Services.Assessment.Application;
 
@@ -518,7 +520,7 @@ public sealed record SaveRecordingScoreCommand(Guid UserId, Guid RecordingId,
     uint? Version = null)
     : MediatR.IRequest<Result<RecordingScoreDto>>;
 
-public sealed class SaveRecordingScoreCommandHandler(AssessmentDbContext db)
+public sealed class SaveRecordingScoreCommandHandler(AssessmentDbContext db, IPublishEndpoint publish)
     : MediatR.IRequestHandler<SaveRecordingScoreCommand, Result<RecordingScoreDto>>
 {
     public async Task<Result<RecordingScoreDto>> Handle(SaveRecordingScoreCommand r, CancellationToken ct)
@@ -563,6 +565,13 @@ public sealed class SaveRecordingScoreCommandHandler(AssessmentDbContext db)
         }
 
         await db.SaveChangesAsync(ct);
+
+        // S21:练习发音评分落库后发布 → Analytics practice 来源(PronScore 优先,回落 AccuracyScore)
+        var pron = r.PronScore ?? r.AccuracyScore;
+        await publish.Publish(new PracticeTakeScored(r.UserId, r.RecordingId,
+            pron is null ? null : (int)Math.Round(pron.Value),
+            r.FluencyScore is null ? null : (int)Math.Round(r.FluencyScore.Value),
+            DateTimeOffset.UtcNow), ct);
 
         // 保存后回读新 xmin 供调用方续写(影子属性从投影读,口径确定)。
         var newVersion = await db.RecordingScores.AsNoTracking()

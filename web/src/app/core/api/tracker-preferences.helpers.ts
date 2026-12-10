@@ -73,3 +73,67 @@ export function missingFavorites(serverIds: readonly string[], localIds: readonl
 export function mergeFavoriteIds(serverIds: readonly string[], localIds: readonly string[]): string[] {
   return [...new Set([...serverIds, ...localIds])];
 }
+
+// ---------- 票73 / S16:账号级偏好的旧数据解析与「本地数据状态」 ----------
+
+/** 旧 localStorage 每周目标(yi-tracker-weekly-goal)→ 可用目标;非法/缺失返回 null。 */
+export function parseLegacyGoal(raw: string | null): number | null {
+  if (raw === null) return null;
+  const v = parseInt(raw, 10);
+  return Number.isFinite(v) && v > 0 && v <= 100 ? v : null;
+}
+
+/** 旧幽灵横幅「不再提示」只是布尔标记('1'),无法映射到具体投递,仅用于判断是否有旧数据。 */
+export function hasLegacyGhostingHidden(raw: string | null): boolean {
+  return raw === '1';
+}
+
+/** 需要一次性导入偏好的条件:已登录、未打标、且本地确有旧数据。 */
+export function shouldImportPreferences(
+  authenticated: boolean, importedFlag: boolean, legacyGoal: number | null, legacyHidden: boolean
+): boolean {
+  return authenticated && !importedFlag && (legacyGoal !== null || legacyHidden);
+}
+
+export type LocalStoreName = 'favorites' | 'weeklyGoal' | 'ghosting' | 'questions';
+export type LocalStoreState = 'none' | 'pending' | 'imported';
+export interface LocalStoreStatus {
+  store: LocalStoreName;
+  state: LocalStoreState;
+}
+
+/**
+ * Settings「本地数据状态」的判定:对每个旧浏览器存储,说明是否有旧数据、是否已导入。
+ *   none     无本地旧数据(无需导入)
+ *   pending  有旧数据但尚未导入(本设备下次打开 Tracker 会导入)
+ *   imported 已导入到账号
+ * keys 为 localStorage 全部键;get 读取值。纯函数,便于单测。
+ */
+export function localDataStatuses(
+  keys: readonly string[], get: (key: string) => string | null
+): LocalStoreStatus[] {
+  const favPresent = parseStringArray(get('yi-tracker-favorites')).length > 0;
+  const favImported = get('yi-tracker-favorites-imported') === '1';
+
+  const goalPresent = parseLegacyGoal(get('yi-tracker-weekly-goal')) !== null;
+  const ghostPresent = hasLegacyGhostingHidden(get('yi.ghostingDismissed'));
+  const prefsImported = get('yi.trackerPrefsImported') === '1';
+
+  const qPrefix = 'yi-tracker-questions-';
+  const qImportedPrefix = 'yi-tracker-questions-imported-';
+  const qIds = keys
+    .filter(k => k.startsWith(qPrefix) && !k.startsWith(qImportedPrefix))
+    .map(k => k.slice(qPrefix.length))
+    .filter(id => parseStringArray(get(qPrefix + id)).length > 0);
+  const qAllImported = qIds.every(id => get(qImportedPrefix + id) === '1');
+
+  const state = (present: boolean, imported: boolean): LocalStoreState =>
+    !present ? 'none' : imported ? 'imported' : 'pending';
+
+  return [
+    { store: 'favorites', state: state(favPresent, favImported) },
+    { store: 'weeklyGoal', state: state(goalPresent, prefsImported) },
+    { store: 'ghosting', state: state(ghostPresent, prefsImported) },
+    { store: 'questions', state: qIds.length === 0 ? 'none' : qAllImported ? 'imported' : 'pending' },
+  ];
+}

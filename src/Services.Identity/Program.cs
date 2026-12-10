@@ -83,6 +83,8 @@ builder.AddServiceDefaults(ServiceName, services =>
     services.Configure<EmailVerificationOptions>(builder.Configuration.GetSection(EmailVerificationOptions.SectionName));
     services.Configure<AppPublicOptions>(builder.Configuration.GetSection(AppPublicOptions.SectionName));
     services.AddScoped<VerificationMailer>();
+    // ---------- Cloudflare Turnstile(S07):register / login 服务端校验;Enabled=false 仅 Development ----------
+    services.AddTurnstileVerification(builder.Configuration, builder.Environment);
 
     // ---------- JWT 认证 ----------
     // 校验参数唯一定义在 ServiceDefaults(ARC-09/票18):其 Issuer/Audience 兜底串与 JwtOptions

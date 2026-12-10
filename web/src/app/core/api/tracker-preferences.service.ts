@@ -1,11 +1,31 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { Observable, catchError, map, of, switchMap, tap } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of, switchMap, tap } from 'rxjs';
 
 import { TrackerApi, ApplicationQuestionDto } from './tracker-api.service';
 import { AuthService } from '../auth/auth.service';
 import {
-  EnsureState, mergeFavoriteIds, parseStringArray, shouldAttemptImport, shouldEnsureLoad,
+  EnsureState, hasLegacyGhostingHidden, mergeFavoriteIds, parseLegacyGoal, parseStringArray,
+  shouldAttemptImport, shouldEnsureLoad, shouldImportPreferences,
 } from './tracker-preferences.helpers';
+
+/** 票73 / S16:偏好的默认值(与后端 TrackerPreference 默认一致)。 */
+const DEFAULT_STALE_DAYS = 14;
+const DEFAULT_WEEKLY_GOAL = 5;
+/** 偏好保存的防抖间隔:连续调整只发最后一次。 */
+const SAVE_DEBOUNCE_MS = 400;
+/** 旧版每周目标 localStorage 键(仅用于一次性导入与展示初值)。 */
+const LEGACY_GOAL_KEY = 'yi-tracker-weekly-goal';
+const PREFS_IMPORTED_KEY = 'yi.trackerPrefsImported';
+
+/** 票73 / S16:读取旧每周目标作为未导入前的展示初值;读不到则默认 5。 */
+function initialWeeklyGoal(): number {
+  try {
+    const legacy = parseLegacyGoal(localStorage.getItem(LEGACY_GOAL_KEY));
+    const imported = localStorage.getItem(PREFS_IMPORTED_KEY) === '1';
+    if (legacy !== null && !imported) return legacy;
+  } catch { /* 忽略:退回默认 */ }
+  return DEFAULT_WEEKLY_GOAL;
+}
 
 /**
  * Tracker 收藏 + 按投递自备问题的**单一读写路径**(COD-10a/票14)。
@@ -48,6 +68,133 @@ export class TrackerPreferencesService {
 
   isFavorite(id: string): boolean {
     return this.favorites().has(id);
+  }
+
+  // ---------- 票73 / S16:账号级偏好(停滞阈值、每周目标)与「不再提示」 ----------
+
+  /** 停滞阈值(天)。账号级,默认 14;后端区间 3–90。 */
+  readonly staleDays = signal<number>(DEFAULT_STALE_DAYS);
+  /** 每周投递目标。账号级,默认 5。未导入前展示旧 localStorage 值。 */
+  readonly weeklyGoal = signal<number>(initialWeeklyGoal());
+  /** 幽灵横幅「不再提示」的投递 id(账号级,按投递)。 */
+  readonly ghostingDismissed = signal<Set<string>>(new Set());
+
+  private prefsState: EnsureState = 'idle';
+  private prefsUserId: string | null = null;
+  private prefsVersion: number | undefined = undefined;
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private saveDirty = false;
+
+  /**
+   * 首次调用时:(本地有旧数据且未导入过)先一次性导入 → 读后端偏好与「不再提示」。
+   * 导入只补缺失值(后端保证);失败不闩锁,下次进 Tracker 自动重试(票82 口径)。
+   */
+  ensurePreferencesLoaded(): void {
+    const uid = this.auth.user()?.id ?? null;
+    if (!shouldEnsureLoad(this.prefsState, this.prefsUserId, uid)) return;
+    this.prefsState = 'loading';
+    let complete = true;
+
+    const legacyGoal = this.readLegacyGoal();
+    const legacyHidden = this.readLegacyGhostingHidden();
+    const needImport = shouldImportPreferences(uid !== null, this.isImported(PREFS_IMPORTED_KEY), legacyGoal, legacyHidden);
+    const importStep$: Observable<unknown> = needImport
+      ? this.trackerApi.importPreferences({ weeklyGoal: legacyGoal, ghostingDismissed: [] }).pipe(
+          tap(() => this.markImported(PREFS_IMPORTED_KEY)),
+          catchError(() => { complete = false; return of(null); })
+        )
+      : of(null);
+
+    importStep$.pipe(
+      switchMap(() => forkJoin({
+        prefs: this.trackerApi.getPreferences(),
+        dismissed: this.trackerApi.listGhostingDismissals(),
+      })),
+    ).subscribe({
+      next: ({ prefs, dismissed }) => {
+        this.staleDays.set(prefs.staleDays);
+        // 用户在加载途中已改过目标(待保存)时不被服务端旧值覆盖
+        if (!this.saveDirty) this.weeklyGoal.set(prefs.weeklyGoal);
+        this.prefsVersion = prefs.version;
+        this.ghostingDismissed.set(new Set(dismissed));
+        if (complete && uid !== null && (this.auth.user()?.id ?? null) === uid) {
+          this.prefsUserId = uid;
+          this.prefsState = 'loaded';
+        } else {
+          this.prefsState = 'idle';
+        }
+      },
+      error: () => { this.prefsState = 'idle'; },
+    });
+  }
+
+  /** 设置停滞阈值:立即更新信号(界面即时生效),保存防抖。调用方负责校验区间。 */
+  setStaleDays(n: number): void {
+    this.staleDays.set(n);
+    this.scheduleSave();
+  }
+
+  /** 设置每周目标:立即更新信号,保存防抖。调用方负责校验区间。 */
+  setWeeklyGoal(n: number): void {
+    this.weeklyGoal.set(n);
+    this.scheduleSave();
+  }
+
+  /** 立即提交尚未发出的偏好修改(组件销毁前调用,避免防抖窗口内丢失)。 */
+  flushPreferences(): void {
+    if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null; }
+    if (this.saveDirty) this.sendPreferences();
+  }
+
+  private scheduleSave(): void {
+    this.saveDirty = true;
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      this.sendPreferences();
+    }, SAVE_DEBOUNCE_MS);
+  }
+
+  private sendPreferences(): void {
+    this.saveDirty = false;
+    this.trackerApi.putPreferences({
+      staleDays: this.staleDays(),
+      weeklyGoal: this.weeklyGoal(),
+      version: this.prefsVersion,
+    }).subscribe({
+      next: (p) => { this.prefsVersion = p.version; },
+      // 冲突或失败:以服务端为准,重新读取(口径同收藏的回滚,不静默保留不一致状态)
+      error: () => {
+        this.prefsState = 'idle';
+        this.prefsUserId = null;
+        this.ensurePreferencesLoaded();
+      },
+    });
+  }
+
+  /** 幽灵横幅「不再提示」:按投递写入后端;界面先行,失败回滚。 */
+  dismissGhosting(applicationIds: readonly string[]): void {
+    if (applicationIds.length === 0) return;
+    const next = new Set(this.ghostingDismissed());
+    for (const id of applicationIds) next.add(id);
+    this.ghostingDismissed.set(next);
+    for (const id of applicationIds) {
+      this.trackerApi.addGhostingDismissal(id).subscribe({
+        error: () => {
+          const back = new Set(this.ghostingDismissed());
+          back.delete(id);
+          this.ghostingDismissed.set(back);
+        },
+      });
+    }
+  }
+
+  private readLegacyGoal(): number | null {
+    try { return parseLegacyGoal(localStorage.getItem(LEGACY_GOAL_KEY)); } catch { return null; }
+  }
+
+  private readLegacyGhostingHidden(): boolean {
+    try { return hasLegacyGhostingHidden(localStorage.getItem('yi.ghostingDismissed')); } catch { return false; }
   }
 
   /**

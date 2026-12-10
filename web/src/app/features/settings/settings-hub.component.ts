@@ -3,6 +3,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { LocalDataStatusComponent } from './local-data-status.component';
 
 /**
  * 票 146：GitHub 式设置中心壳 —— 左导航文字链接 + 子路由出口。
@@ -29,7 +30,7 @@ const NAV_ITEMS: readonly SettingsNavItem[] = [
 @Component({
   selector: 'app-settings-hub',
   standalone: true,
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, MatIconModule, MatTooltipModule],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, MatIconModule, MatTooltipModule, LocalDataStatusComponent],
   templateUrl: './settings-hub.component.html',
   styleUrl: './settings-hub.component.scss'
 })

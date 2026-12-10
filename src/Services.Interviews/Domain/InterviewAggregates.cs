@@ -494,7 +494,9 @@ public sealed class InterviewEntry : AuditableAggregateRoot
         AnalyzedAt = DateTimeOffset.UtcNow;
         TransitionTo(InterviewStatus.Analyzed);
         Touch();
-        RaiseDomainEvent(new InterviewAnalysisAppliedDomainEvent(Id, CompanyId, overall));
+        RaiseDomainEvent(new InterviewAnalysisAppliedDomainEvent(Id, CompanyId, overall,
+            UserId, PronunciationScore, FluencyScore, StructureScore, TechnicalDepthScore,
+            RelevanceScore, AnalyzedAt.Value));
     }
 
     public void MarkFailed(string reason)
@@ -629,11 +631,14 @@ public sealed class InterviewEntry : AuditableAggregateRoot
         return changed;
     }
 
-    /// <summary>新增一轮。Order 自动取 max+1,调用方可显式指定 Stage。</summary>
-    public InterviewRound AddRound(string stage = "Technical")
+    /// <summary>
+    /// 新增一轮。Order 缺省取 max+1;调用方可显式指定 Stage 与 Order
+    /// (S11:邀请事件的 RoundNo 即轮次序号,消费者用它做幂等键)。
+    /// </summary>
+    public InterviewRound AddRound(string stage = "Technical", int? order = null)
     {
-        var order = _rounds.Count == 0 ? 1 : _rounds.Max(r => r.Order) + 1;
-        var r = new InterviewRound(Id, order, string.IsNullOrWhiteSpace(stage) ? "Technical" : stage.Trim());
+        order ??= _rounds.Count == 0 ? 1 : _rounds.Max(r => r.Order) + 1;
+        var r = new InterviewRound(Id, order.Value, string.IsNullOrWhiteSpace(stage) ? "Technical" : stage.Trim());
         _rounds.Add(r);
         Touch();
         return r;
@@ -1321,8 +1326,17 @@ public sealed record InterviewTranscriptionStartedDomainEvent(
 public sealed record InterviewTranscribedDomainEvent(Guid EntryId, Guid AssetId, int TextLength)
     : DomainEventBase;
 
-public sealed record InterviewAnalysisAppliedDomainEvent(Guid EntryId, Guid CompanyId, int OverallScore)
-    : DomainEventBase;
+/// <summary>
+/// 分析结果落库(ApplyAnalysis)。UserId 与六维取自聚合当前值(即刚写入的条目级分数),
+/// 供发布端直接构造 InterviewAnalysisCompleted,不再回查仓储。
+/// SentenceIntegrity 面试条目不产出,故不带。
+/// </summary>
+public sealed record InterviewAnalysisAppliedDomainEvent(
+    Guid EntryId, Guid CompanyId, int OverallScore,
+    Guid UserId = default,
+    int? PronunciationScore = null, int? FluencyScore = null, int? StructureScore = null,
+    int? TechnicalDepthScore = null, int? RelevanceScore = null,
+    DateTimeOffset AnalysedAt = default) : DomainEventBase;
 
 public sealed record InterviewAnalysisFailedDomainEvent(Guid EntryId, string Reason) : DomainEventBase;
 

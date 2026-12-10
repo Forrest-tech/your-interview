@@ -72,7 +72,7 @@
         </mat-form-field>
 
         <div class="human-row">
-          <app-human-check [(verified)]="humanOk"></app-human-check>
+          <app-turnstile-widget (token)="turnstileToken = $event"></app-turnstile-widget>
         </div>
 
         @if (notice()) {
@@ -97,13 +97,10 @@
         }
 
         <button mat-flat-button color="primary" class="full submit"
-                type="submit" [disabled]="busy() || !email || !password || !humanOk">
+                type="submit" [disabled]="busy() || !email || !password || !turnstileToken">
           {{ busy() ? t('auth.signingIn') : t('auth.signIn') }}
         </button>
 
-        @if (!humanOk) {
-          <p class="human-hint">{{ t('auth.humanHint') }}</p>
-        }
       </form>
 
       <!-- ★ ML-FIX-UI(W-UI-5):注册入口 —— 此前登录页无任何注册链接。 -->

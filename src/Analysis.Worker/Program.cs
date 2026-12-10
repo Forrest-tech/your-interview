@@ -65,11 +65,6 @@ builder.Services.AddHttpClient("identity", c => c.Timeout = TimeSpan.FromSeconds
         .HandleTransientHttpError()
         .WaitAndRetryAsync(3, attempt => TimeSpan.FromSeconds(Math.Pow(2, attempt))));
 
-builder.Services.AddHttpClient("analytics", c => c.Timeout = TimeSpan.FromSeconds(15))
-    .AddPolicyHandler(HttpPolicyExtensions
-        .HandleTransientHttpError()
-        .WaitAndRetryAsync(3, attempt => TimeSpan.FromSeconds(Math.Pow(2, attempt))));
-
 // ---------- 消息总线 ----------
 builder.Services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
 {
@@ -78,8 +73,6 @@ builder.Services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
         // 分析很慢(几分钟),并发度要限制 —— 同时跑太多会打满 CPU 和 Azure 配额
         cfg.UseConcurrentMessageLimit(2);
     });
-
-    x.AddConsumer<InterviewAnalysisCompletedConsumer>();
 });
 
 // ---------- 优雅关闭:分析中途收到 SIGTERM 时,等当前任务收尾 ----------

@@ -199,6 +199,28 @@ namespace YourInterview.Services.Analytics.Infrastructure.Persistence.Migrations
 
                     b.ToTable("processed_events", "analytics");
                 });
+
+            modelBuilder.Entity("YourInterview.Services.Analytics.Domain.StageReached", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Stage")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset>("FirstReachedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId", "ApplicationId", "Stage");
+
+                    b.HasIndex("UserId", "Stage");
+
+                    b.ToTable("application_stage_reached", "analytics");
+                });
 #pragma warning restore 612, 618
         }
     }

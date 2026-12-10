@@ -46,6 +46,18 @@ public sealed record WeaknessDto(
     int Severity, string? Suggestion, int OccurrenceCount, string SourceType,
     DateTimeOffset CreatedAt);
 
+/// <summary>S10:Playbook 轮次摘要(Tracker 只读展示用)。</summary>
+public sealed record PlaybookRoundSummaryDto(
+    Guid Id, int Order, string Stage, DateOnly? ScheduledDate, string? Interviewers,
+    string? Format, string Outcome);
+
+/// <summary>S11:投递 → Playbook 条目 id 的映射(仅返回存在条目的投递)。</summary>
+public sealed record ApplicationEntryLinkDto(Guid ApplicationId, Guid EntryId);
+
+/// <summary>S10:按投递反查的 Playbook 条目 + 轮次摘要。</summary>
+public sealed record EntryByApplicationDto(
+    Guid EntryId, Guid JobApplicationId, IReadOnlyList<PlaybookRoundSummaryDto> Rounds);
+
 public sealed record RoundDto(
     Guid Id, int Order, string Stage, DateOnly? ScheduledDate, string? Interviewers,
     string? Format, string? Location, string Outcome, string? Notes, string? Feedback,
@@ -64,6 +76,12 @@ public sealed record UpcomingRoundDto(
     string? MeetingLink, string Outcome);
 
 public sealed record GetUpcomingRoundsQuery(Guid UserId, int Days = 30) : IRequest<Result<List<UpcomingRoundDto>>>;
+
+/// <summary>日历按月:[From, To] 闭区间内带日期的轮次(含过去、不限结果)。</summary>
+public sealed record GetRoundsInRangeQuery(Guid UserId, DateOnly From, DateOnly To) : IRequest<Result<List<UpcomingRoundDto>>>;
+
+/// <summary>日历「无日期轮次」侧栏:该用户全部未设日期的轮次。</summary>
+public sealed record GetUndatedRoundsQuery(Guid UserId) : IRequest<Result<List<UpcomingRoundDto>>>;
 
 public sealed record GuidanceMaterialDto(
     Guid Id, int Version, string ContentMarkdown, string Model,

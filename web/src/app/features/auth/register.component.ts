@@ -10,7 +10,8 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { AuthService } from '../../core/auth/auth.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { LogtoService } from '../../core/auth/logto.service';
-import { HumanCheckComponent } from './human-check.component';
+import { TurnstileWidgetComponent } from '../../shared/turnstile/turnstile-widget.component';
+import { isBotCheckFailure } from '../../shared/turnstile/turnstile.helpers';
 import { ResendVerificationComponent } from './resend-verification.component';
 
 /**
@@ -25,7 +26,7 @@ import { ResendVerificationComponent } from './resend-verification.component';
   imports: [
     CommonModule, FormsModule, RouterLink, MatFormFieldModule,
     MatInputModule, MatButtonModule, MatIconModule, MatProgressBarModule,
-    HumanCheckComponent, ResendVerificationComponent
+    TurnstileWidgetComponent, ResendVerificationComponent
   ],
   templateUrl: './register.component.html',
   styleUrl: './register.component.scss'
@@ -50,27 +51,30 @@ export class RegisterComponent implements OnInit {
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly hidePassword = signal(true);
-  humanOk = false;
-  private readonly humanCheck = viewChild(HumanCheckComponent);
+  /** Cloudflare Turnstile 令牌 —— 有效时才允许提交;服务端校验后即失效。 */
+  turnstileToken: string | null = null;
+  private readonly botCheck = viewChild(TurnstileWidgetComponent);
   /** S05:注册回执后显示"请查收验证邮件"(此时不签发会话,不进入仪表盘)。 */
   readonly pendingEmail = signal<string | null>(null);
 
   submit(): void {
-    if (!this.email || !this.displayName || !this.password || !this.humanOk || this.busy()) return;
+    const token = this.turnstileToken;
+    if (!this.email || !this.displayName || !this.password || !token || this.busy()) return;
 
     this.busy.set(true);
     this.error.set(null);
 
     const address = this.email.trim();
-    this.auth.register(address, this.displayName.trim(), this.password, this.i18n.lang()).subscribe({
+    this.auth.register(address, this.displayName.trim(), this.password, token, this.i18n.lang()).subscribe({
       next: () => {
         this.busy.set(false);
         this.pendingEmail.set(address);
       },
       error: (e: Error) => {
         this.busy.set(false);
-        this.humanOk = false;
-        this.humanCheck()?.reset();
+        // 令牌一次性:失败后必须重新过人机验证。
+        this.turnstileToken = null;
+        this.botCheck()?.reset();
         this.error.set(this.friendlyError(e));
       }
     });
@@ -78,6 +82,7 @@ export class RegisterComponent implements OnInit {
 
   /** 与登录页同款:网络/后端不通给中性提示,其余透传后端原因(409 邮箱已注册等)。 */
   private friendlyError(e: Error): string {
+    if (isBotCheckFailure(e)) return this.t('auth.botCheckFailed');
     const msg = (e?.message ?? '').toLowerCase();
     if (!msg || msg.includes('cannot post') || msg.includes('<!doctype') || msg.includes('failed to fetch')) {
       return this.t('auth.errServerUnreachable');

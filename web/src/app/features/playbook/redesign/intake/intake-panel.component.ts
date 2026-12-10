@@ -15,7 +15,7 @@ import { PracticeApi } from '../../../../core/api/practice-api.service';
 import { OcrApiService } from '../../../../core/api/ocr-api.service';
 import { AssetMeta, TranscriptSegment } from '../v2.models';
 import { I18nService } from '../../../../core/i18n/i18n.service';
-import { derivePhase, extractMeetingLink, joinNames, makeV2Fmt, makeV2T, normalizeThreadSubject, PREP_INPUT_EXPERIENCES, PREP_INPUT_RESUME, prepInputPurposeOf, roundDisplayNo, sortRoundsByDate, type PrepInputPurpose } from '../v2.helpers';
+import { derivePhase, extractMeetingLink, formatSourceTag, joinNames, makeV2Fmt, makeV2T, normalizeThreadSubject, PREP_INPUT_EXPERIENCES, PREP_INPUT_RESUME, prepInputPurposeOf, roundDisplayNo, sortRoundsByDate, type PrepInputPurpose } from '../v2.helpers';
 import { textLengthError } from '../../../../core/api/validation-errors.helpers';
 
 export type IntakeType = 'email' | 'transcript' | 'note' | 'experiences' | 'resume';
@@ -112,7 +112,7 @@ export const SHARED_OCR_TIMEOUT_MS = 180_000;
                     [attr.aria-label]="t('pb.v2.i.assignTitle')"
                     [ngModel]="targetSelectValue()" (ngModelChange)="applyTargetValue($event)">
               @for (r of rounds(); track r.id) {
-                <option [value]="'round:' + r.id">Round {{ roundNo(r) }} · {{ r.stage }}{{ r.scheduledDate ? ' · ' + r.scheduledDate : '' }}</option>
+                <option [value]="'round:' + r.id">{{ roundOptionLabel(r) }}</option>
               }
               <option value="comm" [disabled]="isPrepInputType()">{{ t('pb.v2.i.targetComm') }}</option>
               <option value="new">{{ t('pb.v2.i.targetNew') }}</option>
@@ -564,6 +564,11 @@ export class IntakePanelComponent {
 
   roundNo(r: InterviewRound): number {
     return roundDisplayNo(this.rounds(), r);
+  }
+
+  /** S12:轮次选项文案(Round N · 阶段 · 日期),只拼非空片段,不留尾随 " · "。 */
+  roundOptionLabel(r: InterviewRound): string {
+    return formatSourceTag({ roundNo: this.roundNo(r), stage: r.stage, date: r.scheduledDate });
   }
 
   speakerNames(): string {

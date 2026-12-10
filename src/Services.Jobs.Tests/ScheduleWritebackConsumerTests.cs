@@ -93,8 +93,7 @@ public sealed class ScheduleWritebackConsumerTests : IAsyncLifetime
     private async Task<JobApplication> ReloadAsync(Guid appId)
     {
         await using var db = NewDb(Owner);
-        return await db.Applications.IgnoreQueryFilters().Include(a => a.Rounds)
-            .Include(a => a.History)
+        return await db.Applications.IgnoreQueryFilters().Include(a => a.History)
             .FirstAsync(a => a.Id == appId);
     }
 
@@ -102,8 +101,10 @@ public sealed class ScheduleWritebackConsumerTests : IAsyncLifetime
         string? stage, DateOnly? date)
         => new(appId, Guid.NewGuid(), userId, roundNo, stage, date);
 
+    // S10:轮次投影已删除,排期事件只驱动状态(Saved/Applied/Screen → Interview),不再落轮次表。
+
     [Fact]
-    public async Task Schedule_SavedNoRound_CreatesProjection_AdvancesToInterview()
+    public async Task Schedule_Saved_AdvancesToInterview_FromHistoryOnly()
     {
         if (!_available) return;
         var app = await SeedAppAsync();
@@ -111,11 +112,8 @@ public sealed class ScheduleWritebackConsumerTests : IAsyncLifetime
         await ConsumeScheduleAsync(SchedEvt(app.Id, Owner, 1, "Technical", D1));
 
         var stored = await ReloadAsync(app.Id);
-        var round = stored.Rounds.Should().ContainSingle(r => r.Order == 1).Subject;
-        round.ScheduledDate.Should().Be(D1);
-        round.Stage.Should().Be("Technical");
-        round.Outcome.Should().Be(RoundOutcome.Pending);
         stored.Status.Should().Be(ApplicationStatus.Interview);
+        stored.History.Count(h => h.Status == ApplicationStatus.Interview).Should().Be(1);
     }
 
     [Fact]
@@ -128,11 +126,10 @@ public sealed class ScheduleWritebackConsumerTests : IAsyncLifetime
 
         var stored = await ReloadAsync(app.Id);
         stored.Status.Should().Be(ApplicationStatus.Interview);
-        stored.Rounds.Single().ScheduledDate.Should().Be(D1);
     }
 
     [Fact]
-    public async Task Reschedule_ExistingProjection_SyncsNewDate_StatusStaysInterview()
+    public async Task Reschedule_NewDate_StatusStaysInterview_NoDuplicateTransition()
     {
         if (!_available) return;
         var app = await SeedAppAsync();
@@ -141,20 +138,18 @@ public sealed class ScheduleWritebackConsumerTests : IAsyncLifetime
         await ConsumeScheduleAsync(SchedEvt(app.Id, Owner, 1, "Technical", D2));
 
         var stored = await ReloadAsync(app.Id);
-        stored.Rounds.Should().ContainSingle();
-        stored.Rounds.Single().ScheduledDate.Should().Be(D2);
         stored.Status.Should().Be(ApplicationStatus.Interview);
+        stored.History.Count(h => h.Status == ApplicationStatus.Interview).Should().Be(1);
     }
 
     [Fact]
-    public async Task Schedule_DecidedStatusOffer_SyncsDate_DoesNotMoveStatus()
+    public async Task Schedule_DecidedStatusOffer_DoesNotMoveStatus()
     {
         if (!_available) return;
-        // 已推进到 Offer:排期事件只同步投影日期,状态不被拉回 Interview
+        // 已推进到 Offer:排期事件不把状态拉回 Interview
         var seeded = await SeedAppAsync(applied: true);
-        var app = await _seedDb.Applications.IgnoreQueryFilters().Include(a => a.Rounds)
-            .FirstAsync(a => a.Id == seeded.Id);
-        app.AddRound("Technical", null, null, null, null); // Applied → Interview + 投影轮次
+        var app = await _seedDb.Applications.IgnoreQueryFilters().FirstAsync(a => a.Id == seeded.Id);
+        app.RegisterInvitation("Technical", null, null, null); // Applied → Interview
         app.ChangeStatus(ApplicationStatus.Offer);
         await _seedDb.SaveChangesAsync();
         _seedDb.ChangeTracker.Clear();
@@ -163,30 +158,26 @@ public sealed class ScheduleWritebackConsumerTests : IAsyncLifetime
 
         var stored = await ReloadAsync(app.Id);
         stored.Status.Should().Be(ApplicationStatus.Offer);
-        stored.Rounds.Single().ScheduledDate.Should().Be(D1);
     }
 
     [Fact]
-    public async Task ResultFirst_ScheduleLater_SyncsDate_DoesNotResurrectRejected()
+    public async Task ResultFirst_ScheduleLater_DoesNotResurrectRejected()
     {
         if (!_available) return;
         var app = await SeedAppAsync();
 
-        // 结果先到:第 1 轮被拒 → 投递 Rejected、投影 Outcome=Failed
+        // 结果先到:第 1 轮被拒 → 投递 Rejected
         await ConsumeOutcomeAsync(new InterviewOutcomeRecorded(app.Id, Guid.NewGuid(),
             Owner, 1, "Rejected", InterviewOutcome.Rejected));
-        // 排期后到(乱序):只许同步日期,永不把已拒投递复活成 Interview
+        // 排期后到(乱序):永不把已拒投递复活成 Interview
         await ConsumeScheduleAsync(SchedEvt(app.Id, Owner, 1, "Technical", D1));
 
         var stored = await ReloadAsync(app.Id);
         stored.Status.Should().Be(ApplicationStatus.Rejected);
-        var round = stored.Rounds.Single();
-        round.Outcome.Should().Be(RoundOutcome.Failed);
-        round.ScheduledDate.Should().Be(D1);
     }
 
     [Fact]
-    public async Task Schedule_Replay_Idempotent_SingleProjectionSingleTransition()
+    public async Task Schedule_Replay_Idempotent_SingleTransition()
     {
         if (!_available) return;
         var app = await SeedAppAsync();
@@ -196,28 +187,39 @@ public sealed class ScheduleWritebackConsumerTests : IAsyncLifetime
         await ConsumeScheduleAsync(evt);
 
         var stored = await ReloadAsync(app.Id);
-        stored.Rounds.Should().ContainSingle();
         stored.Status.Should().Be(ApplicationStatus.Interview);
         stored.History.Count(h => h.Status == ApplicationStatus.Interview).Should().Be(1);
     }
 
     [Fact]
-    public async Task ScheduleRevoked_NullDate_ClearsProjectionDate_KeepsStatus()
+    public async Task ScheduleRevoked_NullDate_NeverRollsBack()
     {
         if (!_available) return;
         var app = await SeedAppAsync();
         await ConsumeScheduleAsync(SchedEvt(app.Id, Owner, 1, "Technical", D1));
 
-        // 删轮次/清空日期(撤销形态):只清投影日期,状态不回退(定版 §4.6)
+        // 撤销形态(日期清空):状态不回退(定版 §4.6)
         await ConsumeScheduleAsync(SchedEvt(app.Id, Owner, 1, "Technical", null));
 
         var stored = await ReloadAsync(app.Id);
-        stored.Rounds.Single().ScheduledDate.Should().BeNull();
         stored.Status.Should().Be(ApplicationStatus.Interview);
     }
 
     [Fact]
-    public async Task UserIdMismatch_Skips_NoProjectionNoStatusChange()
+    public async Task ScheduleNullDate_FromSaved_DoesNotAdvance()
+    {
+        if (!_available) return;
+        var app = await SeedAppAsync();
+
+        await ConsumeScheduleAsync(SchedEvt(app.Id, Owner, 1, "Technical", null));
+
+        var stored = await ReloadAsync(app.Id);
+        stored.Status.Should().Be(ApplicationStatus.Saved);
+        stored.History.Should().NotContain(h => h.Status == ApplicationStatus.Interview);
+    }
+
+    [Fact]
+    public async Task UserIdMismatch_Skips_NoStatusChange()
     {
         if (!_available) return;
         var app = await SeedAppAsync();
@@ -225,7 +227,6 @@ public sealed class ScheduleWritebackConsumerTests : IAsyncLifetime
         await ConsumeScheduleAsync(SchedEvt(app.Id, Guid.NewGuid(), 1, "Technical", D1));
 
         var stored = await ReloadAsync(app.Id);
-        stored.Rounds.Should().BeEmpty();
         stored.Status.Should().Be(ApplicationStatus.Saved);
     }
 }

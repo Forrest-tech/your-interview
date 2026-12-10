@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Serilog;
 using YourInterview.BuildingBlocks.Ai;
 using YourInterview.BuildingBlocks.Hosting;
@@ -92,5 +94,15 @@ app.MapControllers();
 
 // COD-14/票02:迁移失败即启动失败(fail-fast,共享处置见 ServiceDefaults)—— 不再带病启动假健康
 await app.RunStartupMigrationsOrFailAsync("interviews-api", InterviewsDbSeeder.MigrateAndSeedAsync);
+
+// S10 数据对账:仅当 Migrations:ReconcileJobsRounds=true 时执行(幂等、默认关闭)。
+// 生产执行前须先备份库并经 Forrest 同意,见 docs/plans/2026-12-module-review/S10-rounds-single-owner.md §3。
+if (app.Configuration.GetValue<bool>(JobsRoundsReconciler.ConfigKey))
+{
+    using var reconcileScope = app.Services.CreateScope();
+    await JobsRoundsReconciler.RunAsync(
+        reconcileScope.ServiceProvider.GetRequiredService<InterviewsDbContext>(),
+        reconcileScope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("S10ReconcileRounds"));
+}
 
 app.Run();

@@ -38,6 +38,10 @@ public sealed class JobsDbContext(
 
     // ---- COD-10a/票14:Tracker 收藏与按投递自备问题(原 localStorage 孤岛上后端)----
     public DbSet<ApplicationFavorite> Favorites => Set<ApplicationFavorite>();
+
+    // ---- 票73 / S16:Tracker 账号级偏好与幽灵横幅「不再提示」(按投递)----
+    public DbSet<TrackerPreference> TrackerPreferences => Set<TrackerPreference>();
+    public DbSet<GhostingDismissal> GhostingDismissals => Set<GhostingDismissal>();
     public DbSet<ApplicationQuestion> ApplicationQuestions => Set<ApplicationQuestion>();
 
     /// <summary>
@@ -271,6 +275,30 @@ public sealed class JobsDbContext(
             e.HasIndex(x => x.UserId);
             e.UseXminAsConcurrencyToken();
             e.HasQueryFilter(x => !x.IsDeleted && x.UserId == CurrentUserId);
+            e.HasOne<JobApplication>().WithMany().HasForeignKey(x => x.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // 票73 / S16:账号级 Tracker 偏好(停滞阈值、每周目标)。主键 = UserId,一人一行。
+        b.Entity<TrackerPreference>(e =>
+        {
+            e.ToTable("tracker_preferences");
+            e.HasKey(x => x.UserId);
+            e.Property(x => x.StaleDays).IsRequired();
+            e.Property(x => x.WeeklyGoal).IsRequired();
+            e.Property(x => x.WeeklyGoalSet).IsRequired();
+            e.Property(x => x.UpdatedAt).IsRequired();
+            e.UseXminAsConcurrencyToken();
+            e.HasQueryFilter(x => x.UserId == CurrentUserId);
+        });
+
+        // 票73 / S16:幽灵横幅「不再提示」(按投递)。(UserId, ApplicationId) 复合主键;
+        // 投递硬删时级联清除。
+        b.Entity<GhostingDismissal>(e =>
+        {
+            e.ToTable("ghosting_dismissals");
+            e.HasKey(x => new { x.UserId, x.ApplicationId });
+            e.HasIndex(x => x.UserId);
+            e.HasQueryFilter(x => x.UserId == CurrentUserId);
             e.HasOne<JobApplication>().WithMany().HasForeignKey(x => x.ApplicationId).OnDelete(DeleteBehavior.Cascade);
         });
 

@@ -58,7 +58,9 @@ public sealed record ApplicationDto(
     IReadOnlyList<StatusChangeDto> History, IReadOnlyList<InterviewRoundDto> Rounds,
     DateTimeOffset CreatedAt, DateTimeOffset? UpdatedAt,
     // 票101:读时 xmin 乐观并发版本(更新回传钉版;0 = 未填充)。
-    uint Version = 0);
+    uint Version = 0,
+    // 票73 / S16:最近活动时间 = max(UpdatedAt, 最近状态变更, 最近沟通)。仅列表接口填充;其它接口为 null。
+    DateTimeOffset? LastActivityAt = null);
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize)
 {

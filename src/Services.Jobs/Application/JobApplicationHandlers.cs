@@ -38,6 +38,26 @@ public sealed class ListApplicationsQueryHandler(JobsDbContext db)
             && Enum.TryParse<Priority>(request.Priority, true, out var pr))
             q = q.Where(a => a.Priority == pr);
 
+        // 票73 / S16:stale=true 按账号的停滞阈值筛选(Applied/Screen/Interview)。
+        // 与前端 isStale 同一口径:最近活动 = max(UpdatedAt, 最近状态变更, 最近沟通);
+        // 无任何活动时间的投递不算停滞。
+        if (request.Stale == true)
+        {
+            var staleDays = await db.TrackerPreferences.AsNoTracking()
+                .Where(p => p.UserId == request.UserId)
+                .Select(p => (int?)p.StaleDays)
+                .FirstOrDefaultAsync(ct) ?? TrackerPreference.DefaultStaleDays;
+            var cutoff = DateTimeOffset.UtcNow.AddDays(-staleDays);
+            var activeStatuses = new[] { ApplicationStatus.Applied, ApplicationStatus.Screen, ApplicationStatus.Interview };
+            q = q.Where(a => activeStatuses.Contains(a.Status)
+                && !(a.UpdatedAt != null && a.UpdatedAt >= cutoff)
+                && !db.StatusChanges.Any(s => s.ApplicationId == a.Id && s.ChangedAt >= cutoff)
+                && !db.Communications.Any(c => c.ApplicationId == a.Id && c.OccurredAt >= cutoff)
+                && (a.UpdatedAt != null
+                    || db.StatusChanges.Any(s => s.ApplicationId == a.Id)
+                    || db.Communications.Any(c => c.ApplicationId == a.Id)));
+        }
+
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
             var s = request.Search.Trim().ToLowerInvariant();
@@ -78,12 +98,39 @@ public sealed class ListApplicationsQueryHandler(JobsDbContext db)
             .ToListAsync(ct);
         var roundVerByApp = roundVersions.GroupBy(x => x.ApplicationId)
             .ToDictionary(g => g.Key, g => (IReadOnlyDictionary<Guid, uint>)g.ToDictionary(x => x.Id, x => x.V));
+        // 票73 / S16:每行最近活动时间(本页投递一次性聚合,不逐行查询)。
+        var lastStatusAt = await db.StatusChanges.AsNoTracking()
+            .Where(s => rowIds.Contains(s.ApplicationId))
+            .GroupBy(s => s.ApplicationId)
+            .Select(g => new { Id = g.Key, At = g.Max(x => x.ChangedAt) })
+            .ToDictionaryAsync(x => x.Id, x => x.At, ct);
+        var lastCommAt = await db.Communications.AsNoTracking()
+            .Where(c => rowIds.Contains(c.ApplicationId))
+            .GroupBy(c => c.ApplicationId)
+            .Select(g => new { Id = g.Key, At = g.Max(x => x.OccurredAt) })
+            .ToDictionaryAsync(x => x.Id, x => x.At, ct);
         var items = rows.Select(r => r.ToDto(
             names.TryGetValue(r.CompanyId, out var n) ? n : "—",
             logoUrls.TryGetValue(r.CompanyId, out var l) ? l : null,
             versions.TryGetValue(r.Id, out var v) ? v : 0,
-            roundVerByApp.TryGetValue(r.Id, out var rv) ? rv : null)).ToList();
+            roundVerByApp.TryGetValue(r.Id, out var rv) ? rv : null) with
+        {
+            LastActivityAt = LatestActivity(
+                r.UpdatedAt,
+                lastStatusAt.TryGetValue(r.Id, out var sAt) ? sAt : null,
+                lastCommAt.TryGetValue(r.Id, out var cAt) ? cAt : null)
+        }).ToList();
         return Result.Success(new PagedResult<ApplicationDto>(items, total, page, size));
+    }
+
+    /// <summary>三个活动时间中最晚的一个;全部缺失返回 null。</summary>
+    internal static DateTimeOffset? LatestActivity(DateTimeOffset? updatedAt,
+        DateTimeOffset? statusAt, DateTimeOffset? commAt)
+    {
+        DateTimeOffset? best = updatedAt;
+        if (statusAt is { } s && (best is null || s > best)) best = s;
+        if (commAt is { } c && (best is null || c > best)) best = c;
+        return best;
     }
 }
 

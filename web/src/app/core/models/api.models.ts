@@ -137,6 +137,11 @@ export interface Application {
   rounds?: InterviewRound[];
   createdAt: string;
   updatedAt?: string;
+  /**
+   * 票73 / S16:最近活动时间 = max(updatedAt, 最近状态变更, 最近沟通)。仅列表接口返回;
+   * 缺失时按 updatedAt 判断停滞(见 tracker-stale.helpers)。
+   */
+  lastActivityAt?: string | null;
   /** 票101:读时 xmin 乐观并发版本(保存时回传,过期后端 409)。 */
   version?: number;
 }

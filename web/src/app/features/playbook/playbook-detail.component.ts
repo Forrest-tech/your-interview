@@ -26,7 +26,7 @@ import {
 } from './redesign/intake/intake-dialog-host.component';
 import {
   entryEndKey, entryResultOutcome, entryStatusBadgeKey, formatEnteredDate, formatLabel, htmlToPlainText, latestPrepInputAsset, makeV2Fmt, makeV2T,
-  PREP_INPUT_EXPERIENCES, PREP_INPUT_RESUME, resolveRoundNodeStatus, resolveScoreJd, roundDisplayNo, scoreTierKey, sortRoundsByDate
+  PREP_INPUT_EXPERIENCES, PREP_INPUT_RESUME, resolveRoundNodeStatus, resolveScoreJd, roundDisplayNo, roundDisplayState, scoreTierKey, sortRoundsByDate, todayInTimeZone
 } from './redesign/v2.helpers';
 import { derivedCompanyFromJd } from '../tracker/jd-sections.helpers';
 import { RoundCardComponent } from './redesign/round/round-card.component';
@@ -396,15 +396,21 @@ export class PlaybookDetailComponent implements OnDestroy {
     return (future ?? rs[rs.length - 1]).id;
   });
 
-  /** 票 183:轨道节点状态 → 文案键 + 颜色类(定稿 §4.2 映射表)。 */
+  /** S12:账号时区的今天(YYYY-MM-DD);无时区回落 America/Toronto,与其它页面同口径。 */
+  readonly todayYmd = computed(() => todayInTimeZone(this.auth.user()?.timeZone ?? 'America/Toronto'));
+
+  /** 票 183:轨道节点状态 → 文案键 + 颜色类(定稿 §4.2 映射表)。S12:待填结果 / 今天 优先于日期态。 */
   roundNodeStatus(r: InterviewRound): { key: string; cls: string } {
+    const state = roundDisplayState(r, this.todayYmd());
+    if (state === 'awaitingResult') return { key: 'pb.v2.state.awaiting', cls: 'awaiting' };
+    if (state === 'today') return { key: 'pb.v2.state.today', cls: 'today' };
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     switch (resolveRoundNodeStatus(r.outcome, r.scheduledDate ?? undefined, today)) {
       case 'passed': return { key: 'outcome.Passed', cls: 'go' };
       case 'failed': return { key: 'outcome.Failed', cls: 'stop' };
       case 'cancelled': return { key: 'pb.v2.r.ocCancelled', cls: 'cancelled' };
-      case 'unscheduled': return { key: 'pb.v2.r.stUnscheduled', cls: '' };
+      case 'unscheduled': return { key: 'pb.v2.r.stUnscheduled', cls: 'tbd' };
       case 'scheduled': return { key: 'pb.v2.r.stScheduled', cls: '' };
       case 'completed': return { key: 'pb.v2.r.stCompleted', cls: '' };
     }
@@ -453,7 +459,12 @@ export class PlaybookDetailComponent implements OnDestroy {
     if (this.pendingComm() > 0) {
       return { title: this.fmt('pb.v2.d.nextPendingComm', { n: this.pendingComm() }), lines: [] as string[] };
     }
-    const today = new Date().toISOString().slice(0, 10);
+    const today = this.todayYmd();
+    // S12:已过日期且无结果 = 待填结果,是要做的一件事(优先于备考下一轮)。
+    const awaiting = this.rounds().find(r => roundDisplayState(r, today) === 'awaitingResult');
+    if (awaiting) {
+      return { title: this.fmt('pb.v2.recordResult.nextTitle', { n: this.roundNo(awaiting) }), lines: [] as string[] };
+    }
     const upcoming = this.rounds().find(r =>
       r.outcome === 'Pending' && (!r.scheduledDate || r.scheduledDate >= today));
     if (upcoming) {

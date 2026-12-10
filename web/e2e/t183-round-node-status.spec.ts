@@ -14,7 +14,7 @@ import {
  *
  * 节点第三行不再是「结果 / 材料」两事实,改为状态裸词 + 综合分 k/v:
  *   终态 outcome 优先(通过/未通过/已取消,不受日期影响);
- *   非终态看日期:无日期 → 未安排,未来/今天 → 等待面试,过去 → 面试结束;
+ *   非终态看日期:无日期 → 未安排,未来/今天 → 等待面试,过去 → 待填结果(S12 起取代「面试结束」);
  *   综合分仅当轮次有复盘 overall 时显示,无值整段不渲染。
  * 轮次经 API 预置(PUT 轮次改 outcome/日期、PUT review 写 overall),
  * 本用例只断言轨道节点,不碰详情卡与实录页签。
@@ -31,6 +31,8 @@ const WORD: Record<string, string> = {
   '未安排': 'unscheduled', 'Unscheduled': 'unscheduled', 'Non planifié': 'unscheduled',
   '等待面试': 'scheduled', 'Scheduled': 'scheduled', 'Planifié': 'scheduled',
   '面试结束': 'completed', 'Completed': 'completed', 'Terminé': 'completed',
+  // S12:过去日期无结果的轮次节点显示「待填结果」(取代旧「面试结束」)
+  '待填结果': 'awaiting', 'Awaiting result': 'awaiting', 'Résultat en attente': 'awaiting',
 };
 
 interface RoundRow {
@@ -169,8 +171,8 @@ test.describe('票 183 · 轮次轨道节点状态与评分', () => {
       }
       expect(
         seen.sort(),
-        '六档状态应齐全:通过/未通过/已取消/未安排/等待面试/面试结束'
-      ).toEqual(['cancelled', 'completed', 'failed', 'passed', 'scheduled', 'unscheduled']);
+        '六档状态应齐全:通过/未通过/已取消/未安排/等待面试/待填结果(S12)'
+      ).toEqual(['awaiting', 'cancelled', 'failed', 'passed', 'scheduled', 'unscheduled']);
     } finally {
       await deleteEntry(request, auth.token, entryId);
     }

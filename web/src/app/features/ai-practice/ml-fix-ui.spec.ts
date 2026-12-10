@@ -136,7 +136,7 @@ describe('W-UI-5:注册入口', () => {
     expect(ts).toContain('auth.register(');
     const html = read('../auth/register.component.html');
     expect(html).toContain('auth.fieldDisplayName');
-    expect(html).toContain('app-human-check');
+    expect(html).toContain('app-turnstile-widget');
     expect(html).toContain('routerLink="/login"');
   });
 });

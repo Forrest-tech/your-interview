@@ -25,11 +25,39 @@ public sealed record UserProfile(
 
 public sealed record AuthResult(AuthTokens Tokens, UserProfile Profile);
 
-public sealed record RegisterUserCommand(string Email, string DisplayName, string Password)
+/// <summary>注册。TurnstileToken 由前端 Turnstile 控件签发,处理器先于一切业务校验它。</summary>
+public sealed record RegisterUserCommand(string Email, string DisplayName, string Password, string? TurnstileToken = null)
     : IRequest<Result<AuthResult>>;
 
-public sealed record LoginCommand(string Email, string Password, string? Device = null)
+/// <summary>登录。TurnstileToken 同上;人机验证失败不计入账号失败次数。</summary>
+public sealed record LoginCommand(string Email, string Password, string? Device = null, string? TurnstileToken = null)
     : IRequest<Result<AuthResult>>;
+
+/// <summary>认证错误码(前端据 code 做本地化文案)。</summary>
+public static class AuthErrors
+{
+    public const string BotCheckFailedCode = "auth.botCheckFailed";
+
+    public static Error BotCheckFailed() =>
+        Error.Validation(BotCheckFailedCode, "人机验证失败,请重试");
+}
+
+/// <summary>
+/// 写 auth.login.failed 审计行。只记原因码、用户(已知时)、IP、UA;绝不写入尝试的密码或邮箱。
+/// 与业务同一 DbContext、同一次 SaveChanges 写入(见 AuditSaveChangesInterceptor 的取舍说明)。
+/// </summary>
+internal static class LoginAudit
+{
+    public const string Action = "auth.login.failed";
+
+    public static void WriteFailed(IdentityDbContext db, ICurrentUser currentUser, Guid? userId, string reason) =>
+        db.AuditLogs.Add(new AuditLog(
+            userId, Action, userId is null ? "Auth" : "AppUser", userId?.ToString(), reason,
+            Truncate(currentUser.IpAddress, 64), Truncate(currentUser.UserAgent, 512), false));
+
+    private static string? Truncate(string? value, int max) =>
+        value is null || value.Length <= max ? value : value[..max];
+}
 
 public sealed record RefreshTokenCommand(string RefreshToken, string? Device = null)
     : IRequest<Result<AuthResult>>;
@@ -169,11 +197,16 @@ public sealed class RegisterUserCommandHandler(
     IPasswordHasher hasher,
     AuthResponseBuilder authBuilder,
     ICurrentUser currentUser,
+    ITurnstileVerifier turnstile,
     ILogger<RegisterUserCommandHandler> logger)
     : IRequestHandler<RegisterUserCommand, Result<AuthResult>>
 {
     public async Task<Result<AuthResult>> Handle(RegisterUserCommand request, CancellationToken ct)
     {
+        // 校验已由 ValidationBehavior 完成;人机验证先于查重,避免批量探测邮箱是否已注册
+        if (!await turnstile.VerifyAsync(request.TurnstileToken, currentUser.IpAddress, ct))
+            return Result.Failure<AuthResult>(AuthErrors.BotCheckFailed());
+
         var email = AppUser.Normalize(request.Email);
 
         if (await db.Users.AnyAsync(u => u.Email == email, ct))
@@ -199,11 +232,16 @@ public sealed class LoginCommandHandler(
     IPasswordHasher hasher,
     AuthResponseBuilder authBuilder,
     ICurrentUser currentUser,
+    ITurnstileVerifier turnstile,
     ILogger<LoginCommandHandler> logger)
     : IRequestHandler<LoginCommand, Result<AuthResult>>
 {
     public async Task<Result<AuthResult>> Handle(LoginCommand request, CancellationToken ct)
     {
+        // 人机验证先于账号判断:没有有效令牌的请求既不查账号,也不计入账号失败次数
+        if (!await turnstile.VerifyAsync(request.TurnstileToken, currentUser.IpAddress, ct))
+            return Result.Failure<AuthResult>(AuthErrors.BotCheckFailed());
+
         var email = AppUser.Normalize(request.Email);
         var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
 
@@ -211,11 +249,17 @@ public sealed class LoginCommandHandler(
         if (user is null)
         {
             logger.LogWarning("登录失败(用户不存在) {Email} from {Ip}", email, currentUser.IpAddress);
+            LoginAudit.WriteFailed(db, currentUser, null, "unknown_account");
+            await db.SaveChangesAsync(ct);
             return Result.Failure<AuthResult>(Error.Unauthorized("邮箱或密码不正确"));
         }
 
         if (user.IsLockedOut())
+        {
+            LoginAudit.WriteFailed(db, currentUser, user.Id, "locked");
+            await db.SaveChangesAsync(ct);
             return Result.Failure<AuthResult>(Error.Forbidden("账号因多次登录失败被暂时锁定,请稍后再试"));
+        }
 
         if (!user.IsActive)
             return Result.Failure<AuthResult>(Error.Forbidden("账号已停用,请联系管理员"));
@@ -223,6 +267,7 @@ public sealed class LoginCommandHandler(
         if (!hasher.Verify(request.Password, user.PasswordHash))
         {
             user.RecordFailedLogin();
+            LoginAudit.WriteFailed(db, currentUser, user.Id, "wrong_password");
             await db.SaveChangesAsync(ct);
             logger.LogWarning("登录失败(密码错误) {Email} 第 {Count} 次", email, user.FailedLoginAttempts);
             return Result.Failure<AuthResult>(Error.Unauthorized("邮箱或密码不正确"));

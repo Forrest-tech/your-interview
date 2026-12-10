@@ -20,6 +20,7 @@ import { catchError, concat, forkJoin, of, type Observable } from 'rxjs';
 import { JobsApiService } from '../../core/api/jobs-api.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { InterviewsApiService } from '../../core/api/interviews-api.service';
+import { chunkApplicationIds, toEntryIdMap } from '../../core/api/playbook-entry-links.helpers';
 import { KnowledgeApiService } from '../../core/api/knowledge-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { SubnavService } from '../../layout/subnav.service';
@@ -210,6 +211,8 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
     this.jobsApi.changeStatus(app.id, status).subscribe({
       next: () => {
         this.loadStats();
+        // S11:进入面试中后条目由后端自动建立,刷新 chip
+        if (status === 'Interview') this.loadPlaybookLinks();
         // ★ #2:卡片进入 Interview → 从 JD 自动生成备战计划
         if (status === 'Interview') this.maybeGeneratePrepPlan(app);
       },
@@ -614,6 +617,9 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
   readonly error = signal<string | null>(null);
 
   readonly items = signal<Application[]>([]);
+
+  /** S11:投递 id → Playbook 条目 id。仅"面试中"的投递会出现在 Map 里(无条目则无 chip)。 */
+  readonly playbookEntryIds = signal<Map<string, string>>(new Map());
   /** ★ 收藏(COD-10a/票14:后端为真源,与详情弹窗共用同一份信号 —— 单一读写路径)。 */
   readonly favorites = this.prefs.favorites;
 
@@ -1000,6 +1006,7 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
         this.total.set(r.total ?? 0);
         this.totalPages.set(r.totalPages ?? 1);
         this.loading.set(false);
+        this.loadPlaybookLinks();
       },
       error: (e: Error) => {
         this.error.set(e.message);
@@ -1007,6 +1014,28 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
         this.loading.set(false);
       }
     });
+  }
+
+  /**
+   * S11:为当前页"面试中"的投递批量取 Playbook 条目 id(每批 ≤200)。
+   * chip 是锦上添花,任一批失败只丢掉该批的 chip,列表照常可用。
+   */
+  loadPlaybookLinks(): void {
+    const ids = this.items().filter((a) => a.status === 'Interview').map((a) => a.id);
+    const batches = chunkApplicationIds(ids);
+    if (batches.length === 0) {
+      this.playbookEntryIds.set(new Map());
+      return;
+    }
+    forkJoin(batches.map((b) =>
+      this.interviewsApi.getEntryLinksByApplications(b).pipe(catchError(() => of([]))))
+    ).subscribe((parts) => this.playbookEntryIds.set(toEntryIdMap(parts.flat())));
+  }
+
+  /** S11:打开投递对应的 Playbook 条目(chip 点击;不冒泡到卡片的打开详情)。 */
+  openPlaybook(entryId: string, event: Event): void {
+    event.stopPropagation();
+    this.router.navigate(['/playbook', entryId]);
   }
 
   /** 统计是"锦上添花",失败就静默降级 —— 列表本身还能用。 */

@@ -1,3 +1,4 @@
+using NSubstitute;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Results;
@@ -79,7 +80,7 @@ public sealed class SessionHandlerBehaviorTests : IAsyncLifetime
         params IssueDraftIn[] issues)
     {
         await using var db = NewDb();
-        var r = await new ScoreQuestionCommandHandler(db).Handle(
+        var r = await new ScoreQuestionCommandHandler(db, Substitute.For<MassTransit.IPublishEndpoint>()).Handle(
             new ScoreQuestionCommand(sessionId, questionId, user, uniform, uniform, uniform, uniform,
                 uniform, uniform, "评语", null, null, null, issues), default);
         r.IsSuccess.Should().BeTrue(r.Error.Description);
@@ -265,10 +266,10 @@ public sealed class SessionHandlerBehaviorTests : IAsyncLifetime
         var qid = (await AddQuestionsAsync(user, sid, "q"))[0];
         await using (var db = NewDb())
         {
-            var cross = await new ScoreQuestionCommandHandler(db).Handle(
+            var cross = await new ScoreQuestionCommandHandler(db, Substitute.For<MassTransit.IPublishEndpoint>()).Handle(
                 new ScoreQuestionCommand(sid, qid, other, 1, 1, 1, 1, 1, 1, null, null, null, null, []), default);
             cross.IsFailure.Should().BeTrue(); cross.Error.Type.Should().Be(ErrorType.NotFound);
-            var ghost = await new ScoreQuestionCommandHandler(db).Handle(
+            var ghost = await new ScoreQuestionCommandHandler(db, Substitute.For<MassTransit.IPublishEndpoint>()).Handle(
                 new ScoreQuestionCommand(sid, Guid.NewGuid(), user, 1, 1, 1, 1, 1, 1, null, null, null, null, []), default);
             ghost.IsFailure.Should().BeTrue(); ghost.Error.Type.Should().Be(ErrorType.Validation);
         }

@@ -42,6 +42,13 @@ public sealed class Ticket34RebuildReconcileTests
             => Task.FromResult(items);
     }
 
+    /// <summary>S22:投递历史假源。null = 不可达。</summary>
+    private sealed class FakeHistory(IReadOnlyList<JobStatusHistoryRow>? rows) : IJobsStatusHistorySource
+    {
+        public Task<IReadOnlyList<JobStatusHistoryRow>?> GetStatusHistoryAsync(Guid ownerUserId, CancellationToken ct)
+            => Task.FromResult(rows);
+    }
+
     private static AnalyticsDbContext NewDb() => new(
         new DbContextOptionsBuilder<AnalyticsDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
@@ -64,7 +71,7 @@ public sealed class Ticket34RebuildReconcileTests
     {
         using var db = NewDb();
         await SeedDriftAsync(db);
-        var handler = new ReconcileProjectionQueryHandler(db, new FakeTruth(Truth()));
+        var handler = new ReconcileProjectionQueryHandler(db, new FakeTruth(Truth()), new FakeHistory([]));
 
         var r = await handler.Handle(new ReconcileProjectionQuery(User), default);
 
@@ -89,7 +96,7 @@ public sealed class Ticket34RebuildReconcileTests
     {
         using var db = NewDb();
         await SeedDriftAsync(db);
-        var handler = new RebuildProjectionCommandHandler(db, new FakeTruth(Truth()));
+        var handler = new RebuildProjectionCommandHandler(db, new FakeTruth(Truth()), new FakeHistory([]));
 
         var r = await handler.Handle(new RebuildProjectionCommand(User), default);
 
@@ -123,7 +130,7 @@ public sealed class Ticket34RebuildReconcileTests
     {
         using var db = NewDb();
         await SeedDriftAsync(db);
-        var handler = new RebuildProjectionCommandHandler(db, new FakeTruth(Truth()));
+        var handler = new RebuildProjectionCommandHandler(db, new FakeTruth(Truth()), new FakeHistory([]));
 
         await handler.Handle(new RebuildProjectionCommand(User), default);
         var first = await SnapshotAsync(db);
@@ -157,7 +164,7 @@ public sealed class Ticket34RebuildReconcileTests
         using var db = NewDb();
         await SeedDriftAsync(db);
         var before = await SnapshotAsync(db);
-        var handler = new RebuildProjectionCommandHandler(db, new FakeTruth(null));
+        var handler = new RebuildProjectionCommandHandler(db, new FakeTruth(null), new FakeHistory([]));
 
         var r = await handler.Handle(new RebuildProjectionCommand(User), default);
 
@@ -169,7 +176,7 @@ public sealed class Ticket34RebuildReconcileTests
     public async Task Reconcile_TruthUnavailable_Fails()
     {
         using var db = NewDb();
-        var handler = new ReconcileProjectionQueryHandler(db, new FakeTruth(null));
+        var handler = new ReconcileProjectionQueryHandler(db, new FakeTruth(null), new FakeHistory([]));
 
         var r = await handler.Handle(new ReconcileProjectionQuery(User), default);
 
@@ -185,7 +192,7 @@ public sealed class Ticket34RebuildReconcileTests
         db.AbilitySnapshots.Add(new AbilitySnapshot(User, Today, "technicalDepth", 55, "knowledge"));
         db.AbilitySnapshots.Add(new AbilitySnapshot(User, Today, "fluency", 70, "mock"));
         await db.SaveChangesAsync();
-        var handler = new RebuildProjectionCommandHandler(db, new FakeTruth([]));
+        var handler = new RebuildProjectionCommandHandler(db, new FakeTruth([]), new FakeHistory([]));
 
         var r = await handler.Handle(new RebuildProjectionCommand(User), default);
 
@@ -204,7 +211,7 @@ public sealed class Ticket34RebuildReconcileTests
     public async Task AfterRebuild_ConsumerMigratesWithinRebuiltLedger()
     {
         using var db = NewDb();
-        var handler = new RebuildProjectionCommandHandler(db, new FakeTruth(Truth()));
+        var handler = new RebuildProjectionCommandHandler(db, new FakeTruth(Truth()), new FakeHistory([]));
         await handler.Handle(new RebuildProjectionCommand(User), default);
 
         var consumer = new KnowledgeLevelChangedConsumer(db,

@@ -571,13 +571,8 @@ public sealed class UpdateRoundCommandHandler(InterviewsDbContext db)
         var e = await db.Entries.Include(x => x.Rounds).FirstOrDefaultAsync(x => x.Id == request.EntryId && x.UserId == request.UserId, ct);
         if (e is null) return Result.Failure(Error.NotFound("面试条目"));
 
-        // 票216:下拉框发 'Failed'、枚举无此值——全词精确归一化为 Rejected 别名
-        // (Trim 后忽略大小写全等于 "Failed")，再走现有 TryParse；不认子串与自由文本，
-        // 不复用 DeriveOutcome 的关键词回落；校验器与枚举不动。
-        var outcomeText = string.Equals(request.Outcome?.Trim(), "Failed", StringComparison.OrdinalIgnoreCase)
-            ? "Rejected"
-            : request.Outcome;
-        if (!Enum.TryParse<InterviewRoundOutcome>(outcomeText, true, out var outcome))
+        // 票216 + S10:下拉框发 'Failed'、枚举无此值——经 RoundOutcomeParser 归一化为 Rejected 别名。
+        if (!RoundOutcomeParser.TryParse(request.Outcome, out var outcome))
             return Result.Failure(Error.Validation("Round.InvalidOutcome", "轮次结果无效"));
 
         // 票101:钉版对象是轮次行本身。
@@ -634,3 +629,20 @@ public sealed class RemoveRoundCommandHandler(InterviewsDbContext db)
     }
 }
 
+/// <summary>
+/// 轮次结果解析(S10):接受旧客户端的别名 "Failed"(Jobs 侧命名)= Rejected,其余按枚举名忽略大小写解析。
+/// 旧前端仍发 Failed 时不再 400;新前端改发 Rejected。
+/// </summary>
+public static class RoundOutcomeParser
+{
+    public static bool TryParse(string? raw, out InterviewRoundOutcome outcome)
+    {
+        // 票216 口径:Trim 后忽略大小写全等于 "Failed" 才归一化;不认子串与自由文本。
+        if (string.Equals(raw?.Trim(), "Failed", StringComparison.OrdinalIgnoreCase))
+        {
+            outcome = InterviewRoundOutcome.Rejected;
+            return true;
+        }
+        return Enum.TryParse(raw, ignoreCase: true, out outcome);
+    }
+}

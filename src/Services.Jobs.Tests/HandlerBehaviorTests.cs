@@ -360,62 +360,6 @@ public sealed class HandlerBehaviorTests : IAsyncLifetime
 
     // ---------- 面试轮次 ----------
 
-    [Fact] // boundary: 0/计数 —— 连续加两轮序号 1、2(取 max+1);跨用户加轮 404
-    public async Task AddRound_SequentialOrders_AndCrossUserGuard()
-    {
-        if (!_available) return;
-        var company = await CreateCompanyAsync(Owner);
-        var appId = await CreateAppAsync(Owner, company);
-        await using (var db = NewDb(Other))
-        {
-            var r = await new AddInterviewRoundCommandHandler(db).Handle(
-                new AddInterviewRoundCommand(Other, appId, "Technical", null, null, null, null), default);
-            r.IsFailure.Should().BeTrue(); r.Error.Type.Should().Be(ErrorType.NotFound);
-        }
-        await using (var db = NewDb(Owner))
-        {
-            (await new AddInterviewRoundCommandHandler(db).Handle(
-                new AddInterviewRoundCommand(Owner, appId, "Screen", new DateOnly(2026, 2, 28), null, null, null), default))
-                .IsSuccess.Should().BeTrue();
-            (await new AddInterviewRoundCommandHandler(db).Handle(
-                new AddInterviewRoundCommand(Owner, appId, "Technical", null, "Ada", null, null), default))
-                .IsSuccess.Should().BeTrue();
-        }
-        var dto = await GetAppAsync(Owner, appId);
-        dto.Rounds.Select(r => r.Order).Should().Equal(1, 2);
-        dto.Rounds[0].ScheduledDate.Should().Be(new DateOnly(2026, 2, 28)); // boundary: 日期临界 —— 非闰年 2 月末
-    }
-
-    [Fact] // boundary: 无效值 —— Outcome 无法识别 → Validation;轮次不存在 → NotFound;合法更新落库
-    public async Task UpdateRound_OutcomeValidation_AndUnknownRound()
-    {
-        if (!_available) return;
-        var company = await CreateCompanyAsync(Owner);
-        var appId = await CreateAppAsync(Owner, company);
-        Guid roundId;
-        await using (var db = NewDb(Owner))
-        {
-            var r = await new AddInterviewRoundCommandHandler(db).Handle(
-                new AddInterviewRoundCommand(Owner, appId, "Technical", null, null, null, null), default);
-            roundId = r.Value;
-        }
-        await using (var db = NewDb(Owner))
-        {
-            var bad = await new UpdateInterviewRoundCommandHandler(db).Handle(
-                new UpdateInterviewRoundCommand(Owner, appId, roundId, "Technical", null, null, null, "Banana", null), default);
-            bad.IsFailure.Should().BeTrue(); bad.Error.Code.Should().Be("Outcome.Invalid");
-            var ghost = await new UpdateInterviewRoundCommandHandler(db).Handle(
-                new UpdateInterviewRoundCommand(Owner, appId, Guid.NewGuid(), "Technical", null, null, null, "Passed", null), default);
-            ghost.IsFailure.Should().BeTrue(); ghost.Error.Type.Should().Be(ErrorType.NotFound);
-            var ok = await new UpdateInterviewRoundCommandHandler(db).Handle(
-                new UpdateInterviewRoundCommand(Owner, appId, roundId, "Technical", null, null, null, "Passed", "顺利"), default);
-            ok.IsSuccess.Should().BeTrue(ok.Error.Description);
-        }
-        (await GetAppAsync(Owner, appId)).Rounds.Single().Outcome.Should().Be("Passed");
-    }
-
-    // ---------- SetJdContent / SetCompanyProfile ----------
-
     [Fact] // boundary: 空串归一 —— SetJdContent 空白清空正文与出处;跨用户 404
     public async Task SetJdContent_SetClear_AndCrossUserGuard()
     {

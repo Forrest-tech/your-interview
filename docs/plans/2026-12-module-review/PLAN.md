@@ -123,7 +123,7 @@ Status values follow PROTOCOL: TODO / DOING / PUSHED / VERIFIED / BLOCKED-DECISI
 | [S08](S08-account-deletion-purge.md) | Account deletion + purge | P0 | S05 | 184 | TODO | | |
 | [S09](S09-admin-roles-content-view.md) | Admin: read-only roles + content view | P1 | S01, S08 | 185 | TODO | | |
 | [S10](S10-rounds-single-owner.md) | Rounds: single owner | P1 | S00 | 186 | TODO | | |
-| [S11](S11-auto-playbook-entry.md) | Auto Playbook entry + backfill | P1 | S10 | 187 | TODO | | |
+| [S11](S11-auto-playbook-entry.md) | Auto Playbook entry + backfill | P1 | S10 | 187 | PUSHED | bc1b140 | [evidence/S11-live.md](evidence/S11-live.md) |
 | [S12](S12-round-state-labels.md) | Round state and labels | P1 | S10 | 188 | TODO | | |
 | [S13](S13-playbook-inplace-jd-resume.md) | Playbook in-place JD/resume | P1 | S10 | 189 | TODO | | |
 | [S14](S14-calendar-by-month.md) | Calendar by month | P2 | S12 | 190 | TODO | | |
@@ -134,7 +134,7 @@ Status values follow PROTOCOL: TODO / DOING / PUSHED / VERIFIED / BLOCKED-DECISI
 | [S19](S19-techstack-category-entity.md) | Tech Stack category entity | P2 | S18 | 195 | TODO | | |
 | [S20](S20-weak-question-suggestions.md) | Weak-question suggestions | P2 | S03, S19 | 196 | TODO | | |
 | [S21](S21-ability-events-radar.md) | Ability events + radar per source | P1 | S00 | 197 | TODO | | |
-| [S22](S22-funnel-mastery.md) | Funnel + mastery aggregation | P2 | S21 | 198 | TODO | | |
+| [S22](S22-funnel-mastery.md) | Funnel + mastery aggregation | P2 | S21 | 198 | PUSHED | (see branch) | [evidence/S22-live.md](evidence/S22-live.md) |
 | [S23](S23-mock-honest-scoring-voice.md) | Mock honest scoring + voice | P1 | S03, S21 | 199 | TODO | | |
 | [S24](S24-mock-context-per-mode.md) | Mock context per mode | P2 | S23, S16 | 200 | TODO | | |
 | [S25](S25-dictionary-attribution.md) | Dictionary audio credits | P0 | – | 201 | TODO | | |
@@ -248,11 +248,11 @@ Each list mirrors that slice's **Done when** section (§9 in the slice file). Ti
 - [ ] Ticket 114 and objection 11 are closed in FIX-STATUS.
 
 ### [S11: Automatic Playbook entry and backfill](S11-auto-playbook-entry.md)
-- [ ] Moving to Interview by any path creates exactly one entry.
-- [ ] A later round's invite adds the round to the existing entry.
-- [ ] The backfill has run, and every Interview application on Forrest's DB has an entry (evidence recorded).
-- [ ] Tracker shows the Playbook chip.
-- [ ] Tests are green.
+- [x] Moving to Interview by any path creates exactly one entry. (Live: [evidence/S11-live.md](evidence/S11-live.md) steps 3-4; consumer tests.)
+- [x] A later round's invite adds the round to the existing entry. (Live step 5-6.)
+- [ ] The backfill has run, and every Interview application on Forrest's DB has an entry (evidence recorded). Not run: needs this PR deployed first (evidence section C).
+- [ ] Tracker shows the Playbook chip. Built and unit-tested; not yet checked in a browser live.
+- [x] Tests are green.
 
 ### [S12: Round state and source labels](S12-round-state-labels.md)
 - [ ] The helpers are in place with Jest tests that cover past, today, future and undated rounds.

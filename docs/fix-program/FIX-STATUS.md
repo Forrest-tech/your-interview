@@ -83,7 +83,7 @@
 | 184 | S08 | Account deletion + purge | P0 | S05 | TODO |
 | 185 | S09 | Admin: read-only roles + content view | P1 | S01, S08 | TODO |
 | 186 | S10 | Rounds: single owner | P1 | S00 | TODO |
-| 187 | S11 | Auto Playbook entry + backfill | P1 | S10 | TODO |
+| 187 | S11 | Auto Playbook entry + backfill | P1 | S10 | PUSHED（`bc1b140`，分支 feature/s11-auto-playbook-entry；PR 创建时 GitHub 接口 500，待补；回填待本 PR 部署后执行；证据 docs/plans/2026-12-module-review/evidence/S11-live.md） |
 | 188 | S12 | Round state and labels | P1 | S10 | TODO |
 | 189 | S13 | Playbook in-place JD/resume | P1 | S10 | TODO |
 | 190 | S14 | Calendar by month | P2 | S12 | TODO |

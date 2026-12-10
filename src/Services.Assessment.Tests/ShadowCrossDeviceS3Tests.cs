@@ -1,4 +1,5 @@
 using FluentAssertions;
+using NSubstitute;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using YourInterview.BuildingBlocks.Results;
@@ -319,14 +320,14 @@ public sealed class ShadowCrossDeviceS3Tests : IAsyncLifetime
         await using var db = NewDb();
         foreach (var id in new[] { mixId, onlyId, unfinishedId })
         {
-            var denied = await new SaveRecordingScoreCommandHandler(db)
+            var denied = await new SaveRecordingScoreCommandHandler(db, Substitute.For<MassTransit.IPublishEndpoint>())
                 .Handle(ScoreCmd(user, id), default);
             denied.IsSuccess.Should().BeFalse();
             denied.Error.Type.Should().Be(ErrorType.Validation);
             denied.Error.Code.Should().Be("Recording.ShadowNotScored");
         }
 
-        var ok = await new SaveRecordingScoreCommandHandler(db)
+        var ok = await new SaveRecordingScoreCommandHandler(db, Substitute.For<MassTransit.IPublishEndpoint>())
             .Handle(ScoreCmd(user, ordinaryId), default);
         ok.IsSuccess.Should().BeTrue(ok.Error.Description);
     }

@@ -100,7 +100,6 @@ export interface SmartAddResult {
 /** 邀请关联结果。 */
 export interface LinkInviteResult {
   applicationId: string;
-  roundId: string;
   roundNo: number;
   status: string;
 }

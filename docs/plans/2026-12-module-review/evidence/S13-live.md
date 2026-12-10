@@ -55,6 +55,20 @@ $ sh s13-run-e2e.sh   (E2E_WEB=http://127.0.0.1:4230 E2E_API=http://127.0.0.1:52
 
 Earlier failing runs (before the final commit) are explained in the PR under "Blocked/conflicts" and the commit `512d120` message.
 
+### 3a. Re-run after merging develop (`499a1b8`)
+
+The stack was rebuilt from the merged tree and the same E2E ran twice more:
+
+```
+  ✓  1 paste JD into an empty JD cell ... (1.5s)
+  ✓  2 attach a tailored PDF ... (1.4s)
+  ✓  3 unlinked entry: link it ... through the picker (1.9s)
+  ✓  4 unlinked entry: create an application from the entry and link it (1.3s)
+  4 passed (6.9s)
+```
+
+Backend neighbours on the merged tree, test DB 5434 (`scripts/dotnet-in-docker.sh test`): Services.Jobs.Tests 539/539, Services.Interviews.Tests 607/607. Test DB note: the yi-test Postgres container was no longer present on 5434 at that point. A standalone `postgres:16-alpine` was started on 5434 for the run, `ef database update` was applied to the `jobs` and `interviews` schemas, and the container was then removed.
+
 ## 4. Teardown
 
 `docker compose -p s13live ... down` (no `-v`).

@@ -80,6 +80,21 @@
   }
 }
 
+/* S27:OCR 来源提示(扫描件 / 图片识别后,文字在编辑框里可改) */
+.ocr-notice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  background: rgba(37, 99, 235, 0.06);
+  border: 1px solid rgba(37, 99, 235, 0.16);
+
+  mat-icon { font-size: 18px; width: 18px; height: 18px; }
+}
+
 .resume-field {
   width: 100%;
   margin-bottom: 8px;

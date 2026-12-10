@@ -10,7 +10,11 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { JobsApiService } from '../../core/api/jobs-api.service';
-import { extractPdfText } from '../../core/utils/pdf-text';
+import { extractPdfPageTexts, renderPdfPagesToPng } from '../../core/utils/pdf-text';
+import { OcrApiService } from '../../core/api/ocr-api.service';
+import { PracticeApi } from '../../core/api/practice-api.service';
+import { OcrEngine, OCR_PDF_RENDER_SCALE, ocrImages, pdfNeedsOcr } from '../../core/utils/ocr-image';
+import { buildOcrDeps } from '../../core/utils/ocr-runner';
 import { PdfContentViewerComponent } from '../../shared/pdf-viewer/pdf-content-viewer.component';
 import { resumeSaveBlock } from './resume.helpers';
 import {
@@ -41,6 +45,8 @@ export class ResumeComponent implements OnInit {
   private readonly i18n = inject(I18nService);
   private readonly snack = inject(MatSnackBar);
   private readonly jobsApi = inject(JobsApiService);
+  private readonly ocrApi = inject(OcrApiService);
+  private readonly practiceApi = inject(PracticeApi);
 
   readonly t = (key: string): string => this.i18n.t(key);
   readonly tf = (key: string, params: Record<string, string | number>): string => this.i18n.tf(key, params);
@@ -55,6 +61,10 @@ export class ResumeComponent implements OnInit {
   /** PDF 预览 URL(blob)。null = 后端没有存 PDF。 */
   readonly resumePdfUrl = signal<SafeResourceUrl | null>(null);
   readonly resumePdfRawUrl = signal<string | null>(null);
+  /** S27:文字来自 OCR 时的来源标注(null = 无 OCR 文字;vision = 视觉兜底,单独标注)。 */
+  readonly ocrNotice = signal<OcrEngine | null>(null);
+  /** S27:OCR 识别进行中(上传区显示进度)。 */
+  readonly ocrBusy = signal(false);
   /** 有已存简历时默认展示,点 Edit 才进入上传/替换;无简历时默认编辑。 */
   readonly editing = signal(true);
 
@@ -63,8 +73,25 @@ export class ResumeComponent implements OnInit {
     return !!this.resumePdfRawUrl() || !!this.savedResumePreview().trim();
   }
 
+  /** 用户是否主动进入过编辑态(点了"编辑")。为真时,异步加载不再覆盖编辑态。 */
+  private editRequested = false;
+
+  /** 用户点"编辑":进入编辑态并记下主动意图。 */
+  startEdit(): void {
+    this.editRequested = true;
+    this.editing.set(true);
+  }
+
+  /** 用户点"取消"或保存成功:回到只读,清除主动意图。 */
+  endEdit(): void {
+    this.editRequested = false;
+    this.editing.set(false);
+  }
+
   /** 根据是否有已存简历同步编辑态。 */
   private syncEditing(): void {
+    // 用户已主动点"编辑"后,异步到达的数据(如 PDF 预览)不得把编辑态重置回只读
+    if (this.editRequested) return;
     this.editing.set(!this.hasSavedResume());
   }
   savedResumePreview = signal('');
@@ -127,7 +154,7 @@ export class ResumeComponent implements OnInit {
     const d = this.restoreDraft();
     if (!d) return;
     this.restoreDraft.set(null);
-    this.editing.set(true);
+    this.startEdit();
     this.onDraftChange(d.text);
   }
 
@@ -179,9 +206,10 @@ export class ResumeComponent implements OnInit {
         this.serverUpdatedAt = r.updatedAt ?? new Date().toISOString();
         this.clearDraft();
         this.restoreDraft.set(null);
+        this.ocrNotice.set(null);
         this.refreshResumePreview();
         this.snack.open(this.t('profile.resumeSaved'), this.t('common.close'), { duration: 2500 });
-        this.editing.set(false);
+        this.endEdit();
       },
       error: (err: { status?: number } | null) => {
         if (err?.status === 409) {
@@ -223,6 +251,7 @@ export class ResumeComponent implements OnInit {
     this.resumeDraft = '';
     this.resumeFileName.set('');
     this.pendingPdf = null;
+    this.ocrNotice.set(null);
     this.resumePdfRawUrl.set(null);
     this.resumePdfUrl.set(null);
     this.refreshResumePreview();
@@ -246,7 +275,15 @@ export class ResumeComponent implements OnInit {
     } catch { /* 忽略 */ }
   }
 
-  /** 上传简历文件:txt/md 直接读,PDF 用 pdf.js 提取文字。 */
+  /**
+   * 上传简历文件:
+   * - txt/md 直接读;
+   * - PDF:逐页提取文字,若是扫描件(每页不足 50 字符)则逐页渲染成图片走 OCR;
+   *   PDF 本身照常随保存上传存储(存储口径不变);
+   * - PNG/JPG:只做 OCR,不存文件(pendingPdf 置空);
+   * - docx 等:提示复制粘贴。
+   * OCR 文字落在可编辑文本框里,并标注来源,需用户核对后再保存。
+   */
   async onResumeFile(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -254,6 +291,7 @@ export class ResumeComponent implements OnInit {
     this.resumeFileName.set(file.name);
     // PDF 留到点保存时一起上传(和文本保持一致)
     this.pendingPdf = file.name.toLowerCase().endsWith('.pdf') ? file : null;
+    this.ocrNotice.set(null);
 
     try {
       const name = file.name.toLowerCase();
@@ -262,13 +300,24 @@ export class ResumeComponent implements OnInit {
         this.snack.open(this.t('profile.resumeExtracted'), this.t('common.close'), { duration: 2500 });
       } else if (name.endsWith('.pdf')) {
         this.snack.open(this.t('profile.resumeExtracting'), this.t('common.close'), { duration: 2000 });
-        const text = await this.extractPdfText(file);
-        if (text.trim()) {
-          this.resumeDraft = text;
-          this.snack.open(this.t('profile.resumeExtracted'), this.t('common.close'), { duration: 2500 });
+        const pages = await extractPdfPageTexts(file);
+        if (pdfNeedsOcr(pages)) {
+          // 扫描件:逐页渲染 → OCR(只把文字放进编辑框,PDF 仍按原口径存储)
+          const pageImages = await renderPdfPagesToPng(file, OCR_PDF_RENDER_SCALE);
+          await this.ocrResumeImages(pageImages);
         } else {
-          this.snack.open(this.t('profile.resumeExtractFailed'), this.t('common.close'), { duration: 4000 });
+          const text = pages.join('\n');
+          if (text.trim()) {
+            this.resumeDraft = text;
+            this.snack.open(this.t('profile.resumeExtracted'), this.t('common.close'), { duration: 2500 });
+          } else {
+            this.snack.open(this.t('profile.resumeExtractFailed'), this.t('common.close'), { duration: 4000 });
+          }
         }
+      } else if (/\.(png|jpe?g)$/.test(name)) {
+        // 图片:只做 OCR,文件不存储
+        this.pendingPdf = null;
+        await this.ocrResumeImages([file]);
       } else {
         // docx 等:提示复制粘贴
         this.snack.open(this.t('profile.resumeDocxHint'), this.t('common.close'), { duration: 5000 });
@@ -279,7 +328,24 @@ export class ResumeComponent implements OnInit {
     input.value = '';
   }
 
-  private async extractPdfText(file: File): Promise<string> {
-    return extractPdfText(file);
+  /** OCR 一组图片(PDF 页或单张图),结果写入编辑框并标注来源;全部失败则如实提示。 */
+  private async ocrResumeImages(images: Blob[]): Promise<void> {
+    this.ocrBusy.set(true);
+    try {
+      const r = await ocrImages(images, buildOcrDeps(this.ocrApi, this.practiceApi));
+      if (!r.text.trim()) {
+        this.snack.open(this.t('ocr.failed'), this.t('common.close'), { duration: 5000 });
+        return;
+      }
+      this.resumeDraft = r.text;
+      this.ocrNotice.set(r.engine);
+      if (r.failedPages > 0) {
+        this.snack.open(this.tf('ocr.partial', { n: r.failedPages }), this.t('common.close'), { duration: 6000 });
+      } else {
+        this.snack.open(this.t('profile.resumeExtracted'), this.t('common.close'), { duration: 2500 });
+      }
+    } finally {
+      this.ocrBusy.set(false);
+    }
   }
 }

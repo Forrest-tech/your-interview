@@ -867,6 +867,26 @@ export interface DimensionWeight {
   description?: string;
 }
 
+/**
+ * S22:求职漏斗的一个阶段。
+ * reached = 曾到达(去重投递数,离开阶段不减);current = 此刻处于该阶段(Jobs 不可达时 null);
+ * conversionFromPrevious = 相对前一阶段"曾到达"的百分比(首阶段或分母为 0 时 null)。
+ */
+export interface FunnelStage {
+  stage: string;
+  reached: number;
+  current: number | null;
+  conversionFromPrevious: number | null;
+}
+
+export interface Funnel {
+  from: string | null;
+  to: string | null;
+  /** false = Jobs 不可达,current 全部为 null。 */
+  currentAvailable: boolean;
+  stages: FunnelStage[];
+}
+
 export interface AbilityTrend {
   days: number;
   /** S21:本次使用的来源(缺省时为主来源)。 */

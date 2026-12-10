@@ -100,13 +100,13 @@ public sealed class GetDashboardQueryHandler(AnalyticsDbContext db)
             .OrderBy(x => x.Date)
             .ToListAsync(ct);
 
-        var mastery = await db.MasteryBreakdowns.AsNoTracking()
+        // S22:掌握度按分类取最新一行求和(旧口径跨日 Max,计数下降时不会反映)
+        var masteryRows = await db.MasteryBreakdowns.AsNoTracking()
             .Where(x => x.UserId == r.UserId)
-            .GroupBy(x => x.Topic)
-            .Select(g => new TopicMasteryDto(g.Key,
-                g.Max(x => x.Total), g.Max(x => x.Mastered), g.Max(x => x.Learning),
-                g.Max(x => x.Fresh), null))
             .ToListAsync(ct);
+        var mastery = MasteryReconciliation.LatestPerCategory(masteryRows)
+            .Select(m => new TopicMasteryDto(m.Topic, m.Total, m.Mastered, m.Learning, m.Fresh, null))
+            .ToList();
 
         var radar = AbilityRadarBuilder.Build(abilities);
 
@@ -299,7 +299,8 @@ public sealed class RecordAbilityCommandHandler(AnalyticsDbContext db)
 /// <summary>清空某用户的读模型 —— 用于"删库重放"验证。</summary>
 public sealed record ResetReadModelCommand(Guid UserId) : IRequest<Result<ResetResultDto>>;
 
-public sealed record ResetResultDto(int AbilityRows, int PipelineRows, int MasteryRows);
+public sealed record ResetResultDto(int AbilityRows, int PipelineRows, int MasteryRows,
+    int StageReachedRows = 0);
 
 public sealed class ResetReadModelCommandHandler(AnalyticsDbContext db)
     : IRequestHandler<ResetReadModelCommand, Result<ResetResultDto>>
@@ -312,13 +313,16 @@ public sealed class ResetReadModelCommandHandler(AnalyticsDbContext db)
         // 票34:单条目台账是 MasteryBreakdown 的计数依据,必须随快照一并清 ——
         // 只清快照留台账的话,重放/后续事件会按旧台账迁移不存在的行,再次分叉。
         var itemStates = await db.MasteryItemStates.Where(x => x.UserId == r.UserId).ToListAsync(ct);
+        var stages = await db.StageReachedRows.Where(x => x.UserId == r.UserId).ToListAsync(ct);
 
         db.AbilitySnapshots.RemoveRange(abilities);
         db.PipelineSnapshots.RemoveRange(pipelines);
         db.MasteryBreakdowns.RemoveRange(mastery);
         db.MasteryItemStates.RemoveRange(itemStates);
+        db.StageReachedRows.RemoveRange(stages);
 
         await db.SaveChangesAsync(ct);
-        return Result.Success(new ResetResultDto(abilities.Count, pipelines.Count, mastery.Count));
+        return Result.Success(new ResetResultDto(abilities.Count, pipelines.Count, mastery.Count,
+            stages.Count));
     }
 }

@@ -56,6 +56,19 @@ public sealed class AnalyticsController(ISender sender, ICurrentUser currentUser
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
+    /// <summary>
+    /// 求职漏斗(S22):每阶段 reached(曾到达,可按首次到达日期 from/to 过滤)、current(当前在阶段,
+    /// 时点值,来自 Jobs stats,Jobs 不可达时为 null)、conversionFromPrevious(百分比,分母 0 为 null)。
+    /// </summary>
+    [HttpGet("funnel")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.AnalyticsRead)]
+    public async Task<IResult> Funnel([FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null,
+        CancellationToken ct = default)
+    {
+        var r = await sender.Send(new GetFunnelQuery(Me, from, to), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
     /// <summary>求职漏斗趋势。</summary>
     [HttpGet("pipeline")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.AnalyticsRead)]

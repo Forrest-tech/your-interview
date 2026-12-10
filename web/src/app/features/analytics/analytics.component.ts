@@ -14,7 +14,8 @@ import * as echarts from 'echarts';
 import { catchError, of } from 'rxjs';
 import { AnalyticsApiService } from '../../core/api/analytics-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { AbilityTrend, Dashboard, RadarSource } from '../../core/models/api.models';
+import { AbilityTrend, Dashboard, Funnel, RadarSource } from '../../core/models/api.models';
+import { formatPercent, conversionPercent } from '../../core/models/funnel.helpers';
 import { weakestRadarBySource } from '../../core/models/radar.helpers';
 import { dimensionLabel, localizeInsight } from '../../core/i18n/localized-messages.helpers';
 
@@ -135,25 +136,36 @@ export class AnalyticsComponent implements OnInit, AfterViewInit, OnDestroy {
   });
 
   /**
-   * 漏斗:后端 pipeline 是"每天的累计快照"数组,不是按状态聚合的漏斗。
-   * 所以取最后一天那条快照,把它的各阶段读成一个漏斗。
-   * 直接 map 整个数组会把 30 天的数据画成 30 组柱子,完全读不出转化。
+   * S22:漏斗数据来自 /api/analytics/funnel(曾到达 / 当前 / 转化率),不再从日快照推算。
+   * 三列口径分开标注:reached 曾到达(只增不减)、current 当前在阶段(时点值)、
+   * conversion 相对上一阶段"曾到达"的比例(分母 0 → 破折号,不是 0)。
    */
-  readonly funnel = computed<{ stage: string; count: number; pct: number }[]>(() => {
-    const snaps = this.dashboard()?.pipeline ?? [];
-    if (snaps.length === 0) return [];
-    const last = [...snaps].sort((a, b) => a.date.localeCompare(b.date))[snaps.length - 1];
-    const stages = [
-      { stage: 'Saved', count: last.saved },
-      { stage: 'Applied', count: last.applied },
-      { stage: 'Screen', count: last.screening },
-      { stage: 'Interview', count: last.interviewing },
-      { stage: 'Offer', count: last.offered },
-      { stage: 'Rejected', count: last.rejected }
-    ];
-    const max = Math.max(...stages.map((r) => r.count), 1);
-    return stages.map((r) => ({ ...r, pct: Math.round((r.count / max) * 100) }));
+  readonly funnelData = signal<Funnel | null>(null);
+
+  readonly funnelRows = computed(() => {
+    const f = this.funnelData();
+    if (!f || f.stages.length === 0) return [];
+    const maxReached = Math.max(...f.stages.map((x) => x.reached), 1);
+    return f.stages.map((x, i) => {
+      const prev = i > 0 ? f.stages[i - 1].reached : null;
+      return {
+        stage: x.stage,
+        reached: x.reached,
+        current: x.current,
+        // 转化率在前端按同一公式复算(与后端 conversionFromPrevious 一致),分母 0 → null
+        conversion: prev === null ? null : conversionPercent(x.reached, prev),
+        barPct: Math.round((x.reached / maxReached) * 100)
+      };
+    });
   });
+
+  /** 空态:没有任何曾到达与当前计数。 */
+  readonly funnelEmpty = computed(() =>
+    this.funnelRows().every((r) => r.reached === 0 && (r.current ?? 0) === 0));
+
+  readonly funnelCurrentUnavailable = computed(() => this.funnelData()?.currentAvailable === false);
+
+  readonly formatPercent = formatPercent;
 
   /** 熟练度分布:以 total 为分母算百分比,条形宽度才有可比性。 */
   readonly masteryRows = computed(() => {
@@ -224,7 +236,7 @@ export class AnalyticsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.loading.set(true);
     this.error.set(null);
 
-    let pending = 2;
+    let pending = 3;
     const done = () => {
       if (--pending === 0) {
         this.loading.set(false);
@@ -244,6 +256,14 @@ export class AnalyticsComponent implements OnInit, AfterViewInit, OnDestroy {
       },
       error: (e: Error) => { this.error.set(e.message); done(); }
     });
+
+    // S22:漏斗失败时降级为空(区块走空态),不拖累整页
+    this.analyticsApi.getFunnel()
+      .pipe(catchError(() => of<Funnel | null>(null)))
+      .subscribe((f) => {
+        this.funnelData.set(f);
+        done();
+      });
 
     // 趋势接口为正式端点(FUN-08/票36:后端基于 AbilitySnapshots 按天聚合);
     // 请求失败时降级为空 series,让区块走本地化空态(an.trendEmpty),不让整页报错

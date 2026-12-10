@@ -460,3 +460,10 @@
   margin-left: 2px;
 }
 
+
+/* S22:Pipeline Band 的计数是「当前在该阶段」(时点值),这行小字把口径说清楚 */
+.band-current {
+  font-size: 12px;
+  opacity: 0.7;
+  margin-bottom: 4px;
+}

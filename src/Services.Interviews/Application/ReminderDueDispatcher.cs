@@ -69,9 +69,12 @@ public static class ReminderDueBatch
             if (!entryById.TryGetValue(row.EntryId, out var entry)) continue;
             if (!roundById.TryGetValue(row.RoundId, out var round)) continue;
 
+            // 事件带的是开场时刻(不是触发时刻):邮件要告诉用户"几点面试"。
+            if (round.ScheduledDate is null) continue;
+            var startsAt = ReminderSchedule.ComputeStart(round.ScheduledDate.Value, round.ScheduledTime, round.TimeZone);
             var message = new RoundReminderDue(
                 row.Id, row.UserId, row.EntryId, row.RoundId, row.Kind.ToString(),
-                row.RemindAt, string.IsNullOrWhiteSpace(round.TimeZone) ? "UTC" : round.TimeZone,
+                startsAt, string.IsNullOrWhiteSpace(round.TimeZone) ? "UTC" : round.TimeZone,
                 entry.CompanyName, entry.Role, round.Stage, round.MeetingLink);
             try
             {

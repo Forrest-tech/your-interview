@@ -152,6 +152,8 @@ public sealed class ReminderDueDispatcherTests : IAsyncLifetime
         mine.Select(m => m.Kind).Should().BeEquivalentTo(["DayBefore", "HourBefore"]);
         mine.Select(m => m.ReminderId).Distinct().Should().HaveCount(2);
         mine.Should().OnlyContain(m => m.TimeZone == "Asia/Shanghai");
+        // 事件携带开场时刻(上海 2026-12-11 10:00 = 02:00Z),不是触发时刻。
+        mine.Should().OnlyContain(m => m.StartsAtUtc == new DateTimeOffset(2026, 12, 11, 2, 0, 0, TimeSpan.Zero));
         (await RemindersAsync(roundId)).Should().OnlyContain(x => x.EmailDispatchedAt != null);
     }
 

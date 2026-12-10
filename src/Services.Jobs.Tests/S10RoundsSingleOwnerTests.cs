@@ -12,7 +12,7 @@ namespace YourInterview.Services.Jobs.Tests;
 /// - 聚合纯逻辑:邀请登记发出领域事件且不建轮次;结果/排期事件只驱动状态,从不回退;
 /// - 统计"面过"口径改读 ApplicationStatusChange 历史;
 /// - 一键关联(smart-add)只推进状态并登记邀请,不建 Jobs 轮次。
-/// 纯聚合用例不依赖数据库;统计与 handler 用例需要测试库(与既有 Jobs 测试同口径,不可用时跳过)。
+/// 纯聚合用例不依赖数据库;统计与 handler 用例需要测试库(TEST_DB_CONNECTION,宿主 5434);不可用时整组失败,不静默跳过。
 /// </summary>
 public sealed class S10AggregateRoundOwnershipTests
 {
@@ -179,11 +179,16 @@ public sealed class S10DbRoundOwnershipTests : IAsyncLifetime
     private readonly Guid _owner = Guid.NewGuid();
     private bool _available;
 
+    private const string TestDbUnavailable =
+        "S10 测试库不可达:请设置 TEST_DB_CONNECTION 指向测试库(宿主 5434,见 docker-compose.test.yml)。" +
+        "本组测试不允许静默跳过;禁止使用 5432 真实库。";
+
     public async Task InitializeAsync()
     {
         await using var db = NewDb(_owner);
         try { _available = await db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        catch (Exception ex) { throw new InvalidOperationException(TestDbUnavailable, ex); }
+        if (!_available) throw new InvalidOperationException(TestDbUnavailable);
     }
 
     public async Task DisposeAsync()
@@ -221,7 +226,6 @@ public sealed class S10DbRoundOwnershipTests : IAsyncLifetime
     [Fact]
     public async Task Stats_Interviewed_CountsApplicationThatReachedInterview_EvenIfRejectedLater()
     {
-        if (!_available) return;
         var appId = await SeedAppAsync(applied: true);
         await using (var db = NewDb(_owner))
         {
@@ -245,7 +249,6 @@ public sealed class S10DbRoundOwnershipTests : IAsyncLifetime
     [Fact]
     public async Task Stats_Interviewed_ZeroWhenNeverReachedInterview()
     {
-        if (!_available) return;
         var appId = await SeedAppAsync(applied: true);
         await using (var db = NewDb(_owner))
         {
@@ -263,7 +266,6 @@ public sealed class S10DbRoundOwnershipTests : IAsyncLifetime
     [Fact]
     public async Task SmartAddLinkInvite_AdvancesStatus_RegistersRoundNo_CreatesNoJobsRound()
     {
-        if (!_available) return;
         var appId = await SeedAppAsync(applied: true);
 
         await using (var db = NewDb(_owner))
@@ -286,7 +288,6 @@ public sealed class S10DbRoundOwnershipTests : IAsyncLifetime
     [Fact]
     public async Task SmartAddLinkInvite_OtherUser_NotFound()
     {
-        if (!_available) return;
         var appId = await SeedAppAsync(applied: true);
         await using var db = NewDb(Guid.NewGuid());
 

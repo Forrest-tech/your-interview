@@ -28,6 +28,14 @@ import { fieldErrorFromServer, textLengthError } from '../../../../core/api/vali
 
 type RoundTab = 'prep' | 'record' | 'qa' | 'materials' | 'comm';
 
+/**
+ * 回读的轮次结果 → 编辑下拉框的值。下拉框选项 value 与入库值对齐
+ * （Rejected 的展示标签为 "Failed"），因此 Rejected 原样回填，否则下拉框为空。
+ */
+export function editableRoundOutcome(stored: string): string {
+  return stored;
+}
+
 /** 轮次阶段口径:与 rounds-timeline / Tracker smart-add / Tech Stack 共用的同一套取值。 */
 const ROUND_STAGE_OPTIONS = ['Screen', 'Technical', 'SystemDesign', 'Behavioral', 'Final'];
 
@@ -409,9 +417,8 @@ export class RoundCardComponent implements OnInit {
     this.eFormat.set(r.format ?? '');
     this.eLocation.set(r.location ?? '');
     this.eLink.set(r.meetingLink ?? '');
-    // 票216:回读的 Rejected 映射为下拉框的 Failed 值，只映射初始显示；
-    // 保存仍发 Failed，走后端别名入库 Rejected。
-    this.eOutcome.set(r.outcome === 'Rejected' ? 'Failed' : r.outcome);
+    // 下拉框 value 与入库值一致(Rejected)，回读原样回填；保存发 Rejected，后端两者皆收。
+    this.eOutcome.set(editableRoundOutcome(r.outcome));
     this.eFeedback.set(r.feedback ?? '');
     this.fieldErrors.set({});
     this.editing.set(!this.editing());

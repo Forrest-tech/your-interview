@@ -74,11 +74,24 @@ public sealed class InterviewInviteRecordedConsumer(
                     entry.Interviewers ?? e.Interviewers,
                     entry.InterviewFormat ?? e.Format, null, round.Outcome, notes, null);
             }
-            else if (notes is not null && entry.Rounds.First() is { Notes: null } r0)
+            else if (notes is not null)
             {
-                // 已有轮次且尚无备注:补空不覆盖(用户手填过的 Notes 保留)。
-                entry.UpdateRound(r0.Id, r0.Stage, r0.ScheduledDate, r0.Interviewers, r0.Format,
-                    r0.Location, r0.Outcome, notes, r0.Feedback);
+                // 备注写入事件所属轮次(Order == RoundNo);该轮不存在则按既有逻辑新建。
+                // 已有备注不覆盖(用户手填过的 Notes 保留),仅补空。
+                var target = entry.Rounds.FirstOrDefault(r => r.Order == e.RoundNo);
+                if (target is null)
+                {
+                    target = entry.AddRound();
+                    entry.UpdateRound(target.Id, target.Stage,
+                        entry.InterviewDate ?? e.InterviewDate,
+                        entry.Interviewers ?? e.Interviewers,
+                        entry.InterviewFormat ?? e.Format, null, target.Outcome, notes, null);
+                }
+                else if (target.Notes is null)
+                {
+                    entry.UpdateRound(target.Id, target.Stage, target.ScheduledDate, target.Interviewers,
+                        target.Format, target.Location, target.Outcome, notes, target.Feedback);
+                }
             }
             logger.LogInformation("邀请登记补全草稿:{Company} 第 {Round} 轮(申请 {AppId})",
                 entry.CompanyName, entry.RoundNo, e.ApplicationId);

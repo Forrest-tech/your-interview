@@ -34,7 +34,7 @@ public sealed class S10RoundOutcomeAliasTests
 /// <summary>
 /// S10:对账任务、按投递反查、结果别名的数据库用例。
 /// 测试以原始 SQL 造 Jobs 与 Interviews 的脚手架行(同库不同 schema),结束后按测试用户清理。
-/// 数据库不可用时整组跳过(与既有 Interviews 测试同口径)。
+/// 数据库不可用时整组失败(TEST_DB_CONNECTION,宿主 5434),不静默跳过。
 /// </summary>
 public sealed class S10ReconcileAndByApplicationTests : IAsyncLifetime
 {
@@ -56,11 +56,16 @@ public sealed class S10ReconcileAndByApplicationTests : IAsyncLifetime
         return new InterviewsDbContext(opts, new FixedUser(user));
     }
 
+    private const string TestDbUnavailable =
+        "S10 测试库不可达:请设置 TEST_DB_CONNECTION 指向测试库(宿主 5434,见 docker-compose.test.yml)。" +
+        "本组测试不允许静默跳过;禁止使用 5432 真实库。";
+
     public async Task InitializeAsync()
     {
         await using var db = NewDb(_user);
         try { _available = await db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        catch (Exception ex) { throw new InvalidOperationException(TestDbUnavailable, ex); }
+        if (!_available) throw new InvalidOperationException(TestDbUnavailable);
     }
 
     public async Task DisposeAsync()
@@ -132,7 +137,6 @@ public sealed class S10ReconcileAndByApplicationTests : IAsyncLifetime
     [Fact]
     public async Task Reconcile_CopiesMissingRounds_MapsFailedToRejected_AndIsIdempotent()
     {
-        if (!_available) return;
         var appId = await SeedJobsApplicationAsync(
             (1, "Screen", "Passed", null, null),
             (2, "Technical", "Failed", "Ada", D1));
@@ -157,7 +161,6 @@ public sealed class S10ReconcileAndByApplicationTests : IAsyncLifetime
     [Fact]
     public async Task Reconcile_DoesNotOverwriteExistingRound_WithSameOrder()
     {
-        if (!_available) return;
         var appId = await SeedJobsApplicationAsync((1, "Technical", "Failed", "Jobs", D1));
         var entryId = await SeedEntryAsync(appId, _user);
         await using (var db = NewDb(_user))
@@ -176,7 +179,6 @@ public sealed class S10ReconcileAndByApplicationTests : IAsyncLifetime
     [Fact]
     public async Task Reconcile_SkipsApplicationsWithoutEntry_AndAmbiguousEntries()
     {
-        if (!_available) return;
         var noEntryApp = await SeedJobsApplicationAsync((1, "Technical", "Passed", null, null));
         var ambiguousApp = await SeedJobsApplicationAsync((1, "Technical", "Passed", null, null));
         var e1 = await SeedEntryAsync(ambiguousApp, _user);
@@ -196,7 +198,6 @@ public sealed class S10ReconcileAndByApplicationTests : IAsyncLifetime
     [Fact]
     public async Task ByApplication_ReturnsEntryWithRounds_ForOwner()
     {
-        if (!_available) return;
         var appId = await SeedJobsApplicationAsync();
         var entryId = await SeedEntryAsync(appId, _user);
         await using (var db = NewDb(_user))
@@ -217,7 +218,6 @@ public sealed class S10ReconcileAndByApplicationTests : IAsyncLifetime
     [Fact]
     public async Task ByApplication_OtherUser_And_Unknown_Return_NotFound()
     {
-        if (!_available) return;
         var appId = await SeedJobsApplicationAsync();
         await SeedEntryAsync(appId, _user);
 
@@ -235,7 +235,6 @@ public sealed class S10ReconcileAndByApplicationTests : IAsyncLifetime
     [Fact]
     public async Task UpdateRound_AcceptsFailedAlias_AsRejected()
     {
-        if (!_available) return;
         var appId = await SeedJobsApplicationAsync();
         var entryId = await SeedEntryAsync(appId, _user);
         var roundId = Guid.NewGuid();
@@ -282,6 +281,30 @@ public sealed class S10InviteNotesSurviveTests
 
         var entry = await db.Entries.IgnoreQueryFilters().Include(x => x.Rounds).SingleAsync();
         entry.Rounds.Should().ContainSingle().Subject.Notes.Should().Be("bring laptop, ask about pricing");
+    }
+
+    [Fact]
+    public async Task Notes_TwoRoundDraft_LandOnMatchingRound_RoundOneUntouched()
+    {
+        await using var db = NewDb();
+        var user = Guid.NewGuid();
+        var app = Guid.NewGuid();
+
+        // 草稿条目第 2 轮的邀请:已有第 1、2 两轮,两轮均无备注
+        var seed = new InterviewEntry(Guid.NewGuid(), "Acme", "Backend Engineer", app, userId: user);
+        seed.UpdateBasicInfo("Acme", "Backend Engineer", null, null, null, 2, null, null, null, null, null, null);
+        seed.AddRound();
+        seed.AddRound();
+        db.Entries.Add(seed);
+        await db.SaveChangesAsync();
+
+        await InterviewInviteRecordedConsumer.ApplyAsync(db, NullLogger<InterviewInviteRecordedConsumer>.Instance,
+            Invite(user, app, "round 2 notes") with { RoundNo = 2 }, CancellationToken.None);
+
+        var entry = await db.Entries.IgnoreQueryFilters().Include(x => x.Rounds).SingleAsync();
+        entry.Rounds.Should().HaveCount(2);
+        entry.Rounds.Single(r => r.Order == 1).Notes.Should().BeNull();                 // 第 1 轮不被误写
+        entry.Rounds.Single(r => r.Order == 2).Notes.Should().Be("round 2 notes");      // 第 2 轮收到本轮备注
     }
 
     [Fact]

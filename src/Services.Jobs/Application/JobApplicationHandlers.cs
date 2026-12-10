@@ -38,6 +38,26 @@ public sealed class ListApplicationsQueryHandler(JobsDbContext db)
             && Enum.TryParse<Priority>(request.Priority, true, out var pr))
             q = q.Where(a => a.Priority == pr);
 
+        // 票73 / S16:stale=true 按账号的停滞阈值筛选(Applied/Screen/Interview)。
+        // 与前端 isStale 同一口径:最近活动 = max(UpdatedAt, 最近状态变更, 最近沟通);
+        // 无任何活动时间的投递不算停滞。
+        if (request.Stale == true)
+        {
+            var staleDays = await db.TrackerPreferences.AsNoTracking()
+                .Where(p => p.UserId == request.UserId)
+                .Select(p => (int?)p.StaleDays)
+                .FirstOrDefaultAsync(ct) ?? TrackerPreference.DefaultStaleDays;
+            var cutoff = DateTimeOffset.UtcNow.AddDays(-staleDays);
+            var activeStatuses = new[] { ApplicationStatus.Applied, ApplicationStatus.Screen, ApplicationStatus.Interview };
+            q = q.Where(a => activeStatuses.Contains(a.Status)
+                && !(a.UpdatedAt != null && a.UpdatedAt >= cutoff)
+                && !db.StatusChanges.Any(s => s.ApplicationId == a.Id && s.ChangedAt >= cutoff)
+                && !db.Communications.Any(c => c.ApplicationId == a.Id && c.OccurredAt >= cutoff)
+                && (a.UpdatedAt != null
+                    || db.StatusChanges.Any(s => s.ApplicationId == a.Id)
+                    || db.Communications.Any(c => c.ApplicationId == a.Id)));
+        }
+
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
             var s = request.Search.Trim().ToLowerInvariant();
@@ -73,17 +93,38 @@ public sealed class ListApplicationsQueryHandler(JobsDbContext db)
         var versions = await db.Applications.AsNoTracking().Where(x => rowIds.Contains(x.Id))
             .Select(x => new { x.Id, V = EF.Property<uint>(x, "xmin") })
             .ToDictionaryAsync(x => x.Id, x => x.V, ct);
-        var roundVersions = await db.Rounds.AsNoTracking().Where(r => rowIds.Contains(r.ApplicationId))
-            .Select(r => new { r.ApplicationId, r.Id, V = EF.Property<uint>(r, "xmin") })
-            .ToListAsync(ct);
-        var roundVerByApp = roundVersions.GroupBy(x => x.ApplicationId)
-            .ToDictionary(g => g.Key, g => (IReadOnlyDictionary<Guid, uint>)g.ToDictionary(x => x.Id, x => x.V));
+        // 票73 / S16:每行最近活动时间(本页投递一次性聚合,不逐行查询)。
+        var lastStatusAt = await db.StatusChanges.AsNoTracking()
+            .Where(s => rowIds.Contains(s.ApplicationId))
+            .GroupBy(s => s.ApplicationId)
+            .Select(g => new { Id = g.Key, At = g.Max(x => x.ChangedAt) })
+            .ToDictionaryAsync(x => x.Id, x => x.At, ct);
+        var lastCommAt = await db.Communications.AsNoTracking()
+            .Where(c => rowIds.Contains(c.ApplicationId))
+            .GroupBy(c => c.ApplicationId)
+            .Select(g => new { Id = g.Key, At = g.Max(x => x.OccurredAt) })
+            .ToDictionaryAsync(x => x.Id, x => x.At, ct);
         var items = rows.Select(r => r.ToDto(
             names.TryGetValue(r.CompanyId, out var n) ? n : "—",
             logoUrls.TryGetValue(r.CompanyId, out var l) ? l : null,
-            versions.TryGetValue(r.Id, out var v) ? v : 0,
-            roundVerByApp.TryGetValue(r.Id, out var rv) ? rv : null)).ToList();
+            versions.TryGetValue(r.Id, out var v) ? v : 0) with
+        {
+            LastActivityAt = LatestActivity(
+                r.UpdatedAt,
+                lastStatusAt.TryGetValue(r.Id, out var sAt) ? sAt : null,
+                lastCommAt.TryGetValue(r.Id, out var cAt) ? cAt : null)
+        }).ToList();
         return Result.Success(new PagedResult<ApplicationDto>(items, total, page, size));
+    }
+
+    /// <summary>三个活动时间中最晚的一个;全部缺失返回 null。</summary>
+    internal static DateTimeOffset? LatestActivity(DateTimeOffset? updatedAt,
+        DateTimeOffset? statusAt, DateTimeOffset? commAt)
+    {
+        DateTimeOffset? best = updatedAt;
+        if (statusAt is { } s && (best is null || s > best)) best = s;
+        if (commAt is { } c && (best is null || c > best)) best = c;
+        return best;
     }
 }
 
@@ -127,11 +168,10 @@ public sealed class GetApplicationQueryHandler(JobsDbContext db)
 {
     public async Task<Result<ApplicationDto>> Handle(GetApplicationQuery request, CancellationToken ct)
     {
-        // 详情必须带出子集合(状态变更历史 + 面试轮次):
-        // 子集合走 field 访问模式,不显式 Include 会得到空集合(踩过)。
+        // 详情必须带出子集合(状态变更历史):
+        // 子集合走 field 访问模式,不显式 Include 会得到空集合(踩过)。轮次不在 Jobs(S10),由 Interviews 提供。
         var a = await db.Applications.AsNoTracking()
             .Include(x => x.History)
-            .Include(x => x.Rounds)
             .FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
         if (a is null) return Result.Failure<ApplicationDto>(Error.NotFound("投递记录"));
 
@@ -140,10 +180,7 @@ public sealed class GetApplicationQueryHandler(JobsDbContext db)
         // 票101:读时 xmin(投递行 + 各轮次行)随 DTO 带出。
         var version = await db.Applications.AsNoTracking().Where(x => x.Id == a.Id)
             .Select(x => EF.Property<uint>(x, "xmin")).FirstAsync(ct);
-        var roundVersions = await db.Rounds.AsNoTracking().Where(r => r.ApplicationId == a.Id)
-            .Select(r => new { r.Id, V = EF.Property<uint>(r, "xmin") })
-            .ToDictionaryAsync(x => x.Id, x => x.V, ct);
-        return Result.Success(a.ToDto(company?.Name ?? "—", company?.LogoUrl, version, roundVersions));
+        return Result.Success(a.ToDto(company?.Name ?? "—", company?.LogoUrl, version));
     }
 }
 
@@ -252,9 +289,9 @@ public sealed class ChangeApplicationStatusCommandHandler(JobsDbContext db)
 {
     public async Task<Result> Handle(ChangeApplicationStatusCommand request, CancellationToken ct)
     {
-        // Include Rounds:切到 Interview 时的"第几轮邀请"按已有轮次计数,
-        // 不带 Rounds 进来会永远算成第 1 轮(与 AddRound 同源的加载缺陷)
-        var a = await db.Applications.Include(x => x.Rounds)
+        // Include History:切到 Interview 时的"第几轮邀请"按进入面试状态的历史次数计数,
+        // 不带 History 进来会永远算成第 1 轮
+        var a = await db.Applications.Include(x => x.History)
             .FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
         if (a is null) return Result.Failure(Error.NotFound("投递记录"));
 
@@ -378,55 +415,3 @@ public sealed class ScheduleFollowUpCommandHandler(JobsDbContext db)
         return Result.Success();
     }
 }
-
-public sealed class AddInterviewRoundCommandHandler(JobsDbContext db)
-    : IRequestHandler<AddInterviewRoundCommand, Result<Guid>>
-{
-    public async Task<Result<Guid>> Handle(AddInterviewRoundCommand request, CancellationToken ct)
-    {
-        // ⚠️ 必须 Include Rounds:轮次号 = 已有轮数 + 1,
-        // 不带进来 _rounds 恒为空 → 每一轮都算第 1 轮(既有 bug,本轮修复)
-        var a = await db.Applications.Include(x => x.Rounds)
-            .FirstOrDefaultAsync(x => x.Id == request.ApplicationId && x.UserId == request.UserId, ct);
-        if (a is null) return Result.Failure<Guid>(Error.NotFound("投递记录"));
-
-        var round = a.AddRound(request.Stage, request.ScheduledDate, request.Interviewer,
-            request.Format, request.Notes);
-        await db.SaveChangesAsync(ct);
-        return Result.Success(round.Id);
-    }
-}
-
-public sealed class UpdateInterviewRoundCommandHandler(JobsDbContext db)
-    : IRequestHandler<UpdateInterviewRoundCommand, Result>
-{
-    public async Task<Result> Handle(UpdateInterviewRoundCommand request, CancellationToken ct)
-    {
-        // ⚠️ 必须 Include Rounds:UpdateRound 在聚合里按 Id 找轮次,
-        // 不带进来永远抛"面试轮次不存在"(既有 bug,本轮修复)
-        var a = await db.Applications.Include(x => x.Rounds)
-            .FirstOrDefaultAsync(x => x.Id == request.ApplicationId && x.UserId == request.UserId, ct);
-        if (a is null) return Result.Failure(Error.NotFound("投递记录"));
-
-        if (!Enum.TryParse<RoundOutcome>(request.Outcome, true, out var outcome))
-            return Result.Failure(Error.Validation("Outcome.Invalid", "无效的轮次结果"));
-
-        // 票101:钉版对象是轮次行本身(其 xmin 独立于投递行)。
-        if (request.Version is { } rv)
-        {
-            var round = a.Rounds.FirstOrDefault(r => r.Id == request.RoundId);
-            if (round is not null) ConcurrencyPin.Pin(db, round, rv);
-        }
-
-        try
-        {
-            a.UpdateRound(request.RoundId, request.Stage, request.ScheduledDate, request.Interviewer,
-                request.Format, outcome, request.Notes);
-        }
-        catch (KeyNotFoundException ex) { return Result.Failure(Error.NotFound(ex.Message)); }
-
-        await db.SaveChangesAsync(ct);
-        return Result.Success();
-    }
-}
-

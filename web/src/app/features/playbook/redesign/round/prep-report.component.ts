@@ -25,7 +25,7 @@ import {
 } from './prep-report.helpers';
 import { ExportDialogComponent, ExportDialogData } from '../export/export-dialog.component';
 import { I18nService } from '../../../../core/i18n/i18n.service';
-import { latestPrepInputAsset, makeV2Fmt, makeV2T, normalizeThreadSubject, PREP_INPUT_EXPERIENCES, PREP_INPUT_RESUME, type PrepInputPurpose } from '../v2.helpers';
+import { formatSourceTag, latestPrepInputAsset, makeV2Fmt, makeV2T, normalizeThreadSubject, PREP_INPUT_EXPERIENCES, PREP_INPUT_RESUME, type PrepInputPurpose } from '../v2.helpers';
 import { ExportBlock, ExportDoc } from '../export/export-doc';
 
 /**
@@ -187,7 +187,7 @@ import { ExportBlock, ExportDoc } from '../export/export-doc';
                         <button mat-stroked-button (click)="joinStack(s, q)" [disabled]="busy()">
                           {{ t('pb.v2.p.joinStack') }}
                         </button>
-                        <span class="join-note">{{ fmt('pb.v2.p.sourceAuto', { company: entry().companyName, n: round().order, date: round().scheduledDate ?? '' }) }}</span>
+                        <span class="join-note">{{ fmt('pb.v2.p.sourceAuto', { tag: sourceTag() }) }}</span>
                       </div>
                     }
                   </article>
@@ -295,6 +295,9 @@ import { ExportBlock, ExportDoc } from '../export/export-doc';
 export class PrepReportComponent {
   readonly entry = input.required<InterviewDetail>();
   readonly round = input.required<InterviewRound>();
+  /** S12:展示编号(日期序位置),由轮次卡透传;缺省回落存储 order。 */
+  readonly displayNo = input<number | null>(null);
+  readonly shownNo = computed(() => this.displayNo() ?? this.round().order);
   readonly guidanceAssets = input<InterviewAsset[]>([]);
   /** 票159：本轮材料（由轮次卡按轮次过滤后传入），读回区据此取当前备考输入资产。 */
   readonly roundAssets = input<InterviewAsset[]>([]);
@@ -392,6 +395,15 @@ export class PrepReportComponent {
 
   /** 票207：当前存量报告是否有 Generate 前快照（有才渲染“恢复上一版”）。 */
   readonly hasHistory = computed(() => (this.report()?.history?.length ?? 0) > 0);
+
+  /** S12:来源标注文案(公司 · Round N · 日期),只拼非空片段,无日期不留尾随 " · "。 */
+  sourceTag(): string {
+    return formatSourceTag({
+      company: this.entry().companyName,
+      roundNo: this.shownNo(),
+      date: this.round().scheduledDate ?? null
+    });
+  }
 
   /** 票207：追加块标记的日期部分（ISO 取前 10 位）。 */
   provDate(p: { at: string } | null | undefined): string {
@@ -762,7 +774,7 @@ export class PrepReportComponent {
         entryId: this.entry().id,
         company: this.entry().companyName,
         date: this.round().scheduledDate ?? undefined,
-        roundNo: this.round().order,
+        roundNo: this.shownNo(),
         roundStage: this.round().stage,
         applicationId: this.entry().jobApplicationId ?? undefined,
         items: [{
@@ -815,8 +827,8 @@ export class PrepReportComponent {
     const date = new Date().toISOString().slice(0, 10);
     const data: ExportDialogData = {
       title: this.t('pb.v2.p.exportPrep'),
-      subtitle: `${e.companyName} — Round ${r.order} ${r.stage}`,
-      fileBase: `${e.companyName}-Round${r.order}-${this.t('pb.v2.p.fileSuffix')}-${date}`,
+      subtitle: `${e.companyName} — Round ${this.shownNo()} ${r.stage}`,
+      fileBase: `${e.companyName}-Round${this.shownNo()}-${this.t('pb.v2.p.fileSuffix')}-${date}`,
       storageKey: 'prep',
       toggles: [
         { key: 'flow', label: this.t('pb.v2.p.tgFlow'), defaultOn: true },
@@ -874,7 +886,7 @@ export class PrepReportComponent {
       });
     }
     return {
-      title: this.fmt('pb.v2.p.docTitle', { company: e.companyName, n: r.order, stage: r.stage }),
+      title: this.fmt('pb.v2.p.docTitle', { company: e.companyName, n: this.shownNo(), stage: r.stage }),
       subtitle: `${e.role}${r.scheduledDate ? ' · ' + r.scheduledDate : ''}`,
       blocks
     };

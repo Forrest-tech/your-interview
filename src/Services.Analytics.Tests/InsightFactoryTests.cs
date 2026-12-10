@@ -10,15 +10,15 @@ namespace YourInterview.Services.Analytics.Tests;
 /// </summary>
 public sealed class InsightFactoryTests
 {
-    private static RadarAxisDto Axis(string dim, int current, int? previous = null, int change = 0)
-        => new(dim, "x", current, current, previous, change);
+    private static RadarPointDto Axis(string dim, int current, int? previous = null, int change = 0)
+        => new(dim, current, previous, current, change, true);
     private static readonly ActivitySummaryDto NoActivity = new(0, 0, null, 0);
 
     // 常规:无 scored 数据 → NoData,空参数
     [Fact]
     public void NoScoredData_ReturnsNoData_BoundaryEmptyRadar()
     {
-        InsightFactory.Build(Array.Empty<RadarAxisDto>(), Array.Empty<PipelineTrendDto>(), NoActivity)
+        InsightFactory.Build(Array.Empty<RadarPointDto>(), Array.Empty<PipelineTrendDto>(), NoActivity)
             .Code.Should().Be(InsightCodes.NoData);
         InsightFactory.Build(new[] { Axis("fluency", 0) }, Array.Empty<PipelineTrendDto>(), NoActivity)
             .Params.Should().BeEmpty();

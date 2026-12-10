@@ -1,4 +1,4 @@
-import { RadarPoint } from './api.models';
+import { RadarPoint, RadarSource } from './api.models';
 
 /**
  * REQ-08(票 27):雷达「有 scored 数据」判定与最弱项选取的纯函数。
@@ -46,6 +46,31 @@ export function weakestRadarPoints<T extends Pick<RadarPoint, 'current' | 'best'
   if (!hasScoredRadarData(radar)) return [];
   return [...(radar ?? [])]
     .filter((p) => isScoredRadarPoint(p))
-    .sort((a, b) => a.current - b.current)
+    .sort((a, b) => (a.current ?? 0) - (b.current ?? 0))
     .slice(0, count);
+}
+
+/** S21:弱项取值的来源优先级 —— 真实面试优先,其次模拟;练习与知识库不参与弱项判定。 */
+export const WEAKEST_SOURCE_PREFERENCE = ['interview', 'mock'] as const;
+
+export interface WeakestBySource {
+  /** 取到弱项所用的来源;无任何 scored 维度时为 null(调用方走空态)。 */
+  source: string | null;
+  points: RadarPoint[];
+}
+
+/**
+ * S21:仪表盘「最弱项」按来源取:interview 有任一 scored 维度则用 interview,否则用 mock。
+ * 两者都没有 scored 维度 → { source: null, points: [] }。副标题由调用方用 source 命名。
+ */
+export function weakestRadarBySource(
+  sources: readonly RadarSource[] | null | undefined,
+  count = 3
+): WeakestBySource {
+  for (const key of WEAKEST_SOURCE_PREFERENCE) {
+    const found = (sources ?? []).find((s) => s.source === key);
+    const points = weakestRadarPoints(found?.points ?? [], count);
+    if (points.length > 0) return { source: key, points };
+  }
+  return { source: null, points: [] };
 }

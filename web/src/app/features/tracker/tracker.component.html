@@ -23,12 +23,51 @@
 [attr.aria-label]="t('tracker.moreActions')">
         <mat-icon>more_vert</mat-icon>
       </button>
-      <button mat-icon-button (click)="favOnly.set(!favOnly())"
+      <button mat-icon-button (click)="favOnly.set(!favOnly())" data-testid="tracker-fav-only"
               [color]="favOnly() ? 'warn' : undefined"
               [matTooltip]="t('tracker.favOnly')"
 [attr.aria-label]="t('tracker.favOnly')">
         <mat-icon>{{ favOnly() ? 'favorite' : 'favorite_border' }}</mat-icon>
       </button>
+      <!-- ★ 票73 / S16:工具栏设置浮层(停滞阈值、每周目标;账号级,自动保存) -->
+      <div class="prefs-anchor">
+        <button mat-icon-button class="prefs-gear" data-testid="tracker-settings-gear"
+                (click)="toggleSettings()" [attr.aria-expanded]="settingsOpen()"
+                [matTooltip]="t('tracker.prefs.settings')"
+                [attr.aria-label]="t('tracker.prefs.settings')">
+          <mat-icon>settings</mat-icon>
+        </button>
+        @if (settingsOpen()) {
+          <div class="prefs-popover" role="dialog" data-testid="tracker-prefs-popover"
+               [attr.aria-label]="t('tracker.prefs.title')">
+            <div class="prefs-head">
+              <b>{{ t('tracker.prefs.title') }}</b>
+              <button mat-icon-button (click)="toggleSettings()" [attr.aria-label]="t('common.close')">
+                <mat-icon>close</mat-icon>
+              </button>
+            </div>
+            <label class="prefs-row">
+              <span>{{ t('tracker.prefs.staleLabel') }}</span>
+              <input type="number" class="prefs-input" min="3" max="90" step="1"
+                     data-testid="pref-stale-days" [value]="staleDays()"
+                     (input)="onStaleDaysInput($any($event.target).value)">
+            </label>
+            @if (staleDraftInvalid()) {
+              <p class="prefs-error">{{ t('tracker.prefs.staleInvalid') }}</p>
+            }
+            <label class="prefs-row">
+              <span>{{ t('tracker.prefs.goalLabel') }}</span>
+              <input type="number" class="prefs-input" min="1" max="100" step="1"
+                     data-testid="pref-weekly-goal" [value]="weeklyGoal()"
+                     (input)="onWeeklyGoalInput($any($event.target).value)">
+            </label>
+            @if (goalDraftInvalid()) {
+              <p class="prefs-error">{{ t('tracker.prefs.goalInvalid') }}</p>
+            }
+            <p class="prefs-hint">{{ t('tracker.prefs.autosave') }}</p>
+          </div>
+        }
+      </div>
       <mat-menu #moreMenu="matMenu">
         <button mat-menu-item (click)="openAnswerLibrary()">
           <mat-icon>library_books</mat-icon>{{ t('tracker.alTitle') }}
@@ -64,7 +103,7 @@
     <mat-card class="ghosting-banner">
       <mat-icon>warning</mat-icon>
       <div>
-        <b>{{ tn('tracker.ghostingTitle', ghostingApps().length) }}</b>
+        <b>{{ tf('tracker.ghostingTitle', { n: ghostingApps().length, days: staleDays() }) }}</b>
         <span class="ghosting-list">
           @for (a of ghostingApps().slice(0, 5); track a.id) {
             <span class="ghosting-item">
@@ -77,7 +116,7 @@
           }
         </span>
       </div>
-      <button mat-button (click)="ghostingApps.set([])">{{ t('tracker.ghostingIgnore') }}</button>
+      <button mat-button (click)="ghostingHidden.set(true)">{{ t('tracker.ghostingIgnore') }}</button>
       <button mat-button (click)="dismissGhostingForever()">{{ t('tracker.ghostingNever') }}</button>
     </mat-card>
   }
@@ -169,6 +208,7 @@
       </div>
 
       <!-- 状态筛选用 chips 而不是 select:状态少,平铺点击成本更低 -->
+      <p class="status-current-note">{{ t('tracker.currentInStage') }}</p>
       <mat-chip-set class="status-chips">
         <mat-chip class="fchip" [highlighted]="statusFilter() === null"
                   (click)="clearFilters()">
@@ -272,7 +312,7 @@
                   <div class="company"><mat-icon>place</mat-icon>{{ a.location }}</div>
                 }
                 @if (staleIds().has(a.id)) {
-                  <span class="stale-badge" [matTooltip]="t('tracker.staleHint')">
+                  <span class="stale-badge" [matTooltip]="tf('tracker.staleHint', { days: staleDays() })">
                     <mat-icon>history</mat-icon>{{ t('tracker.stale') }}
                   </span>
                 }
@@ -280,6 +320,10 @@
                      卡片信息集 = 列表行信息 − 步进器。 -->
                 @if (daysWaiting(a); as dw) {
                   <div class="card-wait">{{ tf('tracker.daysInLoop', { n: dw }) }}</div>
+                }
+                @if (playbookEntryIds().get(a.id); as eid) {
+                  <button type="button" class="chip playbook-chip" (click)="openPlaybook(eid, $event)"
+                          [matTooltip]="t('tracker.openPlaybook')">{{ t('tracker.openPlaybook') }}</button>
                 }
                 @if (isTerminal(a) || needsFollowUp(a)) {
                   <div class="card-chips">
@@ -353,7 +397,7 @@
               <span class="followup-badge" [matTooltip]="t('tracker.followupHint')">!</span>
             }
             @if (staleIds().has(a.id)) {
-              <span class="stale-badge" [matTooltip]="t('tracker.staleHint')">
+              <span class="stale-badge" [matTooltip]="tf('tracker.staleHint', { days: staleDays() })">
                 <mat-icon>history</mat-icon>{{ t('tracker.stale') }}
               </span>
             }
@@ -392,6 +436,12 @@
                   [attr.aria-label]="isFavorite(a.id) ? t('tracker.unfavorite') : t('tracker.favorite')">
             <mat-icon>{{ isFavorite(a.id) ? 'favorite' : 'favorite_border' }}</mat-icon>
           </button>
+          @if (playbookEntryIds().get(a.id); as eid) {
+            <button mat-stroked-button class="playbook-chip" (click)="openPlaybook(eid, $event)"
+                    [matTooltip]="t('tracker.openPlaybook')">
+              <mat-icon>menu_book</mat-icon>{{ t('tracker.openPlaybook') }}
+            </button>
+          }
           <button mat-stroked-button (click)="prepareInterview(a, $event)"
                   [matTooltip]="t('tracker.prepareInterview')" class="prep-btn">
             <mat-icon>school</mat-icon>{{ t('tracker.prepShort') }}

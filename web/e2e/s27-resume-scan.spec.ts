@@ -24,10 +24,25 @@ test('scanned PDF resume: OCR text fills the editable box with a review notice',
   const edit = page.getByRole('button', { name: /编辑|Edit/ }).first();
   if (await edit.isVisible().catch(() => false)) await edit.click();
 
+  // 失败诊断:收集控制台错误,便于在 CI 日志里看到页面实际状态(断言本身不变)
+  const consoleErrors: string[] = [];
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') consoleErrors.push(m.text()); });
+  page.on('pageerror', (e) => consoleErrors.push(`pageerror: ${e.message}`));
+
   await page.locator('input[type="file"][accept*=".pdf"]').setInputFiles(FIXTURE);
 
   // 来源标注:文字由 OCR 识别,请核对
-  await expect(page.getByTestId('resume-ocr-notice')).toBeVisible({ timeout: 120_000 });
+  try {
+    await expect(page.getByTestId('resume-ocr-notice')).toBeVisible({ timeout: 120_000 });
+  } catch (err) {
+    // 失败时把页面实际状态(提示条、文本框、控制台错误)并入错误信息,断言本身不变
+    const snack = await page.locator('mat-snack-bar-container').allInnerTexts().catch(() => [] as string[]);
+    const box = await page.locator('.resume-field textarea').inputValue().catch(() => '<no textarea>');
+    throw new Error(
+      `${(err as Error).message}\nsnack=${JSON.stringify(snack)}\n` +
+        `textarea=${JSON.stringify(box.slice(0, 160))}\nconsole=${JSON.stringify(consoleErrors.slice(-12))}`,
+    );
+  }
 
   // 识别出的正文(夹具里的虚构简历词句,OCR 允许个别字符误差,取高辨识度词)
   const box = page.locator('.resume-field textarea');

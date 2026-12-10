@@ -26,6 +26,12 @@ export class InterviewsApiService {
     return this.api.get<PlaybookEntrySummary>(`${InterviewsApiService.BASE}/by-application/${applicationId}`);
   }
 
+  /** S11:批量反查投递 → Playbook 条目(Tracker chip);每批不超过 200 个 id,由调用方分批。 */
+  getEntryLinksByApplications(applicationIds: readonly string[]): Observable<{ applicationId: string; entryId: string }[]> {
+    return this.api.get<{ applicationId: string; entryId: string }[]>(
+      `${InterviewsApiService.BASE}/by-applications`, { ids: applicationIds.join(',') });
+  }
+
   getEntries(params?: Record<string, unknown>): Observable<Paged<InterviewEntry>> {
     return this.api.get<Paged<InterviewEntry>>(`${InterviewsApiService.BASE}`, params);
   }

@@ -114,6 +114,40 @@ public sealed class GetEntryByApplicationQueryHandler(InterviewsDbContext db)
     }
 }
 
+/// <summary>
+/// S11:批量反查。只返回当前用户名下存在条目的投递;同一投递多条时取最新建的一条(与单条反查 GetEntryByApplication 口径一致,Tracker chip 与抽屉指向同一条)。
+/// 超过 200 个 id 直接拒绝,避免把 IN 列表撑爆。
+/// </summary>
+public sealed class GetEntryIdsByApplicationsQueryHandler(InterviewsDbContext db)
+    : IRequestHandler<GetEntryIdsByApplicationsQuery, Result<IReadOnlyList<ApplicationEntryLinkDto>>>
+{
+    public const int MaxIds = 200;
+
+    public async Task<Result<IReadOnlyList<ApplicationEntryLinkDto>>> Handle(
+        GetEntryIdsByApplicationsQuery request, CancellationToken ct)
+    {
+        var ids = request.JobApplicationIds.Distinct().ToList();
+        if (ids.Count == 0)
+            return Result.Success<IReadOnlyList<ApplicationEntryLinkDto>>([]);
+        if (ids.Count > MaxIds)
+            return Result.Failure<IReadOnlyList<ApplicationEntryLinkDto>>(
+                Error.Validation("Interviews.TooManyIds", $"一次最多查询 {MaxIds} 个投递"));
+
+        var rows = await db.Entries.AsNoTracking()
+            .Where(x => x.UserId == request.UserId && !x.IsDeleted
+                && x.JobApplicationId != null && ids.Contains(x.JobApplicationId.Value))
+            .OrderByDescending(x => x.CreatedAt)
+            .Select(x => new { AppId = x.JobApplicationId!.Value, x.Id })
+            .ToListAsync(ct);
+
+        IReadOnlyList<ApplicationEntryLinkDto> links = rows
+            .GroupBy(r => r.AppId)
+            .Select(g => new ApplicationEntryLinkDto(g.Key, g.First().Id))
+            .ToList();
+        return Result.Success(links);
+    }
+}
+
 public sealed class GetCompanySummariesQueryHandler(InterviewsDbContext db)
     : IRequestHandler<GetCompanySummariesQuery, Result<IReadOnlyList<CompanySummaryDto>>>
 {

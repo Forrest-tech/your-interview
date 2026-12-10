@@ -22,17 +22,47 @@ if (pdfjs.GlobalWorkerOptions && !pdfjs.GlobalWorkerOptions.workerSrc) {
   pdfjs.GlobalWorkerOptions.workerSrc = '/assets/pdf.worker.min.js';
 }
 
-export async function extractPdfText(file: File): Promise<string> {
+/** 逐页提取文字(下标 0 = 第 1 页)。扫描件各页为空串。 */
+export async function extractPdfPageTexts(file: File): Promise<string[]> {
   const buf = await file.arrayBuffer();
   const pdf = await pdfjs.getDocument({ data: buf }).promise;
-  const parts: string[] = [];
+  const pages: string[] = [];
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
     const content = await page.getTextContent();
-    const line = (content.items as any[]).map((it: any) => it.str ?? '').join(' ');
-    parts.push(line);
+    pages.push((content.items as any[]).map((it: any) => it.str ?? '').join(' '));
   }
-  return parts.join('\n');
+  return pages;
+}
+
+export async function extractPdfText(file: File): Promise<string> {
+  return (await extractPdfPageTexts(file)).join('\n');
+}
+
+/**
+ * 把 PDF 每页渲染为 PNG Blob(供扫描件 OCR)。
+ * scale = 倍数(2 即 2×,约 144dpi 基准)。逐页串行渲染,渲染完即释放画布。
+ */
+export async function renderPdfPagesToPng(file: File, scale: number): Promise<Blob[]> {
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjs.getDocument({ data: buf }).promise;
+  const out: Blob[] = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('canvas 2d context unavailable');
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    const blob = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/png'));
+    out.push(blob);
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+  return out;
 }
 
 /** 供 PDF 内容渲染器复用的 pdf.js 实例。 */

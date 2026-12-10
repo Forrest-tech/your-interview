@@ -51,6 +51,9 @@ public sealed record PlaybookRoundSummaryDto(
     Guid Id, int Order, string Stage, DateOnly? ScheduledDate, string? Interviewers,
     string? Format, string Outcome);
 
+/// <summary>S11:投递 → Playbook 条目 id 的映射(仅返回存在条目的投递)。</summary>
+public sealed record ApplicationEntryLinkDto(Guid ApplicationId, Guid EntryId);
+
 /// <summary>S10:按投递反查的 Playbook 条目 + 轮次摘要。</summary>
 public sealed record EntryByApplicationDto(
     Guid EntryId, Guid JobApplicationId, IReadOnlyList<PlaybookRoundSummaryDto> Rounds);

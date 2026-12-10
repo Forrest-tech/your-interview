@@ -307,18 +307,21 @@ public sealed class JobApplication : AuditableAggregateRoot
         RaiseDomainEvent(new JobApplicationStatusChangedDomainEvent(
             Id, CompanyId, from.ToString(), target.ToString(), UserId));
 
-        // 邀请登记(直接切状态,还没登记具体轮次):视为"下一轮"的邀请。
-        // Rounds 里已有 2 轮却直接切 Interview → 第 3 轮草稿。
+        // S11:直接切到面试中(看板拖拽/状态菜单/回填,没有轮次细节)→ 发 RoundNo=0 的邀请。
+        // 消费者据此保证该申请有且只有一条 Playbook 条目,不建轮次;之后登记的轮次走 AddRound(RoundNo≥1)。
         if (target == ApplicationStatus.Interview && !fromAddRound)
-            RaiseInvitation(InterviewEntryCount(), null, null, null, null, null);
+            RaiseInvitation(0, null, null, null, null, null);
         Touch();
     }
 
     private void RecordStatusChange(ApplicationStatus status, string? note)
         => _history.Add(new ApplicationStatusChange(Id, status, note));
 
-    /// <summary>进入过面试状态的历史次数(含当前)。S10 起轮次只在 Interviews,这里是邀请轮次号的唯一依据。</summary>
-    private int InterviewEntryCount() => _history.Count(h => h.Status == ApplicationStatus.Interview);
+    /// <summary>
+    /// 已登记的面试轮次数(S11 持久计数,迁移 AddInvitationRoundCount 回填为旧口径的历史次数)。
+    /// 邀请轮次号 = 此计数 + 1;直接切到面试中(RoundNo=0)不增加它。
+    /// </summary>
+    public int InvitationRoundCount { get; private set; }
 
     // ---------- 其它行为 ----------
 
@@ -467,7 +470,9 @@ public sealed class JobApplication : AuditableAggregateRoot
     public int RegisterInvitation(string stage, DateOnly? scheduledDate, string? interviewer, string? format,
         string? notes = null)
     {
-        var roundNo = InterviewEntryCount() + 1;
+        // S11:轮次号只数"真正登记过的轮次"(持久计数),不数直接切到面试中的那一次(RoundNo=0)。
+        var roundNo = InvitationRoundCount + 1;
+        InvitationRoundCount = roundNo;
         if (Status is ApplicationStatus.Applied or ApplicationStatus.Screen)
             ChangeStatusCore(ApplicationStatus.Interview, $"新增面试轮次:{stage}", null, fromAddRound: true);
         else

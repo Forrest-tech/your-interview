@@ -114,20 +114,33 @@
           <mat-card-subtitle>{{ t('an.funnelSub') }}</mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>
-          @if (funnel().length === 0) {
+          @if (funnelEmpty()) {
             <p class="empty">{{ t('an.noFunnel') }}</p>
           } @else {
-            @for (f of funnel(); track f.stage; let i = $index) {
+            <div class="funnel-row funnel-head" aria-hidden="true">
+              <span class="f-label"></span>
+              <span class="f-bar"></span>
+              <span class="f-count" [matTooltip]="t('analytics.funnel.reachedTip')">{{ t('analytics.funnel.reached') }}</span>
+              <span class="f-conv" [matTooltip]="t('analytics.funnel.conversionTip')">{{ t('analytics.funnel.conversion') }}</span>
+              <span class="f-cur" [matTooltip]="t('analytics.funnel.currentTip')">{{ t('analytics.funnel.current') }}</span>
+            </div>
+            @for (f of funnelRows(); track f.stage; let i = $index) {
               <div class="funnel-row">
                 <span class="f-label">{{ statusLabel(f.stage) }}</span>
                 <div class="f-bar">
                   <div class="f-fill"
-                       [style.width.%]="f.pct"
+                       [style.width.%]="f.barPct"
                        [style.background]="funnelColor(i)"></div>
                 </div>
-                <span class="f-count">{{ f.count }}</span>
+                <span class="f-count">{{ f.reached }}</span>
+                <span class="f-conv">{{ formatPercent(f.conversion) }}</span>
+                <span class="f-cur">{{ f.current ?? '—' }}</span>
               </div>
             }
+            @if (funnelCurrentUnavailable()) {
+              <p class="funnel-note">{{ t('analytics.funnel.currentUnavailable') }}</p>
+            }
+            <p class="funnel-note">{{ t('analytics.funnel.note') }}</p>
           }
         </mat-card-content>
       </mat-card>

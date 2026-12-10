@@ -34,6 +34,10 @@ public static class Permissions
     // 判定 ?ownerUserId= 是否 honoured —— 普通人类角色(含 PowerUser)不持有,带了也忽略。
     public const string AnalyticsWriteback = "analytics.writeback";
 
+    // 服务间读取专用(S22):Service 角色持有。Jobs 的 internal 端点(投递状态历史,供 Analytics
+    // 重建漏斗读模型)以此 claim 守卫。Service 角色持有;Admin 按 All 亦持有;其余人类角色不持有。
+    public const string JobsInternalRead = "jobs.internal.read";
+
     // 自有设置写入(S02 / 票68):用户管理自己的 AI / 语音 / 检索 / 存储设置。
     // 普通用户角色持有;不再借用 mock.manage 或 jobs.write 这类无关权限。
     public const string SettingsWrite = "settings.write";
@@ -53,6 +57,7 @@ public static class Permissions
         KnowledgeRead, KnowledgeWrite, KnowledgeDelete,
         MockRead, MockAnswer, MockManage,
         AnalyticsRead, AnalyticsWrite, AnalyticsWriteback,
+        JobsInternalRead,
         SettingsWrite,
         AdminUsersRead, AdminUsersWrite, AdminRolesWrite,
         AdminContentModerate, AdminAuditRead, AdminSystemWrite
@@ -104,7 +109,8 @@ public static class Roles
         [Service] =
         [
             Permissions.InterviewsRead, Permissions.InterviewsWrite, Permissions.InterviewsAnalyze,
-            Permissions.AnalyticsWrite, Permissions.AnalyticsWriteback
+            Permissions.AnalyticsWrite, Permissions.AnalyticsWriteback,
+            Permissions.JobsInternalRead
         ]
     };
 }

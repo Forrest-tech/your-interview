@@ -34,6 +34,7 @@
        每个节点都是一条链接,点进去就是 Tracker 按该阶段过滤好的视图。 -->
   @if (actionCenter(); as ac) {
     <section class="band" [attr.aria-label]="t('dash.pipeline')">
+      <div class="band-current">{{ t('dash.currentInStage') }}</div>
       <div class="brow">
         @for (n of bandNodes(); track n.status; let i = $index) {
           @if (n.verdict) {

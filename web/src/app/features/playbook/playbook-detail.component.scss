@@ -280,6 +280,14 @@
 /* 票 173:分数档位小标签(与 Score 页圆环标签同文案,中性次字色,不引入新语义色)。 */
 .cell-tier { font-size: 12px; color: var(--yi-text-muted, #475569); }
 .cell-more { font-size: 12px; color: var(--brand); font-weight: 600; }
+/* S13：展开面板内的动作行（粘贴 JD / 添加简历）。 */
+.strip-action {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px 12px;
+}
+
 .strip-detail {
   /* 展开说明行是四格条容器内部的底部行,不再靠负 margin 贴在框外。 */
   border-top: 1px solid var(--yi-border);

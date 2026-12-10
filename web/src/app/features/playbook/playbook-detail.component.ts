@@ -30,6 +30,9 @@ import {
 } from './redesign/v2.helpers';
 import { derivedCompanyFromJd } from '../tracker/jd-sections.helpers';
 import { RoundCardComponent } from './redesign/round/round-card.component';
+import { PasteJdDialogComponent, PasteJdDialogData, PasteJdDialogResult } from './redesign/info-strip/paste-jd-dialog.component';
+import { AttachResumeMenuComponent } from './redesign/info-strip/attach-resume-menu.component';
+import { LinkApplicationPickerComponent, LinkPickerData, LinkPickerResult } from './redesign/info-strip/link-application-picker.component';
 
 interface ResumeFileItem {
   id: string;
@@ -57,7 +60,8 @@ interface ResumeFileItem {
     CommonModule, FormsModule, RouterLink,
     MatButtonModule, MatIconModule, MatTooltipModule, MatDialogModule,
     RoundCardComponent,
-    PdfContentViewerComponent
+    PdfContentViewerComponent,
+    AttachResumeMenuComponent
   ],
   templateUrl: './playbook-detail.component.html',
   styleUrl: './playbook-detail.component.scss'
@@ -739,6 +743,58 @@ export class PlaybookDetailComponent implements OnDestroy {
     void this.router.navigate(['/mock'], {
       queryParams: { company: e?.companyName ?? '', role: e?.role ?? '' }
     });
+  }
+
+  /**
+   * S13:条目当前关联的 Tracker 投递 id(投递已加载优先,否则条目自身的关联字段)。
+   * 为空 = 未关联:粘贴 JD / 添加简历前须先经「关联投递」选择器。
+   */
+  readonly linkedAppId = computed<string | null>(() =>
+    this.application()?.id ?? this.entry()?.jobApplicationId ?? null);
+
+  /** S13:主简历是否可用(主简历文本或有效简历即基础文件)。 */
+  readonly hasMasterResume = computed(() =>
+    !!this.baseResumeText() || this.resumeFile()?.kind === 'base');
+
+  /** S13:粘贴 JD —— 已关联直接开弹窗;未关联先选投递(关联后用户再点一次)。 */
+  pasteJd(): void {
+    const appId = this.linkedAppId();
+    if (appId) { this.openPasteJd(appId); return; }
+    this.openLinkPicker();
+  }
+
+  /** S13:关联投递选择器。选定(关联或新建)后刷新整页,两边同源数据立即可见。 */
+  openLinkPicker(): void {
+    const e = this.entry();
+    if (!e) return;
+    const data: LinkPickerData = { entryId: e.id, companyName: e.companyName, role: e.role };
+    const ref = this.dialog.open(LinkApplicationPickerComponent, {
+      data,
+      width: 'min(560px, calc(100vw - 16px))',
+      maxWidth: 'calc(100vw - 16px)',
+      maxHeight: '92vh',
+    });
+    ref.afterClosed().subscribe((res?: LinkPickerResult) => {
+      if (res?.applicationId) void this.onChildChanged();
+    });
+  }
+
+  private openPasteJd(appId: string): void {
+    const data: PasteJdDialogData = { applicationId: appId };
+    const ref = this.dialog.open(PasteJdDialogComponent, {
+      data,
+      width: 'min(640px, calc(100vw - 16px))',
+      maxWidth: 'calc(100vw - 16px)',
+      maxHeight: '92vh',
+    });
+    ref.afterClosed().subscribe((res?: PasteJdDialogResult) => {
+      if (res?.saved) void this.onChildChanged();
+    });
+  }
+
+  /** S13:简历上传成功后只刷新简历格(有效简历 + 预览 + 分数由 computed 自动重算)。 */
+  onResumeChanged(appId: string): void {
+    this.loadResumeFile(appId);
   }
 
   openJd(): void {

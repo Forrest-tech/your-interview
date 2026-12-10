@@ -703,6 +703,23 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.NoContent() : r.ToProblemDetails();
     }
 
+    /// <summary>
+    /// S13:粘贴定制简历文本(无 PDF)。文本存为该投递的 tailored 简历(text/plain),
+    /// 有效简历与评分口径不变;PDF 上传端点不受影响。
+    /// </summary>
+    [HttpPost("applications/{applicationId:guid}/resume-text")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
+    public async Task<IResult> SaveTailoredResumeText(Guid applicationId,
+        [FromBody] TailoredResumeTextBody body, CancellationToken ct)
+    {
+        var r = await sender.Send(new SaveTailoredResumeTextCommand(Me, applicationId, body.TextContent ?? string.Empty), ct);
+        return r.IsSuccess
+            ? Microsoft.AspNetCore.Http.Results.Ok(new { fileName = r.Value.FileName, size = r.Value.Size })
+            : r.ToProblemDetails();
+    }
+
+    public sealed record TailoredResumeTextBody(string? TextContent);
+
     private static bool IsPdf(IFormFile file)
     {
         var name = file.FileName ?? string.Empty;

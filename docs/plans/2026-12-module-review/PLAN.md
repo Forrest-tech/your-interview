@@ -186,13 +186,13 @@ Each list mirrors that slice's **Done when** section (§9 in the slice file). Ti
 - [ ] Ticket 68 is marked VERIFIED in FIX-STATUS.
 
 ### [S03: Encrypted credential vault](S03-credential-vault.md)
-- [ ] `CredentialCipher` is in BuildingBlocks with tests.
+- [x] `CredentialCipher` is in BuildingBlocks with tests.
 - [ ] All LLM, search and Speech keys are encrypted at rest, and existing rows are re-encrypted.
 - [ ] Speech settings live in AiGateway. The Assessment table is copied and its old endpoints return 410.
-- [ ] The internal credential endpoint is Service-only and unreachable through the gateway.
-- [ ] Assessment resolves the Speech key through AiGateway.
-- [ ] The frontend uses `AiApiService` for all key settings.
-- [ ] The master key backup procedure is documented.
+- [x] The internal credential endpoint is Service-only and unreachable through the gateway.
+- [x] Assessment resolves the Speech key through AiGateway.
+- [x] The frontend uses `AiApiService` for all key settings.
+- [x] The master key backup procedure is documented.
 
 ### [S04: Recording analysis uses the user's Speech key](S04-worker-user-speech-key.md)
 - [ ] The Worker uses the user's key and never a global one.

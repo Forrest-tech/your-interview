@@ -26,7 +26,8 @@ async function waitForLoginWorks(timeoutMs: number): Promise<void> {
       const r = await fetch(`${API}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: EMAIL, password: PASSWORD }),
+        // S07:login 需要 turnstileToken;测试密钥接受哑令牌。
+        body: JSON.stringify({ email: EMAIL, password: PASSWORD, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' }),
         signal: AbortSignal.timeout(5000),
       });
       // 200 = 网关 + identity 可用。401 也是"通了但账密不对"——那要立刻说清楚,

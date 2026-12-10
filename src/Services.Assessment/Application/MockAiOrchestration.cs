@@ -69,7 +69,7 @@ public static class MockAiParsing
         return result;
     }
 
-    public sealed record ParsedScore(int Pronunciation, int Fluency, int SentenceIntegrity,
+    public sealed record ParsedScore(int? Pronunciation, int? Fluency, int? SentenceIntegrity,
         int Structure, int TechnicalDepth, int Relevance, string? Comment,
         string? RecommendedAnswer, string? BetterStructure, string? FillerWordsJson,
         IReadOnlyList<IssueDraftIn> Issues);
@@ -97,8 +97,8 @@ public static class MockAiParsing
         catch (JsonException) { return null; }
         if (s is null) return null;
 
-        var given = new[] { s.Pronunciation, s.Fluency, s.SentenceIntegrity, s.Structure,
-            s.TechnicalDepth, s.Relevance }
+        // S23:口述三维不由 LLM 评分(规则评分),此处忽略 LLM 返回的口述字段。
+        var given = new[] { s.Structure, s.TechnicalDepth, s.Relevance }
             .Where(v => v.HasValue).Select(v => Math.Clamp(v!.Value, 0, 100)).ToList();
         if (given.Count == 0) return null;
         var fill = (int)Math.Round(given.Average());
@@ -119,7 +119,7 @@ public static class MockAiParsing
         if (s.FillerWords is { } fw && fw.ValueKind != JsonValueKind.Null)
             filler = Trunc(fw.ValueKind == JsonValueKind.String ? fw.GetString() : fw.GetRawText());
 
-        return new ParsedScore(V(s.Pronunciation), V(s.Fluency), V(s.SentenceIntegrity),
+        return new ParsedScore(null, null, null,
             V(s.Structure), V(s.TechnicalDepth), V(s.Relevance),
             Trunc(s.Comment), Trunc(s.RecommendedAnswer), Trunc(s.BetterStructure),
             filler, issues);
@@ -154,12 +154,12 @@ public static class MockAiParsing
     public static string BuildScoringPrompt(MockQuestion q)
     {
         return $$"""
-            You are a strict but fair interview coach. Score this answer on six dimensions (0-100 each):
-            pronunciation, fluency, sentenceIntegrity, structure, technicalDepth, relevance.
+            You are a strict but fair interview coach. Score this answer on three content dimensions (0-100 each):
+            structure, technicalDepth, relevance. Do not score speaking (pronunciation or fluency).
             Question: {{q.QuestionText}}
-            Candidate answer: {{q.AnswerText ?? "(audio answer, transcript unavailable)"}}
+            Candidate answer: {{q.AnswerText ?? "(no transcript available)"}}
             Respond with ONLY a JSON object, no prose:
-            {"pronunciation":0,"fluency":0,"sentenceIntegrity":0,"structure":0,"technicalDepth":0,"relevance":0,
+            {"structure":0,"technicalDepth":0,"relevance":0,
              "comment":"...","recommendedAnswer":"...","betterStructure":"...",
              "issues":[{"dimension":"structure","title":"...","detail":"...","evidence":"...","suggestion":"...","severity":1-5}]}
             """;
@@ -229,8 +229,10 @@ public sealed class ScoreQuestionWithAiCommandHandler(AssessmentDbContext db,
             return Result.Failure(new Error("Mock.AiInvalidResponse",
                 "AI 返回内容无法解析为评分,未落库。可重试评分。", ErrorType.Failure));
 
+        // S23:口述作答用作答时的规则评分;打字作答口述三维恒为 null(不猜测)。
+        var speech = q.AnswerMode == AnswerModes.Voice ? MockSpeechScores.FromJson(q.SpeechScoresJson) : null;
         return await sender.Send(new ScoreQuestionCommand(r.SessionId, r.QuestionId, r.UserId,
-            parsed.Pronunciation, parsed.Fluency, parsed.SentenceIntegrity, parsed.Structure,
+            speech?.Pronunciation, speech?.Fluency, speech?.SentenceIntegrity, parsed.Structure,
             parsed.TechnicalDepth, parsed.Relevance, parsed.Comment, parsed.RecommendedAnswer,
             parsed.BetterStructure, parsed.FillerWordsJson, parsed.Issues), ct);
     }

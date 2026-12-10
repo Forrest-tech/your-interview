@@ -30,6 +30,16 @@ export class MockApiService {
     return this.api.post<T>(`${MockApiService.BASE}/${sessionId}/questions/${questionId}/answer`, body);
   }
 
+  /** S23:口述作答(multipart/form-data:audio + durationSeconds + version)。服务端转写并做规则评分。 */
+  answerVoice(sessionId: string, questionId: string, audio: Blob, durationSeconds: number,
+    version?: number | null): Observable<void> {
+    const fd = new FormData();
+    fd.append('audio', audio, 'answer.webm');
+    fd.append('durationSeconds', String(durationSeconds));
+    if (version != null) fd.append('version', String(version));
+    return this.api.post<void>(`${MockApiService.BASE}/${sessionId}/questions/${questionId}/answer`, fd);
+  }
+
   /** 票95:后端编排 AI 出题(幂等补差额)。 */
   generateQuestions(sessionId: string): Observable<{ questionCount: number }> {
     return this.api.post<{ questionCount: number }>(`${MockApiService.BASE}/${sessionId}/generate`, {});

@@ -168,6 +168,40 @@
 
           <!-- 作答区:未评分时才给输入框 -->
           @if (q.state !== 'Scored') {
+            <!-- S23:作答方式切换。口述走服务端转写 + 规则评分;打字不产生口述三维。 -->
+            <div class="answer-mode" role="group" [attr.aria-label]="t('mock.myAnswer')">
+              <button mat-stroked-button type="button" [class.active]="answerMode() === 'speak'"
+                      [attr.aria-pressed]="answerMode() === 'speak'" [disabled]="recording()"
+                      (click)="setAnswerMode('speak')">
+                <mat-icon>mic</mat-icon> {{ t('mock.answerMode.speak') }}
+              </button>
+              <button mat-stroked-button type="button" [class.active]="answerMode() === 'type'"
+                      [attr.aria-pressed]="answerMode() === 'type'" [disabled]="recording()"
+                      (click)="setAnswerMode('type')">
+                <mat-icon>keyboard</mat-icon> {{ t('mock.answerMode.type') }}
+              </button>
+            </div>
+            @if (speechKeyReady() === false) {
+              <p class="mode-hint">{{ t('mock.answerMode.needKey') }}</p>
+            }
+            @if (answerMode() === 'speak') {
+              <div class="answer-actions">
+                @if (recording()) {
+                  <button mat-flat-button color="warn" (click)="stopSpeaking()">
+                    <mat-icon>stop</mat-icon> {{ t('mock.answerMode.stop') }}
+                  </button>
+                } @else {
+                  <button mat-flat-button color="primary" (click)="startSpeaking()"
+                          [disabled]="busy() !== null || speechKeyReady() === false">
+                    <mat-icon>mic</mat-icon>
+                    @if (busy() === 'answer') { {{ t('mock.submitting') }} } @else { {{ t('mock.answerMode.record') }} }
+                  </button>
+                }
+                <button mat-stroked-button (click)="nextQuestion()" [disabled]="busy() !== null || recording()">
+                  {{ t('mock.nextQuestion') }} <mat-icon>arrow_forward</mat-icon>
+                </button>
+              </div>
+            } @else {
             <mat-form-field appearance="outline" class="wide answer-field">
               <mat-label>{{ t('mock.myAnswer') }}</mat-label>
               <textarea matInput rows="8"
@@ -187,6 +221,7 @@
                 {{ t('mock.nextQuestion') }} <mat-icon>arrow_forward</mat-icon>
               </button>
             </div>
+            }
           } @else {
             <!-- 已评分:展示当时的回答,只读 -->
             <div class="my-answer">
@@ -238,7 +273,8 @@
                 <div class="mini-dims">
                   @for (d of dims(); track d.key) {
                     <div class="mini-dim">
-                      <span class="md-val" [class]="scoreClass(d.value)">{{ d.value }}</span>
+                      <span class="md-val" [class]="scoreClass(d.value)"
+                            [attr.title]="d.value === null ? t('mock.notMeasured') : null">{{ d.value ?? '—' }}</span>
                       <span class="md-lbl">{{ d.label }}</span>
                     </div>
                   }

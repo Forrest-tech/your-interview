@@ -161,6 +161,16 @@ export class JobsApiService {
     return this.api.getBlob(`${JobsApiService.BASE}/applications/${appId}/resume-file`);
   }
 
+  /** S13:按名称查公司(Playbook 关联/新建投递时用于定位 companyId)。 */
+  listCompanies(search?: string): Observable<Company[]> {
+    return this.api.get<Company[]>(`${JobsApiService.BASE}/companies`, search ? { search } : undefined);
+  }
+
+  /** S13:新建公司(Playbook「从条目新建投递」在无同名公司时调用)。 */
+  createCompany(body: { name: string }): Observable<{ id: string }> {
+    return this.api.post<{ id: string }>(`${JobsApiService.BASE}/companies`, body);
+  }
+
   getCompany(id: string): Observable<Company> {
     return this.api.get<Company>(`${JobsApiService.BASE}/companies/${id}`);
   }

@@ -281,6 +281,18 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
+    /// <summary>
+    /// 服务间:某用户投递的状态历史(S22,Analytics 重建漏斗读模型用)。
+    /// 仅 Service 角色持有 jobs.internal.read;网关不转发 /api/jobs/internal/**。
+    /// </summary>
+    [HttpGet("internal/status-history")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsInternalRead)]
+    public async Task<IResult> InternalStatusHistory([FromQuery] Guid ownerUserId, CancellationToken ct)
+    {
+        var r = await sender.Send(new GetStatusHistoryQuery(ownerUserId), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
     [HttpGet("action-center")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsRead)]
     public async Task<IResult> ActionCenter([FromQuery] int followUpDays = 7, [FromQuery] int deadlineDays = 14, CancellationToken ct = default)

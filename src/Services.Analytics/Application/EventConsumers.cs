@@ -209,6 +209,20 @@ public sealed class JobApplicationStatusChangedConsumer(AnalyticsDbContext db,
         }
 
         snap.Update(saved, applied, screening, interviewing, offered, rejected);
+
+        // S22:同时记"曾到达"——到达某阶段即记它及之前的全部漏斗阶段;已记过的不覆盖(只增不减)
+        var stage = FunnelStages.FromStatus(m.ToStatus);
+        if (stage is not null)
+        {
+            var now = DateTimeOffset.UtcNow;
+            foreach (var reached in FunnelStages.ReachedBy(stage))
+            {
+                var exists = await Db.StageReachedRows.AnyAsync(x =>
+                    x.UserId == m.UserId && x.ApplicationId == m.ApplicationId && x.Stage == reached, ct);
+                if (!exists)
+                    Db.StageReachedRows.Add(new StageReached(m.UserId, m.ApplicationId, reached, now));
+            }
+        }
     }
 }
 

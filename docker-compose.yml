@@ -279,6 +279,11 @@ services:
     environment:
       <<: *service-env
       ASPNETCORE_URLS: "http://+:8080"
+      # S22:漏斗重建需要 Jobs 投递历史(服务账号令牌)与 Identity 登录
+      Services__Jobs: "http://jobs:8080"
+      Services__Identity: "http://identity:8080"
+      ServiceAccount__Email: "${SERVICE_ACCOUNT_EMAIL:-service.analysis@your-interview.local}"
+      ServiceAccount__Password: "${SERVICE_ACCOUNT_PASSWORD:-}"
     depends_on: *service-deps
     healthcheck: *service-health
 

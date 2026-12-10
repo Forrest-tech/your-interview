@@ -134,7 +134,7 @@ Status values follow PROTOCOL: TODO / DOING / PUSHED / VERIFIED / BLOCKED-DECISI
 | [S19](S19-techstack-category-entity.md) | Tech Stack category entity | P2 | S18 | 195 | TODO | | |
 | [S20](S20-weak-question-suggestions.md) | Weak-question suggestions | P2 | S03, S19 | 196 | TODO | | |
 | [S21](S21-ability-events-radar.md) | Ability events + radar per source | P1 | S00 | 197 | TODO | | |
-| [S22](S22-funnel-mastery.md) | Funnel + mastery aggregation | P2 | S21 | 198 | TODO | | |
+| [S22](S22-funnel-mastery.md) | Funnel + mastery aggregation | P2 | S21 | 198 | PUSHED | (see branch) | [evidence/S22-live.md](evidence/S22-live.md) |
 | [S23](S23-mock-honest-scoring-voice.md) | Mock honest scoring + voice | P1 | S03, S21 | 199 | TODO | | |
 | [S24](S24-mock-context-per-mode.md) | Mock context per mode | P2 | S23, S16 | 200 | TODO | | |
 | [S25](S25-dictionary-attribution.md) | Dictionary audio credits | P0 | – | 201 | TODO | | |

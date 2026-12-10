@@ -282,6 +282,10 @@
                 @if (daysWaiting(a); as dw) {
                   <div class="card-wait">{{ tf('tracker.daysInLoop', { n: dw }) }}</div>
                 }
+                @if (playbookEntryIds().get(a.id); as eid) {
+                  <button type="button" class="chip playbook-chip" (click)="openPlaybook(eid, $event)"
+                          [matTooltip]="t('tracker.openPlaybook')">{{ t('tracker.openPlaybook') }}</button>
+                }
                 @if (isTerminal(a) || needsFollowUp(a)) {
                   <div class="card-chips">
                     @if (isTerminal(a)) {
@@ -393,6 +397,12 @@
                   [attr.aria-label]="isFavorite(a.id) ? t('tracker.unfavorite') : t('tracker.favorite')">
             <mat-icon>{{ isFavorite(a.id) ? 'favorite' : 'favorite_border' }}</mat-icon>
           </button>
+          @if (playbookEntryIds().get(a.id); as eid) {
+            <button mat-stroked-button class="playbook-chip" (click)="openPlaybook(eid, $event)"
+                    [matTooltip]="t('tracker.openPlaybook')">
+              <mat-icon>menu_book</mat-icon>{{ t('tracker.openPlaybook') }}
+            </button>
+          }
           <button mat-stroked-button (click)="prepareInterview(a, $event)"
                   [matTooltip]="t('tracker.prepareInterview')" class="prep-btn">
             <mat-icon>school</mat-icon>{{ t('tracker.prepShort') }}

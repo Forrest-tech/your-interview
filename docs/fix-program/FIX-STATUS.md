@@ -88,7 +88,7 @@
 | 189 | S13 | Playbook in-place JD/resume | P1 | S10 | TODO |
 | 190 | S14 | Calendar by month | P2 | S12 | TODO |
 | 191 | S15 | Email reminders | P2 | S05, S14 | TODO |
-| 192 | S16 | Tracker prefs, stale, favorites (73) | P2 | S00 | TODO |
+| 192 | S16 | Tracker prefs, stale, favorites (73) | P2 | S00 | VERIFIED（9f112f8；live `docs/plans/2026-12-module-review/evidence/S16-live.md`） |
 | 193 | S17 | Resume server-first | P1 | – | TODO |
 | 194 | S18 | Remove hidden/dead parts | P3 | – | TODO |
 | 195 | S19 | Tech Stack category entity | P2 | S18 | TODO |
@@ -123,7 +123,8 @@
 | **VERIFIED（主线独立复核）** | 133 | Prep 报告 12 常驻 + 1 条件模板；实现 `23a15a2` + 修复 F-133-R1 独立复核转 VERIFIED（见条目 469/470；Mac 侧 E1–E3/Q-1/maxTokens 校准列环境外清单） |
 | **TODO（重构批）** | — | 51/52/53/54 已全部由并行线落地，本批清零 |
 | **TODO（平台/跟进）** | 67 | 71、72、74、75 已对账销号（见台账末对账条）；64/65/70/77/78/79 已落地；正单 88 已落地（`fe3a4fd`）；正单 89/93 与增补 series 撞号且未实现，待定号后入队（见第一节）；正单 90 已落地（`ba3810b`）并转 VERIFIED（见台账末 90 条） |
-| **BLOCKED-DECISION** | 68, 73 | 需 Forrest 拍板，跳过不做 |
+| **BLOCKED-DECISION** | 68 | 需 Forrest 拍板，跳过不做 |
+| **VERIFIED（S16，2026-12-10）** | 73 | Tracker 收藏（看板/列表/流程）+ 账号级停滞阈值与每周目标 + 「不再提示」按投递 + 本地数据状态。效果图 `docs/plans/2026-12-module-review/mockups/S16-favorites.html` 按用户 2026-12-10 授权视为已批（不是 Forrest 本人在本会话批的，见 S16 报告）。Jobs 530/530、Jest 1210/1210、E2E 2/2 live（`evidence/S16-live.md`） |
 | **PUSHED（聚合活体待 Mac/CI 验证）** | 94 | 票面在增补目录 `docs/fix-program/tickets/94-gateway-health-503-ocr-cluster.md`（原“无票面文件”为 stale 表述，现更正）；实现 `fb2e6a5` 已推（appsettings 补 7 业务集群 EnabledClusters、OCR 排除；hybrid 保留 4 集群覆盖；E2E 改回等 /health/live）；沙盒 other_tcp 策略拦截网关出站 HTTP，聚合活体（正向 200 + 反向 503）无法在沙盒完成，待 Mac/CI 验证，不算 VERIFIED（见台账末 94 条） |
 | **B 组锁定（增补 series 号）** | 90, 91, 92 | 指增补 series（four-unverified-chains / coverage-phase2 / ocr-golden-set，`tickets/` 票面），三票均无实现提交；锁定已由裁决 5A 解除（冻结票 90/96 解冻），本行原「锁定有效」为裁决后未更新的 stale 表述，现更正；与正单 series 同名号票无关，勿再混淆（见异议 2 回执） |
 | **异议区已登记（5A 闭案确认）** | 95, 98, 99, 100, 103 | 2026-10-24 Forrest 确认：五项即异议 1（95）、异议 3（98、99）、异议 4（100）、异议 5（103），均属裁决 5A 已判「登记滞后」就此结案之范围；本行原「待裁决」为裁决后未更新的 stale 行，现更正；五项冻结随 5A 闭案解除，后续跟进走正常先登记后开工 |

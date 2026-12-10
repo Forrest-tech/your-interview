@@ -828,6 +828,20 @@ mat-form-field { width: 100%; }
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+/* 票73 / S16:工具栏设置浮层(停滞阈值、每周目标) */
+.prefs-anchor { position: relative; display: inline-flex; }
+.prefs-popover {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 30;
+  width: 280px; padding: 12px 14px; border-radius: 8px;
+  background: var(--surface, #fff); border: 1px solid var(--border, #e5e7eb);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+.prefs-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.prefs-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 2px; font-size: 13px; }
+.prefs-input { width: 72px; padding: 4px 6px; border: 1px solid var(--border, #e5e7eb); border-radius: 6px; font: inherit; }
+.prefs-error { margin: 2px 0 0; color: var(--stop, #b91c1c); font-size: 12px; }
+.prefs-hint { margin: 10px 0 0; color: var(--muted, #6b7280); font-size: 12px; }
+
 /* S22:状态筛选芯片的数字是「当前在该阶段」(时点值) */
 .status-current-note {
   font-size: 12px;

@@ -16,7 +16,8 @@ test('tech stack: "From screenshot" fills the question and notes, then saves a c
   await seedAuth(page, auth);
   await page.goto('/tech-stack');
 
-  await page.locator('button.mat-mini-fab').first().click();
+  // 页头右上角的蓝色 "+"(新增条目):按图标名定位
+  await page.locator('button:has(mat-icon:text-is("add"))').first().click();
   const dialog = page.locator('mat-dialog-container');
 
   // 点击"从截图识别"会打开系统文件选择框:用 filechooser 事件注入夹具

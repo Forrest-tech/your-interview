@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using YourInterview.BuildingBlocks.Security;
 using YourInterview.Services.AiGateway.Domain;
 using YourInterview.Services.AiGateway.Infrastructure.Persistence;
 using YourInterview.SharedContracts.Ai;
@@ -37,6 +38,7 @@ public sealed class AiKeyProvider(
     IServiceScopeFactory scopeFactory,
     ILlmClientFactory clientFactory,
     IConfiguration config,
+    CredentialCipher cipher,
     ILogger<AiKeyProvider> logger) : IAiKeyProvider
 {
     public async Task<LlmConnection?> ResolveAsync(Guid userId, CancellationToken ct)
@@ -52,7 +54,12 @@ public sealed class AiKeyProvider(
                     .FirstOrDefaultAsync(x => x.UserId == userId, ct);
 
                 if (row is not null && !string.IsNullOrWhiteSpace(row.ApiKey))
-                    return row.ToConnection();
+                {
+                    // S03:库里是 v1: 密文,解密后才能建连接。解密失败(主密钥不对)按查库失败处理。
+                    var plain = cipher.Decrypt(row.ApiKey);
+                    var conn = row.ToConnection(plain);
+                    if (conn is not null) return conn;
+                }
             }
             catch (Exception ex)
             {

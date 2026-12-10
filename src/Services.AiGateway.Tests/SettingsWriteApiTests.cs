@@ -40,6 +40,8 @@ public sealed class SettingsWriteApiTests : IAsyncLifetime
         Environment.SetEnvironmentVariable("Jwt__SigningKey", SigningKey);
         Environment.SetEnvironmentVariable("ConnectionStrings__AiGatewayDb", Cs);
         Environment.SetEnvironmentVariable("Messaging__Enabled", "false");
+        // S03:宿主启动需要凭据主密钥(fail-fast),测试用固定测试密钥。
+        Environment.SetEnvironmentVariable("Credentials__MasterKey", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=");
         _factory = new WebApplicationFactory<AiController>().WithWebHostBuilder(builder =>
             builder.ConfigureTestServices(services =>
                 // EntryAssembly 扫描在测试宿主下扫不到 AiGateway Handler，补注册本程序集。
@@ -56,6 +58,7 @@ public sealed class SettingsWriteApiTests : IAsyncLifetime
         Environment.SetEnvironmentVariable("Jwt__SigningKey", null);
         Environment.SetEnvironmentVariable("ConnectionStrings__AiGatewayDb", null);
         Environment.SetEnvironmentVariable("Messaging__Enabled", null);
+        Environment.SetEnvironmentVariable("Credentials__MasterKey", null);
         return Task.CompletedTask;
     }
 

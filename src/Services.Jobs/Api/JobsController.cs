@@ -249,28 +249,6 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.NoContent() : r.ToProblemDetails();
     }
 
-    // ---------- 面试轮次 ----------
-
-    [HttpPost("applications/{id:guid}/rounds")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
-    public async Task<IResult> AddRound(Guid id, [FromBody] AddRoundBody body, CancellationToken ct)
-    {
-        var r = await sender.Send(new AddInterviewRoundCommand(Me, id, body.Stage, body.ScheduledDate,
-            body.Interviewer, body.Format, body.Notes), ct);
-        return r.IsSuccess
-            ? Microsoft.AspNetCore.Http.Results.Created($"/api/jobs/applications/{id}/rounds/{r.Value}", new { id = r.Value })
-            : r.ToProblemDetails();
-    }
-
-    [HttpPut("applications/{id:guid}/rounds/{roundId:guid}")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
-    public async Task<IResult> UpdateRound(Guid id, Guid roundId, [FromBody] UpdateRoundBody body, CancellationToken ct)
-    {
-        var r = await sender.Send(new UpdateInterviewRoundCommand(Me, id, roundId, body.Stage, body.ScheduledDate,
-            body.Interviewer, body.Format, body.Outcome, body.Notes, body.Version), ct);
-        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.NoContent() : r.ToProblemDetails();
-    }
-
     // ---------- 统计 / 看板 ----------
 
     [HttpGet("stats")]
@@ -466,9 +444,6 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
     public sealed record AnalysisBody(int? ResumeScore, string? PassRateEstimate, string? MatchKeywords, uint? Version = null); // 票101
     public sealed record OutreachBody(string? PosterName, bool NeedsConnectFirst, string? Message, uint? Version = null); // 票101
     public sealed record FollowUpBody(DateTimeOffset? At, uint? Version = null); // 票101
-    public sealed record AddRoundBody(string Stage, DateOnly? ScheduledDate, string? Interviewer, string? Format, string? Notes);
-    public sealed record UpdateRoundBody(string? Stage, DateOnly? ScheduledDate, string? Interviewer,
-        string? Format, string Outcome, string? Notes, uint? Version = null); // 票101:轮次行 xmin
 
     // ---- 智能粘贴请求体 ----
 

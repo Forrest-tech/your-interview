@@ -96,7 +96,8 @@ public sealed record InterviewInviteRecorded(
     string? Stage,
     DateOnly? InterviewDate,
     string? Format,
-    string? Interviewers
+    string? Interviewers,
+    string? Notes = null // 智能粘贴一键关联的邀请备注(可选;其他生产者不传即 null)
 ) : IntegrationEvent;
 
 /// <summary>

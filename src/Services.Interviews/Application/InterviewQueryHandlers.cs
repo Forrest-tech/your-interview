@@ -93,6 +93,27 @@ public sealed class GetEntryQueryHandler(InterviewsDbContext db)
     }
 }
 
+/// <summary>S10:按投递反查 Playbook 条目。未找到(含他人投递)统一 404,不泄露存在性。</summary>
+public sealed class GetEntryByApplicationQueryHandler(InterviewsDbContext db)
+    : IRequestHandler<GetEntryByApplicationQuery, Result<EntryByApplicationDto>>
+{
+    public async Task<Result<EntryByApplicationDto>> Handle(GetEntryByApplicationQuery request, CancellationToken ct)
+    {
+        // 同一投递可能有多个条目(历史数据),取最新创建的一条(与对账口径一致:多条时只认最新)。
+        var e = await db.Entries.AsNoTracking().Include(x => x.Rounds)
+            .Where(x => x.UserId == request.UserId && x.JobApplicationId == request.JobApplicationId && !x.IsDeleted)
+            .OrderByDescending(x => x.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+        if (e is null) return Result.Failure<EntryByApplicationDto>(Error.NotFound("面试条目"));
+
+        var rounds = e.Rounds.OrderBy(r => r.Order)
+            .Select(r => new PlaybookRoundSummaryDto(r.Id, r.Order, r.Stage, r.ScheduledDate,
+                r.Interviewers, r.Format, r.Outcome.ToString()))
+            .ToList();
+        return Result.Success(new EntryByApplicationDto(e.Id, request.JobApplicationId, rounds));
+    }
+}
+
 public sealed class GetCompanySummariesQueryHandler(InterviewsDbContext db)
     : IRequestHandler<GetCompanySummariesQuery, Result<IReadOnlyList<CompanySummaryDto>>>
 {

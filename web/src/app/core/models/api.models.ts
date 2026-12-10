@@ -134,7 +134,6 @@ export interface Application {
   /** 拒因(状态 Rejected 时展示;M1.5 起实战机经回写也写这里)。 */
   rejectionReason?: string;
   history?: StatusChange[];
-  rounds?: InterviewRound[];
   createdAt: string;
   updatedAt?: string;
   /** 票101:读时 xmin 乐观并发版本(保存时回传,过期后端 409)。 */
@@ -944,3 +943,23 @@ export interface AuditLog {
   success: boolean;
   occurredAt: string;
 }
+
+/** S10:Tracker 抽屉只读轮次摘要(来自 Interviews 的 GET /api/interviews/by-application/{applicationId})。 */
+export interface PlaybookRoundSummary {
+  id: string;
+  order: number;
+  stage: string;
+  scheduledDate?: string | null;
+  interviewers?: string | null;
+  format?: string | null;
+  /** 取值与 Interviews 的 InterviewRoundOutcome 一致(Rejected = 未通过,展示为"Failed"标签)。 */
+  outcome: string;
+}
+
+/** S10:按投递反查的 Playbook 条目及其轮次摘要。 */
+export interface PlaybookEntrySummary {
+  entryId: string;
+  jobApplicationId: string;
+  rounds: PlaybookRoundSummary[];
+}
+

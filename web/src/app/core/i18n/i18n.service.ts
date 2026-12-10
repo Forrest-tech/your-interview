@@ -207,6 +207,9 @@ const DICT: Record<string, Record<Lang, string>> = {
   'status.Ghosted': { zh: '失联', en: 'Ghosted', fr: 'Sans nouvelles' },
   'outcome.Passed': { zh: '通过', en: 'Passed', fr: 'Réussi' },
   'outcome.Failed': { zh: '未通过', en: 'Failed', fr: 'Échoué' },
+  // S10:后端结果值 Rejected 与旧值 Failed 同一标签(展示不变)
+  'outcome.Rejected': { zh: '未通过', en: 'Failed', fr: 'Échoué' },
+  'tracker.dOpenInPlaybook': { zh: '在 Playbook 中打开', en: 'Open in Playbook', fr: 'Ouvrir dans Playbook' },
 
   // ---------- AI 面试练习 ----------
   'nav.practice': { zh: 'AI 面试练习', en: 'AI Practice', fr: 'Pratique IA' },

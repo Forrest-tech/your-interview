@@ -9,7 +9,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatDialog, MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
-import { TrackerApi } from '../../core/api/tracker-api.service';
+import { JobsApiService } from '../../core/api/jobs-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { Application, ApplicationStatus, AnswerTemplate } from '../../core/models/api.models';
 import { AnswerLibraryDialogComponent } from './answer-library-dialog.component';
@@ -197,7 +197,7 @@ export class ApplicationDialogComponent {
   /** 传入 null 表示新建;传入 Application 表示编辑。 */
   readonly existing = inject<Application | null>(MAT_DIALOG_DATA);
   private readonly dialog = inject(MatDialog);
-  private readonly trackerApi = inject(TrackerApi);
+  private readonly jobsApi = inject(JobsApiService);
   private readonly i18n = inject(I18nService);
   t = (key: string): string => this.i18n.t(key);
 

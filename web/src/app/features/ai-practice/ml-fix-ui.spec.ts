@@ -143,7 +143,7 @@ describe('W-UI-5:注册入口', () => {
 
 describe('W-UI-9:Suggest 按界面语言', () => {
   it('mockApi.suggest 传 lang,落地页传当前语言', () => {
-    expect(read('../../core/api/mock-api.service.ts')).toContain('lang');
+    expect(read('../../core/api/assessment-api.service.ts')).toContain('lang');
     expect(read('../mock/mock.component.ts')).toContain('this.i18n.lang()');
   });
 });

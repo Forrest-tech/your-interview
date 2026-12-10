@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { ApiClient } from './api-client';
 import { KnowledgeDuplicateGroup, KnowledgeItem, KnowledgeSourceCompany, KnowledgeStats, KnowledgeTopic, Paged } from '../models/api.models';
 
@@ -74,8 +74,55 @@ export class KnowledgeApiService {
     return this.api.delete<T>(`${KnowledgeApiService.BASE}/topics/${encodeURIComponent(name)}`);
   }
 
-  importCandidates(body: unknown): Observable<unknown> {
-    return this.api.post(`${KnowledgeApiService.BASE}/import-candidates`, body);
+  /** 导入契约与后端 InterviewCandidateRow 对齐:title/topic 必填,答案进 betterAnswer。 */
+  importCandidates(body: {
+    entryId?: string;
+    company?: string;
+    date?: string;
+    roundNo?: number;
+    roundStage?: string;
+    applicationId?: string;
+    items: {
+      question: string; answer?: string; category: string;
+      difficulty?: number; importance?: number; clientKey?: string;
+    }[];
+  }): Observable<{ created: number; skipped: number; total: number; ids: string[] }> {
+    return this.api.post(`${KnowledgeApiService.BASE}/import-candidates`, {
+      entryId: body.entryId ?? null,
+      company: body.company ?? null,
+      date: body.date ?? null,
+      roundNo: body.roundNo ?? null,
+      roundStage: body.roundStage ?? null,
+      applicationId: body.applicationId ?? null,
+      items: body.items.map(i => ({
+        title: i.question.slice(0, 80),
+        topic: i.category,
+        question: i.question,
+        difficulty: i.difficulty ?? 3,
+        importance: i.importance ?? 3,
+        betterAnswer: i.answer ?? null,
+        clientKey: i.clientKey ?? null
+      }))
+    });
+  }
+
+  /** 按来源条目过滤的知识点列表(Playbook 机经面板用);分页信封取 items。 */
+  listForEntry(entryId?: string): Observable<KnowledgeItem[]> {
+    const params: Record<string, unknown> = { pageSize: 100 };
+    if (entryId) params['entryId'] = entryId;
+    return this.api.get<Paged<KnowledgeItem>>(KnowledgeApiService.BASE, params)
+      .pipe(map(r => r.items ?? []));
+  }
+
+  /** 后端是两个端点:/answer 只写 myAnswer,/better-answer 只写 betterAnswer。 */
+  updateAnswer(id: string, body: {
+    answer?: string; betterAnswer?: string;
+  }): Observable<unknown> {
+    if (body.betterAnswer !== undefined) {
+      return this.api.put(`${KnowledgeApiService.BASE}/${id}/better-answer`,
+        { betterAnswer: body.betterAnswer });
+    }
+    return this.api.put(`${KnowledgeApiService.BASE}/${id}/answer`, { myAnswer: body.answer ?? null });
   }
 
   getStats(): Observable<KnowledgeStats> {

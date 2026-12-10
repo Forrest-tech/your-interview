@@ -242,6 +242,10 @@ export interface Communication {
   contactEmail?: string | null;
   /** 发生时间(ISO 字符串)。 */
   occurredAt: string;
+  /** Playbook 处理元数据(提取安排等)的 JSON 串;Tracker 视图不读。 */
+  metaJson?: string | null;
+  /** Playbook 处理状态(Done / Ignored / ...);Tracker 视图不读。 */
+  handlingStatus?: string | null;
   createdAt: string;
   updatedAt?: string | null;
   /** 票101:读时 xmin。 */
@@ -712,63 +716,6 @@ export interface KnowledgeStats {
   masteryRate: number;
   byMastery: MasteryCount[];
   byTopic: KnowledgeTopic[];
-}
-
-// ============================ AI 实战模拟(Assessment) ============================
-
-export interface MockSession {
-  id: string;
-  title: string;
-  mode: string;
-  topic?: string;
-  difficulty?: number;
-  status: 'InProgress' | 'Completed' | 'Abandoned';
-  questionCount: number;
-  answeredCount: number;
-  scoredCount: number;
-  overallScore?: number;
-  pronunciationScore?: number;
-  fluencyScore?: number;
-  structureScore?: number;
-  technicalDepthScore?: number;
-  relevanceScore?: number;
-  sentenceIntegrityScore?: number;
-  summary?: string;
-  startedAt: string;
-  completedAt?: string;
-  /** 票113:列表项读时 xmin(票111 只在详情回传);列表删会话时 If-Match 回传,过期后端 409。 */
-  version?: number;
-}
-
-export interface MockQuestion {
-  id: string;
-  sequence: number;
-  questionText: string;
-  expectedPointsJson?: string;
-  myAnswerText?: string;
-  answeredAt?: string;
-  isScored?: boolean;
-  overallScore?: number;
-  pronunciationScore?: number;
-  fluencyScore?: number;
-  structureScore?: number;
-  technicalDepthScore?: number;
-  relevanceScore?: number;
-  sentenceIntegrityScore?: number;
-  feedback?: string;
-  issues?: DimensionIssue[];
-}
-
-export interface DimensionIssue {
-  dimension: string;
-  issue: string;
-  suggestion?: string;
-  severity?: number;
-}
-
-export interface MockSessionDetail extends MockSession {
-  questions?: MockQuestion[];
-  issues?: DimensionIssue[];
 }
 
 // ============================ 数据分析(Analytics) ============================

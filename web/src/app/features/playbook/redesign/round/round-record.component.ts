@@ -11,7 +11,7 @@ import {
 } from '../../../../core/models/api.models';
 import { QaZoomService } from '../../../../core/qa-zoom/qa-zoom.service';
 import { TtsPlayerService } from '../../../../core/tts/tts-player.service';
-import { PlaybookV2Api } from '../playbook-v2.api';
+import { InterviewsApiService } from '../../../../core/api/interviews-api.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { isAudioAsset, makeV2Fmt, makeV2T } from '../v2.helpers';
 import {
@@ -291,7 +291,7 @@ export class RoundRecordComponent {
   readonly round = input.required<InterviewRound>();
   @Output() readonly changed = new EventEmitter<void>();
 
-  private readonly api = inject(PlaybookV2Api);
+  private readonly interviewsApi = inject(InterviewsApiService);
   private readonly snack = inject(MatSnackBar);
   private readonly i18n = inject(I18nService);
   private readonly destroyRef = inject(DestroyRef);
@@ -412,7 +412,7 @@ export class RoundRecordComponent {
         return;
       }
       this.pollInFlight = true;
-      void this.api.getTranscript(entryId, audioId).toPromise()
+      void this.interviewsApi.getTranscript(entryId, audioId).toPromise()
         .then(t => {
           if (this.destroyed || this.round().id !== roundId) return;
           const segs = safeJson<TranscriptSegment[]>(t?.segmentsJson ?? null);
@@ -439,7 +439,7 @@ export class RoundRecordComponent {
     const all: TranscriptSegment[] = [];
     for (const a of candidates) {
       try {
-        const t = await this.api.getTranscript(this.entry().id, a.id).toPromise();
+        const t = await this.interviewsApi.getTranscript(this.entry().id, a.id).toPromise();
         const segs = safeJson<TranscriptSegment[]>(t?.segmentsJson ?? null);
         if (segs?.length) all.push(...segs);
         else if (t?.transcriptText?.trim()) {
@@ -537,7 +537,7 @@ export class RoundRecordComponent {
         ? { ai: rv.stdTechnical?.ai ?? null, user: draft.technical }
         : rv.stdTechnical
     };
-    await this.api.setQuestionReview(this.entry().id, q.id, serializeQuestionReview(next), q.version ?? null).toPromise();
+    await this.interviewsApi.setQuestionReview(this.entry().id, q.id, serializeQuestionReview(next), q.version ?? null).toPromise();
     this.editingQ.set(null);
     this.snack.open(this.t('pb.v2.rec.savedYours'), this.t('common.close'), { duration: 2200 });
     this.changed.emit();
@@ -549,7 +549,7 @@ export class RoundRecordComponent {
     const next: QuestionReview = { ...rv };
     if (key === 'spoken') next.stdSpoken = { ai: rv.stdSpoken?.ai ?? null, user: null };
     else next.stdTechnical = { ai: rv.stdTechnical?.ai ?? null, user: null };
-    await this.api.setQuestionReview(this.entry().id, q.id, serializeQuestionReview(next), q.version ?? null).toPromise();
+    await this.interviewsApi.setQuestionReview(this.entry().id, q.id, serializeQuestionReview(next), q.version ?? null).toPromise();
     this.snack.open(this.t('pb.v2.rec.restoredAi'), this.t('common.close'), { duration: 2200 });
     this.changed.emit();
   }
@@ -559,9 +559,9 @@ export class RoundRecordComponent {
     this.notice.set(null);
     try {
       if (!this.questions().length && this.segments().length) {
-        await this.api.extractQuestions(this.entry().id, this.round().id).toPromise();
+        await this.interviewsApi.extractQuestions(this.entry().id, this.round().id).toPromise();
       }
-      await this.api.generateRoundReview(this.entry().id, this.round().id).toPromise();
+      await this.interviewsApi.generateRoundReview(this.entry().id, this.round().id).toPromise();
       this.snack.open(this.t('pb.v2.rec.reviewGenerated'), this.t('common.close'), { duration: 2500 });
       this.changed.emit();
     } catch (e) {
@@ -576,7 +576,7 @@ export class RoundRecordComponent {
     if (this.destroyed) return;
     this.busy.set(true);
     try {
-      const r = await this.api.extractQuestions(this.entry().id, this.round().id).toPromise();
+      const r = await this.interviewsApi.extractQuestions(this.entry().id, this.round().id).toPromise();
       // 票195：await 之后、写信号与 changed.emit() 之前查销毁旗，已销毁则整批丢弃。
       if (this.destroyed) return;
       this.notice.set(r && r.created > 0
@@ -598,7 +598,7 @@ export class RoundRecordComponent {
     if (!a) return;
     this.busy.set(true);
     try {
-      await this.api.startTranscription(this.entry().id, a.id).toPromise();
+      await this.interviewsApi.startTranscription(this.entry().id, a.id).toPromise();
       this.notice.set(this.t('pb.v2.rec.transcribeSubmitted'));
       // 票221：服务端转写是异步 STT，完成后页面内无感知是 191 遗留③——成功后开始轮询
       // 录音资产转写稿，出现即停并刷新段落显示；超时停并保留本提示（用户可重载或切轮，与今日一致）。
@@ -616,7 +616,7 @@ export class RoundRecordComponent {
     if (!from || !to || from === to) return;
     this.busy.set(true);
     try {
-      await this.api.renameSpeaker(this.entry().id, this.round().id, from, to).toPromise();
+      await this.interviewsApi.renameSpeaker(this.entry().id, this.round().id, from, to).toPromise();
       this.renameTo.set('');
       this.snack.open(this.fmt('pb.v2.rec.renamed', { from, to }), this.t('common.close'), { duration: 2500 });
       this.changed.emit();
@@ -632,7 +632,7 @@ export class RoundRecordComponent {
   ensureAudio(): void {
     const a = this.audioAsset();
     if (!a || this.audioUrl()) return;
-    this.api.audioBlob(this.entry().id, a.id).subscribe({
+    this.interviewsApi.audioBlob(this.entry().id, a.id).subscribe({
       next: blob => this.audioUrl.set(URL.createObjectURL(blob)),
       error: () => this.notice.set(this.t('pb.v2.rec.audioLoadFailed'))
     });

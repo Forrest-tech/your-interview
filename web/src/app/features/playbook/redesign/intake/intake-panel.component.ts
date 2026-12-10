@@ -10,8 +10,9 @@ import {
   InterviewDetail, InterviewRound
 } from '../../../../core/models/api.models';
 import { isValidCalendarDate, normalizeEmailDate, parsePastedEmail } from '../../components/brief/brief.helpers';
-import { PlaybookV2Api } from '../playbook-v2.api';
-import { PracticeApi } from '../../../../core/api/practice-api.service';
+import { InterviewsApiService } from '../../../../core/api/interviews-api.service';
+import { JobsApiService } from '../../../../core/api/jobs-api.service';
+import { PracticeApiService } from '../../../../core/api/practice-api.service';
 import { OcrApiService } from '../../../../core/api/ocr-api.service';
 import { AssetMeta, TranscriptSegment } from '../v2.models';
 import { I18nService } from '../../../../core/i18n/i18n.service';
@@ -439,8 +440,9 @@ export class IntakePanelComponent {
   /** 票159「保存并生成备考报告」：资产已保存，父级据此跳转到该轮 Prep 页并触发一次生成。 */
   @Output() readonly prepGenerate = new EventEmitter<{ roundId: string }>();
 
-  private readonly api = inject(PlaybookV2Api);
-  private readonly aiApi = inject(PracticeApi);
+  private readonly interviewsApi = inject(InterviewsApiService);
+  private readonly jobsApi = inject(JobsApiService);
+  private readonly aiApi = inject(PracticeApiService);
   private readonly ocrApi = inject(OcrApiService);
   private readonly snack = inject(MatSnackBar);
   private readonly i18n = inject(I18nService);
@@ -1128,7 +1130,7 @@ export class IntakePanelComponent {
       const t = this.target();
       if (t.kind === 'round') roundId = t.roundId;
       if (t.kind === 'new') {
-        const created = await this.api.addRound(entry.id, {
+        const created = await this.interviewsApi.addRound(entry.id, {
           stage: this.nrStage().trim() || guessStage(this.category(), entry),
           scheduledDate: this.nrDate() || null,
           scheduledTime: this.nrTime() || null,
@@ -1146,10 +1148,10 @@ export class IntakePanelComponent {
         const audioPhase = roundId
           ? derivePhase(false, this.fDate() || todayStr(), this.roundDateOf(roundId, t)) : '';
         for (const s of this.shots()) {
-          await this.api.uploadFile(entry.id, s.file,
+          await this.interviewsApi.uploadFile(entry.id, s.file,
             { roundId: roundId ?? '', phase: audioPhase }).toPromise();
         }
-        await this.api.uploadFile(entry.id, this.audioFile()!,
+        await this.interviewsApi.uploadFile(entry.id, this.audioFile()!,
           { roundId: roundId ?? '', phase: audioPhase }).toPromise();
         this.finishSave();
         return;
@@ -1178,7 +1180,7 @@ export class IntakePanelComponent {
       // 多张全传,第一张的 id 记进 meta.screenshotAssetId 作主截图)
       let shotId: string | undefined;
       for (const s of this.shots()) {
-        const up = await this.api.uploadFile(entry.id, s.file,
+        const up = await this.interviewsApi.uploadFile(entry.id, s.file,
           { roundId: roundId ?? '', phase: matPhase ?? '' }).toPromise();
         if (shotId === undefined) shotId = up?.id;
       }
@@ -1194,7 +1196,7 @@ export class IntakePanelComponent {
         : this.type() === 'transcript' ? 'Transcript' : 'Notes';
       const fileName = this.autoFileName(raw);
       const segs = this.type() === 'transcript' ? this.segments() : [];
-      const attached = await this.api.attachAsset(entry.id, {
+      const attached = await this.interviewsApi.attachAsset(entry.id, {
         kind,
         fileName,
         transcriptText: raw,
@@ -1207,7 +1209,7 @@ export class IntakePanelComponent {
 
       // 沟通目标且条目关联了投递:同源镜像到 Jobs 沟通时间线(Tracker 同表)。
       if (!roundId && entry.jobApplicationId) {
-        const comm = await this.api.createCommunication(entry.jobApplicationId, {
+        const comm = await this.jobsApi.createCommunication(entry.jobApplicationId, {
           type: this.type() === 'email' ? 'Email' : this.type() === 'transcript' ? 'Call' : 'Note',
           subject: this.type() === 'email' ? (this.fSubject() || null) : fileName,
           content: raw,
@@ -1217,7 +1219,7 @@ export class IntakePanelComponent {
           handlingStatus: meta.arrangement ? 'Pending' : null
         }).toPromise();
         if (comm?.id) {
-          await this.api.updateAssetMeta(entry.id, assetId,
+          await this.interviewsApi.updateAssetMeta(entry.id, assetId,
             { ...meta, communicationId: comm.id }).toPromise().catch(() => undefined);
         }
       }
@@ -1245,12 +1247,12 @@ export class IntakePanelComponent {
       let shotId: string | undefined;
       const shot = this.shots()[card.shotIndex];
       if (shot) {
-        const up = await this.api.uploadFile(entry.id, shot.file,
+        const up = await this.interviewsApi.uploadFile(entry.id, shot.file,
           { roundId: roundId ?? '', phase: phase ?? '' }).toPromise();
         shotId = up?.id;
       }
       const meta = this.buildCardMeta(card, shotId);
-      const attached = await this.api.attachAsset(entry.id, {
+      const attached = await this.interviewsApi.attachAsset(entry.id, {
         kind: 'Text',
         fileName: trimSummary(card.subject) || trimSummary(card.from) || this.t('pb.v2.i.typeEmail'),
         transcriptText: card.body,
@@ -1261,7 +1263,7 @@ export class IntakePanelComponent {
       }).toPromise();
       const assetId = attached!.id;
       if (!roundId && entry.jobApplicationId) {
-        const comm = await this.api.createCommunication(entry.jobApplicationId, {
+        const comm = await this.jobsApi.createCommunication(entry.jobApplicationId, {
           type: 'Email',
           subject: card.subject || null,
           content: card.body,
@@ -1271,7 +1273,7 @@ export class IntakePanelComponent {
           handlingStatus: meta.arrangement ? 'Pending' : null
         }).toPromise();
         if (comm?.id) {
-          await this.api.updateAssetMeta(entry.id, assetId,
+          await this.interviewsApi.updateAssetMeta(entry.id, assetId,
             { ...meta, communicationId: comm.id }).toPromise().catch(() => undefined);
         }
       }
@@ -1329,7 +1331,7 @@ export class IntakePanelComponent {
     let roundId: string | null = null;
     if (t.kind === 'round') roundId = t.roundId;
     if (t.kind === 'new') {
-      const created = await this.api.addRound(entry.id, {
+      const created = await this.interviewsApi.addRound(entry.id, {
         stage: this.nrStage().trim() || guessStage(this.category(), entry),
         scheduledDate: this.nrDate() || null,
         scheduledTime: this.nrTime() || null,
@@ -1341,7 +1343,7 @@ export class IntakePanelComponent {
     if (!roundId) return;
     const phase = derivePhase(false, todayStr(), this.roundDateOf(roundId, t));
     const meta: AssetMeta = { channel: 'note', date: todayStr(), purpose };
-    await this.api.attachAsset(entry.id, {
+    await this.interviewsApi.attachAsset(entry.id, {
       kind: 'Notes',
       fileName: firstLineSummary(raw)
         || this.t(purpose === PREP_INPUT_EXPERIENCES ? 'pb.v2.i.typeExperiences' : 'pb.v2.i.typeResumePoints'),
@@ -1353,7 +1355,7 @@ export class IntakePanelComponent {
     }).toPromise();
     const oldId = this.editingAssetId();
     if (oldId) {
-      await this.api.deleteAsset(entry.id, oldId).toPromise().catch(() => {
+      await this.interviewsApi.deleteAsset(entry.id, oldId).toPromise().catch(() => {
         this.snack.open(this.t('pb.v2.i.prepOldKept'), this.t('common.close'), { duration: 4000 });
       });
     }

@@ -1,7 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, catchError, map, of, switchMap, tap } from 'rxjs';
 
-import { TrackerApi, ApplicationQuestionDto } from './tracker-api.service';
+import { ApplicationQuestionDto, JobsApiService } from './jobs-api.service';
 import { AuthService } from '../auth/auth.service';
 import {
   EnsureState, mergeFavoriteIds, parseStringArray, shouldAttemptImport, shouldEnsureLoad,
@@ -31,7 +31,7 @@ import {
  */
 @Injectable({ providedIn: 'root' })
 export class TrackerPreferencesService {
-  private readonly trackerApi = inject(TrackerApi);
+  private readonly jobsApi = inject(JobsApiService);
   private readonly auth = inject(AuthService);
 
   private static readonly FAV_KEY = 'yi-tracker-favorites';
@@ -61,7 +61,7 @@ export class TrackerPreferencesService {
     this.favoritesState = 'loading';
     let complete = true;
 
-    this.trackerApi.listFavorites().pipe(
+    this.jobsApi.listFavorites().pipe(
       switchMap((rows) => {
         const serverIds = rows.map((r) => r.applicationId);
         const local = this.readLocalFavorites();
@@ -69,9 +69,9 @@ export class TrackerPreferencesService {
           this.isImported(TrackerPreferencesService.FAV_IMPORTED_KEY), local.length)) {
           return of(serverIds);
         }
-        return this.trackerApi.importFavorites(local).pipe(
+        return this.jobsApi.importFavorites(local).pipe(
           tap(() => this.markImported(TrackerPreferencesService.FAV_IMPORTED_KEY)),
-          switchMap(() => this.trackerApi.listFavorites()),
+          switchMap(() => this.jobsApi.listFavorites()),
           map((rows2) => rows2.map((r) => r.applicationId)),
           // 导入失败:不打标、不闩锁(下次加载重试),本次展示先用「后端 ∪ 本地」不丢数据
           catchError(() => {
@@ -104,8 +104,8 @@ export class TrackerPreferencesService {
     this.favorites.set(next);
 
     const req = adding
-      ? this.trackerApi.addFavorite(id)
-      : this.trackerApi.removeFavorite(id);
+      ? this.jobsApi.addFavorite(id)
+      : this.jobsApi.removeFavorite(id);
     req.subscribe({
       error: () => {
         const back = new Set(this.favorites());
@@ -125,22 +125,22 @@ export class TrackerPreferencesService {
     const local = this.readLocalQuestions(applicationId);
     // 票82:未登录不尝试导入(本方法无闩锁,失败本就下次打开重试,口径不变)
     if (!shouldAttemptImport(this.auth.user() !== null, this.isImported(importedKey), local.length)) {
-      return this.trackerApi.listQuestions(applicationId);
+      return this.jobsApi.listQuestions(applicationId);
     }
-    return this.trackerApi.importQuestions(applicationId, local).pipe(
+    return this.jobsApi.importQuestions(applicationId, local).pipe(
       tap(() => this.markImported(importedKey)),
-      switchMap(() => this.trackerApi.listQuestions(applicationId)),
+      switchMap(() => this.jobsApi.listQuestions(applicationId)),
       // 导入失败:不打标(下次打开重试),本次仍读后端已有的部分
-      catchError(() => this.trackerApi.listQuestions(applicationId))
+      catchError(() => this.jobsApi.listQuestions(applicationId))
     );
   }
 
   addQuestion(applicationId: string, text: string): Observable<{ id: string }> {
-    return this.trackerApi.addQuestion(applicationId, text);
+    return this.jobsApi.addQuestion(applicationId, text);
   }
 
   deleteQuestion(applicationId: string, questionId: string): Observable<void> {
-    return this.trackerApi.deleteQuestion(applicationId, questionId);
+    return this.jobsApi.deleteQuestion(applicationId, questionId);
   }
 
   // ---------- localStorage 旧数据读取(仅导入用,展示永不读这里) ----------

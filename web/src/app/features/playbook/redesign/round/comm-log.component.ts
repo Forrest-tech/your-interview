@@ -7,7 +7,9 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { InterviewDetail, InterviewRound } from '../../../../core/models/api.models';
-import { PlaybookV2Api } from '../playbook-v2.api';
+import { InterviewsApiService } from '../../../../core/api/interviews-api.service';
+import { JobsApiService } from '../../../../core/api/jobs-api.service';
+import { commFromJobs, isPending } from '../comm-items.helpers';
 import { AssetMeta, CommItem } from '../v2.models';
 import { MaterialsListComponent } from './materials-list.component';
 import { I18nService } from '../../../../core/i18n/i18n.service';
@@ -162,7 +164,8 @@ export class CommLogComponent {
   @Output() readonly changed = new EventEmitter<void>();
   @Output() readonly pendingCount = new EventEmitter<number>();
 
-  private readonly api = inject(PlaybookV2Api);
+  private readonly interviewsApi = inject(InterviewsApiService);
+  private readonly jobsApi = inject(JobsApiService);
   private readonly snack = inject(MatSnackBar);
   private readonly i18n = inject(I18nService);
   readonly t = makeV2T(this.i18n);
@@ -233,7 +236,7 @@ export class CommLogComponent {
     return groups.map(({ key, subject, items }) => ({ key, subject, items }));
   });
   readonly pendingItems = computed(() =>
-    this.visibleJobsItems().filter(c => PlaybookV2Api.isPending(c)));
+    this.visibleJobsItems().filter(c => isPending(c)));
 
   constructor() {
     effect(() => {
@@ -252,14 +255,14 @@ export class CommLogComponent {
     });
   }
 
-  isPending(c: CommItem): boolean { return PlaybookV2Api.isPending(c); }
+  isPending(c: CommItem): boolean { return isPending(c); }
 
   async load(): Promise<void> {
     const appId = this.entry().jobApplicationId;
     if (!appId) { this.items.set([]); return; }
     try {
-      const rows = await this.api.listCommunications(appId).toPromise();
-      this.items.set((rows ?? []).map(r => PlaybookV2Api.commFromJobs(r)));
+      const rows = await this.jobsApi.listCommunications(appId).toPromise();
+      this.items.set((rows ?? []).map(r => commFromJobs(r)));
     } catch { this.items.set([]); }
   }
 
@@ -302,12 +305,12 @@ export class CommLogComponent {
 
   private async persistMeta(c: CommItem, meta: AssetMeta, status?: string): Promise<void> {
     const appId = this.entry().jobApplicationId!;
-    await this.api.setCommunicationMeta(appId, c.id, {
+    await this.jobsApi.setCommunicationMeta(appId, c.id, {
       metaJson: JSON.stringify(meta),
       handlingStatus: status ?? c.handlingStatus ?? null
     }).toPromise();
     if (c.meta.assetId) {
-      await this.api.updateAssetMeta(this.entry().id, c.meta.assetId, meta)
+      await this.interviewsApi.updateAssetMeta(this.entry().id, c.meta.assetId, meta)
         .toPromise().catch(() => undefined);
     }
   }
@@ -327,7 +330,7 @@ export class CommLogComponent {
     const arr = c.meta.arrangement;
     if (!arr) return;
     try {
-      const created = await this.api.addRound(this.entry().id, {
+      const created = await this.interviewsApi.addRound(this.entry().id, {
         stage: arr.stage || 'Interview',
         scheduledDate: arr.date ?? null,
         scheduledTime: arr.time ?? null,
@@ -351,7 +354,7 @@ export class CommLogComponent {
     if (!arr) return;
     try {
       const round = this.rounds().find(r => r.id === roundId);
-      await this.api.updateRound(this.entry().id, roundId, {
+      await this.interviewsApi.updateRound(this.entry().id, roundId, {
         stage: round?.stage ?? arr.stage ?? 'Interview',
         scheduledDate: arr.date ?? round?.scheduledDate ?? null,
         scheduledTime: arr.time ?? round?.scheduledTime ?? null,
@@ -388,12 +391,12 @@ export class CommLogComponent {
   /** 把沟通内容落到轮次材料:已有镜像材料则改归属;没有则新建一份文本材料。 */
   private async moveContentIntoRound(c: CommItem, roundId: string): Promise<void> {
     if (c.meta.assetId) {
-      await this.api.reassignAsset(this.entry().id, c.meta.assetId, roundId).toPromise();
+      await this.interviewsApi.reassignAsset(this.entry().id, c.meta.assetId, roundId).toPromise();
       return;
     }
     // phase 落值与展示推导同一规则:沟通发生日 vs 目标轮次日期(不再写死 Pre)。
     const targetRound = (this.entry().rounds ?? []).find(r => r.id === roundId);
-    const attached = await this.api.attachAsset(this.entry().id, {
+    const attached = await this.interviewsApi.attachAsset(this.entry().id, {
       kind: c.type === 'Email' ? 'Text' : 'Notes',
       fileName: c.subject || this.typeLabel(c.type),
       transcriptText: c.content,
@@ -409,7 +412,7 @@ export class CommLogComponent {
   async remove(c: CommItem): Promise<void> {
     try {
       const appId = this.entry().jobApplicationId!;
-      await this.api.deleteCommunication(appId, c.id).toPromise();
+      await this.jobsApi.deleteCommunication(appId, c.id).toPromise();
       this.snack.open(this.t('pb.v2.m.deleted'), this.t('common.close'), { duration: 2000 });
       await this.load();
       this.changed.emit();

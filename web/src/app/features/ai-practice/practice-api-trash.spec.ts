@@ -4,7 +4,7 @@
  * 基建口径(先说清,防误读):本仓 Jest = node 环境 + @angular/* 替身
  * (见 jest.config.cjs 头注与 test/jest-stub.ts),无 TestBed / DOM 渲染。
  * 票124 的等价构造:
- *   · F1 —— 测**真实** PracticeApi 源文件(jest.config 的 moduleNameMapper
+ *   · F1 —— 测**真实** PracticeApiService 源文件(jest.config 的 moduleNameMapper
  *     已把 practice-api.service 的替身**收窄到 intake-panel 一处**),
  *     其 inject(HttpClient) 经 stub 的 setInjectProvider 钩子拿到假 HttpClient,
  *     逐字断言请求 URL / HTTP 方法 / 树摘要采纳 / 错误原样上抛。
@@ -22,7 +22,7 @@ import { describe, expect, it, beforeAll, beforeEach, afterEach } from '@jest/gl
 import { firstValueFrom, of, throwError } from 'rxjs';
 import * as ngCore from '@angular/core';
 import { setInjectProvider } from '../../../../test/jest-stub';
-import { DeletedMaterialDto, MaterialNodeDto, PracticeApi } from '../../core/api/practice-api.service';
+import { DeletedMaterialDto, MaterialNodeDto, PracticeApiService } from '../../core/api/practice-api.service';
 import {
   trashBadgeLabel, trashItemView, shouldShowRestoreAll,
   shouldShowTrashEmpty, shouldShowTrashError
@@ -76,7 +76,7 @@ afterEach(() => {
 });
 
 // ============================================================
-// F1 —— PracticeApi 三方法:URL/方法逐字、treeVersion 采纳、错误原样上抛
+// F1 —— PracticeApiService 三方法:URL/方法逐字、treeVersion 采纳、错误原样上抛
 // ============================================================
 
 const TREE_NODES: MaterialNodeDto[] = [{
@@ -84,7 +84,7 @@ const TREE_NODES: MaterialNodeDto[] = [{
   content: null, markColor: null, categoryId: null, children: []
 }];
 
-describe('F1(PracticeApi 回收站三方法:URL/方法逐字 + treeVersion 采纳 + 错误原样上抛)', () => {
+describe('F1(PracticeApiService 回收站三方法:URL/方法逐字 + treeVersion 采纳 + 错误原样上抛)', () => {
   it('getMaterialTrash → GET /api/assessment/materials/trash,裸数组原样返回', async () => {
     const list: DeletedMaterialDto[] = [{
       id: 'd1', name: 'x', folder: false, parentId: null, path: null,
@@ -94,7 +94,7 @@ describe('F1(PracticeApi 回收站三方法:URL/方法逐字 + treeVersion 采�
     }];
     const calls = installFakeHttp(() => of(list));
 
-    const api = new PracticeApi();
+    const api = new PracticeApiService();
     const out = await firstValueFrom(api.getMaterialTrash());
 
     expect(calls).toHaveLength(1);
@@ -105,19 +105,19 @@ describe('F1(PracticeApi 回收站三方法:URL/方法逐字 + treeVersion 采�
 
   it('restoreMaterial(id) → POST /api/assessment/materials/{id}/restore,无 body', async () => {
     const calls = installFakeHttp(() => of({ restored: 3, treeVersion: 'v-1', nodes: TREE_NODES }));
-    const api = new PracticeApi();
+    const api = new PracticeApiService();
     await firstValueFrom(api.restoreMaterial('abc-123'));
 
     expect(calls).toHaveLength(1);
     expect(calls[0].method).toBe('POST');
     expect(calls[0].url).toBe('/api/assessment/materials/abc-123/restore');
-    // 无 body:传 {} (与 PracticeApi 其余 POST 端点同口径)。
+    // 无 body:传 {} (与 PracticeApiService 其余 POST 端点同口径)。
     expect(calls[0].body).toEqual({});
   });
 
   it('restoreAllMaterials() → POST /api/assessment/materials/trash/restore-all', async () => {
     const calls = installFakeHttp(() => of({ restored: 9, treeVersion: 'v-2', nodes: TREE_NODES }));
-    const api = new PracticeApi();
+    const api = new PracticeApiService();
     await firstValueFrom(api.restoreAllMaterials());
 
     expect(calls).toHaveLength(1);
@@ -130,7 +130,7 @@ describe('F1(PracticeApi 回收站三方法:URL/方法逐字 + treeVersion 采�
       if (r.method === 'POST') return of({ restored: 1, treeVersion: 'v-after-restore', nodes: TREE_NODES });
       return of({ saved: 1, treeVersion: 'v-after-restore' });
     });
-    const api = new PracticeApi();
+    const api = new PracticeApiService();
 
     const r = await firstValueFrom(api.restoreMaterial('m1'));
     expect(r.treeVersion).toBe('v-after-restore');
@@ -145,7 +145,7 @@ describe('F1(PracticeApi 回收站三方法:URL/方法逐字 + treeVersion 采�
 
   it('恢复响应缺 nodes 时以空数组兜底(不把 undefined 泄给调用方)', async () => {
     installFakeHttp(() => of({ restored: 0, treeVersion: 'v-x' } as never));
-    const api = new PracticeApi();
+    const api = new PracticeApiService();
     const r = await firstValueFrom(api.restoreAllMaterials());
     expect(r.nodes).toEqual([]);
     expect(r.restored).toBe(0);
@@ -156,7 +156,7 @@ describe('F1(PracticeApi 回收站三方法:URL/方法逐字 + treeVersion 采�
     const boom = new Error('backend down');
     installFakeHttp(() => throwError(() => boom));
 
-    const api = new PracticeApi();
+    const api = new PracticeApiService();
     await expect(firstValueFrom(api.getMaterialTrash())).rejects.toBe(boom);
     await expect(firstValueFrom(api.restoreMaterial('m1'))).rejects.toBe(boom);
     await expect(firstValueFrom(api.restoreAllMaterials())).rejects.toBe(boom);
@@ -363,7 +363,7 @@ describe('F6(契约 C3:恢复成功后待保存状态复位)', () => {
     expect(body).toContain('this.treeDeletedSinceSave = false;');
   });
 
-  it('契约 C1:PracticeApi 的恢复方法在 service 层即采纳树包(adoptTreePackage)', () => {
+  it('契约 C1:PracticeApiService 的恢复方法在 service 层即采纳树包(adoptTreePackage)', () => {
     const src = readFileSync(join(__dirname, '../../core/api/practice-api.service.ts'), 'utf8');
     expect(src).toContain('private adoptTreePackage');
     // 两个恢复方法都走 adoptTreePackage —— 只回计数不许出现。

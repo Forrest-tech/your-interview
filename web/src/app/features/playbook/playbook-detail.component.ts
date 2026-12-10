@@ -17,7 +17,7 @@ import {
 } from '../../core/models/api.models';
 import { computeMatch, MatchResult } from '../../core/match/resume-match';
 import { PdfContentViewerComponent } from '../../shared/pdf-viewer/pdf-content-viewer.component';
-import { PlaybookV2Api } from './redesign/playbook-v2.api';
+import { commFromJobs, isPending } from './redesign/comm-items.helpers';
 import { RoundReview, safeJson } from './redesign/v2.models';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { IntakeType } from './redesign/intake/intake-panel.component';
@@ -68,7 +68,6 @@ export class PlaybookDetailComponent implements OnDestroy {
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly interviewsApi = inject(InterviewsApiService);
   private readonly jobsApi = inject(JobsApiService);
-  private readonly v2 = inject(PlaybookV2Api);
   private readonly snack = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
   readonly i18n = inject(I18nService);
@@ -631,10 +630,10 @@ export class PlaybookDetailComponent implements OnDestroy {
 
   private async refreshPendingComm(appId: string): Promise<void> {
     try {
-      const rows = await this.v2.listCommunications(appId).toPromise();
-      const items = (rows ?? []).map(r => PlaybookV2Api.commFromJobs(r));
+      const rows = await this.jobsApi.listCommunications(appId).toPromise();
+      const items = (rows ?? []).map(r => commFromJobs(r));
       this.pendingComm.set(items.filter(c =>
-        !c.meta.movedToRoundId && PlaybookV2Api.isPending(c)).length);
+        !c.meta.movedToRoundId && isPending(c)).length);
     } catch { /* 红点统计失败不阻塞页面 */ }
   }
 
@@ -705,12 +704,12 @@ export class PlaybookDetailComponent implements OnDestroy {
     const res = latestPrepInputAsset(entry.assets ?? [], ev.roundId, PREP_INPUT_RESUME);
     try {
       const expText = exp
-        ? await this.v2.getTranscript(entry.id, exp.id).toPromise().then(t => t?.transcriptText ?? '').catch(() => '')
+        ? await this.interviewsApi.getTranscript(entry.id, exp.id).toPromise().then(t => t?.transcriptText ?? '').catch(() => '')
         : '';
       const resText = res
-        ? await this.v2.getTranscript(entry.id, res.id).toPromise().then(t => t?.transcriptText ?? '').catch(() => '')
+        ? await this.interviewsApi.getTranscript(entry.id, res.id).toPromise().then(t => t?.transcriptText ?? '').catch(() => '')
         : '';
-      await this.v2.generatePrepReport(entry.id, ev.roundId, {
+      await this.interviewsApi.generatePrepReport(entry.id, ev.roundId, {
         jdText: entry.jdText ?? null,
         resumeText: resText.trim() || null,
         experiences: expText.trim() || null,

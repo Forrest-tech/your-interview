@@ -92,9 +92,12 @@ test.describe('S13 Playbook fills JD and resume in place', () => {
       await expect(stripCell(page, 0)).toContainText(marker);
 
       // Tracker 投递：同一份数据源（投递记录的 jdText，即 Playbook 与 Tracker 共用的字段）。
-      // 注意：Tracker 抽屉的「Job Description」卡片展示的是 jdSummary（解析摘要），
-      // 本切片不写 jdSummary，故不在抽屉里断言 JD 原文；见台账 Blocked/conflicts。
       expect(await getApplicationJd(request, auth.token, appId)).toContain(marker);
+
+      // Tracker 抽屉：「Job Description」卡片显示 jdSummary（粘贴后由 Tracker 同款重解析回写）。
+      await page.goto('/tracker');
+      await page.getByText(role).first().click();
+      await expect(page.getByText(marker).first()).toBeVisible();
     } finally {
       await deleteEntry(request, auth.token, entryId);
       await cleanupApplication(request, auth.token, appId, companyId);
@@ -207,6 +210,39 @@ test.describe('S13 Playbook fills JD and resume in place', () => {
       const app = (await r.json()) as { role?: string; companyId?: string };
       expect(app.role).toBe(role);
       companyId = app.companyId ?? null;
+    } finally {
+      await deleteEntry(request, auth.token, entryId);
+      await cleanupApplication(request, auth.token, appId, companyId);
+    }
+  });
+  test('paste tailored resume text (no PDF): the resume cell shows the pasted text as the effective resume', async ({ page, request }) => {
+    const ts = Date.now();
+    const auth: Auth = await apiLogin(request);
+    const company = `S13 Text Resume Co ${ts}`;
+    const role = `S13 Text Resume Role ${ts}`;
+    const marker = `S13-RESUME-TEXT-${ts}`;
+    const { companyId, appId } = await createApplication(request, auth.token, company, role);
+    const entryId = await createEntry(request, auth.token, { companyName: company, role });
+    try {
+      await linkEntry(request, auth.token, entryId, appId);
+
+      await seedAuth(page, auth);
+      await page.goto(`/playbook/${entryId}`);
+      await expect(page.getByTestId('info-strip')).toBeVisible();
+
+      await stripCell(page, 2).click();
+      await page.getByTestId('attach-resume').click();
+      await page.getByTestId('attach-paste-text').click();
+      await page.getByTestId('paste-resume-text').fill(`${marker} Senior engineer, C# and Angular.`);
+      await page.getByTestId('paste-resume-save').click();
+
+      await expect(stripCell(page, 2)).toContainText('tailored-resume.txt');
+      const r = await request.get(`${API}/api/jobs/applications/${appId}/resume`, {
+        headers: { Authorization: `Bearer ${auth.token}` },
+      });
+      const body = (await r.json()) as { kind?: string; textContent?: string | null };
+      expect(body.kind).toBe('tailored');
+      expect(body.textContent ?? '').toContain(marker);
     } finally {
       await deleteEntry(request, auth.token, entryId);
       await cleanupApplication(request, auth.token, appId, companyId);

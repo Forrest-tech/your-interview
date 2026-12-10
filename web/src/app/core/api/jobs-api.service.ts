@@ -153,6 +153,11 @@ export class JobsApiService {
     return this.api.postForm<T>(`${JobsApiService.BASE}/applications/${appId}/resume`, fd, ApiClient.ifMatch(version));
   }
 
+  /** S13:粘贴定制简历文本(无 PDF)→ 该投递的 tailored 简历。 */
+  saveApplicationResumeText<T = unknown>(appId: string, textContent: string): Observable<T> {
+    return this.api.post<T>(`${JobsApiService.BASE}/applications/${appId}/resume-text`, { textContent });
+  }
+
   deleteApplicationResume<T = unknown>(appId: string): Observable<T> {
     return this.api.delete<T>(`${JobsApiService.BASE}/applications/${appId}/resume`);
   }

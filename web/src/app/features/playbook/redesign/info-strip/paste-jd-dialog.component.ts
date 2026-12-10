@@ -7,6 +7,7 @@ import { JobsApiService } from '../../../../core/api/jobs-api.service';
 import { TrackerApi } from '../../../../core/api/tracker-api.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { makeV2T } from '../v2.helpers';
+import { catchError, of, switchMap } from 'rxjs';
 
 export interface PasteJdDialogData {
   /** 写入目标:Tracker 投递 id(Playbook 与 Tracker 同源,写一处两边都见)。 */
@@ -115,7 +116,21 @@ export class PasteJdDialogComponent {
     }
     this.saving.set(true);
     const src = this.url().trim();
-    this.jobsApi.saveApplicationJd(this.data.applicationId, { jdText: jd, jdSourceUrl: src || null }).subscribe({
+    const appId = this.data.applicationId;
+    // 1) 写全文(jdText,Playbook 与 Tracker 同一字段);2) 同 Tracker 重解析只回写 jdSummary,
+    //    使 Tracker 抽屉的「Job Description」卡片显示粘贴的 JD。第 2 步失败不影响第 1 步的保存。
+    this.jobsApi.saveApplicationJd(appId, { jdText: jd, jdSourceUrl: src || null }).pipe(
+      switchMap(() => this.trackerApi.parseJd(jd, false).pipe(
+        switchMap(p => p?.jdSummary
+          // 后端 UpdateApplicationBody 的 Role 为必填,故带上现有岗位名;其余未给出的字段保持原值。
+          ? this.jobsApi.getApplication(appId).pipe(
+              switchMap(app => this.jobsApi.updateApplication(appId, {
+                role: app.role, version: null, jdSummary: p.jdSummary
+              })))
+          : of(null)),
+        catchError(() => of(null))
+      ))
+    ).subscribe({
       next: () => {
         this.saving.set(false);
         this.snack.open(this.t('pb.v2.strip.jdSaved'), this.t('common.close'), { duration: 2500 });

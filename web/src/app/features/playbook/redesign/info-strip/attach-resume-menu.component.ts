@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatDialog } from '@angular/material/dialog';
+import { PasteResumeTextDialogComponent, PasteResumeTextDialogData, PasteResumeTextDialogResult } from './paste-resume-text-dialog.component';
 import { JobsApiService } from '../../../../core/api/jobs-api.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { extractPdfText } from '../../../../core/utils/pdf-text';
@@ -26,6 +28,9 @@ import { makeV2T } from '../v2.helpers';
       <button mat-menu-item type="button" data-testid="attach-upload" (click)="pick()">
         {{ t('pb.v2.strip.uploadTailored') }}
       </button>
+      <button mat-menu-item type="button" data-testid="attach-paste-text" (click)="pasteText()">
+        {{ t('pb.v2.strip.pasteResumeText') }}
+      </button>
       <button mat-menu-item type="button" data-testid="attach-master" [disabled]="!hasMaster()" (click)="useMaster()">
         {{ t('pb.v2.strip.useMaster') }}
       </button>
@@ -43,6 +48,7 @@ export class AttachResumeMenuComponent {
 
   private readonly jobsApi = inject(JobsApiService);
   private readonly snack = inject(MatSnackBar);
+  private readonly dialog = inject(MatDialog);
   private readonly i18n = inject(I18nService);
   readonly t = makeV2T(this.i18n);
   private readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('fileInput');
@@ -75,6 +81,19 @@ export class AttachResumeMenuComponent {
     } catch {
       this.snack.open(this.t('tracker.dResumeUploadFail'), this.t('common.close'), { duration: 3500 });
     }
+  }
+
+  /** S13:粘贴定制简历文本(无 PDF)→ 弹窗保存后通知宿主刷新简历格。 */
+  pasteText(): void {
+    const data: PasteResumeTextDialogData = { applicationId: this.applicationId() };
+    this.dialog.open(PasteResumeTextDialogComponent, {
+      data,
+      width: 'min(640px, calc(100vw - 16px))',
+      maxWidth: 'calc(100vw - 16px)',
+      maxHeight: '92vh',
+    }).afterClosed().subscribe((res?: PasteResumeTextDialogResult) => {
+      if (res?.saved) this.changed.emit();
+    });
   }
 
   useMaster(): void {

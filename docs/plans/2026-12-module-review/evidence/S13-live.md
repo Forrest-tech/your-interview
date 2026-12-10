@@ -90,3 +90,23 @@ s13live_rabbitdata
 ```
 
 The three named volumes are kept, as required. The web dev server on 4230 (started for this check) was stopped. Other processes (the real stack on 5200 and the yi-test stack on 5210) were not touched.
+
+## 5. Coordinator decisions (Option A and paste-text endpoint)
+
+- **Option A:** Paste JD saves `jdText`, then runs the Tracker parse (`parse-jd`) and writes `jdSummary` (with the current role, since the update body requires it). The Tracker drawer's "Job Description" card now shows the pasted text. Checked on the isolated stack: the summary is returned by `parse-jd`, and the E2E asserts the drawer shows the marker.
+- **Paste tailored text:** new `POST applications/{id}/resume-text` `{ textContent }`. Stored as the application's tailored resume row (`tailored-resume.txt`, text/plain); PDF upload unchanged.
+
+Final live run on the isolated stack (`s13live`, gateway 5230, web 4230): 5/5 passed, twice (8.9s and 9.7s):
+
+```
+  ✓ paste JD into an empty JD cell: strip and the Tracker application record hold the same text
+  ✓ attach a tailored PDF: the resume cell shows the file
+  ✓ unlinked entry: link it to an existing application through the picker
+  ✓ unlinked entry: create an application from the entry and link it
+  ✓ paste tailored resume text (no PDF): the resume cell shows the pasted text as the effective resume
+  5 passed
+```
+
+Backend on test DB 5434 (migrations applied with `ef database update`): Services.Jobs.Tests 545/545 (includes 6 new S13 tests), Services.Interviews.Tests 607/607. Jest 74/74 suites, 1244/1244; `ng build` OK; `tsc --noEmit` clean.
+
+Teardown: `docker compose -p s13live ... down` (no `-v`), `DOWN_EXIT=0`, no `s13live` containers left, volumes kept.

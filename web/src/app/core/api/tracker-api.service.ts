@@ -75,6 +75,19 @@ export interface ImportResultDto {
   total: number;
 }
 
+/** 票73 / S16:账号级 Tracker 偏好(停滞阈值、每周目标)。version = 读时 xmin,保存时回传。 */
+export interface TrackerPreferencesDto {
+  staleDays: number;
+  weeklyGoal: number;
+  version: number;
+}
+
+/** 票73 / S16:一次性本地导入的结果。 */
+export interface TrackerPreferencesImportResultDto {
+  weeklyGoalImported: boolean;
+  ghostingDismissalsImported: number;
+}
+
 /** 建档结果。 */
 export interface SmartAddResult {
   applicationId: string;
@@ -245,5 +258,33 @@ export class TrackerApi {
   importQuestions(applicationId: string, questions: string[]): Observable<ImportResultDto> {
     return this.api.post<ImportResultDto>(
       `${TrackerApi.BASE}/applications/${applicationId}/questions/import`, { questions });
+  }
+
+  // ---------- 票73 / S16:账号级偏好、停滞阈值、「不再提示」(按投递) ----------
+
+  getPreferences(): Observable<TrackerPreferencesDto> {
+    return this.api.get<TrackerPreferencesDto>(`${TrackerApi.BASE}/preferences`);
+  }
+
+  /** 整体保存(后端校验区间;version 回传用于乐观并发)。 */
+  putPreferences(body: { staleDays: number; weeklyGoal: number; version?: number }): Observable<TrackerPreferencesDto> {
+    return this.api.put<TrackerPreferencesDto>(`${TrackerApi.BASE}/preferences`, body);
+  }
+
+  /** 一次性导入 localStorage 旧数据:只填补缺失值,幂等。 */
+  importPreferences(body: { weeklyGoal?: number | null; ghostingDismissed: string[] }): Observable<TrackerPreferencesImportResultDto> {
+    return this.api.post<TrackerPreferencesImportResultDto>(`${TrackerApi.BASE}/preferences/import`, body);
+  }
+
+  listGhostingDismissals(): Observable<string[]> {
+    return this.api.get<string[]>(`${TrackerApi.BASE}/ghosting-dismissals`);
+  }
+
+  addGhostingDismissal(applicationId: string): Observable<void> {
+    return this.api.put<void>(`${TrackerApi.BASE}/ghosting-dismissals/${applicationId}`, {});
+  }
+
+  removeGhostingDismissal(applicationId: string): Observable<void> {
+    return this.api.delete<void>(`${TrackerApi.BASE}/ghosting-dismissals/${applicationId}`);
   }
 }

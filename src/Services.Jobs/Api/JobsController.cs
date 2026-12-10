@@ -144,9 +144,10 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
     public async Task<IResult> ListApplications([FromQuery] string? search, [FromQuery] string? status,
         [FromQuery] string? priority, [FromQuery] Guid? companyId, [FromQuery] string? sortBy = "updated",
         [FromQuery] int page = 1, [FromQuery] int pageSize = 50, [FromQuery] bool? archived = null,
+        [FromQuery] bool? stale = null,
         CancellationToken ct = default)
     {
-        var r = await sender.Send(new ListApplicationsQuery(Me, search, status, priority, companyId, sortBy, page, pageSize, archived), ct);
+        var r = await sender.Send(new ListApplicationsQuery(Me, search, status, priority, companyId, sortBy, page, pageSize, archived, stale), ct);
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
@@ -702,6 +703,23 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.NoContent() : r.ToProblemDetails();
     }
 
+    /// <summary>
+    /// S13:粘贴定制简历文本(无 PDF)。文本存为该投递的 tailored 简历(text/plain),
+    /// 有效简历与评分口径不变;PDF 上传端点不受影响。
+    /// </summary>
+    [HttpPost("applications/{applicationId:guid}/resume-text")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
+    public async Task<IResult> SaveTailoredResumeText(Guid applicationId,
+        [FromBody] TailoredResumeTextBody body, CancellationToken ct)
+    {
+        var r = await sender.Send(new SaveTailoredResumeTextCommand(Me, applicationId, body.TextContent ?? string.Empty), ct);
+        return r.IsSuccess
+            ? Microsoft.AspNetCore.Http.Results.Ok(new { fileName = r.Value.FileName, size = r.Value.Size })
+            : r.ToProblemDetails();
+    }
+
+    public sealed record TailoredResumeTextBody(string? TextContent);
+
     private static bool IsPdf(IFormFile file)
     {
         var name = file.FileName ?? string.Empty;
@@ -895,6 +913,62 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
+    // ---------- 票73 / S16:Tracker 账号偏好(停滞阈值、每周目标)与「不再提示」 ----------
+
+    /// <summary>当前账号的 Tracker 偏好;首读自动建默认行。</summary>
+    [HttpGet("preferences")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsRead)]
+    public async Task<IResult> GetTrackerPreferences(CancellationToken ct)
+    {
+        var r = await sender.Send(new GetTrackerPreferencesQuery(Me), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>整体保存停滞阈值与每周目标(校验区间见 PutTrackerPreferencesCommandValidator)。</summary>
+    [HttpPut("preferences")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
+    public async Task<IResult> PutTrackerPreferences([FromBody] TrackerPreferencesBody body, CancellationToken ct)
+    {
+        var r = await sender.Send(new PutTrackerPreferencesCommand(Me, body.StaleDays, body.WeeklyGoal, body.Version), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>一次性导入 localStorage 旧数据(只填补缺失值,幂等)。</summary>
+    [HttpPost("preferences/import")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
+    public async Task<IResult> ImportTrackerPreferences([FromBody] TrackerPreferencesImportBody body, CancellationToken ct)
+    {
+        var r = await sender.Send(new ImportTrackerPreferencesCommand(Me, body.WeeklyGoal, body.GhostingDismissed ?? []), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>幽灵横幅「不再提示」的投递 id 列表。</summary>
+    [HttpGet("ghosting-dismissals")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsRead)]
+    public async Task<IResult> ListGhostingDismissals(CancellationToken ct)
+    {
+        var r = await sender.Send(new ListGhostingDismissalsQuery(Me), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>对某条投递加「不再提示」(幂等)。</summary>
+    [HttpPut("ghosting-dismissals/{applicationId:guid}")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
+    public async Task<IResult> AddGhostingDismissal(Guid applicationId, CancellationToken ct)
+    {
+        var r = await sender.Send(new AddGhostingDismissalCommand(Me, applicationId), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.NoContent() : r.ToProblemDetails();
+    }
+
+    /// <summary>取消某条投递的「不再提示」(幂等)。</summary>
+    [HttpDelete("ghosting-dismissals/{applicationId:guid}")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
+    public async Task<IResult> RemoveGhostingDismissal(Guid applicationId, CancellationToken ct)
+    {
+        var r = await sender.Send(new RemoveGhostingDismissalCommand(Me, applicationId), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.NoContent() : r.ToProblemDetails();
+    }
+
     /// <summary>某条投递的自备问题(按 SortOrder 升序)。</summary>
     [HttpGet("applications/{id:guid}/questions")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsRead)]
@@ -941,6 +1015,8 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
     }
 
     public sealed record ImportFavoritesBody(Guid[]? ApplicationIds);
+    public sealed record TrackerPreferencesBody(int StaleDays, int WeeklyGoal, uint? Version = null);
+    public sealed record TrackerPreferencesImportBody(int? WeeklyGoal, Guid[]? GhostingDismissed);
     public sealed record ApplicationQuestionBody(string? Text);
     public sealed record ImportQuestionsBody(string[]? Questions);
 

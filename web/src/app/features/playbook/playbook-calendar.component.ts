@@ -11,18 +11,32 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { weekDayHeaders } from '../../core/i18n/localized-messages.helpers';
 import { dueBanners, dueReminderIdsForRound } from './redesign/round/reminders.helpers';
 import { UpcomingRound } from '../../core/models/api.models';
+import {
+  calendarDateKey,
+  calendarGridRange,
+  calendarMonthKey,
+  calendarOutcomeKey,
+  startOfCalendarMonth
+} from './playbook-calendar.helpers';
+
+/** 格内一条轮次:原始数据 + 结果标签键(无则不显示)。 */
+interface CalRound {
+  round: UpcomingRound;
+  outcomeKey: string | null;
+}
 
 interface CalDay {
   date: Date;
   inMonth: boolean;
   isToday: boolean;
-  rounds: UpcomingRound[];
+  isPast: boolean;
+  rounds: CalRound[];
 }
 
 /**
- * R08 日历月视图:全局 upcoming 轮次的日历网格。
- * 数据源 GET /api/interviews/rounds/upcoming?days=60(后端已存在,注释"日历视图用")。
- * 点击日期 chip → 跳条目详情 rounds tab。
+ * R08 日历月视图(S14 按月加载):
+ * 进入或翻到哪个月,就用范围端点取该月 42 格网格内的轮次(含过去),按月缓存。
+ * 无日期轮次另列侧栏(不再被静默丢弃)。点击轮次跳条目详情 rounds tab。
  */
 @Component({
   selector: 'app-playbook-calendar',
@@ -44,51 +58,73 @@ export class PlaybookCalendarComponent implements OnInit {
 
   readonly t = (key: string) => this.i18n.t(key);
 
-  readonly loading = signal(true);
-  readonly rounds = signal<UpcomingRound[]>([]);
   /** 当前显示月份的第一天。 */
-  readonly viewMonth = signal<Date>(startOfMonth(new Date()));
+  readonly viewMonth = signal<Date>(startOfCalendarMonth(new Date()));
 
-  /** 按 yyyy-MM-dd 分组的轮次。 */
+  /** 按月缓存:yyyy-MM → 该月网格范围内的轮次。 */
+  readonly monthRounds = signal<Map<string, UpcomingRound[]>>(new Map());
+
+  /** 无日期轮次(侧栏)。 */
+  readonly undated = signal<UpcomingRound[]>([]);
+
+  /** 当前月加载失败时为 true,展示重试(不影响侧栏)。 */
+  readonly loadFailed = signal(false);
+
+  /** 无日期列表加载失败时为 true(仅侧栏显示失败文案)。 */
+  readonly undatedFailed = signal(false);
+
+  /** 当前月尚未返回时为 true(切换月份即刻进入加载态)。 */
+  readonly loading = computed(() =>
+    !this.loadFailed() && !this.monthRounds().has(calendarMonthKey(this.viewMonth())));
+
+  /** 去重后的全部已加载轮次(按 roundId),按本地日期分组。 */
   private readonly roundsByDate = computed(() => {
+    const seen = new Set<string>();
     const map = new Map<string, UpcomingRound[]>();
-    for (const r of this.rounds()) {
-      if (!r.scheduledDate) continue;
-      const key = r.scheduledDate.slice(0, 10);
-      const list = map.get(key) ?? [];
-      list.push(r);
-      map.set(key, list);
+    for (const list of this.monthRounds().values()) {
+      for (const r of list) {
+        if (!r.scheduledDate || seen.has(r.roundId)) continue;
+        seen.add(r.roundId);
+        const key = r.scheduledDate.slice(0, 10);
+        const bucket = map.get(key) ?? [];
+        bucket.push(r);
+        map.set(key, bucket);
+      }
     }
     return map;
   });
 
   /** 42 格日历(6 周 × 7 天),周一起始。 */
   readonly weeks = computed<CalDay[][]>(() => {
-    const first = this.viewMonth();
-    const map = this.roundsByDate();
-    const today = new Date();
-    const todayKey = toKey(today);
-
-    // 周一起始:JS getDay() 周日=0 → 转为周一=0
-    const leadDays = (first.getDay() + 6) % 7;
-    const start = new Date(first);
-    start.setDate(start.getDate() - leadDays);
+    const month = this.viewMonth();
+    const byDate = this.roundsByDate();
+    const todayKey = calendarDateKey(new Date());
+    const { start } = calendarGridRange(month);
 
     const days: CalDay[] = [];
     for (let i = 0; i < 42; i++) {
-      const d = new Date(start);
-      d.setDate(d.getDate() + i);
-      const key = toKey(d);
+      const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+      const key = calendarDateKey(d);
       days.push({
         date: d,
-        inMonth: d.getMonth() === first.getMonth(),
+        inMonth: d.getMonth() === month.getMonth(),
         isToday: key === todayKey,
-        rounds: map.get(key) ?? []
+        isPast: key < todayKey,
+        rounds: (byDate.get(key) ?? []).map(round => ({
+          round,
+          outcomeKey: calendarOutcomeKey(round, todayKey)
+        }))
       });
     }
     const weeks: CalDay[][] = [];
     for (let w = 0; w < 6; w++) weeks.push(days.slice(w * 7, w * 7 + 7));
     return weeks;
+  });
+
+  /** 当前月内的轮次数(空月提示用)。 */
+  readonly monthCount = computed(() => {
+    const month = calendarMonthKey(this.viewMonth());
+    return (this.monthRounds().get(month) ?? []).filter(r => (r.scheduledDate ?? '').startsWith(month)).length;
   });
 
   /* 票 118 / F-8:月题写月份名(October 2026 / 2026年10月),不再是 2026 / 10 的数字拼接;
@@ -103,7 +139,8 @@ export class PlaybookCalendarComponent implements OnInit {
   readonly weekHeaders = computed(() => weekDayHeaders(this.i18n.lang()));
 
   ngOnInit(): void {
-    this.reload();
+    this.loadMonth(this.viewMonth());
+    this.loadUndated();
     this.remindersSvc.ensureLoaded();
   }
 
@@ -119,48 +156,65 @@ export class PlaybookCalendarComponent implements OnInit {
     }
   }
 
-  reload(): void {
-    this.loading.set(true);
-    this.interviewsApi.getUpcomingRounds(60).subscribe({
+  /** 拉取某月网格范围内的轮次;已缓存则不再请求。 */
+  loadMonth(month: Date): void {
+    const key = calendarMonthKey(month);
+    if (this.monthRounds().has(key)) return;
+    const { from, to } = calendarGridRange(month);
+    this.interviewsApi.getRoundsInRange(from, to).subscribe({
       next: (list) => {
-        this.rounds.set(list ?? []);
-        this.loading.set(false);
+        this.loadFailed.set(false);
+        this.monthRounds.update(m => new Map(m).set(key, list ?? []));
       },
-      error: () => {
-        this.rounds.set([]);
-        this.loading.set(false);
-      }
+      error: () => this.loadFailed.set(true)
     });
+  }
+
+  loadUndated(): void {
+    this.interviewsApi.getUndatedRounds().subscribe({
+      next: (list) => {
+        this.undatedFailed.set(false);
+        this.undated.set(list ?? []);
+      },
+      error: () => this.undatedFailed.set(true)
+    });
+  }
+
+  /** 加载失败后的重试:清掉当前月缓存与失败态,重新拉取。 */
+  retry(): void {
+    const key = calendarMonthKey(this.viewMonth());
+    this.monthRounds.update(m => {
+      const next = new Map(m);
+      next.delete(key);
+      return next;
+    });
+    this.loadFailed.set(false);
+    this.loadMonth(this.viewMonth());
+    this.loadUndated();
   }
 
   prevMonth(): void {
     const d = new Date(this.viewMonth());
     d.setMonth(d.getMonth() - 1);
-    this.viewMonth.set(startOfMonth(d));
+    this.setMonth(startOfCalendarMonth(d));
   }
 
   nextMonth(): void {
     const d = new Date(this.viewMonth());
     d.setMonth(d.getMonth() + 1);
-    this.viewMonth.set(startOfMonth(d));
+    this.setMonth(startOfCalendarMonth(d));
   }
 
   goToday(): void {
-    this.viewMonth.set(startOfMonth(new Date()));
+    this.setMonth(startOfCalendarMonth(new Date()));
+  }
+
+  private setMonth(month: Date): void {
+    this.viewMonth.set(month);
+    this.loadMonth(month);
   }
 
   goRound(r: UpcomingRound): void {
     this.router.navigate(['/playbook', r.entryId], { queryParams: { tab: 'rounds' } });
   }
-}
-
-function startOfMonth(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), 1);
-}
-
-function toKey(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
 }

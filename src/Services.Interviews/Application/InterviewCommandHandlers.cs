@@ -524,7 +524,8 @@ public sealed class GetUpcomingRoundsQueryHandler(InterviewsDbContext db)
         GetUpcomingRoundsQuery request, CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow.Date);
-        var limit = today.AddDays(request.Days);
+        // 天数夹到 1–365:不限上界时单次查询可被放大成全表扫描。
+        var limit = today.AddDays(Math.Clamp(request.Days, 1, 365));
 
         var rows = await db.Entries.AsNoTracking()
             .Where(e => e.UserId == request.UserId)
@@ -533,6 +534,62 @@ public sealed class GetUpcomingRoundsQueryHandler(InterviewsDbContext db)
                 && x.r.ScheduledDate >= today
                 && x.r.ScheduledDate <= limit)
             .OrderBy(x => x.r.ScheduledDate).ThenBy(x => x.r.ScheduledTime)
+            .Select(x => new UpcomingRoundDto(
+                x.r.Id, x.e.Id, x.e.CompanyName, x.e.Role,
+                x.r.Order, x.r.Stage, x.r.ScheduledDate, x.r.ScheduledTime,
+                x.r.Interviewers, x.r.Format, x.r.Location,
+                x.r.MeetingLink, x.r.Outcome.ToString()))
+            .ToListAsync(ct);
+
+        return Result.Success(rows);
+    }
+}
+
+/// <summary>日历按月取数:闭区间内带日期的轮次,含过去与结果;跨度超过 62 天(含首尾)或 to 早于 from 返回 400。</summary>
+public sealed class GetRoundsInRangeQueryHandler(InterviewsDbContext db)
+    : IRequestHandler<GetRoundsInRangeQuery, Result<List<UpcomingRoundDto>>>
+{
+    /// <summary>42 格月历 + 首尾留白;超出即拒绝,防止无界查询。</summary>
+    public const int MaxSpanDays = 62;
+
+    public async Task<Result<List<UpcomingRoundDto>>> Handle(GetRoundsInRangeQuery request, CancellationToken ct)
+    {
+        if (request.To < request.From)
+            return Result.Failure<List<UpcomingRoundDto>>(Error.Validation("Rounds.RangeReversed", "to 不能早于 from"));
+        var span = request.To.DayNumber - request.From.DayNumber + 1;
+        if (span > MaxSpanDays)
+            return Result.Failure<List<UpcomingRoundDto>>(
+                Error.Validation("Rounds.RangeTooLong", $"日期范围最多 {MaxSpanDays} 天"));
+
+        var rows = await db.Entries.AsNoTracking()
+            .Where(e => e.UserId == request.UserId)
+            .SelectMany(e => e.Rounds, (e, r) => new { e, r })
+            .Where(x => x.r.ScheduledDate != null
+                && x.r.ScheduledDate >= request.From
+                && x.r.ScheduledDate <= request.To)
+            .OrderBy(x => x.r.ScheduledDate).ThenBy(x => x.r.ScheduledTime)
+            .Select(x => new UpcomingRoundDto(
+                x.r.Id, x.e.Id, x.e.CompanyName, x.e.Role,
+                x.r.Order, x.r.Stage, x.r.ScheduledDate, x.r.ScheduledTime,
+                x.r.Interviewers, x.r.Format, x.r.Location,
+                x.r.MeetingLink, x.r.Outcome.ToString()))
+            .ToListAsync(ct);
+
+        return Result.Success(rows);
+    }
+}
+
+/// <summary>日历「无日期轮次」:该用户全部 ScheduledDate 为空的轮次(不限时间窗),按公司、轮次序排列。</summary>
+public sealed class GetUndatedRoundsQueryHandler(InterviewsDbContext db)
+    : IRequestHandler<GetUndatedRoundsQuery, Result<List<UpcomingRoundDto>>>
+{
+    public async Task<Result<List<UpcomingRoundDto>>> Handle(GetUndatedRoundsQuery request, CancellationToken ct)
+    {
+        var rows = await db.Entries.AsNoTracking()
+            .Where(e => e.UserId == request.UserId)
+            .SelectMany(e => e.Rounds, (e, r) => new { e, r })
+            .Where(x => x.r.ScheduledDate == null)
+            .OrderBy(x => x.e.CompanyName).ThenBy(x => x.r.Order)
             .Select(x => new UpcomingRoundDto(
                 x.r.Id, x.e.Id, x.e.CompanyName, x.e.Role,
                 x.r.Order, x.r.Stage, x.r.ScheduledDate, x.r.ScheduledTime,

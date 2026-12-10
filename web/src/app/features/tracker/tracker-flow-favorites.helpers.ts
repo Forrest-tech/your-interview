@@ -45,3 +45,14 @@ export function itemsAtStatus<T extends FlowAppLike>(
 export function nextFlowStageSelection(current: string | null, clicked: string): string | null {
   return current === clicked ? null : clicked;
 }
+
+/**
+ * 票73 / S16:「只看收藏」在各视图选择器中的统一口径。
+ * 开启时只保留已收藏投递,关闭时原样返回(保持顺序)。列表 displayItems、看板列、
+ * 流程视图条带都经此函数,保证三处对同一开关的理解一致。
+ */
+export function favoritesOnly<T extends { id: string }>(
+  items: readonly T[], favorites: ReadonlySet<string>, favOnly: boolean
+): T[] {
+  return favOnly ? items.filter(a => favorites.has(a.id)) : [...items];
+}

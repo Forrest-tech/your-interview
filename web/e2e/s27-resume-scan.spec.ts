@@ -14,6 +14,8 @@ import { apiLogin, seedAuth } from './helpers';
 const FIXTURE = path.join(__dirname, 'fixtures', 'scanned-resume.pdf');
 
 test('scanned PDF resume: OCR text fills the editable box with a review notice', async ({ page, request }) => {
+  // 冷启动 OCR(RapidOCR 首次加载模型约十秒)+ 逐页渲染,单用例预算须大于默认 30s;断言超时不变。
+  test.setTimeout(180_000);
   const auth = await apiLogin(request);
   await seedAuth(page, auth);
   await page.goto('/resume');

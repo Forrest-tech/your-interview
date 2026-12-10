@@ -11,6 +11,8 @@ import { API, apiLogin, deleteKnowledgeItem, seedAuth } from './helpers';
 const FIXTURE = path.join(__dirname, 'fixtures', 'screenshot-jd.png');
 
 test('tech stack: "From screenshot" fills the question and notes, then saves a card', async ({ page, request }) => {
+  // 冷启动 OCR(RapidOCR 首次加载模型约十秒)预算;断言超时不变。
+  test.setTimeout(180_000);
   const auth = await apiLogin(request);
   const title = `S27-SHOT-${Date.now()}`;
   await seedAuth(page, auth);

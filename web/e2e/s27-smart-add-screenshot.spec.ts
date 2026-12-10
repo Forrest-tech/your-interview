@@ -12,6 +12,8 @@ import { apiLogin, seedAuth } from './helpers';
 const FIXTURE = path.join(__dirname, 'fixtures', 'screenshot-jd.png');
 
 test('tracker smart-add: pasting a screenshot fills the textarea with OCR text and runs parsing', async ({ page, request }) => {
+  // 冷启动 OCR(RapidOCR 首次加载模型约十秒)预算;断言超时不变。
+  test.setTimeout(180_000);
   const auth = await apiLogin(request);
   await seedAuth(page, auth);
   await page.goto('/tracker');

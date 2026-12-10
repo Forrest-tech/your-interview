@@ -24,7 +24,8 @@ public sealed record AdminUserListItem(
     Guid Id, string Email, string DisplayName, bool IsActive, bool MustChangePassword,
     DateTimeOffset? LastLoginAt, DateTimeOffset CreatedAt, string[] Roles, string? AvatarUrl,
     DateTimeOffset? LockedUntil,
-    uint Version = 0); // 票101 Version:行 xmin
+    uint Version = 0, // 票101 Version:行 xmin
+    string AccountStatus = "Active"); // S08:Active / PendingDeletion / Purging
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize)
 {
@@ -198,6 +199,7 @@ public sealed class AdminUserQueryHandler(IdentityDbContext db)
             {
                 u.Id, u.Email, u.DisplayName, u.IsActive, u.MustChangePassword,
                 u.LastLoginAt, u.CreatedAt, u.AvatarUrl, u.LockedUntil,
+                Status = u.Status,
                 Xmin = EF.Property<uint>(u, "xmin"), // 票101
                 Roles = (from ur in db.UserRoles
                          join r in db.Roles on ur.RoleId equals r.Id
@@ -208,7 +210,7 @@ public sealed class AdminUserQueryHandler(IdentityDbContext db)
 
         var items = users.Select(u => new AdminUserListItem(
             u.Id, u.Email, u.DisplayName, u.IsActive, u.MustChangePassword,
-            u.LastLoginAt, u.CreatedAt, u.Roles, u.AvatarUrl, u.LockedUntil, u.Xmin)).ToList();
+            u.LastLoginAt, u.CreatedAt, u.Roles, u.AvatarUrl, u.LockedUntil, u.Xmin, u.Status.ToString())).ToList();
 
         return Result.Success(new PagedResult<AdminUserListItem>(items, total, page, size));
     }

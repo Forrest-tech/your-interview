@@ -79,6 +79,14 @@ export class AuthService {
     );
   }
 
+  /** S08:宽限期内恢复账号。成功即签发会话(与登录同款落库)。 */
+  restoreAccount(email: string, password: string): Observable<AuthResult> {
+    return this.api.post<AuthResult>('/api/auth/restore', { email, password }).pipe(
+      tap((r) => this.persist(r)),
+      catchError((e) => throwError(() => e))
+    );
+  }
+
   /**
    * Google 登录收尾(M2.1):后端回调把 token 放在 URL fragment 里带回,
    * 这里落库并拉取 /me 建立会话。失败(令牌无效)会清掉残留并返回 null。

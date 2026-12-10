@@ -32,6 +32,8 @@ builder.Services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
     // 每个消费者独立队列 —— 一个消费者反复失败(反复重投)不会拖垮其他读模型更新
     x.AddConsumer<KnowledgeLevelChangedConsumer>();
     x.AddConsumer<KnowledgeItemDeletedConsumer>();
+    // S08:账号删除的跨服务清理
+    x.AddConsumer<YourInterview.Services.Analytics.Application.AnalyticsUserDataPurgeConsumer>();
     x.AddConsumer<JobApplicationStatusChangedConsumer>();
     x.AddConsumer<InterviewAnalysisCompletedConsumer>();
 });

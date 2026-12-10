@@ -73,6 +73,8 @@ builder.Services.AddHttpClient("analytics", c => c.Timeout = TimeSpan.FromSecond
 // ---------- 消息总线 ----------
 builder.Services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
 {
+    // S08:面试条目被账号清理时,删除其 scratch 目录并回报 worker
+    x.AddConsumer<YourInterview.Analysis.Worker.Consumers.InterviewEntriesPurgedConsumer>();
     x.AddConsumer<InterviewAnalysisRequestedConsumer>(cfg =>
     {
         // 分析很慢(几分钟),并发度要限制 —— 同时跑太多会打满 CPU 和 Azure 配额

@@ -57,7 +57,11 @@ builder.Services.AddSingleton<YourInterview.SharedContracts.Ai.ILlmClientFactory
 builder.Services.AddSingleton<IAiKeyProvider, AiKeyProvider>();
 builder.Services.AddSingleton<YourInterview.Services.AiGateway.Application.AiKeyProviderHolder>();
 
-builder.Services.AddMassTransitWithRabbitMq(builder.Configuration);
+builder.Services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
+{
+    // S08:账号删除的跨服务清理
+    x.AddConsumer<YourInterview.Services.AiGateway.Application.AiGatewayUserDataPurgeConsumer>();
+});
 
 // ---------- 鉴权 ----------
 // ---------- JWT 认证(校验参数唯一定义在 ServiceDefaults,ARC-09/票18) ----------

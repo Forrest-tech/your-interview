@@ -69,6 +69,8 @@ builder.Services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
 {
     // 邀请登记 → 自动建 Playbook 草稿(M1.4);消费幂等,总线重试/重投安全
     x.AddConsumer<InterviewInviteRecordedConsumer>();
+    // S08:账号删除的跨服务清理(面试条目 / 文件 / 邮箱同步数据)
+    x.AddConsumer<YourInterview.Services.Interviews.Application.InterviewsUserDataPurgeConsumer>();
 });
 
 // ---------- 分析任务派发器:台账(Pending)→ RabbitMQ,至少一次投递 + 卡单补发 ----------

@@ -33,7 +33,7 @@
     <ProjectReference Include="..\SharedContracts\YourInterview.SharedContracts.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- 邮件模板:嵌入资源,逻辑名 Templates/{name}.{lang}.{ext}(见 EmailTemplateRenderer) -->
+    <!-- 邮件模板:嵌入资源,逻辑名 Templates/{name}-{lang}.{ext}(见 EmailTemplateRenderer;勿用点号分隔语言,会被当成文化后缀) -->
     <EmbeddedResource Include="Email\Templates\*.html;Email\Templates\*.txt" LogicalName="Templates/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

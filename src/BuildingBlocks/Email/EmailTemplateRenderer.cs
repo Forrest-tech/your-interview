@@ -14,7 +14,9 @@ public interface IEmailTemplateRenderer
 }
 
 /// <summary>
-/// 邮件模板渲染器。模板是嵌入资源 Templates/{template}.{culture}.html 与 .txt:
+/// 邮件模板渲染器。模板是嵌入资源 Templates/{template}-{culture}.html 与 .txt
+/// (文件名用连字符而非点号:点号后的 "en"/"fr"/"zh" 会被 MSBuild 当成资源文化后缀,
+/// 三种语言会被合并成同一个清单名,嵌入资源缺失):
 ///   · 占位符写作 {{Name}};缺少取值直接抛错(宁可发送失败进重试,也不发出带空洞的邮件);
 ///   · HTML 部分的取值做 HTML 编码(防注入);纯文本与主题原样替换;
 ///   · 文化回落:zh/en/fr 之外一律按 en;某模板缺少该语言版本时回落 en。
@@ -57,7 +59,7 @@ public sealed partial class EmailTemplateRenderer : IEmailTemplateRenderer
         => Asm.GetManifestResourceNames().Contains(ResourceName(template, lang, "html"));
 
     private static string ResourceName(string template, string lang, string ext)
-        => $"Templates/{template}.{lang}.{ext}";
+        => $"Templates/{template}-{lang}.{ext}";
 
     private static string Load(string template, string lang, string ext)
     {

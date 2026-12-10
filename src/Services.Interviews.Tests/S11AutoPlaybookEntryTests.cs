@@ -81,6 +81,20 @@ public sealed class S11InviteConsumerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task PlainMoveThenFirstRound_LandsOnRoundOne()
+    {
+        // Jobs 持久计数下,直接切到面试中之后的第一轮邀请为 RoundNo=1
+        var app = Guid.NewGuid();
+        await using (var d1 = NewDb()) await Apply(d1, Invite(_user, app, 0));
+        await using (var d2 = NewDb()) await Apply(d2, Invite(_user, app, 1, "Technical"));
+        await using (var d3 = NewDb()) await Apply(d3, Invite(_user, app, 1, "Technical")); // 重放
+
+        await using var check = NewDb();
+        var entry = await check.Entries.IgnoreQueryFilters().Include(x => x.Rounds).SingleAsync(x => x.JobApplicationId == app);
+        entry.Rounds.Should().ContainSingle().Which.Order.Should().Be(1);
+    }
+
+    [Fact]
     public async Task RoundInviteReplay_DoesNotDuplicateRound()
     {
         var app = Guid.NewGuid();

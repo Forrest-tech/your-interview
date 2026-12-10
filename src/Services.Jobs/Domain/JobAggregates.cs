@@ -317,8 +317,11 @@ public sealed class JobApplication : AuditableAggregateRoot
     private void RecordStatusChange(ApplicationStatus status, string? note)
         => _history.Add(new ApplicationStatusChange(Id, status, note));
 
-    /// <summary>进入过面试状态的历史次数(含当前)。S10 起轮次只在 Interviews,这里是邀请轮次号的唯一依据。</summary>
-    private int InterviewEntryCount() => _history.Count(h => h.Status == ApplicationStatus.Interview);
+    /// <summary>
+    /// 已登记的面试轮次数(S11 持久计数,迁移 AddInvitationRoundCount 回填为旧口径的历史次数)。
+    /// 邀请轮次号 = 此计数 + 1;直接切到面试中(RoundNo=0)不增加它。
+    /// </summary>
+    public int InvitationRoundCount { get; private set; }
 
     // ---------- 其它行为 ----------
 
@@ -467,7 +470,9 @@ public sealed class JobApplication : AuditableAggregateRoot
     public int RegisterInvitation(string stage, DateOnly? scheduledDate, string? interviewer, string? format,
         string? notes = null)
     {
-        var roundNo = InterviewEntryCount() + 1;
+        // S11:轮次号只数"真正登记过的轮次"(持久计数),不数直接切到面试中的那一次(RoundNo=0)。
+        var roundNo = InvitationRoundCount + 1;
+        InvitationRoundCount = roundNo;
         if (Status is ApplicationStatus.Applied or ApplicationStatus.Screen)
             ChangeStatusCore(ApplicationStatus.Interview, $"新增面试轮次:{stage}", null, fromAddRound: true);
         else

@@ -57,6 +57,22 @@ public sealed class S11AggregateInterviewInviteTests
     }
 
     [Fact]
+    public void PlainMove_ThenFirstRound_IsRoundOne_AndOnlyRealRoundsAreCounted()
+    {
+        // 直接切到面试中不占轮次号:第一条真实轮次是第 1 轮,计数只数真实轮次
+        var app = Applied();
+        app.ChangeStatus(ApplicationStatus.Interview);
+        app.InvitationRoundCount.Should().Be(0);
+
+        var first = app.RegisterInvitation("Technical", null, null, null);
+
+        first.Should().Be(1);
+        app.InvitationRoundCount.Should().Be(1);
+        app.RegisterInvitation("Final", null, null, null).Should().Be(2);
+        app.InvitationRoundCount.Should().Be(2);
+    }
+
+    [Fact]
     public void StatusChange_ToOffer_DoesNotRaiseInvite()
     {
         var app = Applied();

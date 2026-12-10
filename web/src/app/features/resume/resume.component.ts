@@ -73,8 +73,25 @@ export class ResumeComponent implements OnInit {
     return !!this.resumePdfRawUrl() || !!this.savedResumePreview().trim();
   }
 
+  /** 用户是否主动进入过编辑态(点了"编辑")。为真时,异步加载不再覆盖编辑态。 */
+  private editRequested = false;
+
+  /** 用户点"编辑":进入编辑态并记下主动意图。 */
+  startEdit(): void {
+    this.editRequested = true;
+    this.editing.set(true);
+  }
+
+  /** 用户点"取消"或保存成功:回到只读,清除主动意图。 */
+  endEdit(): void {
+    this.editRequested = false;
+    this.editing.set(false);
+  }
+
   /** 根据是否有已存简历同步编辑态。 */
   private syncEditing(): void {
+    // 用户已主动点"编辑"后,异步到达的数据(如 PDF 预览)不得把编辑态重置回只读
+    if (this.editRequested) return;
     this.editing.set(!this.hasSavedResume());
   }
   savedResumePreview = signal('');
@@ -137,7 +154,7 @@ export class ResumeComponent implements OnInit {
     const d = this.restoreDraft();
     if (!d) return;
     this.restoreDraft.set(null);
-    this.editing.set(true);
+    this.startEdit();
     this.onDraftChange(d.text);
   }
 
@@ -192,7 +209,7 @@ export class ResumeComponent implements OnInit {
         this.ocrNotice.set(null);
         this.refreshResumePreview();
         this.snack.open(this.t('profile.resumeSaved'), this.t('common.close'), { duration: 2500 });
-        this.editing.set(false);
+        this.endEdit();
       },
       error: (err: { status?: number } | null) => {
         if (err?.status === 409) {

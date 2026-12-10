@@ -18,18 +18,28 @@ test('scanned PDF resume: OCR text fills the editable box with a review notice',
   test.setTimeout(180_000);
   const auth = await apiLogin(request);
   await seedAuth(page, auth);
+  // 编辑态初始为"编辑中",服务端状态返回后才会按是否已有简历切换。
+  // 必须等服务端状态应用完(文本框或"编辑"按钮出现),再决定是否点编辑,否则会被随后的状态切换覆盖。
+  const stateLoaded = page.waitForResponse(
+    (r) => r.url().includes('/api/jobs/resume-text') && r.request().method() === 'GET',
+  );
   await page.goto('/resume');
+  await stateLoaded;
 
-  // 已有简历时默认只读展示,先进入编辑态(上传区只在编辑态出现)
+  const upload = page.locator('input[type="file"][accept*=".pdf"]');
   const edit = page.getByRole('button', { name: /编辑|Edit/ }).first();
-  if (await edit.isVisible().catch(() => false)) await edit.click();
+  const textarea = page.locator('.resume-field textarea');
+  await expect(edit.or(textarea).first()).toBeVisible({ timeout: 30_000 });
+  // 已有简历时默认只读展示,先进入编辑态(上传区只在编辑态出现)
+  if (await edit.isVisible()) await edit.click();
+  await expect(upload).toBeAttached();
 
   // 失败诊断:收集控制台错误,便于在 CI 日志里看到页面实际状态(断言本身不变)
   const consoleErrors: string[] = [];
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') consoleErrors.push(m.text()); });
   page.on('pageerror', (e) => consoleErrors.push(`pageerror: ${e.message}`));
 
-  await page.locator('input[type="file"][accept*=".pdf"]').setInputFiles(FIXTURE);
+  await upload.setInputFiles(FIXTURE);
 
   // 来源标注:文字由 OCR 识别,请核对
   try {

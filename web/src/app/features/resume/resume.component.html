@@ -77,12 +77,12 @@
           <mat-icon>save</mat-icon> {{ t('common.save') }}
         </button>
         @if (resumePdfRawUrl() || savedResumePreview()) {
-          <button mat-button (click)="editing.set(false)">
+          <button mat-button (click)="endEdit()">
             {{ t('common.cancel') }}
           </button>
         }
       } @else {
-        <button mat-raised-button color="primary" (click)="editing.set(true)">
+        <button mat-raised-button color="primary" (click)="startEdit()">
           <mat-icon>edit</mat-icon> {{ t('common.edit') }}
         </button>
         <button mat-button color="warn" (click)="clearResume()">

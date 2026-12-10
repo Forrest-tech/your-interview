@@ -308,6 +308,8 @@ services:
       Credentials__AllowDevKey: "${Credentials__AllowDevKey:-false}"
       # 一次性数据迁移开关(默认关闭)。真实库执行前须先 pg_dump 并获 Forrest 确认。
       Credentials__ReencryptOnStartup: "${Credentials__ReencryptOnStartup:-false}"
+      # S03 结构迁移开关(默认关闭;真实库开启前须 pg_dump 并获 Forrest 确认,见 runbook §2.5)。
+      Migrations__S03SpeechEnabled: "${Migrations__S03SpeechEnabled:-false}"
     depends_on: *service-deps
     healthcheck: *service-health
 

@@ -23,6 +23,14 @@ Credentials__MasterKey=<上面的输出>
 
 缺失时 AiGateway **启动即失败**(fail-fast),错误信息会提示生成方法。仅 Development 且显式设置 `Credentials__AllowDevKey=true` 时才会用派生的开发密钥(CI 与本机测试用;**真实数据不得使用**)。
 
+## 2.5 启动迁移开关(默认关闭)
+
+- `Migrations__S03SpeechEnabled`(默认 `false`):控制 S03 结构迁移(建 `aigateway.speech_settings` 并从 `assessment.speech_settings` 复制)。
+- 为 `false` 时,AiGateway 启动只迁到 S03 之前的版本,**不建表、不复制**;此时语音凭据接口不可用。
+- 为 `true` 时才执行 S03 迁移。真实库(5432)上设为 `true` 前必须先 `scripts/backup-real-db.sh` 备份并获得 Forrest 确认。
+- 库里已记录 S03 历史后,即使开关为 `false` 也会照常全量迁移(不会回滚)。
+- 第 4 节的静态加密改写,只在 S03 结构已就绪时执行。
+
 ## 3. 备份(必做)
 
 1. 把 `Credentials__MasterKey` 的值存进 **密码管理器**(条目名建议:`your-interview credentials master key`),与 `.env` 分开保存。

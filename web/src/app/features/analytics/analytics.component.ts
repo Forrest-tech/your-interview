@@ -14,12 +14,21 @@ import * as echarts from 'echarts';
 import { catchError, of } from 'rxjs';
 import { AnalyticsApiService } from '../../core/api/analytics-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { AbilityTrend, Dashboard } from '../../core/models/api.models';
-import { hasScoredRadarData, weakestRadarPoints } from '../../core/models/radar.helpers';
+import { AbilityTrend, Dashboard, RadarSource } from '../../core/models/api.models';
+import { weakestRadarBySource } from '../../core/models/radar.helpers';
 import { dimensionLabel, localizeInsight } from '../../core/i18n/localized-messages.helpers';
 
 /** 漏斗阶段的颜色档:越靠后越"贵",用同一色系由浅到深表示推进。 */
 const FUNNEL_COLORS = ['#bfdbfe', '#60a5fa', '#60a5fa', '#2563eb', '#2563eb'];
+
+/** S21:能力来源的固定顺序与雷达叠加色(与 analytics.source.* 键一一对应)。 */
+export const ABILITY_SOURCE_KEYS = ['interview', 'mock', 'practice', 'knowledge'] as const;
+const SOURCE_COLORS: Record<string, string> = {
+  interview: '#2563eb',
+  mock: '#d97706',
+  practice: '#7c3aed',
+  knowledge: '#0d9488'
+};
 
 /**
  * 数据分析页。
@@ -81,7 +90,49 @@ export class AnalyticsComponent implements OnInit, AfterViewInit, OnDestroy {
     return dimensionLabel(dimension, nameZh, this.i18n.lang(), (k) => this.i18n.t(k));
   }
 
-  readonly radarPoints = computed(() => this.dashboard()?.radar ?? []);
+  /** S21:按来源分开的雷达(后端固定返回四个来源,维度恒为六轴,无数据的轴 hasData=false)。 */
+  readonly radarSources = computed<RadarSource[]>(() => this.dashboard()?.radar?.sources ?? []);
+
+  /** 雷达叠加:当前勾选的来源(默认勾选有数据的来源)。 */
+  readonly selectedSources = signal<string[]>([]);
+
+  /** 趋势所用来源(下拉框);null = 后端无数据。 */
+  readonly trendSource = signal<string | null>(null);
+
+  /** 四个来源的芯片:是否有数据、是否勾选。 */
+  readonly sourceChips = computed(() => {
+    const sources = this.radarSources();
+    const selected = this.selectedSources();
+    return ABILITY_SOURCE_KEYS.map((key) => {
+      const src = sources.find((x) => x.source === key);
+      return {
+        key,
+        label: this.t(`analytics.source.${key}`),
+        hasData: !!src && src.points.some((p) => p.hasData ?? p.current != null),
+        selected: selected.includes(key),
+        color: SOURCE_COLORS[key]
+      };
+    });
+  });
+
+  /** 是否有任何来源有数据;全无 → 雷达空态。 */
+  readonly hasAnyRadarData = computed(() => this.sourceChips().some((c) => c.hasData));
+
+  /** 勾选中且有数据的来源的 "no data" 维度清单(雷达上的缺口说明)。 */
+  readonly noDataRows = computed(() => {
+    const sources = this.radarSources();
+    return this.selectedSources().flatMap((key) => {
+      const src = sources.find((x) => x.source === key);
+      if (!src) return [];
+      const missing = src.points.filter((p) => !(p.hasData ?? p.current != null));
+      if (missing.length === 0) return [];
+      return [{
+        source: key,
+        label: this.t(`analytics.source.${key}`),
+        dims: missing.map((p) => this.dimLabelOf(p.dimension, p.nameZh))
+      }];
+    });
+  });
 
   /**
    * 漏斗:后端 pipeline 是"每天的累计快照"数组,不是按状态聚合的漏斗。
@@ -121,9 +172,15 @@ export class AnalyticsComponent implements OnInit, AfterViewInit, OnDestroy {
   });
 
   /** REQ-08:是否有 scored 数据——无数据时弱项区走 an.noRadar 空态,不列 Top 3、不渲染 Best。 */
-  readonly hasScoredData = computed(() => hasScoredRadarData(this.radarPoints()));
+  readonly hasScoredData = computed(() => weakestRadarBySource(this.radarSources()).source !== null);
 
-  readonly weakest = computed(() => weakestRadarPoints(this.radarPoints()));
+  /** S21:最弱项取真实面试优先,无则模拟;source 用于副标题。 */
+  readonly weakestPick = computed(() => weakestRadarBySource(this.radarSources()));
+  readonly weakest = computed(() => this.weakestPick().points);
+  readonly weakestSubtitleKey = computed(() => {
+    const src = this.weakestPick().source;
+    return src ? `analytics.weakFrom.${src}` : null;
+  });
 
   /** 趋势只做粗粒度摘要 —— 先把"在变好还是变差"说清楚,曲线细节留给图表。 */
   readonly trendSummary = computed(() => {
@@ -176,15 +233,42 @@ export class AnalyticsComponent implements OnInit, AfterViewInit, OnDestroy {
     };
 
     this.analyticsApi.getDashboard().subscribe({
-      next: (d) => { this.dashboard.set(d); done(); },
+      next: (d) => {
+        this.dashboard.set(d);
+        // 默认勾选有数据的来源(S21);全无数据则不勾选任何来源
+        const withData = (d.radar?.sources ?? [])
+          .filter((src) => src.points.some((p) => p.hasData ?? p.current != null))
+          .map((src) => src.source);
+        this.selectedSources.set(withData);
+        done();
+      },
       error: (e: Error) => { this.error.set(e.message); done(); }
     });
 
     // 趋势接口为正式端点(FUN-08/票36:后端基于 AbilitySnapshots 按天聚合);
     // 请求失败时降级为空 series,让区块走本地化空态(an.trendEmpty),不让整页报错
     this.analyticsApi.getAbilityTrend()
-      .pipe(catchError(() => of<AbilityTrend>({ days: 30, series: [] })))
-      .subscribe((t) => { this.trend.set(t); done(); });
+      .pipe(catchError(() => of<AbilityTrend>({ days: 30, source: null, series: [] })))
+      .subscribe((t) => {
+        this.trend.set(t);
+        this.trendSource.set(t.source ?? null);
+        done();
+      });
+  }
+
+  /** S21:切换雷达叠加的来源(芯片),重绘 overlay。 */
+  toggleSource(key: string): void {
+    this.selectedSources.update((cur) =>
+      cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key]);
+    this.tryRenderChart();
+  }
+
+  /** S21:趋势来源下拉切换,重新拉取该来源的趋势。 */
+  setTrendSource(key: string): void {
+    this.trendSource.set(key);
+    this.analyticsApi.getAbilityTrend(30, key)
+      .pipe(catchError(() => of<AbilityTrend>({ days: 30, source: key, series: [] })))
+      .subscribe((t) => this.trend.set(t));
   }
 
   // ------------------------------ 图表 ------------------------------
@@ -193,9 +277,8 @@ export class AnalyticsComponent implements OnInit, AfterViewInit, OnDestroy {
     const host = this.radarHost()?.nativeElement;
     if (!host) return;
 
-    const points = this.radarPoints();
-    if (points.length === 0) {
-      // 没有数据就不建实例,否则会渲染出一个空骨架让人以为加载失败
+    if (!this.hasAnyRadarData()) {
+      // 没有任何来源有数据就不建实例,否则会渲染出一个空骨架让人以为加载失败
       this.chart?.dispose();
       this.chart = null;
       return;
@@ -207,7 +290,7 @@ export class AnalyticsComponent implements OnInit, AfterViewInit, OnDestroy {
       if (!this.chart) {
         this.chart = echarts.init(host, undefined, { renderer: 'canvas' });
       }
-      this.chart.setOption(this.buildOption(points), true);
+      this.chart.setOption(this.buildOption(), true);
 
       if (!this.resizeObserver) {
         this.resizeObserver = new ResizeObserver(() => this.chart?.resize());
@@ -217,19 +300,30 @@ export class AnalyticsComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
-  private buildOption(points: Dashboard['radar']): echarts.EChartsOption {
-    const dims = points.map((p) => this.dimLabelOf(p.dimension, p.nameZh));
-    const curName = this.t('an.curLevel');
-    const bestName = this.t('an.bestLevel');
+  /**
+   * S21:每个勾选来源一条雷达 overlay。无数据的维度值为 null → ECharts 留缺口,
+   * tooltip 与下方清单标注 "no data",绝不画成 0。
+   */
+  private buildOption(): echarts.EChartsOption {
+    const sources = this.radarSources();
+    const dimKeys = (sources[0]?.points ?? []).map((p) => p.dimension);
+    const dims = (sources[0]?.points ?? []).map((p) => this.dimLabelOf(p.dimension, p.nameZh));
+    const noData = this.t('analytics.noData');
+    const chosen = sources.filter((src) => this.selectedSources().includes(src.source));
+    const names = chosen.map((src) => this.t(`analytics.source.${src.source}`));
 
     return {
-      tooltip: { trigger: 'item' },
+      tooltip: {
+        trigger: 'item',
+        formatter: (p: { name: string; value: (number | null)[] }) =>
+          [p.name, ...dims.map((d, i) => `${d}: ${p.value[i] ?? noData}`)].join('<br/>')
+      },
       legend: {
         bottom: 0,
         itemWidth: 10,
         itemHeight: 10,
         textStyle: { fontSize: 12, color: '#475569' },
-        data: [curName, bestName]
+        data: names
       },
       radar: {
         indicator: dims.map((name) => ({ name, max: 100 })),
@@ -241,29 +335,28 @@ export class AnalyticsComponent implements OnInit, AfterViewInit, OnDestroy {
         splitArea: { areaStyle: { color: ['rgba(37, 99, 235, 0.02)', 'rgba(37, 99, 235, 0.05)'] } },
         axisLine: { lineStyle: { color: 'rgba(15, 23, 42, 0.12)' } }
       },
-      series: [
-        {
+      series: chosen.map((src, idx) => {
+        const color = SOURCE_COLORS[src.source] ?? '#64748b';
+        const byDim = new Map(src.points.map((p) => [p.dimension, p]));
+        return {
           type: 'radar',
+          name: names[idx],
           symbolSize: 5,
           data: [
             {
-              value: points.map((p) => p.current),
-              name: curName,
-              lineStyle: { width: 2, color: '#2563eb' },
-              itemStyle: { color: '#2563eb' },
-              areaStyle: { color: 'rgba(37, 99, 235, 0.22)' }
-            },
-            {
-              value: points.map((p) => p.best),
-              name: bestName,
-              lineStyle: { width: 1.5, type: 'dashed', color: '#16a34a' },
-              itemStyle: { color: '#16a34a' },
-              areaStyle: { color: 'rgba(22, 163, 74, 0.1)' }
+              name: names[idx],
+              value: dimKeys.map((k) => {
+                const p = byDim.get(k);
+                return p && (p.hasData ?? p.current != null) ? p.current : null;
+              }),
+              lineStyle: { width: 2, color },
+              itemStyle: { color },
+              areaStyle: { color: `${color}1f` }
             }
           ]
-        }
-      ]
-    };
+        };
+      })
+    } as echarts.EChartsOption;
   }
 
   // ------------------------------ 展示辅助 ------------------------------

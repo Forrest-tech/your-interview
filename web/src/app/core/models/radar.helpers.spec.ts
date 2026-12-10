@@ -12,8 +12,10 @@
  * 入参)、文件类(无文件入参)。特征测试锁现状,不改被测函数行为。
  */
 import { describe, expect, it } from '@jest/globals';
-import type { RadarPoint } from './api.models';
-import { hasScoredRadarData, isScoredRadarPoint, weakestRadarPoints } from './radar.helpers';
+import type { RadarPoint, RadarSource } from './api.models';
+import {
+  hasScoredRadarData, isScoredRadarPoint, weakestRadarBySource, weakestRadarPoints
+} from './radar.helpers';
 
 /** 票27 集的点工厂:dimension 恒 'd'(原集口径)。 */
 const P = (current: number, best: number | null): RadarPoint =>
@@ -180,5 +182,66 @@ describe('票88 断言集(按维度过滤,25 例)', () => {
     const before = partial3.map(p => p.dimension).join(',');
     weakestRadarPoints(partial3);
     expect(partial3.map(p => p.dimension).join(',')).toBe(before);
+  });
+});
+
+/** S21 来源形状的点:hasData 与 current 可空,null 表示该来源未测此维。 */
+const S = (dimension: string, current: number | null, best: number | null = current): RadarPoint =>
+  ({ dimension, current, best, hasData: current !== null });
+const src = (source: string, points: RadarPoint[]): RadarSource => ({ source, points });
+
+describe('S21 weakestRadarBySource:interview 优先,其次 mock', () => {
+  it('prefers interview when interview has any scored dimension', () => {
+    const r = weakestRadarBySource([
+      src('mock', [S('fluency', 10)]),
+      src('interview', [S('fluency', 60), S('structure', 45)]),
+    ]);
+    expect(r.source).toBe('interview');
+    expect(r.points.map((p) => p.current)).toEqual([45, 60]);
+  });
+
+  it('falls back to mock when interview has no scored dimension', () => {
+    const r = weakestRadarBySource([
+      src('interview', [S('fluency', null), S('structure', null)]),
+      src('mock', [S('fluency', 52)]),
+    ]);
+    expect(r.source).toBe('mock');
+    expect(r.points.map((p) => p.dimension)).toEqual(['fluency']);
+  });
+
+  it('ignores practice and knowledge for weakest areas', () => {
+    const r = weakestRadarBySource([
+      src('practice', [S('pronunciation', 20)]),
+      src('knowledge', [S('technicalDepth', 30)]),
+    ]);
+    expect(r).toEqual({ source: null, points: [] });
+  });
+
+  it('null and undefined sources -> no source, empty points', () => {
+    expect(weakestRadarBySource(null)).toEqual({ source: null, points: [] });
+    expect(weakestRadarBySource(undefined)).toEqual({ source: null, points: [] });
+    expect(weakestRadarBySource([])).toEqual({ source: null, points: [] });
+  });
+
+  it('null current points are never listed as weakest (no-data is not zero)', () => {
+    const r = weakestRadarBySource([src('interview', [S('fluency', null), S('relevance', 70)])]);
+    expect(r.source).toBe('interview');
+    expect(r.points.map((p) => p.dimension)).toEqual(['relevance']);
+  });
+
+  it('a source with only null points does not win over mock', () => {
+    const r = weakestRadarBySource([
+      src('interview', [S('fluency', null, null), S('structure', null, null)]),
+      src('mock', [S('relevance', 80)]),
+    ]);
+    expect(r.source).toBe('mock');
+  });
+
+  it('honours count and does not mutate input order', () => {
+    const interview = src('interview', [S('a', 70), S('b', 40), S('c', 90), S('d', 55)]);
+    const before = interview.points.map((p) => p.dimension).join(',');
+    const r = weakestRadarBySource([interview], 2);
+    expect(r.points.map((p) => p.dimension)).toEqual(['b', 'd']);
+    expect(interview.points.map((p) => p.dimension).join(',')).toBe(before);
   });
 });

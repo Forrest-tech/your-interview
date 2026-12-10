@@ -34,6 +34,8 @@ builder.Services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
     x.AddConsumer<KnowledgeItemDeletedConsumer>();
     x.AddConsumer<JobApplicationStatusChangedConsumer>();
     x.AddConsumer<InterviewAnalysisCompletedConsumer>();
+    x.AddConsumer<MockAnswerScoredConsumer>();
+    x.AddConsumer<PracticeTakeScoredConsumer>();
 });
 
 // ---------- 鉴权 ----------

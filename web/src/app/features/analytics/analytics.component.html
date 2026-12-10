@@ -47,27 +47,50 @@
         <mat-card-subtitle>{{ t('an.radarSub') }}</mat-card-subtitle>
       </mat-card-header>
       <mat-card-content>
-        @if (radarPoints().length === 0) {
+        @if (!hasAnyRadarData()) {
           <p class="empty">
             {{ t('an.noRadar') }}
           </p>
         } @else {
+          <!-- S21:来源芯片 = 雷达叠加开关 -->
+          <div class="source-chips" role="group" [attr.aria-label]="t('analytics.sourceFilter')">
+            @for (c of sourceChips(); track c.key) {
+              <button type="button" class="source-chip"
+                      [class.on]="c.selected" [class.empty]="!c.hasData"
+                      [attr.aria-pressed]="c.selected"
+                      [disabled]="!c.hasData"
+                      (click)="toggleSource(c.key)">
+                <i class="dot" [style.background]="c.color"></i> {{ c.label }}
+                @if (!c.hasData) { <span class="chip-nd">{{ t('analytics.noData') }}</span> }
+              </button>
+            }
+          </div>
+
           <div #radarHost class="radar-host"></div>
 
-          <div class="radar-legend">
-            <span><i class="dot cur"></i> {{ t('an.curLevel') }}</span>
-            <span><i class="dot best"></i> {{ t('an.bestLevel') }}</span>
-          </div>
+          @if (noDataRows().length > 0) {
+            <ul class="nodata-list">
+              @for (row of noDataRows(); track row.source) {
+                <li>
+                  <strong>{{ row.label }}</strong>:
+                  {{ row.dims.join(' · ') }} — {{ t('analytics.noData') }}
+                </li>
+              }
+            </ul>
+          }
 
           @if (!hasScoredData()) {
             <p class="empty">{{ t('an.noRadar') }}</p>
           } @else {
           <div class="weak-list">
             <div class="weak-title">{{ t('an.weakTitle') }}</div>
+            @if (weakestSubtitleKey(); as subKey) {
+              <div class="weak-sub">{{ t(subKey) }}</div>
+            }
             @for (r of weakest(); track r.dimension) {
               <div class="weak-row">
                 <span class="w-name">{{ dimLabelOf(r.dimension, r.nameZh) }}</span>
-                <span class="w-score" [class]="scoreClass(r.current)">{{ r.current }}</span>
+                <span class="w-score" [class]="scoreClass(r.current ?? 0)">{{ r.current }}</span>
                 <span class="w-best">{{ tn('an.bestOf', r.best) }}</span>
                 @if (r.changeFromPrevious) {
                   <span class="w-delta" [class.up]="r.changeFromPrevious > 0"
@@ -149,6 +172,16 @@
       <mat-card-subtitle>{{ t('an.trendSub') }}</mat-card-subtitle>
     </mat-card-header>
     <mat-card-content>
+      @if (trend()?.series?.length || trendSource()) {
+        <label class="trend-source">
+          {{ t('analytics.trendSource') }}
+          <select [value]="trendSource() ?? ''" (change)="setTrendSource($any($event.target).value)">
+            @for (c of sourceChips(); track c.key) {
+              <option [value]="c.key">{{ c.label }}</option>
+            }
+          </select>
+        </label>
+      }
       @if (trendSummary(); as list) {
         @if (list.length === 0) {
           <p class="empty">{{ t('an.trendEmpty') }}</p>

@@ -13,20 +13,54 @@ public sealed record InterviewRecordingUploaded(
     string? Language = "en-US"
 ) : IntegrationEvent;
 
-/// <summary>Analysis.Worker:分析管线完成 → 回写结果 + 通知前端。
-/// PronunciationScore 可空:文本模式(无音频)下发音未测量。
-/// ⚠️ 票91 定性(2026-10-22):本契约有真实消费者(Analytics 写 interview 来源雷达投影、
-/// Worker 消费后 HTTP 回写),但全仓暂无发布者 —— 发布接线在 Worker 分析完成点,
-/// 属分析管线面,待另立票接线(见 evidence-34 冲突申报 2 / evidence-91 死契约定性 4)。
-/// 在接线落地前本契约保留,勿删。</summary>
+/// <summary>
+/// Interviews:面试条目分析结果落库(ApplyAnalysis)→ Analytics 刷新雷达(interview 来源)。
+/// S21 起由 Interviews 发布(原契约无发布者、Worker 另有一条 HTTP 回写死路径,已删除)。
+/// 六维均可空:未测量的维度为 null,消费端跳过而不是记 0。
+/// SentenceIntegrity 目前面试条目不产出,发布端填 null。
+/// </summary>
 public sealed record InterviewAnalysisCompleted(
-    Guid InterviewSessionId,
-    Guid AssetId,
+    Guid InterviewEntryId,
     Guid UserId,
-    string ReportPath,
-    int? PronunciationScore,
-    int StructureScore,
-    int FluencyScore
+    int? Pronunciation,
+    int? Fluency,
+    int? SentenceIntegrity,
+    int? Structure,
+    int? TechnicalDepth,
+    int? Relevance,
+    DateTimeOffset AnalysedAt
+) : IntegrationEvent;
+
+/// <summary>
+/// Assessment:模拟问答的一道题完成评分 → Analytics 刷新雷达(mock 来源)。
+/// AnswerMode:text | voice。text(打字作答)时发音/流利度不做口语测量,
+/// 消费端跳过口语维度(见 Analytics MockAnswerScoredConsumer)。
+/// S21 之前的模拟评分一律以 text 发布(当时尚无语音作答路径)。
+/// </summary>
+public sealed record MockAnswerScored(
+    Guid UserId,
+    Guid SessionId,
+    Guid QuestionId,
+    string AnswerMode,
+    int? Pronunciation,
+    int? Fluency,
+    int? SentenceIntegrity,
+    int? Structure,
+    int? TechnicalDepth,
+    int? Relevance,
+    DateTimeOffset ScoredAt
+) : IntegrationEvent;
+
+/// <summary>
+/// Assessment:练习录音的发音评分落库 → Analytics 刷新雷达(practice 来源)。
+/// Pronunciation = PronScore ?? AccuracyScore(四舍五入取整),Fluency = FluencyScore。
+/// </summary>
+public sealed record PracticeTakeScored(
+    Guid UserId,
+    Guid RecordingId,
+    int? Pronunciation,
+    int? Fluency,
+    DateTimeOffset ScoredAt
 ) : IntegrationEvent;
 
 /// <summary>Analysis.Worker:分析失败 → 记录原因,允许重试。</summary>

@@ -30,7 +30,10 @@ public sealed class AnalyticsController(ISender sender, ICurrentUser currentUser
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
-    /// <summary>只要雷达图(小部件用)。可按来源过滤:mock / interview / knowledge。</summary>
+    /// <summary>
+    /// 只要雷达图(小部件用)。S21:每个来源一个 radar(interview / mock / practice / knowledge),
+    /// 维度无数据时 hasData=false(前端显示 "no data",不是 0)。可按 source 过滤。
+    /// </summary>
     [HttpGet("radar")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.AnalyticsRead)]
     public async Task<IResult> Radar([FromQuery] string? source = null, CancellationToken ct = default)
@@ -41,14 +44,15 @@ public sealed class AnalyticsController(ISender sender, ICurrentUser currentUser
 
     /// <summary>
     /// 能力趋势(FUN-08/票36)—— 基于 AbilitySnapshots 历史按天聚合(每日取 Max,
-    /// 口径见 AbilityTrendAggregation)。前端「近 30 天变化」区块的数据源;
-    /// 无快照时返回空 series(200),不 404。
+    /// 口径见 AbilityTrendAggregation)。S21:可传 source(interview/mock/practice/knowledge)
+    /// 只看一个来源;缺省取主来源。无快照时返回空 series(200),不 404。
     /// </summary>
     [HttpGet("ability/trend")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.AnalyticsRead)]
-    public async Task<IResult> AbilityTrend([FromQuery] int days = 30, CancellationToken ct = default)
+    public async Task<IResult> AbilityTrend([FromQuery] int days = 30, [FromQuery] string? source = null,
+        CancellationToken ct = default)
     {
-        var r = await sender.Send(new GetAbilityTrendQuery(Me, days), ct);
+        var r = await sender.Send(new GetAbilityTrendQuery(Me, days, source), ct);
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
@@ -61,13 +65,19 @@ public sealed class AnalyticsController(ISender sender, ICurrentUser currentUser
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
-    /// <summary>写入一条能力快照(Assessment 打分后立刻反映到雷达图)。</summary>
+    /// <summary>写入一条能力快照(已弃用,见下方 remarks)。</summary>
     /// <remarks>
     /// COD-02:归属默认以当前登录用户(Me)为准,请求体不接受 UserId,
     /// 杜绝带他人 UserId 替他人写入能力快照(可写型 IDOR)。
     /// 票56(解法A)可信通道:Worker 服务账号回写走 ?ownerUserId=(与票03 query 形态对齐),
     /// 仅当 JWT 带 perm claim analytics.writeback 时 honoured;判定见 AbilityOwnership。
     /// </remarks>
+    /// <remarks>
+    /// S21 已弃用:仓库内已无任何调用方(Worker 的 HTTP 回写路径已删除,改由事件驱动)。
+    /// 保留仅为兼容 analytics.writeback 服务账号的既有调用;新代码请发布
+    /// InterviewAnalysisCompleted / MockAnswerScored / PracticeTakeScored 事件。
+    /// </remarks>
+    [Obsolete("S21: deprecated; use the ability events instead.")]
     [HttpPost("ability")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.AnalyticsWrite)]
     public async Task<IResult> RecordAbility(

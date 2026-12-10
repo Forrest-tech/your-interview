@@ -8,6 +8,8 @@ using YourInterview.BuildingBlocks.Persistence;
 using YourInterview.Services.Identity.Application.Abstractions;
 using YourInterview.Services.Identity.Application.Auth;
 using YourInterview.Services.Identity.Application.Logto;
+using YourInterview.Services.Identity.Application.Reminders;
+using YourInterview.SharedContracts;
 using YourInterview.Services.Identity.Infrastructure.Persistence;
 using YourInterview.BuildingBlocks.Security;
 using YourInterview.Services.Identity.Infrastructure.Services;
@@ -83,6 +85,12 @@ builder.AddServiceDefaults(ServiceName, services =>
     services.Configure<EmailVerificationOptions>(builder.Configuration.GetSection(EmailVerificationOptions.SectionName));
     services.Configure<AppPublicOptions>(builder.Configuration.GetSection(AppPublicOptions.SectionName));
     services.AddScoped<VerificationMailer>();
+
+    // ---------- S15:轮次提醒邮件副本(消费 Interviews 的 RoundReminderDue,入出站表) ----------
+    services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
+    {
+        x.AddConsumer<RoundReminderDueConsumer>();
+    });
 
     // ---------- JWT 认证 ----------
     // 校验参数唯一定义在 ServiceDefaults(ARC-09/票18):其 Issuer/Audience 兜底串与 JwtOptions

@@ -137,6 +137,7 @@ export class AuthService {
     avatarUrl?: string | null;
     preferredLanguage?: string;
     timeZone?: string;
+    reminderEmailEnabled?: boolean;
   }): Observable<AuthUser> {
     const u = this._user();
     if (!u) return throwError(() => new Error('尚未登录'));
@@ -145,6 +146,7 @@ export class AuthService {
       avatarUrl: patch.avatarUrl !== undefined ? patch.avatarUrl : (u.avatarUrl ?? null),
       preferredLanguage: patch.preferredLanguage ?? u.preferredLanguage ?? null,
       timeZone: patch.timeZone ?? u.timeZone ?? null,
+      reminderEmailEnabled: patch.reminderEmailEnabled ?? null, // S15:null = 保持
       version: u.version ?? null // 票101:读时 xmin 回传,过期后端 409
     };
     return this.api.put<AuthUser>('/api/auth/me', body).pipe(tap((nu) => this.applyProfile(nu)));

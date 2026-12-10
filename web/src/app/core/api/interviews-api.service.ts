@@ -66,14 +66,17 @@ export class InterviewsApiService {
     return this.api.get<UpcomingRound[]>(`${InterviewsApiService.BASE}/rounds/upcoming`, { days });
   }
 
-  /** CONF-CAL-2:我的全部待触发轮次提醒(后端查询时对账生成,按触发时刻升序)。 */
-  getReminders(): Observable<RoundReminderDto[]> {
-    return this.api.get<RoundReminderDto[]>(`${InterviewsApiService.BASE}/reminders`);
+  /**
+   * CONF-CAL-2:我的全部待触发轮次提醒(后端查询时对账生成,按触发时刻升序)。
+   * timeZone = 用户偏好时区(S15):用于回填未记录时区的轮次,空则按 UTC。
+   */
+  getReminders(timeZone?: string | null): Observable<RoundReminderDto[]> {
+    return this.api.get<RoundReminderDto[]>(`${InterviewsApiService.BASE}/reminders`, { timeZone });
   }
 
   /** CONF-CAL-2:已到期未确认的提醒(日历页横幅数据源)。 */
-  getDueReminders(): Observable<RoundReminderDto[]> {
-    return this.api.get<RoundReminderDto[]>(`${InterviewsApiService.BASE}/reminders/due`);
+  getDueReminders(timeZone?: string | null): Observable<RoundReminderDto[]> {
+    return this.api.get<RoundReminderDto[]>(`${InterviewsApiService.BASE}/reminders/due`, { timeZone });
   }
 
   /** CONF-CAL-2:确认一条提醒(点「知道了」);成功后该提醒离开列表。 */

@@ -166,6 +166,22 @@
         </mat-card-content>
       </mat-card>
 
+      <mat-card class="notifications">
+        <mat-card-header>
+          <mat-card-title>{{ t('profile.notifications.title') }}</mat-card-title>
+          <mat-card-subtitle>{{ t('profile.notifications.hint') }}</mat-card-subtitle>
+        </mat-card-header>
+        <mat-card-content>
+          <mat-slide-toggle data-testid="reminder-email-toggle"
+                            [checked]="reminderEmailDraft"
+                            [disabled]="savingReminder()"
+                            (change)="saveReminderEmail($event.checked)">
+            {{ t('profile.notifications.emailBefore') }}
+          </mat-slide-toggle>
+          <p class="hint">{{ t('profile.notifications.emailHint') }}</p>
+        </mat-card-content>
+      </mat-card>
+
       <!-- 简历已移至独立页面 /resume,这里只留入口 -->
       <mat-card class="resume-link-card">
         <mat-card-content class="resume-link">

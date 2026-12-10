@@ -1,0 +1,13 @@
+Subject: Rappel d'entretien : {{Company}} ({{Stage}})
+
+Bonjour {{DisplayName}},
+
+Votre entretien « {{Stage}} » pour le poste {{Role}} chez {{Company}} commence {{LeadTime}}, à {{StartsAt}}.
+
+Ouvrez votre fiche de préparation pour la revoir :
+
+{{ReviewUrl}}
+
+Vous recevez ce message parce que les rappels par e-mail sont activés dans votre profil YourInterview. Vous pouvez les désactiver à tout moment dans ce profil.
+
+— L'équipe YourInterview

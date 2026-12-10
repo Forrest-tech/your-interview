@@ -597,6 +597,9 @@ namespace YourInterview.Services.Interviews.Infrastructure.Persistence.Migration
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
+                    b.Property<string>("TimeZone")
+                        .HasColumnType("text");
+
                     b.Property<string>("Transcript")
                         .HasColumnType("text");
 
@@ -1159,6 +1162,9 @@ namespace YourInterview.Services.Interviews.Infrastructure.Persistence.Migration
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("EmailDispatchedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("EntryId")

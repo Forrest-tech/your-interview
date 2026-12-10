@@ -1089,6 +1089,12 @@ public sealed class InterviewRound : Entity
     /// <summary>面试时间(HH:mm),与 ScheduledDate 配合。</summary>
     public string? ScheduledTime { get; private set; }
 
+    /// <summary>
+    /// 轮次时区(IANA,如 Asia/Shanghai;S15)。开场墙钟时间按此时区解释为时刻,
+    /// 提醒据此换算。null = 未记录,提醒回落 UTC(见 ReminderSchedule)。
+    /// </summary>
+    public string? TimeZone { get; private set; }
+
     /// <summary>备考问题清单 JSON:[{text, checked}]。</summary>
     private string? _prepQuestionsJson;
     public string? PrepQuestionsJson { get => JsonFieldAdapter.Unwrap(_prepQuestionsJson); private set => _prepQuestionsJson = JsonFieldAdapter.Wrap(value); }
@@ -1123,6 +1129,14 @@ public sealed class InterviewRound : Entity
     private string? _prepReportJson;
     public string? PrepReportJson { get => JsonFieldAdapter.Unwrap(_prepReportJson); private set => _prepReportJson = JsonFieldAdapter.Wrap(value); }
 
+    /// <summary>
+    /// S15 回填:轮次时区为空时,采用用户偏好时区(由同步入口给出)。已有时区不覆盖。
+    /// </summary>
+    internal void BackfillTimeZone(string timeZone)
+    {
+        if (string.IsNullOrWhiteSpace(TimeZone)) TimeZone = timeZone;
+    }
+
     internal void SetReview(string? reviewJson) => ReviewJson = reviewJson;
 
     internal void SetPrepReport(string? prepReportJson) => PrepReportJson = prepReportJson;
@@ -1148,10 +1162,11 @@ public sealed class InterviewRound : Entity
     /// </summary>
     internal void UpdateDetails(string? meetingLink, string? scheduledTime,
         string? prepQuestionsJson, string? emailsJson, string? transcript, string? recordingUrl,
-        string? checklistJson = null)
+        string? checklistJson = null, string? timeZone = null)
     {
         MeetingLink = ApplyPartial(meetingLink, MeetingLink);
         ScheduledTime = ApplyPartial(scheduledTime, ScheduledTime);
+        TimeZone = ApplyPartial(timeZone, TimeZone);
         PrepQuestionsJson = ApplyPartial(prepQuestionsJson, PrepQuestionsJson);
         EmailsJson = ApplyPartial(emailsJson, EmailsJson);
         Transcript = ApplyPartial(transcript, Transcript);

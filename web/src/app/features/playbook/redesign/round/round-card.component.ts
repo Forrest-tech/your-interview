@@ -12,6 +12,7 @@ import {
 } from '../../../../core/models/api.models';
 import { PlaybookV2Api } from '../playbook-v2.api';
 import { RoundRemindersService } from './round-reminders.service';
+import { AuthService } from '../../../../core/auth/auth.service';
 import { formatRemindAt, reminderStateForRound } from './reminders.helpers';
 import { AssetMeta, TranscriptSegment, parseQuestionReview, safeJson } from '../v2.models';
 import { PrepReportComponent } from './prep-report.component';
@@ -261,6 +262,7 @@ export class RoundCardComponent implements OnInit {
 
   private readonly api = inject(PlaybookV2Api);
   private readonly remindersSvc = inject(RoundRemindersService);
+  private readonly auth = inject(AuthService);
   private readonly snack = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
   private readonly i18n = inject(I18nService);
@@ -438,6 +440,8 @@ export class RoundCardComponent implements OnInit {
         meetingLink: this.eLink(),
         outcome: this.eOutcome(),
         feedback: this.eFeedback() || null,
+        // S15:轮次时区取账号偏好(排期按此时区换算提醒时刻);缺省 null = 保持原值
+        timeZone: this.auth.user()?.timeZone ?? null,
         version: this.round().version ?? null
       }).toPromise();
       this.editing.set(false);

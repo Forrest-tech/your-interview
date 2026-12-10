@@ -17,6 +17,7 @@ import { fieldErrorFromServer } from '../../core/api/validation-errors.helpers';
 import { PracticeApi, StorageSettingDto } from '../../core/api/practice-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { AuthService } from '../../core/auth/auth.service';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { AuthUser } from '../../core/models/api.models';
 
 /** 一个权限分组 —— 权限字符串本身形如 "admin.users.read",按前缀分组比平铺一长串更好读。 */
@@ -46,7 +47,7 @@ interface TzOption { id: string; label: string; }
   imports: [
     CommonModule, FormsModule, RouterLink, MatCardModule, MatIconModule,
     MatButtonModule, MatChipsModule, MatProgressBarModule, MatTooltipModule,
-    MatFormFieldModule, MatInputModule, MatSelectModule
+    MatFormFieldModule, MatInputModule, MatSelectModule, MatSlideToggleModule
   ],
   templateUrl: './profile.component.html',
   styleUrl: './profile.component.scss'
@@ -134,6 +135,9 @@ export class ProfileComponent implements OnInit {
   readonly savingPrefs = signal(false);
   langDraft = 'zh';
   tzDraft = 'America/Toronto';
+  /** S15:面试前提醒邮件开关草稿(切换即保存)。 */
+  reminderEmailDraft = true;
+  readonly savingReminder = signal(false);
 
   /** 简历已移至独立页面 /resume(ResumeComponent),数据键不变,老数据无缝沿用。 */
 
@@ -307,6 +311,7 @@ export class ProfileComponent implements OnInit {
     if (!this.editingName()) this.nameDraft = u.displayName;
     this.langDraft = u.preferredLanguage || this.i18n.lang();
     this.tzDraft = u.timeZone || 'America/Toronto';
+    this.reminderEmailDraft = u.reminderEmailEnabled ?? true;
   }
 
   // ---------- 显示名称 ----------
@@ -348,6 +353,23 @@ export class ProfileComponent implements OnInit {
   }
 
   // ---------- 偏好 ----------
+
+  /** S15:面试前提醒邮件开关,切换即保存;失败回滚草稿。 */
+  saveReminderEmail(enabled: boolean): void {
+    if (this.savingReminder()) return;
+    this.savingReminder.set(true);
+    this.reminderEmailDraft = enabled;
+    this.auth.saveProfile({ reminderEmailEnabled: enabled }).subscribe({
+      next: (u) => {
+        this.me.set(u);
+        this.savingReminder.set(false);
+      },
+      error: () => {
+        this.reminderEmailDraft = !enabled;
+        this.savingReminder.set(false);
+      }
+    });
+  }
 
   savePrefs(): void {
     if (this.savingPrefs()) return;

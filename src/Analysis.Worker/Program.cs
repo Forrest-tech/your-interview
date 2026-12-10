@@ -4,7 +4,6 @@ using Polly.Extensions.Http;
 using Serilog;
 using YourInterview.Analysis.Worker.Analysis;
 using YourInterview.Analysis.Worker.Consumers;
-using YourInterview.BuildingBlocks.Security;
 using YourInterview.SharedContracts;
 
 var builder = Host.CreateApplicationBuilder(args);
@@ -40,7 +39,7 @@ builder.Services.AddSingleton<IPipelineStage, DiagnoseStage>();
 builder.Services.AddSingleton<AnalysisPipeline>();
 
 // 服务间调用的令牌(Worker 用服务账号正常登录,不绕过权限模型)
-builder.Services.AddServiceAccountTokens();
+builder.Services.AddSingleton<ServiceTokenProvider>();
 
 // ---------- 回写用的 HTTP 客户端(带重试 + 熔断) ----------
 // 为什么要重试:分析跑了 5 分钟,回写时对方正好重启 —— 不能因此丢掉整场分析。
@@ -66,11 +65,6 @@ builder.Services.AddHttpClient("identity", c => c.Timeout = TimeSpan.FromSeconds
         .HandleTransientHttpError()
         .WaitAndRetryAsync(3, attempt => TimeSpan.FromSeconds(Math.Pow(2, attempt))));
 
-builder.Services.AddHttpClient("analytics", c => c.Timeout = TimeSpan.FromSeconds(15))
-    .AddPolicyHandler(HttpPolicyExtensions
-        .HandleTransientHttpError()
-        .WaitAndRetryAsync(3, attempt => TimeSpan.FromSeconds(Math.Pow(2, attempt))));
-
 // ---------- 消息总线 ----------
 builder.Services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
 {
@@ -79,8 +73,6 @@ builder.Services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
         // 分析很慢(几分钟),并发度要限制 —— 同时跑太多会打满 CPU 和 Azure 配额
         cfg.UseConcurrentMessageLimit(2);
     });
-
-    x.AddConsumer<InterviewAnalysisCompletedConsumer>();
 });
 
 // ---------- 优雅关闭:分析中途收到 SIGTERM 时,等当前任务收尾 ----------

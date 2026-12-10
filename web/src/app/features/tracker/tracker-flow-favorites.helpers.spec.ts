@@ -3,6 +3,7 @@ import {
   FlowAppLike,
   favCountsByStatus,
   favoriteItems,
+  favoritesOnly,
   itemsAtStatus,
   nextFlowStageSelection
 } from './tracker-flow-favorites.helpers';
@@ -80,5 +81,29 @@ describe('nextFlowStageSelection', () => {
     expect(nextFlowStageSelection(null, 'Interview')).toBe('Interview');
     expect(nextFlowStageSelection('Interview', 'Interview')).toBeNull();
     expect(nextFlowStageSelection('Interview', 'Offer')).toBe('Offer');
+  });
+});
+
+/** 票73 / S16:「只看收藏」在列表 / 看板 / 流程条带的统一口径。 */
+describe('favoritesOnly: 同一开关在各视图的口径', () => {
+  const rows = [
+    { id: 'a', status: 'Applied' },
+    { id: 'b', status: 'Screen' },
+    { id: 'c', status: 'Applied' },
+  ];
+  const favs = new Set(['c', 'a']);
+
+  it('开关关闭 → 原样返回(顺序不变,且是新数组)', () => {
+    const out = favoritesOnly(rows, favs, false);
+    expect(out.map(r => r.id)).toEqual(['a', 'b', 'c']);
+    expect(out).not.toBe(rows);
+  });
+
+  it('开关开启 → 只留已收藏,保持原顺序', () => {
+    expect(favoritesOnly(rows, favs, true).map(r => r.id)).toEqual(['a', 'c']);
+  });
+
+  it('开启但没有任何收藏 → 空列表', () => {
+    expect(favoritesOnly(rows, new Set(), true)).toEqual([]);
   });
 });

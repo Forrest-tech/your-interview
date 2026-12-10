@@ -19,6 +19,10 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { parseMessageText } from '../../core/i18n/localized-messages.helpers';
 import { Application } from '../../core/models/api.models';
 import { normalizeSectionKey } from './jd-sections.helpers';
+import { OcrApiService } from '../../core/api/ocr-api.service';
+import { PracticeApi } from '../../core/api/practice-api.service';
+import { OcrEngine, ocrImages } from '../../core/utils/ocr-image';
+import { buildOcrDeps } from '../../core/utils/ocr-runner';
 
 /** 弹窗入参:邀请模式需要一份现有投递清单供选择归属。 */
 export interface SmartAddDialogData {
@@ -79,9 +83,11 @@ const INVITE_FORMATS = ['Phone', 'Video', 'Onsite'];
       <mat-form-field appearance="outline" class="full">
         <mat-label>{{ mode() === 'jd' ? t('tracker.saPasteJd') : t('tracker.saPasteInvite') }}</mat-label>
         <textarea matInput rows="5" [(ngModel)]="raw" (paste)="onPaste($event)"
+                  (dragover)="$event.preventDefault()" (drop)="onDrop($event)"
                   [placeholder]="t('tracker.saPastePh')"></textarea>
         <mat-icon matPrefix>content_paste</mat-icon>
       </mat-form-field>
+      <p class="ocr-hint">{{ t('ocr.pasteHint') }}</p>
 
       <div class="paste-row">
         <label class="ai-toggle">
@@ -100,7 +106,14 @@ const INVITE_FORMATS = ['Phone', 'Video', 'Onsite'];
         </button>
       </div>
 
-      @if (busy()) { <mat-progress-bar mode="indeterminate"></mat-progress-bar> }
+      @if (busy() || ocrBusy()) { <mat-progress-bar mode="indeterminate"></mat-progress-bar> }
+      @if (ocrBusy()) { <p class="ocr-hint" role="status">{{ t('ocr.reading') }}</p> }
+      @if (ocrNotice(); as engine) {
+        <p class="ocr-notice" role="note" data-testid="smart-add-ocr-notice">
+          <mat-icon>{{ engine === 'vision' ? 'auto_awesome' : 'document_scanner' }}</mat-icon>
+          {{ t(engine === 'vision' ? 'ocr.labelledByVision' : 'ocr.reviewing') }}
+        </p>
+      }
 
       @if (msg()) {
         <div class="note" [class.warn]="status() !== 'Ok'">
@@ -353,6 +366,14 @@ const INVITE_FORMATS = ['Phone', 'Video', 'Onsite'];
     .note.warn { background: var(--attention-tint); color: var(--attention); }
     .note mat-icon { font-size: 18px; width: 18px; height: 18px; }
     .hint { font-size: 12.5px; opacity: .7; margin: 8px 0 0; }
+    /* S27:截图 OCR 提示与来源标注 */
+    .ocr-hint { font-size: 12px; opacity: .65; margin: -6px 0 8px; }
+    .ocr-notice {
+      display: flex; align-items: flex-start; gap: 6px; margin: 4px 0 10px;
+      padding: 8px 12px; border-radius: 6px; font-size: 13px;
+      background: rgba(37, 99, 235, 0.06); border: 1px solid rgba(37, 99, 235, 0.16);
+    }
+    .ocr-notice mat-icon { font-size: 18px; width: 18px; height: 18px; }
     .sad-sections { margin-top: 4px; }
     .sad-sections mat-expansion-panel { margin-bottom: 8px; }
     /* 票 154：小节列表 —— 标题与分隔，仅布局，不引入新色板。 */
@@ -384,6 +405,11 @@ export class SmartAddDialogComponent {
   readonly invite = signal<ParsedInvite | null>(null);
   /** 2026-10-19:LinkedIn 自动抓取中 */
   readonly fetching = signal(false);
+  /** S27:截图 OCR 进行中 / 文字来源标注(null = 非 OCR 文字)。 */
+  readonly ocrBusy = signal(false);
+  readonly ocrNotice = signal<OcrEngine | null>(null);
+  private readonly ocrApi = inject(OcrApiService);
+  private readonly practiceApi = inject(PracticeApi);
 
   raw = '';
   useAi = true;
@@ -549,8 +575,17 @@ export class SmartAddDialogComponent {
   stageLabel(s: string): string { return this.i18n.t('tracker.rt' + s); }
   formatLabel(f: string): string { return this.i18n.t('tracker.fm' + f); }
 
-  /** 2026-10-19:粘贴时优先取剪贴板 HTML(保留 bullet 结构)，无 HTML 则用纯文本。 */
+  /**
+   * S27:截图粘贴/拖入 → 共享 OCR(视觉兜底仅在有 key 时)→ 文字填入文本框 → 解析。
+   * 没有图片时走原有粘贴逻辑。
+   */
   onPaste(e: ClipboardEvent): void {
+    const images = this.imageFiles(e.clipboardData?.files);
+    if (images.length) {
+      e.preventDefault();
+      void this.ocrScreenshots(images);
+      return;
+    }
     const html = e.clipboardData?.getData('text/html');
     if (html && /<(li|ul|ol|p|div)[\s>]/i.test(html)) {
       e.preventDefault();
@@ -558,6 +593,42 @@ export class SmartAddDialogComponent {
       this.raw = html;
     }
     // 无 HTML 时走默认粘贴(纯文本)
+  }
+
+  onDrop(e: DragEvent): void {
+    const images = this.imageFiles(e.dataTransfer?.files);
+    if (!images.length) return;
+    e.preventDefault();
+    void this.ocrScreenshots(images);
+  }
+
+  private imageFiles(list: FileList | null | undefined): File[] {
+    return Array.from(list ?? []).filter((f) => f.type.startsWith('image/'));
+  }
+
+  /** 截图 → OCR 文字 → 原文本框 → 原 parse 管线。失败如实提示,文本框保持可手填。 */
+  private async ocrScreenshots(files: File[]): Promise<void> {
+    this.ocrBusy.set(true);
+    this.ocrNotice.set(null);
+    this.msg.set(null);
+    let text = '';
+    try {
+      const r = await ocrImages(files, buildOcrDeps(this.ocrApi, this.practiceApi));
+      text = r.text;
+      if (text.trim()) {
+        this.ocrNotice.set(r.engine);
+        this.raw = text;
+      } else {
+        this.status.set('Failed');
+        this.msg.set(this.t('ocr.failed'));
+      }
+    } catch {
+      this.status.set('Failed');
+      this.msg.set(this.t('ocr.failed'));
+    } finally {
+      this.ocrBusy.set(false);
+    }
+    if (text.trim()) this.parse();
   }
 
   parse(): void {

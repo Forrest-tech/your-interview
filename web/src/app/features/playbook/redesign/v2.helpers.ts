@@ -261,7 +261,7 @@ export interface RoundDateSortable {
 }
 
 /** 取 scheduledDate 的日期部;须合 YYYY-MM-DD 形态才算有日期,否则 ''(无日期)。 */
-export function roundDateKey(r: RoundDateSortable): string {
+export function roundDateKey(r: { scheduledDate?: string | null }): string {
   const d = (r.scheduledDate ?? '').slice(0, 10);
   return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '';
 }
@@ -286,6 +286,78 @@ export function sortRoundsByDate<T extends RoundDateSortable>(rounds: readonly T
 export function roundDisplayNo(rounds: readonly RoundDateSortable[], round: RoundDateSortable): number {
   const idx = sortRoundsByDate(rounds).findIndex(r => r.id === round.id);
   return idx >= 0 ? idx + 1 : round.order;
+}
+
+// ============================================================================
+//  轮次展示状态与来源标签 —— S12(模块复审 2026-12)
+//  状态只由日期与结果决定,「今天」由调用方按账号时区传入(todayInTimeZone)。
+//  标签只拼非空片段,绝不产生以 " · " 结尾的空尾巴。
+// ============================================================================
+
+/** 轮次展示状态:dateTbd 无日期;done 已有结果;awaitingResult 日期已过仍无结果;today;upcoming 未来。 */
+export type RoundDisplayState = 'dateTbd' | 'upcoming' | 'today' | 'awaitingResult' | 'done';
+
+/**
+ * 轮次展示状态。today 为账号时区的 YYYY-MM-DD(见 todayInTimeZone)。
+ * 判定顺序:无有效日期 → dateTbd;结果非 Pending(含空值视为 Pending)→ done;
+ * 日期 < today → awaitingResult;= today → today;> today → upcoming。
+ * 日期只做字符串比较,绝不构造 Date,避免时区偏移把日期挪一天。
+ */
+export function roundDisplayState(
+  round: { scheduledDate?: string | null; outcome?: string | null },
+  today: string
+): RoundDisplayState {
+  const d = roundDateKey(round);
+  if (!d) return 'dateTbd';
+  const outcome = round.outcome ?? '';
+  if (outcome !== '' && outcome !== 'Pending') return 'done';
+  if (d < today) return 'awaitingResult';
+  if (d === today) return 'today';
+  return 'upcoming';
+}
+
+/**
+ * 账号时区的今天 YYYY-MM-DD。时区缺失或非法时回落浏览器本地日期,绝不抛错。
+ * now 可注入,便于单测。
+ */
+export function todayInTimeZone(timeZone: string | null | undefined, now: Date = new Date()): string {
+  if (timeZone) {
+    try {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone, year: 'numeric', month: '2-digit', day: '2-digit'
+      }).format(now);
+    } catch {
+      // 非法时区 → 回落本地日期
+    }
+  }
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/** 来源标签 / 轮次选项文案的输入(全部可选,缺失即省略)。 */
+export interface SourceTagParts {
+  company?: string | null;
+  roundNo?: number | null;
+  stage?: string | null;
+  date?: string | null;
+}
+
+/**
+ * 拼来源标签:公司 · Round N · 阶段 · 日期。只拼非空片段,全部为空时返回 ''。
+ * roundNo 须为正整数才计入(展示编号从 1 起,0 / 负数 / NaN 视为缺失)。
+ */
+export function formatSourceTag(p: SourceTagParts): string {
+  const parts: string[] = [];
+  const company = (p.company ?? '').trim();
+  if (company) parts.push(company);
+  if (typeof p.roundNo === 'number' && Number.isFinite(p.roundNo) && p.roundNo > 0) {
+    parts.push(`Round ${Math.trunc(p.roundNo)}`);
+  }
+  const stage = (p.stage ?? '').trim();
+  if (stage) parts.push(stage);
+  const date = (p.date ?? '').trim();
+  if (date) parts.push(date);
+  return parts.join(' · ');
 }
 
 // ============================================================================

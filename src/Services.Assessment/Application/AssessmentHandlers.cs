@@ -1,10 +1,12 @@
 using System.Text.Json;
 using FluentValidation;
+using MassTransit;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Assessment.Domain;
 using YourInterview.Services.Assessment.Infrastructure.Persistence;
+using YourInterview.SharedContracts.Events;
 
 namespace YourInterview.Services.Assessment.Application;
 
@@ -464,7 +466,7 @@ public sealed class ScoreQuestionCommandValidator : AbstractValidator<ScoreQuest
     }
 }
 
-public sealed class ScoreQuestionCommandHandler(AssessmentDbContext db)
+public sealed class ScoreQuestionCommandHandler(AssessmentDbContext db, IPublishEndpoint publish)
     : IRequestHandler<ScoreQuestionCommand, Result>
 {
     public async Task<Result> Handle(ScoreQuestionCommand r, CancellationToken ct)
@@ -492,6 +494,13 @@ public sealed class ScoreQuestionCommandHandler(AssessmentDbContext db)
         // ★ 票108 A09:钉题目行版本(同 AnswerQuestionCommandHandler)。
         ConcurrencyPin.Pin(db, s.Questions.First(q => q.Id == r.QuestionId), r.Version);
         await db.SaveChangesAsync(ct);
+
+        // S21:模拟问答评分落库后发布 → Analytics mock 来源。
+        // S23:AnswerMode 取题目实际作答方式(text | voice),口述三维按题目存的规则评分结果。
+        var answerMode = s.Questions.First(q => q.Id == r.QuestionId).AnswerMode;
+        await publish.Publish(new MockAnswerScored(r.UserId, r.SessionId, r.QuestionId, answerMode,
+            r.Pronunciation, r.Fluency, r.SentenceIntegrity, r.Structure, r.TechnicalDepth,
+            r.Relevance, DateTimeOffset.UtcNow), ct);
         return Result.Success();
     }
 }

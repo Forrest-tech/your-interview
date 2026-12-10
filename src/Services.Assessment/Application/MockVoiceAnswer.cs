@@ -17,10 +17,10 @@ public static class VoiceAnswerLimits
     public const int MaxAudioBytes = 25 * 1024 * 1024;
 
     /// <summary>
-    /// 规格写的是 5 分钟,但 Azure 短音频 REST 单次上限 60 秒,故按平台上限拒绝。
-    /// 冲突已登记在 S23 报告的 Blocked/conflicts 中。
+    /// 按规格与协调者决定:单次口述最长 5 分钟。
+    /// 风险:Azure 短音频 REST 单次上限为 60 秒,超过 60 秒的录音可能被上游拒绝(见 evidence/S23-live.md)。
     /// </summary>
-    public const double MaxDurationSeconds = AzureSttClient.MaxShortAudioSeconds;
+    public const double MaxDurationSeconds = 300.0;
 
     /// <summary>允许的容器。webm(Chromium 默认)是否被 Azure REST 接受需真机核实,见报告。</summary>
     public static readonly string[] AllowedContentTypes = ["audio/webm", "audio/ogg"];
@@ -44,7 +44,6 @@ public sealed class AnswerVoiceQuestionCommandHandler(
     ISpeechKeyProvider keys,
     IAudioStore audioStore,
     AzureSttClient stt,
-    PronunciationAssessor assessor,
     ISender sender)
     : IRequestHandler<AnswerVoiceQuestionCommand, Result>
 {
@@ -76,18 +75,15 @@ public sealed class AnswerVoiceQuestionCommandHandler(
         if (transcript.Status != "Success" || string.IsNullOrWhiteSpace(transcript.Text))
             return Result.Failure(Error.Validation(NoSpeechCode, "没有识别到语音内容,请再说一次或改用打字作答。"));
 
-        // 发音:以转写文本为参考文本做逐词评估(见报告 Blocked/conflicts:无脚本的口述发音属自洽度量)。
-        var pron = await assessor.AssessAsync(r.Audio, transcript.Text, "en-US", ct, r.UserId);
-        var words = pron.Words.Select(w => new WordPronunciation(w.Word, w.Accuracy, null,
-            w.OffsetMs / 1000.0, (w.OffsetMs + w.DurationMs) / 1000.0)).ToList();
-
+        // 口述无脚本:规格未定义发音的参考文本,故不做逐词发音评估。发音一律 null(显示"—"),不编造。
+        // 流利度与语句完整性由转写文本的指标规则评分。
         var segments = new List<TranscriptSegment>
         {
             new(0, 0, r.DurationSeconds, transcript.Text, "CANDIDATE", 1.0)
         };
-        var metrics = SpeechMetricsCalculator.Calculate(segments, words, r.DurationSeconds, hasAudio: true);
+        var metrics = SpeechMetricsCalculator.Calculate(segments, [], r.DurationSeconds, hasAudio: true);
         var speech = SpeechScoring.Score(metrics);
-        var speechJson = new MockSpeechScores(speech.Pronunciation, speech.Fluency, speech.SentenceIntegrity).ToJson();
+        var speechJson = new MockSpeechScores(null, speech.Fluency, speech.SentenceIntegrity).ToJson();
 
         var transcriptJson = JsonSerializer.Serialize(new
         {

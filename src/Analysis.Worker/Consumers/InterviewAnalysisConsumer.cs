@@ -2,7 +2,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using MassTransit;
 using YourInterview.Analysis.Worker.Analysis;
-using YourInterview.BuildingBlocks.Security;
 using YourInterview.BuildingBlocks.Storage;
 using YourInterview.SharedContracts.Events;
 using YourInterview.SharedContracts.Analysis;
@@ -24,7 +23,7 @@ namespace YourInterview.Analysis.Worker.Consumers;
 public sealed class InterviewAnalysisRequestedConsumer(
     AnalysisPipeline pipeline,
     IHttpClientFactory httpFactory,
-    ServiceAccountTokenProvider tokens,
+    ServiceTokenProvider tokens,
     IConfiguration config,
     ILogger<InterviewAnalysisRequestedConsumer> logger)
     : IConsumer<InterviewAnalysisRequested>
@@ -533,64 +532,5 @@ public sealed class InterviewAnalysisRequestedConsumer(
         {
             logger.LogError(ex, "上报失败状态也失败了");
         }
-    }
-}
-
-/// <summary>
-/// 消费"分析完成"事件 → 通知 Analytics 刷新读模型。
-///
-/// 注意:这里也回写能力快照 —— 让"面试报告出来"与"雷达图更新"在同一时刻发生,
-/// 用户不会看到"报告已生成但雷达图还是旧的"这种不一致。
-/// </summary>
-public sealed class InterviewAnalysisCompletedConsumer(
-    IHttpClientFactory httpFactory,
-    ServiceAccountTokenProvider tokens,
-    IConfiguration config,
-    ILogger<InterviewAnalysisCompletedConsumer> logger)
-    : IConsumer<InterviewAnalysisCompleted>
-{
-    public async Task Consume(ConsumeContext<InterviewAnalysisCompleted> context)
-    {
-        var m = context.Message;
-        var ct = context.CancellationToken;
-
-        var analyticsUrl = config["Services:Analytics"] ?? "http://127.0.0.1:5267";
-        var http = httpFactory.CreateClient("analytics");
-
-        foreach (var (dim, score) in new (string, int?)[]
-                 {
-                     ("pronunciation", m.PronunciationScore),
-                     ("structure", m.StructureScore),
-                     ("fluency", m.FluencyScore)
-                 })
-        {
-            // 文本模式下发音为 null:跳过上报,不拿"没测到"污染雷达图
-            if (!score.HasValue) continue;
-            try
-            {
-                // 票56:归属走可信通道 ?ownerUserId=(票03 query 形态)——Analytics 仅对带
-                // analytics.writeback claim 的服务账号 honoured;body 不再传 userId(票06 禁止形态)。
-                using var req = new HttpRequestMessage(HttpMethod.Post,
-                    $"{analyticsUrl}/api/analytics/ability?ownerUserId={m.UserId}")
-                {
-                    Content = JsonContent.Create(new
-                    {
-                        dimension = dim,
-                        score = score.Value,
-                        source = "interview"
-                    })
-                };
-
-                if (!await tokens.AuthorizeAsync(req, ct)) continue;
-                using var resp = await http.SendAsync(req, ct);
-            }
-            catch (Exception ex)
-            {
-                // 单维失败不阻断其他维度 —— 雷达图部分更新好过全部不更新
-                logger.LogWarning(ex, "刷新 Analytics 的 {Dimension} 失败", dim);
-            }
-        }
-
-        logger.LogInformation("已通知 Analytics 更新:条目 {EntryId}", m.InterviewSessionId);
     }
 }

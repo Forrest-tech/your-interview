@@ -127,6 +127,9 @@ const BEHAVIORAL_HINTS = [
 export class QaImportComponent {
   readonly entry = input.required<InterviewDetail>();
   readonly round = input.required<InterviewRound>();
+  /** S12:展示编号(日期序位置),由轮次卡透传;缺省回落存储 order。 */
+  readonly displayNo = input<number | null>(null);
+  readonly shownNo = computed(() => this.displayNo() ?? this.round().order);
   @Output() readonly changed = new EventEmitter<void>();
 
   private readonly api = inject(PlaybookV2Api);
@@ -155,7 +158,7 @@ export class QaImportComponent {
       const already = items.some(k =>
         (k.sourceInterviewEntryId === this.entry().id || !k.sourceInterviewEntryId) &&
         k.question?.trim().toLowerCase() === q.questionText.trim().toLowerCase() &&
-        (k.sourceRoundNo == null || k.sourceRoundNo === this.round().order));
+        (k.sourceRoundNo == null || k.sourceRoundNo === this.shownNo()));
       return {
         question: q,
         checked: !already && !isBehavioral(q),
@@ -205,7 +208,7 @@ export class QaImportComponent {
         entryId: this.entry().id,
         company: this.entry().companyName,
         date: this.round().scheduledDate ?? undefined,
-        roundNo: this.round().order,
+        roundNo: this.shownNo(),
         roundStage: this.round().stage,
         applicationId: this.entry().jobApplicationId ?? undefined,
         items: sel.map(c => ({

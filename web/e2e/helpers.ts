@@ -22,7 +22,10 @@ export interface Auth {
 
 /** 走 API 登录拿令牌(绕开登录页的人机校验,登录页 UI 由其它用例单独覆盖)。 */
 export async function apiLogin(request: APIRequestContext): Promise<Auth> {
-  const r = await request.post(`${API}/api/auth/login`, { data: E2E_USER });
+  // S07:login 需要 turnstileToken。Cloudflare 测试密钥(1x0000…AA)接受其公开的哑令牌 XXXX.DUMMY.TOKEN.XXXX。
+  const r = await request.post(`${API}/api/auth/login`, {
+    data: { ...E2E_USER, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' }
+  });
   if (!r.ok()) {
     throw new Error(`[e2e] 登录失败: HTTP ${r.status()} ${(await r.text()).slice(0, 200)}`);
   }

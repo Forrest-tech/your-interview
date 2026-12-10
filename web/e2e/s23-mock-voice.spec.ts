@@ -34,7 +34,7 @@ function sessionBody(q: QuestionState) {
     status: 'InProgress',
     version: 1,
     targetQuestionCount: 1,
-    overallScore: q.scores ? q.scores.overall : null,
+    overallScore: q.scores ? q.scores['overall'] : null,
     averageScores: q.scores,
     questions: [q],
   };

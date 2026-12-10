@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using YourInterview.BuildingBlocks.Results;
 using YourInterview.BuildingBlocks.Security;
 using YourInterview.BuildingBlocks.Web;
 using YourInterview.Services.Interviews.Application;
@@ -43,6 +44,34 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
     {
         // ownerUserId:Worker 服务账号读路径(裁决 B)—— Handler 内 IgnoreQueryFilters + 校验条目归属
         var r = await sender.Send(new GetEntryQuery(Me, id, ownerUserId), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>S10:按 Tracker 投递反查 Playbook 条目及轮次摘要(Tracker 抽屉只读轮次区,"Open in Playbook" 用其 entryId)。</summary>
+    [HttpGet("by-application/{applicationId:guid}")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
+    public async Task<IResult> GetByApplication(Guid applicationId, CancellationToken ct = default)
+    {
+        var r = await sender.Send(new GetEntryByApplicationQuery(Me, applicationId), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>
+    /// S11:批量反查 Playbook 条目(Tracker 列表/看板的 Playbook chip)。
+    /// ids 为逗号分隔的投递 Id,最多 200 个;返回存在条目的 {applicationId, entryId}[]。
+    /// </summary>
+    [HttpGet("by-applications")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
+    public async Task<IResult> GetByApplications([FromQuery] string? ids, CancellationToken ct = default)
+    {
+        var parsed = new List<Guid>();
+        foreach (var raw in (ids ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!Guid.TryParse(raw, out var id))
+                return Results.Problem(title: "ids 含非法 Guid", statusCode: StatusCodes.Status400BadRequest);
+            parsed.Add(id);
+        }
+        var r = await sender.Send(new GetEntryIdsByApplicationsQuery(Me, parsed), ct);
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
@@ -365,6 +394,30 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
         var r = await sender.Send(new GetUpcomingRoundsQuery(Me, days), ct);
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
+
+    /// <summary>日历按月:from/to(yyyy-MM-dd,闭区间)内带日期的轮次,含过去与结果。</summary>
+    [HttpGet("rounds")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
+    public async Task<IResult> RoundsInRange([FromQuery] string? from, [FromQuery] string? to, CancellationToken ct)
+    {
+        if (!TryParseDay(from, out var f) || !TryParseDay(to, out var t))
+            return Result.Failure(Error.Validation("Rounds.RangeInvalid", "from / to 须为 yyyy-MM-dd")).ToProblemDetails();
+        var r = await sender.Send(new GetRoundsInRangeQuery(Me, f, t), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>日历「无日期轮次」侧栏:全部未设日期的轮次。</summary>
+    [HttpGet("rounds/undated")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
+    public async Task<IResult> UndatedRounds(CancellationToken ct)
+    {
+        var r = await sender.Send(new GetUndatedRoundsQuery(Me), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    private static bool TryParseDay(string? s, out DateOnly day) =>
+        DateOnly.TryParseExact(s, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out day);
 
     /// <summary>CONF-CAL-2:我的轮次提醒(待触发,按触发时刻升序;含 IsDue 标记)。</summary>
     [HttpGet("reminders")]

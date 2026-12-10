@@ -1,3 +1,4 @@
+using NSubstitute;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using YourInterview.Services.Assessment.Application;
@@ -130,7 +131,7 @@ public sealed class ListSessionsEmptyIssuesTests : IAsyncLifetime
             var ans = await new AnswerQuestionCommandHandler(db).Handle(
                 new AnswerQuestionCommand(sid, qid, user, "t23 answer", null, null, null), default);
             ans.IsSuccess.Should().BeTrue();
-            var score = await new ScoreQuestionCommandHandler(db).Handle(
+            var score = await new ScoreQuestionCommandHandler(db, Substitute.For<MassTransit.IPublishEndpoint>()).Handle(
                 new ScoreQuestionCommand(sid, qid, user, 80, 80, 80, 80, 80, 80,
                     "ok", null, null, null, Array.Empty<IssueDraftIn>()), default);
             score.IsSuccess.Should().BeTrue("评分端点允许 Issues 为空集(本票前提)");

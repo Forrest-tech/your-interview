@@ -177,6 +177,22 @@ app.UseSerilogRequestLogging(o =>
 });
 
 app.UseCors("spa");
+// S22(内部路径拒绝规则):/api/jobs/internal/** 只供服务间调用(Service 角色),网关不对外转发,
+// 直接给与未知路由相同的 404 ProblemDetails,不泄露存在性。
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path.StartsWithSegments("/api/jobs/internal", StringComparison.OrdinalIgnoreCase))
+    {
+        await Results.Problem(
+            statusCode: StatusCodes.Status404NotFound,
+            title: "Route not found",
+            detail: "The requested API route does not exist.",
+            extensions: new Dictionary<string, object?> { ["code"] = "gateway.routeNotFound" })
+            .ExecuteAsync(ctx);
+        return;
+    }
+    await next();
+});
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();

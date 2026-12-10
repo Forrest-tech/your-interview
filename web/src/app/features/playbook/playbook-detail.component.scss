@@ -452,6 +452,11 @@
 .rstate .st.go { color: var(--go); }
 .rstate .st.stop { color: var(--stop); }
 .rstate .st.cancelled { color: var(--ink-2); }
+/* S12:待填结果 / 今天 / 日期待定 的状态徽章色 */
+.rstate .st.awaiting { color: var(--stop); }
+.rstate .st.today { color: var(--go); }
+.rstate .st.tbd { color: var(--ink-2); }
+.rwhen.tbd { font-style: italic; }
 .rstate .sk { font-size: 12px; font-weight: 500; color: var(--ink-2); }
 .rstate .sv { font-size: 13px; font-weight: 500; color: var(--ink); }
 

@@ -232,7 +232,7 @@
                     <span class="rlabel">{{ fmt('pb.v2.r.roundLabel', { n: roundNo(r) }) }}</span>
                     <span class="stagechip">{{ r.stage }}</span>
                   </span>
-                  <span class="rwhen">{{ r.scheduledDate ?? t('pb.v2.d.dateTbd') }}</span>
+                  <span class="rwhen" [class.tbd]="!r.scheduledDate">{{ r.scheduledDate ?? t('pb.v2.d.dateTbd') }}</span>
                   <span class="rstate">
                     <span class="st" [ngClass]="roundNodeStatus(r).cls">{{ t(roundNodeStatus(r).key) }}</span>
                     @if (roundScore(r) != null) {

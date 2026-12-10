@@ -4,6 +4,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using YourInterview.BuildingBlocks.Results;
+using YourInterview.Services.Identity.Application.Account;
 using YourInterview.Services.Identity.Application.Logto;
 using YourInterview.Services.Identity.Domain;
 using YourInterview.Services.Identity.Infrastructure.Persistence;
@@ -61,7 +62,7 @@ public sealed record AdminResetPasswordCommand(Guid UserId, string NewPassword) 
 /// <summary>M2.4:连续登录失败锁定的账号,管理员人工解锁。</summary>
 public sealed record AdminUnlockUserCommand(Guid UserId) : IRequest<Result>;
 
-public sealed record AdminDeleteUserCommand(Guid UserId, uint? Version = null) : IRequest<Result>; // 票111段3:If-Match 钉版
+public sealed record AdminDeleteUserCommand(Guid UserId, uint? Version = null) : IRequest<Result<DateTimeOffset>>; // 票111段3:If-Match 钉版
 
 public sealed record RoleListItem(Guid Id, string Name, string? Description, bool IsSystemRole, string[] Permissions, int UserCount, uint Version = 0); // 票101 Version:行 xmin
 
@@ -86,7 +87,8 @@ public sealed record AdminStatsQuery : IRequest<Result<AdminStats>>;
 
 public sealed record AdminStats(
     int TotalUsers, int ActiveUsers, int NewUsersLast7Days, int TotalRoles, int TotalAuditEvents,
-    int FailedLoginsLast24h, int LockedAccounts, IReadOnlyList<DailyCount> SignupsTrend);
+    int FailedLoginsLast24h, int LockedAccounts, IReadOnlyList<DailyCount> SignupsTrend,
+    int PendingDeletion = 0, int Purging = 0, int PurgeFailures = 0); // S08:宽限期 / 清理中 / 某服务超过重试上限未确认
 
 public sealed record DailyCount(DateOnly Date, int Count);
 
@@ -491,39 +493,46 @@ public sealed class AdminUnlockUserCommandHandler(IdentityDbContext db, ICurrent
     }
 }
 
-public sealed class AdminDeleteUserCommandHandler(IdentityDbContext db, ICurrentUser currentUser)
-    : IRequestHandler<AdminDeleteUserCommand, Result>
+public sealed class AdminDeleteUserCommandHandler(
+    IdentityDbContext db,
+    ICurrentUser currentUser,
+    AccountDeletionMailer mailer,
+    IOptions<AccountDeletionOptions> options,
+    TimeProvider clock)
+    : IRequestHandler<AdminDeleteUserCommand, Result<DateTimeOffset>>
 {
-    public async Task<Result> Handle(AdminDeleteUserCommand request, CancellationToken ct)
+    public async Task<Result<DateTimeOffset>> Handle(AdminDeleteUserCommand request, CancellationToken ct)
     {
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.UserId, ct);
-        if (user is null) return Result.Failure(Error.NotFound("用户"));
+        if (user is null) return Result.Failure<DateTimeOffset>(Error.NotFound("用户"));
 
         // 票241 round-9:已映射用户不在旧管理端删除(Logto Console/Management API 专管)。
         if (await db.LogtoUserMappings.AnyAsync(m => m.LegacyUserId == user.Id, ct))
-            return Result.Failure(Error.Conflict("Admin.MappedUser",
+            return Result.Failure<DateTimeOffset>(Error.Conflict("Admin.MappedUser",
                 "已迁移用户请在 Logto Console 删除,旧管理端不再处理"));
 
         if (currentUser.UserId == request.UserId)
-            return Result.Failure(Error.Conflict("Admin.SelfDelete", "不能删除自己的账号"));
+            return Result.Failure<DateTimeOffset>(Error.Conflict("Admin.SelfDelete", "不能删除自己的账号"));
 
         var adminRoleId = await AdminGuard.AdminRoleIdAsync(db, ct);
         if (adminRoleId is not null
             && await db.UserRoles.AnyAsync(ur => ur.UserId == user.Id && ur.RoleId == adminRoleId.Value, ct)
             && await AdminGuard.ActiveAdminCountAsync(db, ct) <= 1)
-            return Result.Failure(Error.Conflict("Admin.LastAdmin", "系统必须保留至少一个启用状态的管理员"));
+            return Result.Failure<DateTimeOffset>(Error.Conflict("Admin.LastAdmin", "系统必须保留至少一个启用状态的管理员"));
+
+        if (user.Status == AccountStatus.PendingDeletion)
+            return Result.Failure<DateTimeOffset>(Error.Conflict("Account.AlreadyScheduled", "账号已排定删除"));
+        if (user.Status == AccountStatus.Purging)
+            return Result.Failure<DateTimeOffset>(Error.Conflict("Account.Purging", "账号正在清理中"));
 
         ConcurrencyPin.Pin(db, user, request.Version);
 
-        // 软删除(审计要求:记录保留,账号失效)
-        user.Deactivate();
-        user.MarkDeleted();
-
-        AdminAudit.Write(db, currentUser, "admin.user.deleted", "AppUser", user.Id.ToString(),
-            $"target: {user.Email}");
+        // S08:与自助删除同一路径(宽限期 30 天、撤销令牌、邮件、审计 admin.user.deletion_scheduled)
+        var now = clock.GetUtcNow();
+        var scheduledFor = AccountDeletionFlow.Schedule(db, user, now, options.Value, mailer, currentUser, adminInitiated: true);
 
         await db.SaveChangesAsync(ct);
-        return Result.Success();
+        return Result.Success(scheduledFor);
     }
 }
 
@@ -695,7 +704,7 @@ public sealed class AdminAuditLogQueryHandler(IdentityDbContext db)
     }
 }
 
-public sealed class AdminStatsQueryHandler(IdentityDbContext db, TimeProvider clock)
+public sealed class AdminStatsQueryHandler(IdentityDbContext db, TimeProvider clock, IOptions<AccountDeletionOptions> deletion)
     : IRequestHandler<AdminStatsQuery, Result<AdminStats>>
 {
     public async Task<Result<AdminStats>> Handle(AdminStatsQuery request, CancellationToken ct)
@@ -723,7 +732,14 @@ public sealed class AdminStatsQueryHandler(IdentityDbContext db, TimeProvider cl
                 raw.FirstOrDefault(r => DateOnly.FromDateTime(r.Day) == d)?.Count ?? 0))
             .ToList();
 
+        // S08:待删除 / 清理中人数;清理失败 = 清理中账号里已达广播上限仍未确认的服务条数
+        var pendingDeletion = await db.Users.CountAsync(u => u.Status == AccountStatus.PendingDeletion, ct);
+        var purging = await db.Users.IgnoreQueryFilters().CountAsync(u => u.Status == AccountStatus.Purging, ct);
+        var maxBroadcasts = deletion.Value.MaxBroadcasts;
+        var purgeFailures = await db.UserPurgeStatuses.CountAsync(
+            r => r.ConfirmedAt == null && (r.Attempts >= maxBroadcasts || r.Error != null), ct);
+
         return Result.Success(new AdminStats(totalUsers, activeUsers, newUsers, totalRoles,
-            totalAudit, failedLogins, locked, trend));
+            totalAudit, failedLogins, locked, trend, pendingDeletion, purging, purgeFailures));
     }
 }

@@ -1,3 +1,4 @@
+using MassTransit;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
@@ -6,10 +7,12 @@ using YourInterview.BuildingBlocks.Email;
 using YourInterview.BuildingBlocks.Hosting;
 using YourInterview.BuildingBlocks.Persistence;
 using YourInterview.Services.Identity.Application.Abstractions;
+using YourInterview.Services.Identity.Application.Account;
 using YourInterview.Services.Identity.Application.Auth;
 using YourInterview.Services.Identity.Application.Logto;
 using YourInterview.Services.Identity.Infrastructure.Persistence;
 using YourInterview.BuildingBlocks.Security;
+using YourInterview.SharedContracts;
 using YourInterview.Services.Identity.Infrastructure.Services;
 using YourInterview.Services.Identity.Infrastructure.Security;
 var builder = WebApplication.CreateBuilder(args);
@@ -83,6 +86,19 @@ builder.AddServiceDefaults(ServiceName, services =>
     services.Configure<EmailVerificationOptions>(builder.Configuration.GetSection(EmailVerificationOptions.SectionName));
     services.Configure<AppPublicOptions>(builder.Configuration.GetSection(AppPublicOptions.SectionName));
     services.AddScoped<VerificationMailer>();
+
+    // ---------- S08:账号删除(宽限期 30 天 / 恢复)+ 跨服务清理 ----------
+    services.Configure<AccountDeletionOptions>(builder.Configuration.GetSection(AccountDeletionOptions.SectionName));
+    services.AddScoped<AccountDeletionMailer>();
+    services.AddScoped<AccountPurgeFinalizer>();
+    services.AddScoped<AccountPurgeSweeper>();
+    services.AddScoped<IUserPurgePublisher, MassTransitUserPurgePublisher>();
+    services.AddHostedService<AccountPurgeService>();
+    // 消息总线:发布 UserDataPurgeRequested,消费各服务的 UserDataPurged 确认(Messaging:Enabled=false 时为空实现)
+    services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
+    {
+        x.AddConsumer<UserDataPurgedConsumer>();
+    });
 
     // ---------- JWT 认证 ----------
     // 校验参数唯一定义在 ServiceDefaults(ARC-09/票18):其 Issuer/Audience 兜底串与 JwtOptions

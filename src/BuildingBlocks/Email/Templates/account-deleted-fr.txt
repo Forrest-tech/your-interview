@@ -1,0 +1,7 @@
+Subject: Votre compte YourInterview a été supprimé
+
+Bonjour {{DisplayName}},
+
+Votre compte YourInterview et ses données, y compris les fichiers enregistrés pour ce compte, ont été supprimés définitivement. Vous pouvez vous réinscrire à tout moment avec cette adresse e-mail.
+
+— L'équipe YourInterview

@@ -47,7 +47,7 @@ public sealed class GoogleAuthController(
     /// <summary>发起 Google 登录。returnUrl(本地路径)原样带回给前端。</summary>
     [HttpGet("authorize")]
     [AllowAnonymous]
-    public IActionResult Authorize([FromQuery] string? returnUrl)
+    public IActionResult Authorize([FromQuery] string? returnUrl, [FromQuery] bool restore = false)
     {
         if (!google.IsConfigured)
             return FailToLogin("Google 登录尚未配置,请使用邮箱登录");
@@ -57,7 +57,9 @@ public sealed class GoogleAuthController(
             returnUrl = "/dashboard";
 
         var state = GoogleOAuthService.NewState();
-        Response.Cookies.Append(StateCookie, $"{state}|{returnUrl}", new CookieOptions
+        // S08:cookie 格式 state|r-or-l|returnUrl;r 表示用户在宽限期内要求恢复账号
+        var restoreFlag = restore ? "r" : "l";
+        Response.Cookies.Append(StateCookie, $"{state}|{restoreFlag}|{returnUrl}", new CookieOptions
         {
             HttpOnly = true,
             Secure = Request.IsHttps,
@@ -80,11 +82,13 @@ public sealed class GoogleAuthController(
         Response.Cookies.Delete(StateCookie, new CookieOptions { Path = "/" });
 
         var returnTo = "/dashboard";
+        var restoreRequested = false;
         if (!string.IsNullOrEmpty(rawState))
         {
-            var parts = rawState.Split('|', 2);
-            if (parts.Length == 2 && parts[1].StartsWith('/') && !parts[1].StartsWith("//"))
-                returnTo = parts[1];
+            var parts = rawState.Split('|', 3);
+            if (parts.Length == 3 && parts[2].StartsWith('/') && !parts[2].StartsWith("//"))
+                returnTo = parts[2];
+            restoreRequested = parts.Length == 3 && parts[1] == "r";
         }
 
         if (!string.IsNullOrEmpty(error))
@@ -115,6 +119,23 @@ public sealed class GoogleAuthController(
 
         if (user is not null && !user.IsActive)
             return FailToLogin("账号已停用,请联系管理员", returnTo);
+
+        // S08:宽限期内的账号。普通登录 → 带 pendingDeletion 参数回登录页(前端提供"恢复账号");
+        // 恢复请求(state 带 r 标记)→ 撤销删除后正常签发。
+        if (user is not null && user.Status == AccountStatus.PendingDeletion)
+        {
+            if (!restoreRequested)
+            {
+                var scheduled = (user.DeletionScheduledFor ?? DateTimeOffset.UtcNow).ToString("O");
+                return Redirect($"/login?pendingDeletion={Uri.EscapeDataString(scheduled)}"
+                                + $"&restoreVia=google&returnUrl={Uri.EscapeDataString(returnTo)}");
+            }
+            if (user.DeletionScheduledFor is not null && user.DeletionScheduledFor <= DateTimeOffset.UtcNow)
+                return FailToLogin("宽限期已结束,账号无法恢复", returnTo);
+            user.CancelDeletion();
+            db.AuditLogs.Add(new AuditLog(user.Id, "auth.account.deletion_restored", "AppUser", user.Id.ToString(),
+                "via google", currentUser.IpAddress, currentUser.UserAgent, true));
+        }
 
         if (user is null)
         {

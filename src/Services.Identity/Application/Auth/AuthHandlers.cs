@@ -214,6 +214,9 @@ public sealed class LoginCommandHandler(
     /// <summary>未验证邮箱登录被拒的错误码(前端据此显示"请先验证邮箱"并提供重发)。</summary>
     public const string EmailNotVerifiedCode = "auth.emailNotVerified";
 
+    /// <summary>账号处于删除宽限期的错误码(409)。</summary>
+    public const string PendingDeletionCode = "auth.pendingDeletion";
+
     public async Task<Result<AuthResult>> Handle(LoginCommand request, CancellationToken ct)
     {
         var email = AppUser.Normalize(request.Email);
@@ -239,6 +242,12 @@ public sealed class LoginCommandHandler(
             logger.LogWarning("登录失败(密码错误) {Email} 第 {Count} 次", email, user.FailedLoginAttempts);
             return Result.Failure<AuthResult>(Error.Unauthorized("邮箱或密码不正确"));
         }
+
+        // S08:宽限期内的账号:密码验对后明示待删除(409 + 到期日),由前端提供"恢复账号"。
+        // Description 承载 ISO 到期时间(控制器据此写入 scheduledFor 扩展字段)。
+        if (user.Status == AccountStatus.PendingDeletion)
+            return Result.Failure<AuthResult>(new Error(PendingDeletionCode,
+                (user.DeletionScheduledFor ?? DateTimeOffset.UtcNow).ToString("O"), ErrorType.Conflict));
 
         // S05:密码验对之后才查验证状态 —— 未验证的账号不能用来探测邮箱是否注册(那一步已在前面统一回 401)。
         if (!user.IsEmailVerified)
@@ -285,7 +294,7 @@ public sealed class RefreshTokenCommandHandler(
             return Result.Failure<AuthResult>(Error.Unauthorized("刷新令牌已过期,请重新登录"));
 
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == token.UserId, ct);
-        if (user is null || !user.IsActive)
+        if (user is null || !user.IsActive || user.Status != AccountStatus.Active)
             return Result.Failure<AuthResult>(Error.Unauthorized("用户不可用"));
 
         // 轮转:旧令牌立即失效,签发新令牌

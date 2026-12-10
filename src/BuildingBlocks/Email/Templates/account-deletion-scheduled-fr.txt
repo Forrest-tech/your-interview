@@ -1,0 +1,11 @@
+Subject: Votre compte YourInterview est programmé pour suppression
+
+Bonjour {{DisplayName}},
+
+Nous avons reçu une demande de suppression de votre compte YourInterview. Votre compte est désormais verrouillé et toutes vos données seront supprimées définitivement le {{ScheduledFor}} (UTC).
+
+D'ici là, vous pouvez restaurer votre compte à tout moment en vous connectant sur {{LoginUrl}} et en choisissant « Restaurer le compte ».
+
+Si vous n'êtes pas à l'origine de cette demande, connectez-vous et restaurez le compte avant cette date, puis changez votre mot de passe.
+
+— L'équipe YourInterview

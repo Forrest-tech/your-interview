@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext } from '@playwright/test';
-import { addRound, API, apiLogin, createEntry, deleteEntry, localDateKey, seedAuth } from './helpers';
+import { addRound, API, apiLogin, createEntry, deleteEntry, localDateKey, openDetailDialog, seedAuth } from './helpers';
+
+/** 活体证据截图目录(仓库内,随 evidence 文档引用)。 */
+const EVIDENCE = process.env['S12_EVIDENCE_DIR'];
 
 /**
  * S12(模块复审 2026-12):轮次状态与来源标签。
@@ -105,10 +108,10 @@ test.describe('S12 · 待填结果与日期待定', () => {
       });
       expect(link.ok(), 'link-application 应返回 2xx').toBeTruthy();
 
-      // 第 1 轮:三天前(任何时区都已过去)、无结果 → 待填结果
-      await addRound(request, auth.token, entryId, 'Technical');
+      // 建单自带首轮(见 t183):用它作第 1 轮,三天前(任何时区都已过去)、无结果 → 待填结果
       const threeDaysAgo = localDateKey(new Date(Date.now() - 3 * 24 * 3600 * 1000));
       let rounds = await getRounds(request, auth.token, entryId);
+      expect(rounds).toHaveLength(1);
       await putRoundDate(request, auth.token, entryId, rounds[0]!, threeDaysAgo);
 
       // 第 2 轮:无日期 → 日期待定
@@ -126,6 +129,7 @@ test.describe('S12 · 待填结果与日期待定', () => {
       const awaitingBar = page.locator('[data-testid="round-awaiting-bar"]');
       await expect(awaitingBar, '过去日期无结果应显示待填结果条').toBeVisible({ timeout: 20_000 });
       await expect(awaitingBar).toContainText(threeDaysAgo);
+      if (EVIDENCE) await page.screenshot({ path: `${EVIDENCE}/S12-01-awaiting-result.png`, fullPage: false });
 
       // 点「未通过」→ 写回轮次结果,条消失
       await awaitingBar.locator('[data-testid="round-record-rejected"]').click();
@@ -140,9 +144,18 @@ test.describe('S12 · 待填结果与日期待定', () => {
         { timeout: 30_000, message: 'Tracker 投递状态应变为 Rejected' }
       ).toBe('Rejected');
 
+      // Tracker 界面:列表视图打开该投递的抽屉,截图留证
+      await page.evaluate(() => localStorage.setItem('yi-tracker-view', 'list'));
+      await page.goto('/tracker');
+      const drawer = await openDetailDialog(page, ROLE);
+      if (EVIDENCE) await drawer.screenshot({ path: `${EVIDENCE}/S12-04-tracker-outcome.png` });
+
       // 第 2 轮:选中后显示日期待定条,设置日期后条消失且节点不再显示日期待定
+      await page.goto(`/playbook/${entryId}`);
+      await expect(nodes, '返回详情页后两轮节点应可见').toHaveCount(2, { timeout: 20_000 });
       await nodes.nth(1).click();
       await expect(page.locator('[data-testid="round-tbd-bar"]')).toBeVisible({ timeout: 20_000 });
+      if (EVIDENCE) await page.screenshot({ path: `${EVIDENCE}/S12-02-undated-round.png` });
       await page.locator('[data-testid="round-set-date"]').click();
       const future = localDateKey(new Date(Date.now() + 10 * 24 * 3600 * 1000));
       await page.locator('[data-testid="round-set-date-input"]').fill(future);
@@ -151,6 +164,7 @@ test.describe('S12 · 待填结果与日期待定', () => {
       await expect(page.locator('[data-testid="round-tbd-bar"]'), '设置日期后日期待定条应消失').toHaveCount(0, { timeout: 20_000 });
       await expect(nodes.nth(1).locator('.rwhen')).toHaveText(future, { timeout: 20_000 });
       await expect(nodes.nth(1).locator('.rwhen')).not.toHaveClass(/tbd/);
+      if (EVIDENCE) await page.screenshot({ path: `${EVIDENCE}/S12-03-date-set.png` });
 
       rounds = await getRounds(request, auth.token, entryId);
       expect(rounds[1]!.scheduledDate?.slice(0, 10), '第 2 轮日期应已保存').toBe(future);

@@ -220,7 +220,7 @@ public sealed class S07TurnstileAuthTests : IAsyncLifetime
 
         result.IsSuccess.Should().BeFalse();
         result.Error.Type.Should().Be(ErrorType.Unauthorized);
-        result.Error.Description.Should().Be("邮箱或密码不正确", "统一文案,不泄露邮箱是否存在");
+        result.Error.Description.Should().Be("Incorrect email or password.", "统一文案,不泄露邮箱是否存在(S29:无请求语言时为 en)");
 
         await using var verify = NewDb();
         var audits = await FailedAudits(verify);

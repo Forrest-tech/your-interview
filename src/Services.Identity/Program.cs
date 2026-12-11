@@ -1,3 +1,4 @@
+using YourInterview.Services.Identity.Localization;
 using MassTransit;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -138,7 +139,7 @@ builder.AddServiceDefaults(ServiceName, services =>
                         title = "Unauthorized",
                         status = 401,
                         code = "Auth.Unauthorized",
-                        detail = "访问令牌缺失或无效,请重新登录"
+                        detail = IdentityMessages.Get("identity.auth.tokenMissingOrInvalid")
                     });
                 },
                 OnForbidden = ctx =>
@@ -151,7 +152,7 @@ builder.AddServiceDefaults(ServiceName, services =>
                         title = "Forbidden",
                         status = 403,
                         code = "Auth.Forbidden",
-                        detail = "当前角色缺少该操作所需权限"
+                        detail = IdentityMessages.Get("identity.auth.roleLacksPermission")
                     });
                 }
             };

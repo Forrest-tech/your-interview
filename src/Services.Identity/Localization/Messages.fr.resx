@@ -1,0 +1,316 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"></xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="identity.auth.tokenMissingOrInvalid" xml:space="preserve">
+    <value>Votre jeton d'accès est manquant ou invalide. Veuillez vous reconnecter.</value>
+  </data>
+  <data name="identity.auth.roleLacksPermission" xml:space="preserve">
+    <value>Votre rôle ne dispose pas de l'autorisation nécessaire pour cette action.</value>
+  </data>
+  <data name="identity.auth.botCheckFailed" xml:space="preserve">
+    <value>La vérification anti-robot a échoué. Veuillez réessayer.</value>
+  </data>
+  <data name="identity.auth.emailTaken" xml:space="preserve">
+    <value>Cette adresse e-mail est déjà enregistrée.</value>
+  </data>
+  <data name="identity.auth.invalidCredentials" xml:space="preserve">
+    <value>Adresse e-mail ou mot de passe incorrect.</value>
+  </data>
+  <data name="identity.auth.lockedOut" xml:space="preserve">
+    <value>Ce compte est temporairement verrouillé après trop de tentatives de connexion échouées. Veuillez réessayer plus tard.</value>
+  </data>
+  <data name="identity.auth.emailNotVerified" xml:space="preserve">
+    <value>Votre adresse e-mail n'est pas encore vérifiée. Cliquez d'abord sur le lien de l'e-mail de vérification.</value>
+  </data>
+  <data name="identity.auth.refreshTokenInvalid" xml:space="preserve">
+    <value>Jeton de renouvellement invalide.</value>
+  </data>
+  <data name="identity.auth.refreshTokenReused" xml:space="preserve">
+    <value>Alerte de sécurité : ce jeton a déjà été utilisé. Veuillez vous reconnecter.</value>
+  </data>
+  <data name="identity.auth.refreshTokenExpired" xml:space="preserve">
+    <value>Votre jeton de renouvellement a expiré. Veuillez vous reconnecter.</value>
+  </data>
+  <data name="identity.auth.userUnavailable" xml:space="preserve">
+    <value>Cet utilisateur n'est pas disponible.</value>
+  </data>
+  <data name="identity.auth.currentPasswordIncorrect" xml:space="preserve">
+    <value>Le mot de passe actuel est incorrect.</value>
+  </data>
+  <data name="identity.auth.passwordIncorrect" xml:space="preserve">
+    <value>Mot de passe incorrect.</value>
+  </data>
+  <data name="identity.google.notConfigured" xml:space="preserve">
+    <value>La connexion Google n'est pas encore configurée. Veuillez vous connecter avec votre adresse e-mail.</value>
+  </data>
+  <data name="identity.google.notCompleted" xml:space="preserve">
+    <value>La connexion Google n'a pas abouti.</value>
+  </data>
+  <data name="identity.google.missingParameters" xml:space="preserve">
+    <value>Des paramètres de connexion Google sont manquants.</value>
+  </data>
+  <data name="identity.google.sessionExpired" xml:space="preserve">
+    <value>Votre session de connexion a expiré. Veuillez réessayer.</value>
+  </data>
+  <data name="identity.google.failed" xml:space="preserve">
+    <value>La connexion Google a échoué. Veuillez réessayer.</value>
+  </data>
+  <data name="identity.google.emailNotVerified" xml:space="preserve">
+    <value>L'adresse e-mail de ce compte Google n'est pas vérifiée : impossible de se connecter.</value>
+  </data>
+  <data name="identity.google.registerViaLogto" xml:space="preserve">
+    <value>Les nouveaux utilisateurs doivent s'inscrire via Logto (connexion Google et validation par un administrateur incluses).</value>
+  </data>
+  <data name="identity.legacy.registrationClosedTitle" xml:space="preserve">
+    <value>L'ancienne inscription est fermée</value>
+  </data>
+  <data name="identity.legacy.registrationClosed" xml:space="preserve">
+    <value>Veuillez vous inscrire via Logto. Vous pourrez vous connecter après la vérification de votre e-mail et la validation d'un administrateur.</value>
+  </data>
+  <data name="identity.legacy.loginClosedTitle" xml:space="preserve">
+    <value>L'ancienne connexion est fermée</value>
+  </data>
+  <data name="identity.legacy.refreshClosedTitle" xml:space="preserve">
+    <value>L'ancien renouvellement de session est fermé</value>
+  </data>
+  <data name="identity.legacy.useLogto" xml:space="preserve">
+    <value>Veuillez vous connecter avec Logto. Les comptes existants ont été migrés et votre mot de passe est inchangé.</value>
+  </data>
+  <data name="identity.verification.expiredTitle" xml:space="preserve">
+    <value>Lien de vérification expiré</value>
+  </data>
+  <data name="identity.verification.invalid" xml:space="preserve">
+    <value>Le lien de vérification est invalide ou a déjà été utilisé. Veuillez demander un nouvel e-mail de vérification.</value>
+  </data>
+  <data name="identity.verification.expired" xml:space="preserve">
+    <value>Le lien de vérification a expiré. Veuillez demander un nouvel e-mail de vérification.</value>
+  </data>
+  <data name="identity.verification.accountUnavailable" xml:space="preserve">
+    <value>Le lien de vérification est invalide ou le compte n'est pas disponible.</value>
+  </data>
+  <data name="identity.reset.invalid" xml:space="preserve">
+    <value>Le lien de réinitialisation est invalide ou a déjà été utilisé. Demandez-en un nouveau.</value>
+  </data>
+  <data name="identity.reset.expired" xml:space="preserve">
+    <value>Le lien de réinitialisation a expiré. Demandez-en un nouveau.</value>
+  </data>
+  <data name="identity.validation.emailRequired" xml:space="preserve">
+    <value>L'adresse e-mail est obligatoire.</value>
+  </data>
+  <data name="identity.validation.emailInvalid" xml:space="preserve">
+    <value>Veuillez saisir une adresse e-mail valide.</value>
+  </data>
+  <data name="identity.validation.emailTooLong" xml:space="preserve">
+    <value>L'adresse e-mail ne doit pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="identity.validation.displayNameRequired" xml:space="preserve">
+    <value>Le nom d'affichage est obligatoire.</value>
+  </data>
+  <data name="identity.validation.displayNameTooLong" xml:space="preserve">
+    <value>Le nom d'affichage ne doit pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="identity.validation.languageUnsupported" xml:space="preserve">
+    <value>La langue doit être zh, en ou fr.</value>
+  </data>
+  <data name="identity.validation.passwordMinLength" xml:space="preserve">
+    <value>Le mot de passe doit contenir au moins 12 caractères (recommandation OWASP).</value>
+  </data>
+  <data name="identity.validation.passwordUppercase" xml:space="preserve">
+    <value>Le mot de passe doit contenir une lettre majuscule.</value>
+  </data>
+  <data name="identity.validation.passwordLowercase" xml:space="preserve">
+    <value>Le mot de passe doit contenir une lettre minuscule.</value>
+  </data>
+  <data name="identity.validation.passwordDigit" xml:space="preserve">
+    <value>Le mot de passe doit contenir un chiffre.</value>
+  </data>
+  <data name="identity.validation.passwordSpecial" xml:space="preserve">
+    <value>Le mot de passe doit contenir un caractère spécial.</value>
+  </data>
+  <data name="identity.validation.newPasswordSameAsCurrent" xml:space="preserve">
+    <value>Le nouveau mot de passe doit être différent du mot de passe actuel.</value>
+  </data>
+  <data name="identity.validation.rolesRequired" xml:space="preserve">
+    <value>Au moins un rôle est requis.</value>
+  </data>
+  <data name="identity.validation.unknownPermissions" xml:space="preserve">
+    <value>Autorisations inconnues : {PropertyValue}</value>
+  </data>
+  <data name="identity.notFound.user" xml:space="preserve">
+    <value>Utilisateur introuvable.</value>
+  </data>
+  <data name="identity.notFound.role" xml:space="preserve">
+    <value>Rôle introuvable.</value>
+  </data>
+  <data name="identity.account.disabled" xml:space="preserve">
+    <value>Ce compte est désactivé. Veuillez contacter un administrateur.</value>
+  </data>
+  <data name="identity.account.gracePeriodEnded" xml:space="preserve">
+    <value>Le délai de grâce est écoulé : le compte ne peut plus être restauré.</value>
+  </data>
+  <data name="identity.account.pendingDeletion" xml:space="preserve">
+    <value>La suppression de ce compte est programmée. Vous pouvez le restaurer avant l'échéance.</value>
+  </data>
+  <data name="identity.account.alreadyScheduled" xml:space="preserve">
+    <value>La suppression de ce compte est déjà programmée.</value>
+  </data>
+  <data name="identity.account.purging" xml:space="preserve">
+    <value>Ce compte est en cours de suppression définitive.</value>
+  </data>
+  <data name="identity.account.confirmationRequired" xml:space="preserve">
+    <value>Saisissez votre mot de passe actuel, ou l'adresse e-mail du compte, pour confirmer la suppression.</value>
+  </data>
+  <data name="identity.account.notInGracePeriod" xml:space="preserve">
+    <value>Ce compte n'est pas dans le délai de grâce avant suppression.</value>
+  </data>
+  <data name="identity.account.cancelOnlyPending" xml:space="preserve">
+    <value>Seuls les comptes en attente de suppression peuvent voir leur suppression annulée.</value>
+  </data>
+  <data name="identity.account.retryOnlyPurging" xml:space="preserve">
+    <value>Seuls les comptes en cours de suppression définitive peuvent relancer celle-ci.</value>
+  </data>
+  <data name="identity.admin.legacyCreationClosed" xml:space="preserve">
+    <value>Pendant la période de migration, l'ancienne console d'administration ne crée plus de comptes. Utilisez l'inscription et la validation Logto.</value>
+  </data>
+  <data name="identity.admin.emailExists" xml:space="preserve">
+    <value>Cette adresse e-mail existe déjà.</value>
+  </data>
+  <data name="identity.admin.rolesNotFound" xml:space="preserve">
+    <value>Ces rôles n'existent pas : {0}</value>
+  </data>
+  <data name="identity.admin.idTaken" xml:space="preserve">
+    <value>Un ancien compte existe déjà avec ce GUID : rien à réimporter.</value>
+  </data>
+  <data name="identity.admin.logtoIdTaken" xml:space="preserve">
+    <value>Cet identifiant Logto est déjà associé.</value>
+  </data>
+  <data name="identity.admin.selfDeactivate" xml:space="preserve">
+    <value>Vous ne pouvez pas désactiver votre propre compte.</value>
+  </data>
+  <data name="identity.admin.selfDemote" xml:space="preserve">
+    <value>Vous ne pouvez pas retirer votre propre rôle d'administrateur.</value>
+  </data>
+  <data name="identity.admin.selfDelete" xml:space="preserve">
+    <value>Vous ne pouvez pas supprimer votre propre compte.</value>
+  </data>
+  <data name="identity.admin.lastAdmin" xml:space="preserve">
+    <value>Le système doit conserver au moins un administrateur actif.</value>
+  </data>
+  <data name="identity.admin.logtoNotConfigured" xml:space="preserve">
+    <value>L'activation ou la désactivation d'un utilisateur migré doit être synchronisée avec Logto, mais les identifiants Management ne sont pas configurés. Rien n'a été enregistré.</value>
+  </data>
+  <data name="identity.admin.logtoSyncFailed" xml:space="preserve">
+    <value>La synchronisation Logto a échoué et rien n'a été enregistré. Veuillez réessayer (motif : {0}).</value>
+  </data>
+  <data name="identity.admin.saveFailed" xml:space="preserve">
+    <value>L'enregistrement a échoué. La modification côté Logto a été annulée dans la mesure du possible ; vérifiez les deux côtés puis réessayez.</value>
+  </data>
+  <data name="identity.admin.mappedUserResetPassword" xml:space="preserve">
+    <value>Réinitialisez le mot de passe des utilisateurs migrés dans la console d'administration Logto. L'ancienne console ne gère plus cette action.</value>
+  </data>
+  <data name="identity.admin.mappedUserUnlock" xml:space="preserve">
+    <value>Déverrouillez les utilisateurs migrés dans la console d'administration Logto. L'ancienne console ne gère plus cette action.</value>
+  </data>
+  <data name="identity.admin.mappedUserDelete" xml:space="preserve">
+    <value>Supprimez les utilisateurs migrés dans la console Logto. L'ancienne console ne gère plus cette action.</value>
+  </data>
+  <data name="identity.role.systemRename" xml:space="preserve">
+    <value>Les rôles système intégrés ne peuvent pas être renommés.</value>
+  </data>
+  <data name="identity.role.adminLock" xml:space="preserve">
+    <value>Le rôle Admin doit conserver ses autorisations de gestion des utilisateurs.</value>
+  </data>
+  <data name="identity.role.selfLockout" xml:space="preserve">
+    <value>Vous ne pouvez pas retirer {0} d'un rôle auquel vous appartenez : vous perdriez l'accès à la console d'administration.</value>
+  </data>
+  <data name="identity.role.exists" xml:space="preserve">
+    <value>Un rôle portant ce nom existe déjà.</value>
+  </data>
+  <data name="identity.role.inUse" xml:space="preserve">
+    <value>Ce rôle est encore attribué à des utilisateurs. Modifiez d'abord leurs rôles.</value>
+  </data>
+  <data name="identity.permission.action.read" xml:space="preserve">
+    <value>Consulter</value>
+  </data>
+  <data name="identity.permission.action.write" xml:space="preserve">
+    <value>Gérer</value>
+  </data>
+  <data name="identity.permission.jobs.read" xml:space="preserve">
+    <value>Consulter le suivi des candidatures</value>
+  </data>
+  <data name="identity.permission.jobs.write" xml:space="preserve">
+    <value>Créer et modifier des candidatures</value>
+  </data>
+  <data name="identity.permission.jobs.delete" xml:space="preserve">
+    <value>Supprimer des candidatures</value>
+  </data>
+  <data name="identity.permission.interviews.read" xml:space="preserve">
+    <value>Consulter les retours d'entretien</value>
+  </data>
+  <data name="identity.permission.interviews.write" xml:space="preserve">
+    <value>Ajouter et modifier les retours d'entretien et leurs supports</value>
+  </data>
+  <data name="identity.permission.interviews.analyze" xml:space="preserve">
+    <value>Lancer l'analyse des enregistrements et des textes</value>
+  </data>
+  <data name="identity.permission.interviews.delete" xml:space="preserve">
+    <value>Supprimer des retours d'entretien</value>
+  </data>
+  <data name="identity.permission.knowledge.read" xml:space="preserve">
+    <value>Consulter la base de connaissances technique</value>
+  </data>
+  <data name="identity.permission.knowledge.write" xml:space="preserve">
+    <value>Modifier les fiches techniques</value>
+  </data>
+  <data name="identity.permission.knowledge.delete" xml:space="preserve">
+    <value>Supprimer des fiches techniques</value>
+  </data>
+  <data name="identity.permission.mock.read" xml:space="preserve">
+    <value>Consulter les entretiens simulés par IA</value>
+  </data>
+  <data name="identity.permission.mock.answer" xml:space="preserve">
+    <value>Participer aux entretiens simulés</value>
+  </data>
+  <data name="identity.permission.mock.manage" xml:space="preserve">
+    <value>Gérer la banque de questions et les sessions simulées</value>
+  </data>
+  <data name="identity.permission.admin.users.read" xml:space="preserve">
+    <value>Consulter la liste des utilisateurs</value>
+  </data>
+  <data name="identity.permission.admin.users.write" xml:space="preserve">
+    <value>Créer, modifier et supprimer des utilisateurs</value>
+  </data>
+  <data name="identity.permission.admin.roles.write" xml:space="preserve">
+    <value>Gérer les rôles et les autorisations</value>
+  </data>
+  <data name="identity.permission.admin.content.moderate" xml:space="preserve">
+    <value>Modérer le contenu</value>
+  </data>
+  <data name="identity.permission.admin.audit.read" xml:space="preserve">
+    <value>Consulter le journal d'audit</value>
+  </data>
+  <data name="identity.permission.admin.system.write" xml:space="preserve">
+    <value>Modifier les paramètres système</value>
+  </data>
+  <data name="identity.role.systemReadOnly" xml:space="preserve">
+    <value>Les rôles système intégrés sont en lecture seule. Créez plutôt un rôle personnalisé.</value>
+  </data>
+  <data name="identity.role.systemReadOnlyDelete" xml:space="preserve">
+    <value>Les rôles système intégrés sont en lecture seule et ne peuvent pas être supprimés.</value>
+  </data>
+  <data name="identity.contentAccess.reasonLength" xml:space="preserve">
+    <value>Le motif de consultation doit comporter entre {0} et {1} caractères.</value>
+  </data>
+  <data name="identity.contentAccess.selfView" xml:space="preserve">
+    <value>Vous ne pouvez pas consulter votre propre contenu en tant qu'administrateur.</value>
+  </data>
+  <data name="identity.notFound.contentGrant" xml:space="preserve">
+    <value>Autorisation de consultation du contenu introuvable.</value>
+  </data>
+</root>

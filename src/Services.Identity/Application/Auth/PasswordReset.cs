@@ -1,3 +1,4 @@
+using YourInterview.Services.Identity.Localization;
 using System.Text.Json;
 using FluentValidation;
 using MediatR;
@@ -145,7 +146,7 @@ public sealed class ResetPasswordCommandHandler(
             return Result.Failure(Invalid());
         if (token.IsExpired(now))
             return Result.Failure(new Error(ExpiredCode,
-                "Reset link has expired. Request a new one.", ErrorType.Validation));
+                IdentityMessages.Get("identity.reset.expired"), ErrorType.Validation));
 
         // 原子消费:只有 UsedAt 仍为空的那一次更新能成功,并发的第二次请求拿到 0 行。
         var consumed = await db.PasswordResetTokens
@@ -172,5 +173,5 @@ public sealed class ResetPasswordCommandHandler(
     }
 
     private static Error Invalid() => new(InvalidCode,
-        "Reset link is invalid or has already been used. Request a new one.", ErrorType.Validation);
+        IdentityMessages.Get("identity.reset.invalid"), ErrorType.Validation);
 }

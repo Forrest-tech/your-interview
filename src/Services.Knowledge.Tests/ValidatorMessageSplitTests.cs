@@ -1,3 +1,4 @@
+using YourInterview.BuildingBlocks.Localization;
 using YourInterview.Services.Knowledge.Application;
 using Xunit;
 
@@ -21,6 +22,7 @@ public sealed class ValidatorMessageSplitTests
     [Fact]
     public void RenameTopicNewName_TwoWays()
     {
+        RequestLanguage.Value = MessageCatalog.ChineseSimplified; // S29:本组钉中文文案
         var v = new RenameTopicCommandValidator();
         Assert.Equal(new[] { "分类名必填" },
             ErrorsFor(v.Validate(new RenameTopicCommand(User, "old", "")), "NewName"));
@@ -32,10 +34,24 @@ public sealed class ValidatorMessageSplitTests
     [Fact]
     public void AddCustomCategoryName_TwoWays()
     {
+        RequestLanguage.Value = MessageCatalog.ChineseSimplified; // S29:本组钉中文文案
         var v = new AddCustomCategoryCommandValidator();
         Assert.Equal(new[] { "分类名必填" },
             ErrorsFor(v.Validate(new AddCustomCategoryCommand(User, "")), "Name"));
         Assert.Equal(new[] { "分类名长度不能超过 100 个字符" },
             ErrorsFor(v.Validate(new AddCustomCategoryCommand(User, S('类', 101))), "Name"));
+    }
+
+    // ---------- S29:同一规则随请求语言切换 ----------
+
+    [Theory]
+    [InlineData("en", "Category name is required.", "Category name must be 100 characters or fewer.")]
+    [InlineData("fr", "Le nom de la catégorie est obligatoire.", "Le nom de la catégorie ne doit pas dépasser 100 caractères.")]
+    public void AddCustomCategoryName_FollowsRequestLanguage(string lang, string required, string tooLong)
+    {
+        RequestLanguage.Value = lang;
+        var v = new AddCustomCategoryCommandValidator();
+        Assert.Equal(new[] { required }, ErrorsFor(v.Validate(new AddCustomCategoryCommand(User, "")), "Name"));
+        Assert.Equal(new[] { tooLong }, ErrorsFor(v.Validate(new AddCustomCategoryCommand(User, S('类', 101))), "Name"));
     }
 }

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Knowledge.Domain;
 using YourInterview.Services.Knowledge.Infrastructure.Persistence;
+using YourInterview.Services.Knowledge.Localization;
 
 namespace YourInterview.Services.Knowledge.Application;
 
@@ -53,7 +54,7 @@ public sealed class UpdateKnowledgeCommandHandler(KnowledgeDbContext db)
     public async Task<Result> Handle(UpdateKnowledgeCommand request, CancellationToken ct)
     {
         var k = await db.Items.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (k is null) return Result.Failure(Error.NotFound("知识点"));
+        if (k is null) return Result.Failure(KnowledgeErrors.ItemNotFound());
 
         // 票70:回传了读时版本就把 xmin 的 OriginalValue 钉回读时值——本请求现查现改
         // 默认拿到的是最新 xmin,串行双页签永远命中;钉回旧值后,若期间已被他人保存
@@ -80,7 +81,7 @@ public sealed class DeleteKnowledgeCommandHandler(KnowledgeDbContext db)
     public async Task<Result> Handle(DeleteKnowledgeCommand request, CancellationToken ct)
     {
         var k = await db.Items.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (k is null) return Result.Failure(Error.NotFound("知识点"));
+        if (k is null) return Result.Failure(KnowledgeErrors.ItemNotFound());
         ConcurrencyPin.Pin(db, k, request.Version);
         k.MarkDeleted();
         await db.SaveChangesAsync(ct);
@@ -95,7 +96,7 @@ public sealed class RestoreKnowledgeCommandHandler(KnowledgeDbContext db)
     {
         var k = await db.Items.IgnoreQueryFilters()
             .FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (k is null) return Result.Failure(Error.NotFound("知识点"));
+        if (k is null) return Result.Failure(KnowledgeErrors.ItemNotFound());
         k.Restore();
         await db.SaveChangesAsync(ct);
         return Result.Success();
@@ -108,7 +109,7 @@ public sealed class UpdateMyAnswerCommandHandler(KnowledgeDbContext db)
     public async Task<Result> Handle(UpdateMyAnswerCommand request, CancellationToken ct)
     {
         var k = await db.Items.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (k is null) return Result.Failure(Error.NotFound("知识点"));
+        if (k is null) return Result.Failure(KnowledgeErrors.ItemNotFound());
         ConcurrencyPin.Pin(db, k, request.Version); // 票101:旧版本保存 → 409
         k.SetMyAnswer(request.MyAnswer);
         await db.SaveChangesAsync(ct);
@@ -122,7 +123,7 @@ public sealed class UpdateBetterAnswerCommandHandler(KnowledgeDbContext db)
     public async Task<Result> Handle(UpdateBetterAnswerCommand request, CancellationToken ct)
     {
         var k = await db.Items.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (k is null) return Result.Failure(Error.NotFound("知识点"));
+        if (k is null) return Result.Failure(KnowledgeErrors.ItemNotFound());
         ConcurrencyPin.Pin(db, k, request.Version); // 票101
         k.SetBetterAnswer(request.BetterAnswer);
         await db.SaveChangesAsync(ct);
@@ -136,7 +137,7 @@ public sealed class UpdateQuestionCommandHandler(KnowledgeDbContext db)
     public async Task<Result> Handle(UpdateQuestionCommand request, CancellationToken ct)
     {
         var k = await db.Items.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (k is null) return Result.Failure(Error.NotFound("知识点"));
+        if (k is null) return Result.Failure(KnowledgeErrors.ItemNotFound());
         ConcurrencyPin.Pin(db, k, request.Version); // 票101
         k.SetQuestion(request.Question);
         await db.SaveChangesAsync(ct);
@@ -150,7 +151,7 @@ public sealed class UpdateFromTechCommandHandler(KnowledgeDbContext db)
     public async Task<Result> Handle(UpdateFromTechCommand request, CancellationToken ct)
     {
         var k = await db.Items.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (k is null) return Result.Failure(Error.NotFound("知识点"));
+        if (k is null) return Result.Failure(KnowledgeErrors.ItemNotFound());
         ConcurrencyPin.Pin(db, k, request.Version); // 票101
         k.SetTitle(request.Question);
         k.SetBetterAnswer(request.BetterAnswer);
@@ -167,11 +168,11 @@ public sealed class RenameTopicCommandHandler(KnowledgeDbContext db)
         var oldName = request.OldName?.Trim();
         var newName = request.NewName?.Trim();
         if (string.IsNullOrWhiteSpace(oldName) || string.IsNullOrWhiteSpace(newName))
-            return Result.Failure<int>(Error.Validation("Topic.Empty", "分类名不能为空"));
+            return Result.Failure<int>(KnowledgeErrors.Validation("Topic.Empty", "knowledge.category.nameEmpty"));
         // 票83:handler 守卫与 RenameTopicCommandValidator 同口径(双保险)——
         // 超长新名回明确 Validation 400,不许落到 Topic 列宽处爆 DB 异常。
         if (newName.Length > TechStackLocalDataRules.MaxCategoryNameLength)
-            return Result.Failure<int>(Error.Validation("Topic.TooLong", "分类名不超过 100 字符"));
+            return Result.Failure<int>(KnowledgeErrors.Validation("Topic.TooLong", "knowledge.category.nameTooLong100"));
         // S19:分类是唯一真源,改名/合并走共享实现(含仅改大小写)。
         var source = await KnowledgeCategoryOps.FindByNameAsync(db, request.UserId, oldName, ct);
         if (source is null) return Result.Success(0);
@@ -186,7 +187,7 @@ public sealed class DeleteTopicCommandHandler(KnowledgeDbContext db)
     {
         var name = request.Name?.Trim();
         if (string.IsNullOrWhiteSpace(name))
-            return Result.Failure<int>(Error.Validation("Topic.Empty", "分类名不能为空"));
+            return Result.Failure<int>(KnowledgeErrors.Validation("Topic.Empty", "knowledge.category.nameEmpty"));
 
         // S19:删分类 = 卡片回落 Uncategorized + 分类软删(共享实现)。
         var source = await KnowledgeCategoryOps.FindByNameAsync(db, request.UserId, name, ct);
@@ -202,11 +203,11 @@ public sealed class RecordReviewCommandHandler(KnowledgeDbContext db, TimeProvid
         CancellationToken ct)
     {
         var k = await db.Items.Include(x => x.ReviewLogs).FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (k is null) return Result.Failure<ReviewOutcomeDto>(Error.NotFound("知识点"));
+        if (k is null) return Result.Failure<ReviewOutcomeDto>(KnowledgeErrors.ItemNotFound());
 
         if (!Enum.TryParse<ReviewResult>(request.Result, true, out var result))
             return Result.Failure<ReviewOutcomeDto>(
-                Error.Validation("Review.InvalidResult", "复习结果无效"));
+                KnowledgeErrors.Validation("Review.InvalidResult", "knowledge.review.invalidResult"));
 
         k.RecordReview(result, request.ConfidenceBefore, request.ConfidenceAfter,
             request.Note, request.DurationSeconds);
@@ -228,10 +229,10 @@ public sealed class ChangeMasteryCommandHandler(KnowledgeDbContext db)
     public async Task<Result> Handle(ChangeMasteryCommand request, CancellationToken ct)
     {
         var k = await db.Items.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (k is null) return Result.Failure(Error.NotFound("知识点"));
+        if (k is null) return Result.Failure(KnowledgeErrors.ItemNotFound());
 
         if (!Enum.TryParse<MasteryLevel>(request.Mastery, true, out var level))
-            return Result.Failure(Error.Validation("Mastery.Invalid", "掌握度无效"));
+            return Result.Failure(KnowledgeErrors.Validation("Mastery.Invalid", "knowledge.mastery.invalid"));
 
         ConcurrencyPin.Pin(db, k, request.Version); // 票101
         k.PromoteMastery(level);
@@ -246,16 +247,16 @@ public sealed class AttachRelationCommandHandler(KnowledgeDbContext db)
     public async Task<Result<Guid>> Handle(AttachRelationCommand request, CancellationToken ct)
     {
         var k = await db.Items.Include(x => x.Relations).FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (k is null) return Result.Failure<Guid>(Error.NotFound("知识点"));
+        if (k is null) return Result.Failure<Guid>(KnowledgeErrors.ItemNotFound());
 
         if (request.Id == request.RelatedItemId)
-            return Result.Failure<Guid>(Error.Validation("Relation.SelfReference", "不能关联自己"));
+            return Result.Failure<Guid>(KnowledgeErrors.Validation("Relation.SelfReference", "knowledge.relation.self"));
 
         if (!await db.Items.AnyAsync(x => x.Id == request.RelatedItemId && x.UserId == request.UserId, ct))
-            return Result.Failure<Guid>(Error.Validation("Relation.TargetNotFound", "关联的知识点不存在"));
+            return Result.Failure<Guid>(KnowledgeErrors.Validation("Relation.TargetNotFound", "knowledge.relation.targetNotFound"));
 
         if (!Enum.TryParse<KnowledgeRelationType>(request.RelationType, true, out var type))
-            return Result.Failure<Guid>(Error.Validation("Relation.InvalidType", "关联类型无效"));
+            return Result.Failure<Guid>(KnowledgeErrors.Validation("Relation.InvalidType", "knowledge.relation.invalidType"));
 
         var r = k.AttachRelation(request.RelatedItemId, type, request.Note);
         await db.SaveChangesAsync(ct);
@@ -269,10 +270,10 @@ public sealed class ImportKnowledgeCommandHandler(KnowledgeDbContext db)
     public async Task<Result<int>> Handle(ImportKnowledgeCommand request, CancellationToken ct)
     {
         if (request.Items.Count == 0)
-            return Result.Failure<int>(Error.Validation("Import.Empty", "导入内容为空"));
+            return Result.Failure<int>(KnowledgeErrors.Validation("Import.Empty", "knowledge.import.empty"));
 
         if (request.Items.Count > 500)
-            return Result.Failure<int>(Error.Validation("Import.TooMany", "单次最多导入 500 条"));
+            return Result.Failure<int>(KnowledgeErrors.Validation("Import.TooMany", "knowledge.import.tooMany500"));
 
         var created = 0;
         foreach (var row in request.Items)

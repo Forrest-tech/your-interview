@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Knowledge.Domain;
 using YourInterview.Services.Knowledge.Infrastructure.Persistence;
+using YourInterview.Services.Knowledge.Localization;
 
 namespace YourInterview.Services.Knowledge.Application;
 
@@ -95,7 +96,7 @@ public static class KnowledgeCategoryOps
         KnowledgeDbContext db, Guid userId, KnowledgeCategory source, CancellationToken ct)
     {
         if (source.NormalizedName == KnowledgeCategory.Normalize(KnowledgeCategory.UncategorizedName))
-            return Result.Failure<int>(Error.Conflict("category.protected", "未分类不能删除"));
+            return Result.Failure<int>(KnowledgeErrors.Conflict("category.protected", "knowledge.category.protected"));
 
         var fallback = await ResolveAsync(db, userId, KnowledgeCategory.UncategorizedName, ct);
         var items = await db.Items.Where(x => x.UserId == userId && x.CategoryId == source.Id).ToListAsync(ct);
@@ -147,11 +148,11 @@ public sealed class CreateKnowledgeCategoryCommandHandler(KnowledgeDbContext db)
     public async Task<Result<Guid>> Handle(CreateKnowledgeCategoryCommand request, CancellationToken ct)
     {
         var name = request.Name?.Trim() ?? string.Empty;
-        if (name.Length == 0) return Result.Failure<Guid>(Error.Validation("Category.Empty", "分类名不能为空"));
-        if (name.Length > 100) return Result.Failure<Guid>(Error.Validation("Category.TooLong", "分类名不超过 100 字符"));
+        if (name.Length == 0) return Result.Failure<Guid>(KnowledgeErrors.Validation("Category.Empty", "knowledge.category.nameEmpty"));
+        if (name.Length > 100) return Result.Failure<Guid>(KnowledgeErrors.Validation("Category.TooLong", "knowledge.category.nameTooLong100"));
 
         if (await KnowledgeCategoryOps.FindByNameAsync(db, request.UserId, name, ct) is not null)
-            return Result.Failure<Guid>(Error.Conflict("category.exists", "分类已存在"));
+            return Result.Failure<Guid>(KnowledgeErrors.Conflict("category.exists", "knowledge.category.exists"));
 
         var cat = await KnowledgeCategoryOps.ResolveAsync(db, request.UserId, name, ct);
         await db.SaveChangesAsync(ct);
@@ -165,16 +166,16 @@ public sealed class RenameKnowledgeCategoryCommandHandler(KnowledgeDbContext db)
     public async Task<Result<int>> Handle(RenameKnowledgeCategoryCommand request, CancellationToken ct)
     {
         var name = request.Name?.Trim() ?? string.Empty;
-        if (name.Length == 0) return Result.Failure<int>(Error.Validation("Category.Empty", "分类名不能为空"));
-        if (name.Length > 100) return Result.Failure<int>(Error.Validation("Category.TooLong", "分类名不超过 100 字符"));
+        if (name.Length == 0) return Result.Failure<int>(KnowledgeErrors.Validation("Category.Empty", "knowledge.category.nameEmpty"));
+        if (name.Length > 100) return Result.Failure<int>(KnowledgeErrors.Validation("Category.TooLong", "knowledge.category.nameTooLong100"));
 
         var source = await db.Categories.FirstOrDefaultAsync(c =>
             c.UserId == request.UserId && c.Id == request.CategoryId, ct);
-        if (source is null) return Result.Failure<int>(Error.NotFound("分类"));
+        if (source is null) return Result.Failure<int>(KnowledgeErrors.CategoryNotFound());
 
         var clash = await KnowledgeCategoryOps.FindByNameAsync(db, request.UserId, name, ct);
         if (clash is not null && clash.Id != source.Id)
-            return Result.Failure<int>(Error.Conflict("category.exists", "已存在同名分类,请使用合并"));
+            return Result.Failure<int>(KnowledgeErrors.Conflict("category.exists", "knowledge.category.existsUseMerge"));
 
         return await KnowledgeCategoryOps.RenameAsync(db, request.UserId, source, name, ct);
     }
@@ -187,7 +188,7 @@ public sealed class DeleteKnowledgeCategoryCommandHandler(KnowledgeDbContext db)
     {
         var source = await db.Categories.FirstOrDefaultAsync(c =>
             c.UserId == request.UserId && c.Id == request.CategoryId, ct);
-        if (source is null) return Result.Failure<int>(Error.NotFound("分类"));
+        if (source is null) return Result.Failure<int>(KnowledgeErrors.CategoryNotFound());
         return await KnowledgeCategoryOps.DeleteAsync(db, request.UserId, source, ct);
     }
 }
@@ -198,14 +199,14 @@ public sealed class MergeKnowledgeCategoriesCommandHandler(KnowledgeDbContext db
     public async Task<Result<int>> Handle(MergeKnowledgeCategoriesCommand request, CancellationToken ct)
     {
         if (request.SourceId == request.TargetId)
-            return Result.Failure<int>(Error.Validation("Category.SameSource", "不能合并到自身"));
+            return Result.Failure<int>(KnowledgeErrors.Validation("Category.SameSource", "knowledge.category.mergeIntoSelf"));
 
         var cats = await db.Categories
             .Where(c => c.UserId == request.UserId && (c.Id == request.SourceId || c.Id == request.TargetId))
             .ToListAsync(ct);
         var source = cats.FirstOrDefault(c => c.Id == request.SourceId);
         var target = cats.FirstOrDefault(c => c.Id == request.TargetId);
-        if (source is null || target is null) return Result.Failure<int>(Error.NotFound("分类"));
+        if (source is null || target is null) return Result.Failure<int>(KnowledgeErrors.CategoryNotFound());
 
         var items = await db.Items.Where(x => x.UserId == request.UserId && x.CategoryId == source.Id).ToListAsync(ct);
         foreach (var k in items) KnowledgeCategoryOps.Assign(k, target);

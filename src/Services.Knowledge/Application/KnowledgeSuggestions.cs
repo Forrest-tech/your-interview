@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Knowledge.Domain;
 using YourInterview.Services.Knowledge.Infrastructure.Persistence;
+using YourInterview.Services.Knowledge.Localization;
 
 namespace YourInterview.Services.Knowledge.Application;
 
@@ -78,7 +79,7 @@ public sealed class ListKnowledgeSuggestionsQueryHandler(KnowledgeDbContext db)
             case "all": break;
             default:
                 return Result.Failure<KnowledgeSuggestionListDto>(
-                    Error.Validation("Suggestion.BadStatus", "status 只支持 pending / accepted / dismissed / all"));
+                    KnowledgeErrors.Validation("Suggestion.BadStatus", "knowledge.suggestion.badStatus"));
         }
 
         var rows = await q.OrderByDescending(x => x.CreatedAt).Take(200).ToListAsync(ct);
@@ -116,16 +117,16 @@ public sealed class AcceptKnowledgeSuggestionCommandHandler(KnowledgeDbContext d
     public async Task<Result<AcceptKnowledgeSuggestionResultDto>> Handle(AcceptKnowledgeSuggestionCommand request, CancellationToken ct)
     {
         var s = await db.Suggestions.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (s is null) return Result.Failure<AcceptKnowledgeSuggestionResultDto>(Error.NotFound("知识点建议"));
+        if (s is null) return Result.Failure<AcceptKnowledgeSuggestionResultDto>(KnowledgeErrors.NotFound("知识点建议", "knowledge.suggestion.notFound"));
         if (!s.IsPending)
             return Result.Failure<AcceptKnowledgeSuggestionResultDto>(
-                Error.Conflict("Suggestion.AlreadyDecided", "该建议已处理"));
+                KnowledgeErrors.Conflict("Suggestion.AlreadyDecided", "knowledge.suggestion.alreadyDecided"));
 
         KnowledgeCategory? explicitCategory = null;
         if (request.CategoryId is Guid cid)
         {
             explicitCategory = await db.Categories.FirstOrDefaultAsync(c => c.Id == cid && c.UserId == request.UserId, ct);
-            if (explicitCategory is null) return Result.Failure<AcceptKnowledgeSuggestionResultDto>(Error.NotFound("分类"));
+            if (explicitCategory is null) return Result.Failure<AcceptKnowledgeSuggestionResultDto>(KnowledgeErrors.CategoryNotFound());
         }
 
         var result = await ApplyAsync(db, request.UserId, s, explicitCategory, request.Answer, clock.GetUtcNow(), ct);
@@ -199,8 +200,8 @@ public sealed class DismissKnowledgeSuggestionCommandHandler(KnowledgeDbContext 
     public async Task<Result> Handle(DismissKnowledgeSuggestionCommand request, CancellationToken ct)
     {
         var s = await db.Suggestions.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (s is null) return Result.Failure(Error.NotFound("知识点建议"));
-        if (!s.IsPending) return Result.Failure(Error.Conflict("Suggestion.AlreadyDecided", "该建议已处理"));
+        if (s is null) return Result.Failure(KnowledgeErrors.NotFound("知识点建议", "knowledge.suggestion.notFound"));
+        if (!s.IsPending) return Result.Failure(KnowledgeErrors.Conflict("Suggestion.AlreadyDecided", "knowledge.suggestion.alreadyDecided"));
         s.MarkDismissed(clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         return Result.Success();

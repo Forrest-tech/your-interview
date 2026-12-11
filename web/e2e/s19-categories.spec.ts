@@ -56,6 +56,7 @@ test.describe('S19 · Tech Stack 分类实体', () => {
       await rowFor(nameA).getByTestId('cat-name').click();
       await dialog.getByTestId('cat-rename-input').fill(upperA);
       await dialog.getByTestId('cat-rename-save').click();
+      await page.locator('.cf-ok').click(); // 有卡片时的改名确认框(renameWarn)
       await expect(rowFor(upperA)).toBeVisible();
       await expect(rowFor(upperA).getByTestId('cat-count')).toHaveText('1');
       await expect(rowFor(nameA)).toHaveCount(0);

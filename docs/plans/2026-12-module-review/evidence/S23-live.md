@@ -62,3 +62,19 @@
 - `docs/plans/2026-12-module-review/evidence/S23-live-04-voice-scored.png`:口述上传后评分(发音 —,其余五维有值)
 
 URL(仅 localhost):前端 `http://127.0.0.1:4227`;网关 `http://127.0.0.1:5231`;桩 `http://127.0.0.1:5290`(宿主进程,经 host.docker.internal 访问);测试库 `127.0.0.1:5434`。
+
+## 2026-12-11 补充:模拟提供方(opt-in)与未完成项
+
+分支 `feature/s23-s21-mock-speech-llm`。为在没有真实 Azure Speech / LLM 密钥时完成开发与测试,新增两个**默认关闭**的模拟提供方。默认(未配置)行为与生产一致。
+
+- **语音(Assessment)**:`Speech:Provider=Fake` 时注册 `FakeSttClient`(`src/Services.Assessment/Infrastructure/Speech/FakeSttClient.cs`)。不联网、不取密钥;接受 webm/ogg,返回固定转写与逐词时间轴。默认 `Speech:Provider=Azure`,走 `AzureSttClient`。
+- **LLM(AiGateway)**:`Llm:Provider=Fake` 时 `CompleteCommandHandler` 不取用户密钥、不出站,返回 `src/BuildingBlocks/Ai/FakeLlmClient.cs` 的固定 JSON(内容维度分 72/64/80,出题 2 道)。默认 `Llm:Provider=Real`。
+- 口述作答的 `AnswerVoiceQuestionCommandHandler` 仅在 `RequiresUserKey=true`(真实 Azure)时检查用户 Speech 密钥。
+
+**仍为模拟的部分**:Azure 转写(含 webm 是否被 Azure REST 接受)、Azure 发音评估、LLM 的内容判断质量。假分数是夹具值,不代表模型或 Azure 的判断。
+
+**verify 阶段仍需真实密钥核实**:(1) 用真实 Azure Speech 上传 webm 与 ogg,确认被接受且转写正确;(2) 真实 LLM 对内容维度的输出是否符合 JSON 结构并给出合理分数;(3) 真实链路下打字作答的口述三维保持 null。
+
+**测试(2026-12-11,本机,测试库 5434)**:`S23FakeProvidersTests` 8/8 通过(含 webm 经假语音、诚实评分为 null、假 LLM 输出解析为 DTO、MockAnswerScored 以 voice 模式发布)。全量:AiGateway.Tests 61/61,BuildingBlocks.Tests 352/352,Assessment.Tests 624/631;其余 7 个失败为 `GitIgnoreDictionaryTests`,在容器内调用 `git check-ignore`,而 worktree 的 `.git` 指针在容器内无法解析,属环境问题,与本改动无关。
+
+**未做**:语音模拟仅覆盖 Assessment 的模拟口述作答,未覆盖 Worker 的面试音频分析路径(见 evidence/S21-live.md)。

@@ -44,12 +44,6 @@ interface StdEdit { spoken: string; technical: string; }
             {{ hasTranscript() ? t('pb.v2.rec.retranscribe') : t('pb.v2.rec.startTranscribe') }}
           </button>
         }
-        <!-- 票191：Extract Q&A 直接去掉（先隐藏不删除：开关 + @if，extractQuestions() 仍供自动抽取调用；解析完成自动进 Q&A 页签候选，不再需要手动按钮）。 -->
-        @if (!hideExtractQa) {
-          <button mat-stroked-button (click)="extractQuestions()" [disabled]="busy() || !segments().length">
-            {{ t('pb.v2.rec.extractQa') }}
-          </button>
-        }
         <!-- 票191：Text size 与逐题分析按钮已上移至父级详情卡 .rc-head 右上角一行，此处不再渲染，避免重复。 -->
       </div>
       @if (notice()) { <p class="notice">{{ notice() }}</p> }
@@ -333,8 +327,6 @@ export class RoundRecordComponent {
   readonly speakerList = computed(() =>
     // 票234：空说话人段落（无分段纯文本整块）不进说话人列表、不参与 Rename。
     [...new Set(this.segments().map(s => s.speaker).filter(s => !!s))]);
-  /** 票191：Extract Q&A 按钮先隐藏不删除（恢复时改回 false 即一处恢复）。 */
-  readonly hideExtractQa = true;
 
   private loadedRoundId = '';
   private loadedAssetSig = '';

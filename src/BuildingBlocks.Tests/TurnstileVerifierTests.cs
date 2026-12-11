@@ -183,6 +183,57 @@ public sealed class TurnstileVerifierTests
         act.Should().NotThrow();
     }
 
+    [Theory]
+    [InlineData("1x0000000000000000000000000000000AA")]
+    [InlineData("2x0000000000000000000000000000000AA")]
+    [InlineData("3x0000000000000000000000000000000AA")]
+    public void AddTurnstileVerification_RejectsPublishedTestSecret_OutsideDevelopment(string testSecret)
+    {
+        var cfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Turnstile:SecretKey"] = testSecret,
+        }).Build();
+
+        var act = () => new ServiceCollection().AddTurnstileVerification(cfg, new FakeEnv("Production"));
+        act.Should().Throw<InvalidOperationException>().WithMessage("*公开测试密钥*");
+    }
+
+    [Fact]
+    public void AddTurnstileVerification_AcceptsRealLookingSecret_OutsideDevelopment()
+    {
+        var cfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Turnstile:SecretKey"] = "0x4AAAAAAAreal-production-secret",
+        }).Build();
+
+        var act = () => new ServiceCollection().AddTurnstileVerification(cfg, new FakeEnv("Production"));
+        act.Should().NotThrow();
+    }
+
+    [Fact]
+    public async Task Published_pass_secret_selected_by_configuration_is_forwarded_and_accepted()
+    {
+        const string passSecret = "1x0000000000000000000000000000000AA";
+        var handler = new StubHandler(_ => Reply(HttpStatusCode.OK, "{\"success\":true}"));
+        var verifier = Build(handler, new TurnstileOptions { SecretKey = passSecret, TimeoutSeconds = 5 }, "Development");
+
+        (await verifier.VerifyAsync("XXXX.DUMMY.TOKEN.XXXX", "203.0.113.7")).Should().BeTrue();
+        handler.LastForm.Should().Contain("secret=1x0000000000000000000000000000000AA");
+    }
+
+    [Fact]
+    public async Task Published_always_fail_secret_is_forwarded_and_rejected()
+    {
+        const string failSecret = "2x0000000000000000000000000000000AA";
+        var handler = new StubHandler(_ => Reply(HttpStatusCode.OK,
+            "{\"success\":false,\"error-codes\":[\"invalid-input-response\"]}"));
+        var verifier = Build(handler, new TurnstileOptions { SecretKey = failSecret, TimeoutSeconds = 5 }, "Development");
+
+        (await verifier.VerifyAsync("XXXX.DUMMY.TOKEN.XXXX", null)).Should().BeFalse();
+        handler.Calls.Should().Be(1);
+        handler.LastForm.Should().Contain("secret=2x0000000000000000000000000000000AA");
+    }
+
     private static HttpResponseMessage Json(HttpStatusCode code, string body) =>
         new(code) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 

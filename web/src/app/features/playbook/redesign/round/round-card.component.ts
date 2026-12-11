@@ -136,30 +136,8 @@ const ROUND_STAGE_OPTIONS = ['Screen', 'Technical', 'SystemDesign', 'Behavioral'
           <span class="rc-fact"><span class="rc-fact-label">{{ t('pb.v2.r.meetingLink') }}</span><a [href]="round().meetingLink" target="_blank" rel="noopener">{{ t('pb.v2.r.openLink') }}</a></span>
         }
         <!-- 票177:Location 移回此处信息行（169 之前的位置；轨道节点上没有，不算重复）。 -->
-        <!-- 票188:Location 显示项暂隐藏（隐藏不是删除：location 数据、编辑表单 fLocation、保存逻辑、i18n 键一律保留；恢复时改回 false 即一处恢复）。 -->
-        @if (round().location && !hideLocation) {
-          <span class="rc-fact"><span class="rc-fact-label">{{ t('pb.v2.r.location') }}</span><b>{{ round().location }}</b></span>
-        }
       </div>
       <!-- 票177:.rc-sub 行删除：Edit round 已改右上角铅笔图标，不再为单个按钮占一整行。 -->
-
-      @if (round().scheduledDate) {
-        @if (!hideCalBar) {
-        <div class="cal-bar" data-testid="round-cal-bar">
-          <mat-icon>event</mat-icon>
-          <span>{{ t('pb.v2.r.calInApp') }}</span>
-          <span class="cal-remind">{{ t('pb.v2.r.calReminders') }}</span>
-          @if (reminderState().kind === 'due') {
-            <span class="cal-due" data-testid="round-cal-due">{{ t('pb.v2.r.calDue') }}</span>
-          } @else if (reminderState().kind === 'upcoming') {
-            <span class="cal-next" data-testid="round-cal-next">{{ t('pb.v2.r.calNext') }} {{ nextRemindLabel() }}</span>
-          }
-          <span class="spacer"></span>
-          <!-- 票 118 / F-4:日历条不再放第二个 Edit round —— 编辑入口只保留轮次标题旁那一个,
-               本条只报状态(到期/下一次提醒走上方状态文案)。 -->
-        </div>
-        }
-      }
 
       @if (editing()) {
         <div class="edit-grid">
@@ -198,7 +176,7 @@ const ROUND_STAGE_OPTIONS = ['Screen', 'Technical', 'SystemDesign', 'Behavioral'
         @for (tb of tabs(); track tb.key) {
           <button type="button" role="tab" class="rtab" [class.on]="tab() === tb.key"
                   (click)="tab.set(tb.key)">
-            {{ tb.label }}@if (!hideTabCounts && tb.count() != null) { <span class="cnt">{{ tb.count() }}</span> }
+            {{ tb.label }}
           </button>
         }
       </div>
@@ -237,13 +215,6 @@ const ROUND_STAGE_OPTIONS = ['Screen', 'Technical', 'SystemDesign', 'Behavioral'
           <div class="mat-head-row">
             <span class="mh-note">{{ t('pb.v2.r.matNote') }}</span>
             <span class="spacer"></span>
-            @if (!hideMatActions) {
-            <label class="mini-btn file-label">{{ t('pb.v2.r.uploadFile') }}
-              <input type="file" hidden (change)="onUpload($event)">
-            </label>
-            <button mat-stroked-button (click)="addMaterialHere.emit(round().id)">{{ t('pb.v2.r.addMaterialHere') }}</button>
-            <button mat-stroked-button (click)="addNoteHere.emit()">{{ t('pb.v2.d.addNote') }}</button>
-            }
           </div>
           <app-materials-list [entryId]="entry().id" [assets]="roundAssets()"
                               [allRoundsMail]="allRoundsMail()"
@@ -391,16 +362,9 @@ export class RoundCardComponent implements OnInit {
   readonly tab = signal<RoundTab>('prep');
   /** 票231重启：父级卡片头横幅跳转 Communications 页签用（viewChild 调用）。 */
   selectTab(key: RoundTab): void { this.tab.set(key); }
-  // 票189：用户令去掉的两处（先隐藏不删除：日历提醒数据、上传/addMaterialHere/addNoteHere 接线、i18n 键一律保留；恢复只改开关）。
-  readonly hideCalBar = true;
-  readonly hideMatActions = true;
   /** 票191：实录页子组件（188 铅笔同款 viewChild 接线，供 .rc-head 的逐题分析图标按钮调用）。 */
   readonly recordComp = viewChild(RoundRecordComponent);
   readonly editing = signal(false);
-  /** 票188：详情卡 Location 显示项暂隐藏（见模板处注释）。 */
-  readonly hideLocation = true;
-  /** 票237：页签统计数字暂隐藏（隐藏不是删除：tabs() 的 count 回调、questionCount、roundAssets 长度一律保留；恢复只改开关）。 */
-  readonly hideTabCounts = true;
   readonly eStage = signal('');
   readonly eDate = signal('');
   readonly eTime = signal('');

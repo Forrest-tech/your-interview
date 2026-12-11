@@ -45,7 +45,7 @@ public sealed class AnswerVoiceQuestionCommandHandler(
     AssessmentDbContext db,
     ISpeechKeyProvider keys,
     IAudioStore audioStore,
-    AzureSttClient stt,
+    ISttClient stt,
     ISender sender)
     : IRequestHandler<AnswerVoiceQuestionCommand, Result>
 {
@@ -64,8 +64,11 @@ public sealed class AnswerVoiceQuestionCommandHandler(
             return Result.Failure(Msg.Validation("Answer", "assessment.question.alreadyScored"));
 
         // 用户自己的 Speech key(AiGateway 保管)。没有就明确拒绝,不回落到他人/环境密钥。
-        var creds = await keys.ResolveAsync(r.UserId, ct);
-        if (!creds.HasKey)
+        // 假转写(Speech:Provider=Fake)不需要密钥,此时不取密钥、不出站。
+        var creds = stt.RequiresUserKey
+            ? await keys.ResolveAsync(r.UserId, ct)
+            : new SpeechKeySnapshot(null, "fake", null);
+        if (stt.RequiresUserKey && !creds.HasKey)
             return Result.Failure(Msg.Validation(NotConfiguredCode, "assessment.voice.notConfigured"));
 
         var recordingId = Guid.NewGuid();

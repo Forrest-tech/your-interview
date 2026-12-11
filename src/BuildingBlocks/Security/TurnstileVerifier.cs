@@ -27,6 +27,17 @@ public sealed class TurnstileOptions
 
     /// <summary>siteverify 超时秒数,默认 5。超时即失败关闭。</summary>
     public double TimeoutSeconds { get; set; } = 5;
+
+    /// <summary>
+    /// Cloudflare 公开的测试服务端密钥(文档化,与站点密钥成对)。
+    /// 1x… 恒通过、2x… 恒失败、3x… 令牌已使用。只允许 Development / 本地 mock 使用。
+    /// </summary>
+    public static readonly IReadOnlySet<string> PublishedTestSecretKeys = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "1x0000000000000000000000000000000AA",
+        "2x0000000000000000000000000000000AA",
+        "3x0000000000000000000000000000000AA",
+    };
 }
 
 /// <summary>服务端校验 Turnstile 令牌。</summary>
@@ -124,6 +135,13 @@ public static class TurnstileServiceCollectionExtensions
         if (!enabled && !environment.IsDevelopment())
             throw new InvalidOperationException(
                 "Turnstile:Enabled=false 只允许在 Development 环境使用。");
+
+        // 公开测试密钥恒通过(1x)或恒失败(2x),只许 Development 用;生产漏配时不得静默落到测试密钥。
+        var secret = configuration[$"{TurnstileOptions.SectionName}:SecretKey"];
+        if (enabled && !environment.IsDevelopment() && secret is not null
+            && TurnstileOptions.PublishedTestSecretKeys.Contains(secret))
+            throw new InvalidOperationException(
+                "Turnstile:SecretKey 是 Cloudflare 公开测试密钥,只允许在 Development 环境使用;生产必须配置真实密钥。");
 
         services.AddHttpClient<ITurnstileVerifier, TurnstileVerifier>();
         return services;

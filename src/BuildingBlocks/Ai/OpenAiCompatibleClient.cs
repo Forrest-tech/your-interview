@@ -1,3 +1,4 @@
+using YourInterview.BuildingBlocks.Localization;
 // 票40(ARC-15):本实现原在 SharedContracts/Ai,契约模块只留契约;实现迁 BuildingBlocks/Ai(与票38 AiGatewayClient 同构归属),方法体逐字不变。
 using System.Net.Http.Headers;
 using System.Text;
@@ -25,12 +26,12 @@ public sealed class OpenAiCompatibleClient(HttpClient http, LlmConnection conn, 
     public async Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken ct)
     {
         if (!conn.HasKey)
-            throw new LlmCallException("未配置 API Key。", isConfigurationError: true);
+            throw new LlmCallException("未配置 API Key。", isConfigurationError: true, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiLlmApiKeyMissing));
         if (!conn.HasModel)
-            throw new LlmCallException("未配置模型名。", isConfigurationError: true);
+            throw new LlmCallException("未配置模型名。", isConfigurationError: true, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiLlmModelMissing));
 
         var baseUrl = string.IsNullOrWhiteSpace(conn.BaseUrl)
-            ? throw new LlmCallException("未配置 BaseUrl(端点地址)。", isConfigurationError: true)
+            ? throw new LlmCallException("未配置 BaseUrl(端点地址)。", isConfigurationError: true, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiLlmBaseUrlMissing))
             : conn.BaseUrl.TrimEnd('/');
 
         var url = baseUrl + "/chat/completions";
@@ -66,11 +67,11 @@ public sealed class OpenAiCompatibleClient(HttpClient http, LlmConnection conn, 
         catch (HttpRequestException ex)
         {
             // 网络层失败:不是配置问题,是连不上 —— 上层映射 502
-            throw new LlmCallException($"无法连接 LLM 端点({url}):{ex.Message}", false, ex);
+            throw new LlmCallException($"无法连接 LLM 端点({url}):{ex.Message}", false, ex, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiLlmEndpointUnreachable, url, ex.Message));
         }
         catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
         {
-            throw new LlmCallException($"LLM 请求超时({url})。", false, ex);
+            throw new LlmCallException($"LLM 请求超时({url})。", false, ex, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiLlmRequestTimeout, url));
         }
         sw.Stop();
 
@@ -82,7 +83,7 @@ public sealed class OpenAiCompatibleClient(HttpClient http, LlmConnection conn, 
             // 401/403 = key 无效;429 = 限流/欠费;其余按上游错误处理。
             var snippet = raw.Length > 500 ? raw[..500] : raw;
             logger.LogWarning("LLM 调用失败 {Status} {Url}:{Body}", (int)resp.StatusCode, url, snippet);
-            throw new LlmCallException($"LLM 返回 {(int)resp.StatusCode}:{snippet}");
+            throw new LlmCallException($"LLM 返回 {(int)resp.StatusCode}:{snippet}", userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiLlmUpstreamRejected, (int)resp.StatusCode, snippet));
         }
 
         return ParseChatCompletion(raw, sw.Elapsed);
@@ -109,7 +110,7 @@ public sealed class OpenAiCompatibleClient(HttpClient http, LlmConnection conn, 
         }
 
         if (string.IsNullOrWhiteSpace(text))
-            throw new LlmCallException("LLM 返回了空内容 —— 可能是模型名错误或被安全策略拦截。");
+            throw new LlmCallException("LLM 返回了空内容 —— 可能是模型名错误或被安全策略拦截。", userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiLlmEmptyResponse));
 
         var model = root.TryGetProperty("model", out var m) ? m.GetString() ?? conn.Model : conn.Model;
 

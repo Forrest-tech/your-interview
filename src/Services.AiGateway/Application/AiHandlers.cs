@@ -151,7 +151,7 @@ public sealed class SaveAiSettingCommandHandler(
         {
             logger.LogWarning(ex, "保存 LLM 凭据前的连通性验证失败");
             return Result.Failure<AiSettingStatusDto>(
-                new Error("Ai.CredentialRejected", ex.Message, ErrorType.Failure));
+                new Error("Ai.CredentialRejected", ex.UserMessage, ErrorType.Failure));
         }
         catch (Exception ex)
         {
@@ -229,7 +229,7 @@ public sealed class TestAiCredentialCommandHandler(ILlmClientFactory clientFacto
         catch (LlmCallException ex)
         {
             return Result.Failure<AiProbeResultDto>(
-                new Error("Ai.CredentialRejected", ex.Message, ErrorType.Failure));
+                new Error("Ai.CredentialRejected", ex.UserMessage, ErrorType.Failure));
         }
         catch (Exception ex)
         {
@@ -308,7 +308,7 @@ public sealed class CompleteCommandHandler(
 
             logger.LogWarning(ex, "LLM 调用失败 purpose={Purpose}", request.Purpose);
             return Result.Failure<AiCompletionResultDto>(
-                new Error("Ai.CallFailed", ex.Message, ErrorType.Failure));
+                new Error("Ai.CallFailed", ex.UserMessage, ErrorType.Failure));
         }
     }
 }

@@ -46,4 +46,100 @@
   <data name="fv.LengthValidator" xml:space="preserve">
     <value>La longueur de '{PropertyName}' doit être comprise entre {MinLength} et {MaxLength} caractères. Vous en avez saisi {TotalLength}.</value>
   </data>
+  <data name="ai.llm.apiKeyMissing" xml:space="preserve">
+    <value>La clé API n’est pas configurée.</value>
+  </data>
+  <data name="ai.llm.modelMissing" xml:space="preserve">
+    <value>Le nom du modèle n’est pas configuré.</value>
+  </data>
+  <data name="ai.llm.baseUrlMissing" xml:space="preserve">
+    <value>L’URL de base (adresse du point de terminaison) n’est pas configurée.</value>
+  </data>
+  <data name="ai.llm.endpointUnreachable" xml:space="preserve">
+    <value>Impossible de joindre le point de terminaison LLM ({0}) : {1}</value>
+  </data>
+  <data name="ai.llm.requestTimeout" xml:space="preserve">
+    <value>La requête LLM a expiré ({0}).</value>
+  </data>
+  <data name="ai.llm.upstreamRejected" xml:space="preserve">
+    <value>Le LLM a renvoyé {0} : {1}</value>
+  </data>
+  <data name="ai.llm.emptyResponse" xml:space="preserve">
+    <value>Le LLM a renvoyé un contenu vide. Le nom du modèle est peut-être incorrect, ou une politique de sécurité a bloqué la réponse.</value>
+  </data>
+  <data name="ai.llm.anthropic.apiKeyMissing" xml:space="preserve">
+    <value>La clé API Anthropic n’est pas configurée.</value>
+  </data>
+  <data name="ai.llm.anthropic.unreachable" xml:space="preserve">
+    <value>Impossible de joindre Anthropic ({0}) : {1}</value>
+  </data>
+  <data name="ai.llm.anthropic.timeout" xml:space="preserve">
+    <value>La requête Anthropic a expiré.</value>
+  </data>
+  <data name="ai.llm.anthropic.upstreamRejected" xml:space="preserve">
+    <value>Anthropic a renvoyé {0} : {1}</value>
+  </data>
+  <data name="ai.llm.anthropic.emptyResponse" xml:space="preserve">
+    <value>Anthropic a renvoyé un contenu vide.</value>
+  </data>
+  <data name="ai.llm.azure.keyMissing" xml:space="preserve">
+    <value>La clé Azure OpenAI n’est pas configurée.</value>
+  </data>
+  <data name="ai.llm.azure.endpointMissing" xml:space="preserve">
+    <value>Le point de terminaison Azure OpenAI n’est pas configuré.</value>
+  </data>
+  <data name="ai.llm.azure.deploymentMissing" xml:space="preserve">
+    <value>Le nom de déploiement n’est pas configuré.</value>
+  </data>
+  <data name="ai.llm.azure.unreachable" xml:space="preserve">
+    <value>Impossible de joindre Azure OpenAI ({0}) : {1}</value>
+  </data>
+  <data name="ai.llm.azure.timeout" xml:space="preserve">
+    <value>La requête Azure OpenAI a expiré.</value>
+  </data>
+  <data name="ai.llm.azure.upstreamRejected" xml:space="preserve">
+    <value>Azure OpenAI a renvoyé {0} : {1}</value>
+  </data>
+  <data name="ai.llm.azure.emptyResponse" xml:space="preserve">
+    <value>Azure OpenAI a renvoyé un contenu vide.</value>
+  </data>
+  <data name="ai.gateway.tokenProviderMissingForCredentials" xml:space="preserve">
+    <value>Le fournisseur de jetons de compte de service n’est pas enregistré : impossible de résoudre les identifiants.</value>
+  </data>
+  <data name="ai.gateway.tokenUnavailableForCredentials" xml:space="preserve">
+    <value>Impossible d’obtenir un jeton de compte de service : la résolution des identifiants a échoué.</value>
+  </data>
+  <data name="ai.gateway.emptyCredentialResult" xml:space="preserve">
+    <value>AiGateway a renvoyé un résultat d’identifiants vide.</value>
+  </data>
+  <data name="ai.gateway.tokenProviderMissingForComplete" xml:space="preserve">
+    <value>Le fournisseur de jetons de compte de service n’est pas enregistré : la complétion côté serveur est impossible.</value>
+  </data>
+  <data name="ai.gateway.tokenUnavailableForComplete" xml:space="preserve">
+    <value>Impossible d’obtenir un jeton de compte de service : la complétion côté serveur a échoué.</value>
+  </data>
+  <data name="ai.gateway.emptyCompletionResult" xml:space="preserve">
+    <value>AiGateway a renvoyé un résultat de complétion vide.</value>
+  </data>
+  <data name="ai.gateway.unreachable" xml:space="preserve">
+    <value>Impossible de joindre AiGateway : {0}</value>
+  </data>
+  <data name="ai.gateway.generationTimeout" xml:space="preserve">
+    <value>La génération par IA a expiré. Réessayez plus tard, ou choisissez un modèle plus rapide dans les paramètres.</value>
+  </data>
+  <data name="ai.gateway.upstreamStatus" xml:space="preserve">
+    <value>AiGateway a renvoyé {0}.</value>
+  </data>
+  <data name="ai.gateway.emptyPrepSettings" xml:space="preserve">
+    <value>AiGateway a renvoyé des paramètres de sources de préparation vides.</value>
+  </data>
+  <data name="ai.gateway.emptySearchResult" xml:space="preserve">
+    <value>AiGateway a renvoyé un résultat de recherche vide.</value>
+  </data>
+  <data name="ai.gateway.requestTimeout" xml:space="preserve">
+    <value>La requête AiGateway a expiré.</value>
+  </data>
+  <data name="ai.gateway.emptyText" xml:space="preserve">
+    <value>L’IA a renvoyé un contenu vide. Réessayez, ou vérifiez que le modèle choisi est disponible.</value>
+  </data>
 </root>

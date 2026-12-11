@@ -423,9 +423,9 @@ services:
   # 后台分析服务: 没有 HTTP 端点, 不需要暴露端口, 也不做 healthcheck。
   # 它消费 RabbitMQ 里的分析请求 → 调 Azure Speech 转写 → 六维诊断 → 回写 Interviews。
   #
-  # 密钥来源(按优先级): 环境变量 > .env 文件 > appsettings.Development.json(本地)。
-  # compose 会读仓库根的 .env(已在 .gitignore 里), 所以真实 key 不落库。
-  # 首次使用: cp .env.example .env, 再把 AZURE_SPEECH_KEY 等换成真值。
+  # Speech 密钥不再是全局配置(module-review 2026-12 · S04): 每个用户在「设置 → AI」里保存自己的
+  # Azure Speech 密钥, Worker 按录音所属用户经 AiGateway 解析(S03 密文金库)。
+  # 因此这里不注入任何密钥; 区域仅作默认提示。
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
@@ -446,8 +446,8 @@ services:
       Services__Analytics: "http://analytics:8080"
       Services__Knowledge: "http://knowledge:8080"
       Services__Identity: "http://identity:8080"
-      # 密钥从 .env 注入(漏配时为空, Worker 启动会给出明确告警/报错)
-      AzureSpeech__Key: "${AZURE_SPEECH_KEY:-}"
+      # 语音凭据经 AiGateway 内部端点按用户解析(S03),故需要网关地址与服务账号
+      AiGateway__BaseUrl: "http://aigateway:8080/"
       AzureSpeech__Region: "${AZURE_SPEECH_REGION:-canadacentral}"
       ServiceAccount__Email: "${SERVICE_ACCOUNT_EMAIL:-service.analysis@your-interview.local}"
       ServiceAccount__Password: "${SERVICE_ACCOUNT_PASSWORD:-}"

@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using MassTransit;
 using YourInterview.Analysis.Worker.Analysis;
+using YourInterview.BuildingBlocks.Security;
 using YourInterview.BuildingBlocks.Storage;
 using YourInterview.SharedContracts.Events;
 using YourInterview.SharedContracts.Analysis;
@@ -23,16 +24,21 @@ namespace YourInterview.Analysis.Worker.Consumers;
 public sealed class InterviewAnalysisRequestedConsumer(
     AnalysisPipeline pipeline,
     IHttpClientFactory httpFactory,
-    ServiceTokenProvider tokens,
+    ServiceAccountTokenProvider tokens,
+    SpeechCredentialResolver speechCredentials,
     IConfiguration config,
     ILogger<InterviewAnalysisRequestedConsumer> logger)
     : IConsumer<InterviewAnalysisRequested>
 {
-    public async Task Consume(ConsumeContext<InterviewAnalysisRequested> context)
-    {
-        var m = context.Message;
-        var ct = context.CancellationToken;
+    /// <summary>用户未配置 Speech 密钥时上报的失败码(与 Interviews 预检、前端提示共用)。</summary>
+    public const string SpeechNotConfiguredCode = "speech.notConfigured";
 
+    public Task Consume(ConsumeContext<InterviewAnalysisRequested> context) =>
+        HandleAsync(context.Message, context.CancellationToken);
+
+    /// <summary>消息处理主体(与 MassTransit 上下文解耦,便于测试)。</summary>
+    internal async Task HandleAsync(InterviewAnalysisRequested m, CancellationToken ct)
+    {
         logger.LogInformation("开始分析面试条目 {EntryId}(材料 {AssetId})", m.InterviewEntryId, m.AssetId);
 
         // 源文件路径:事件里带真实路径(M1 修复后 Interviews 落盘时写入)。
@@ -60,8 +66,23 @@ public sealed class InterviewAnalysisRequestedConsumer(
         var workRoot = WorkDirectoryResolver.Resolve(config);   // S08:与账号清理共用同一解析
         var workDir = Path.Combine(workRoot, m.InterviewEntryId.ToString());
 
+        // S04:音频分析用的是**录音所属用户自己**的 Speech 密钥(经 AiGateway 解析),绝不用全局密钥。
+        // 文本模式(seedSegments 有值)不需要 Speech 密钥,直接跳过此步。
+        // 无密钥:上报 speech.notConfigured 并结束,不重试 —— 重试不会凭空出现密钥。
+        SpeechCredential? speech = null;
+        if (seedSegments is null)
+        {
+            speech = await speechCredentials.ResolveAsync(m.UserId, ct);
+            if (speech is null)
+            {
+                logger.LogWarning("用户未配置 Speech 密钥,音频分析中止:条目 {EntryId}", m.InterviewEntryId);
+                await ReportFailureAsync(m, SpeechNotConfiguredCode, ct);
+                return;
+            }
+        }
+
         var ctx = new PipelineContext(m.InterviewEntryId, m.AssetId, m.UserId, sourcePath, workDir,
-            SeedSegments: seedSegments);
+            SeedSegments: seedSegments, Speech: speech);
 
         try
         {

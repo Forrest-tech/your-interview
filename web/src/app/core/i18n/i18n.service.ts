@@ -2782,6 +2782,8 @@ const DICT: Record<string, Record<Lang, string>> = {
   'pb.v2.rec.extractFailed': { zh: '抽取失败:{msg}', en: 'Extraction failed: {msg}', fr: 'Échec de l’extraction : {msg}' },
   'pb.v2.rec.transcribeSubmitted': { zh: '转写任务已提交,完成后刷新本页可见分段转写(依赖转写 Worker 与消息队列)。', en: 'Transcription job submitted — refresh this page when done to see the segmented transcript (needs the transcription worker and message queue).', fr: 'Tâche de transcription envoyée — actualisez la page une fois terminée (requiert le worker de transcription et la file de messages).' },
   'pb.v2.rec.transcribeFailed': { zh: '转写提交失败:{msg}', en: 'Transcription submit failed: {msg}', fr: 'Échec d’envoi de la transcription : {msg}' },
+  'pb.v2.speechNotConfigured': { zh: '分析录音需要你自己的 Azure Speech 密钥,请先在「设置 → AI」中添加。', en: 'Add your Azure Speech key in Settings → AI to analyse recordings.', fr: 'Ajoutez votre clé Azure Speech dans Réglages → IA pour analyser les enregistrements.' },
+  'pb.v2.goToAiSettings': { zh: '去设置 → AI', en: 'Open Settings → AI', fr: 'Ouvrir Réglages → IA' },
   'pb.v2.rec.renamed': { zh: '已把「{from}」全篇改为「{to}」', en: 'Renamed “{from}” to “{to}” everywhere', fr: '« {from} » renommé en « {to} » partout' },
   'pb.v2.rec.renameFailed': { zh: '改名失败:{msg}', en: 'Rename failed: {msg}', fr: 'Échec du renommage : {msg}' },
   'pb.v2.rec.audioLoadFailed': { zh: '录音加载失败(文件可能已丢失)。', en: 'Failed to load the recording (the file may be lost).', fr: 'Échec du chargement de l’enregistrement (fichier peut-être perdu).' },

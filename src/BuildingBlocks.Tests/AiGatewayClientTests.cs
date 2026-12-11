@@ -1,3 +1,4 @@
+using FluentAssertions;
 using System.Net;
 using System.Text;
 using Microsoft.AspNetCore.Http;
@@ -282,5 +283,42 @@ public sealed class AiGatewayClientTests
     {
         var (b, _, _) = ResolveClient("http://aigateway:8080");
         Assert.Equal(new Uri("http://aigateway:8080/"), b);
+    }
+
+    // ---------------- S04:语音密钥状态预检(只返回布尔,转发调用者 JWT) ----------------
+
+    [Fact]
+    public async Task GetSpeechConfigured_True_ForwardsCallerJwt_ToStatusEndpoint()
+    {
+        var stub = new StubHandler((_, _) => Json(HttpStatusCode.OK, """{"configured":true}"""));
+        var client = NewClient(stub);
+
+        var configured = await client.GetSpeechConfiguredAsync(default);
+
+        configured.Should().BeTrue();
+        stub.LastRequest!.Method.Should().Be(HttpMethod.Get);
+        stub.LastRequest!.RequestUri!.AbsolutePath.Should().Be("/api/ai/speech/status");
+        stub.LastAuth.Should().Contain("test-jwt");
+    }
+
+    [Fact]
+    public async Task GetSpeechConfigured_False_WhenNoKeySaved()
+    {
+        var stub = new StubHandler((_, _) => Json(HttpStatusCode.OK, """{"configured":false}"""));
+        var client = NewClient(stub);
+
+        (await client.GetSpeechConfiguredAsync(default)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task GetSpeechConfigured_GatewayError_ThrowsAiGatewayException()
+    {
+        var stub = new StubHandler((_, _) => Json(HttpStatusCode.InternalServerError,
+            """{"detail":"boom"}"""));
+        var client = NewClient(stub);
+
+        var act = () => client.GetSpeechConfiguredAsync(default);
+
+        await act.Should().ThrowAsync<AiGatewayException>();
     }
 }

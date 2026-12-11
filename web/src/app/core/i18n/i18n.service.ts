@@ -268,14 +268,12 @@ const DICT: Record<string, Record<Lang, string>> = {
   'practice.pickHint': { zh: '从左侧选一条素材,或自己新建文件夹与文件。', en: 'Pick a material on the left, or create your own folders and files.', fr: 'Choisissez un document à gauche, ou créez vos propres dossiers et fichiers.' },
   'practice.placeholder': { zh: '在这里写你的面试稿……', en: 'Write your interview script here...', fr: 'Rédigez votre script d entretien ici...' },
   'practice.save': { zh: '保存', en: 'Save', fr: 'Enregistrer' },
-  'practice.clear': { zh: '清空', en: 'Clear', fr: 'Effacer' },
   'practice.record': { zh: '开始录音练习', en: 'Start recording', fr: 'Démarrer l enregistrement' },
   'practice.stop': { zh: '停止', en: 'Stop', fr: 'Arrêter' },
   'practice.stopRec': { zh: '停止录音', en: 'Stop recording', fr: 'Arrêter' },
   'practice.deleteRec': { zh: '删除这条录音', en: 'Delete this recording', fr: 'Supprimer cet enregistrement' },
   // ★ 第五十一轮:胶囊上不再有文字标签,空态文案改为指向"麦克风按钮"。
   'practice.noRecordings': { zh: '还没有录音。点上方绿色麦克风按钮录一遍,录音会保存在这里。', en: 'No recordings yet. Hit the green mic button above to capture a take.', fr: 'Aucun enregistrement. Cliquez sur le bouton micro ci-dessus.' },
-  'practice.shadow.toggle': { zh: '跟读模式', en: 'Shadowing mode', fr: 'Mode shadowing' },
   'practice.shadow.toggleOn': { zh: '跟读模式已开启', en: 'Shadowing mode on', fr: 'Mode shadowing activé' },
   'practice.shadow.toggleOff': { zh: '跟读模式已关闭', en: 'Shadowing mode off', fr: 'Mode shadowing désactivé' },
   // 票 287：一句话模式开着时跟读开关被禁用，悬停提示须先关一句话模式再开跟读。
@@ -410,7 +408,6 @@ const DICT: Record<string, Record<Lang, string>> = {
   'practice.noPhonetic': { zh: '暂无音标', en: 'No phonetic data', fr: 'Pas de phonétique' },
   // ★ 2026-09-20(Forrest):素材树的编辑模式 —— 只有点「编辑」才能改,
   //   点「保存修改」确认后才写数据库;取消则放弃未保存的改动。
-  'practice.editTree': { zh: '编辑', en: 'Edit', fr: 'Modifier' },
   'practice.editTreeHint': {
     zh: '点击编辑素材内容',
     en: 'Click to edit content',
@@ -734,7 +731,6 @@ const DICT: Record<string, Record<Lang, string>> = {
   'admin.unlock': { zh: '解锁账号', en: 'Unlock account', fr: 'Déverrouiller' },
   'admin.confirmActivate': { zh: '确认启用账号 {n}?', en: 'Activate {n}?', fr: 'Activer {n}?' },
   'admin.confirmDeactivate': { zh: '确认停用账号 {n}?', en: 'Deactivate {n}?', fr: 'Désactiver {n}?' },
-  'admin.confirmDelete': { zh: '确认删除用户 {n}?此操作不可撤销。', en: 'Delete {n}? This cannot be undone.', fr: 'Supprimer {n}? Irréversible.' },
   'admin.confirmDeleteRole': { zh: '确认删除角色 {n}?', en: 'Delete role {n}?', fr: 'Supprimer le rôle {n}?' },
   'admin.saved': { zh: '已保存用户', en: 'User saved', fr: 'Enregistré' },
   'admin.created': { zh: '已创建用户', en: 'User created', fr: 'Créé' },
@@ -870,7 +866,6 @@ const DICT: Record<string, Record<Lang, string>> = {
   'tracker.hideColumn': { zh: '隐藏此列', en: 'Hide column', fr: 'Masquer la colonne' },
   'tracker.changeStatus': { zh: '更改状态', en: 'Change status', fr: 'Changer le statut' },
   'tracker.statusChangeFailed': { zh: '状态更新失败,已回滚', en: 'Status update failed, reverted', fr: 'Échec de la mise à jour, annulée' },
-  'tracker.status': { zh: '状态', en: 'Status', fr: 'Statut' },
   'tracker.exportCsv': { zh: '导出 CSV', en: 'Export CSV', fr: 'Exporter CSV' },
   'tracker.importCsv': { zh: '导入 CSV', en: 'Import CSV', fr: 'Importer CSV' },
   'tracker.importEmpty': { zh: 'CSV 为空或无有效数据行', en: 'CSV is empty or has no valid rows', fr: 'CSV vide' },
@@ -905,7 +900,6 @@ const DICT: Record<string, Record<Lang, string>> = {
   'tracker.alSaved': { zh: '已保存', en: 'Saved', fr: 'Enregistré' },
   'tracker.alCreated': { zh: '已新增常用回答', en: 'Answer added', fr: 'Réponse ajoutée' },
   'tracker.alDeleted': { zh: '已删除', en: 'Deleted', fr: 'Supprimé' },
-  'tracker.comms': { zh: '沟通记录', en: 'Communications', fr: 'Communications' },
   'tracker.commsEmpty': { zh: '还没有沟通记录,点"新增"记录一次联系。', en: 'No communications yet — log your first contact.', fr: 'Aucune communication — enregistrez le premier contact.' },
   'tracker.commsAdd': { zh: '新增沟通', en: 'Add', fr: 'Ajouter' },
   'tracker.commsType': { zh: '类型', en: 'Type', fr: 'Type' },
@@ -1038,7 +1032,6 @@ const DICT: Record<string, Record<Lang, string>> = {
   'tracker.dResumeUploadFail': { zh: '上传失败,请重试', en: 'Upload failed, please retry', fr: 'Échec du téléversement' },
   'tracker.dClChars': { zh: '{n} 字符', en: '{n} chars', fr: '{n} caractères' },
   'tracker.dClStale': { zh: '这封信基于简历 v{a} 生成,当前简历已是 v{b} —— 建议重新生成。', en: 'Generated from resume v{a}; current resume is v{b} — consider regenerating.', fr: 'Générée depuis le CV v{a} ; le CV actuel est v{b} — régénérez.' },
-  'tracker.dClExtra': { zh: '额外要求(可选)', en: 'Extra requirements (optional)', fr: 'Exigences supplémentaires (facultatif)' },
   'tracker.dClExtraPh': { zh: '例:强调我在 Citigroup 的低延迟交易经验,语气务实一些', en: 'e.g. emphasize my low-latency trading experience at Citigroup, pragmatic tone', fr: 'p. ex. souligner mon expérience trading basse latence chez Citigroup, ton pragmatique' },
   'tracker.dClHint': { zh: 'AI 会读你的简历 + JD 全文 + 公司情报,再叠加这里的补充。', en: 'AI reads your resume + full JD + company intel, plus your notes here.', fr: 'L’IA lit votre CV + l’offre complète + les infos entreprise, plus vos notes.' },
   'tracker.dClGenerating': { zh: '正在生成…通常 20-60 秒,请勿关闭窗口。', en: 'Generating… usually 20–60 seconds, please keep this open.', fr: 'Génération… 20 à 60 secondes en général, gardez la fenêtre ouverte.' },
@@ -1048,21 +1041,14 @@ const DICT: Record<string, Record<Lang, string>> = {
   'tracker.dClEditMan': { zh: '手动编辑', en: 'Edit manually', fr: 'Modifier manuellement' },
   'tracker.dClConfirm': { zh: '标记为已确认', en: 'Mark as confirmed', fr: 'Marquer comme confirmée' },
   'tracker.dClEmpty': { zh: '还没有求职信。点上面的按钮,基于你的简历与该岗位 JD 生成一封。', en: 'No cover letter yet. Use the button above to generate one from your resume and this JD.', fr: 'Aucune lettre pour le moment. Utilisez le bouton ci-dessus pour en générer une.' },
-  'tracker.dCompanyIntel': { zh: '公司情报', en: 'Company intel', fr: 'Infos entreprise' },
   // ---------- 票142:公司两节编辑 + 抓取 ----------
   'tracker.dNoCompanyDesc': { zh: '暂无公司介绍', en: 'No company description yet', fr: 'Pas encore de description de l’entreprise' },
-  'tracker.dNoCompanyIntel': { zh: '暂无公司情报', en: 'No company intel yet', fr: 'Pas encore d’infos entreprise' },
-  'tracker.dCompanyIntelShared': { zh: '公司级情报：同公司全部申请共享，改一处处处变', en: 'Company-level intel: shared across all applications for this company — one edit applies everywhere', fr: 'Infos au niveau de l’entreprise : partagées par toutes les candidatures de cette entreprise — une modification s’applique partout' },
-  'tracker.dFetchProfile': { zh: '抓取简介', en: 'Fetch intro', fr: 'Récupérer la présentation' },
-  'tracker.dRefetchProfile': { zh: '重新抓取', en: 'Fetch again', fr: 'Récupérer à nouveau' },
-  'tracker.dFetchingProfile': { zh: '抓取中…', en: 'Fetching…', fr: 'Récupération…' },
   'tracker.dFetchNotFound': { zh: '未找到公开简介', en: 'No public intro found', fr: 'Aucune présentation publique trouvée' },
   'tracker.dFetchTried': { zh: '已尝试', en: 'Tried', fr: 'Sources essayées' },
   'tracker.dFetchLegWikipedia': { zh: 'Wikipedia', en: 'Wikipedia', fr: 'Wikipedia' },
   'tracker.dFetchLegWebsite': { zh: '公司官网', en: 'Company website', fr: 'Site officiel' },
   'tracker.dRounds': { zh: '面试轮次', en: 'Interview rounds', fr: 'Tours d’entretien' },
   'tracker.dRoundN': { zh: '第 {n} 轮', en: 'Round {n}', fr: 'Tour {n}' },
-  'tracker.dJobLink': { zh: '岗位链接', en: 'Job link', fr: 'Lien de l’offre' },
   'tracker.dCommSubjectPh': { zh: '如 终面安排', en: 'e.g. Final interview scheduling', fr: 'p. ex. Planification de l’entretien final' },
   'tracker.dCommContactPh': { zh: '如 张经理', en: 'e.g. Hiring manager', fr: 'p. ex. Responsable du recrutement' },
   'tracker.dClOverwrite': { zh: '这会用新生成的内容覆盖当前求职信(包括你手改的部分)。继续?', en: 'This will overwrite the current cover letter (including your manual edits). Continue?', fr: 'Cela écrasera la lettre actuelle (y compris vos modifications). Continuer ?' },
@@ -1076,12 +1062,10 @@ const DICT: Record<string, Record<Lang, string>> = {
   'tracker.dWeakMatch': { zh: '弱匹配', en: 'Weak match', fr: 'Faible adéquation' },
   'tracker.dScoreGreat': { zh: '很棒的匹配！你的简历与这份工作高度契合。', en: 'Great match! Your resume is well-tailored to this job.', fr: 'Excellent! Votre CV correspond bien à ce poste.' },
   'tracker.dScoreFair': { zh: '不错的匹配，补充缺失的关键词可以进一步提升。', en: 'Fair match — adding the missing keywords can improve it.', fr: 'Correspondance correcte.' },
-  'tracker.dReparse': { zh: '重新解析', en: 'Re-parse', fr: 'Réanalyser' },
   'tracker.dNoJdText': { zh: '没有保存原文，无法重新解析', en: 'No original text saved, cannot re-parse', fr: 'Pas de texte original' },
   'tracker.historyCreated': { zh: '新建时设置', en: 'Set on creation', fr: 'Défini à la création' },
 
   // ---------- 投递跟踪 · 智能粘贴弹窗 ----------
-  'tracker.saJd': { zh: '智能粘贴岗位', en: 'Smart paste job', fr: 'Collage intelligent d’offre' },
   'tracker.saTabJd': { zh: '岗位 JD', en: 'Job JD', fr: 'Offre d’emploi' },
   'tracker.saTabInvite': { zh: '面试邀请', en: 'Interview invite', fr: 'Invitation d’entretien' },
   'tracker.saPasteJd': { zh: '粘贴 JD 链接 / 正文 / 截图', en: 'Paste JD link / text / screenshot', fr: 'Collez le lien / texte / capture de l’offre' },
@@ -1219,10 +1203,6 @@ const DICT: Record<string, Record<Lang, string>> = {
 
   // ★ 第三十三轮(Forrest):额度消耗透明提示 —— 有消耗就报,没消耗就说清楚
   //   "这是本地存储的音频"。不猜、不含糊。
-  'practice.ttsCostFresh': {
-    zh: '消耗额度 · 本次调用 Azure 合成',
-    en: 'Credits used · synthesized via Azure now',
-    fr: 'Credits utilises · synthese Azure a l instant' },
 
   // ★ 第三十四轮:带精确数字的版本 —— {n} = 本次实际计费字符数。
   //   ⚠️ 用"字符"不用"token":Azure 语音 TTS 以合成字符数计费。
@@ -1246,27 +1226,15 @@ const DICT: Record<string, Record<Lang, string>> = {
     zh: '这段文本还没在本机合成过,本次调用 Azure 神经语音生成音频,会消耗额度。下次朗读同样内容会直接回放本地音频,不再消耗。',
     en: 'This text had no local audio yet, so Azure neural TTS generated it now and used credits. Replaying the same text later will serve the local file with no further usage.',
     fr: "Ce texte n'avait pas encore d'audio local: Azure a genere l'audio maintenant et des credits ont ete utilises." },
-  'practice.ttsCostLocal': {
-    zh: '未消耗额度 · 播放本地存储的音频',
-    en: 'No credits used · playing locally stored audio',
-    fr: 'Aucun credit utilise · lecture du fichier local' },
   'practice.ttsCostLocalHint': {
     zh: '同一段文本之前已经合成过,音频存在本机文件系统里。本次直接回放,没有调用 Azure,未消耗任何额度。',
     en: 'This exact text was synthesized before and the audio is stored on the server filesystem. It is served directly with no Azure call and no credit usage.',
     fr: "Ce texte a deja ete synthetise et l'audio est stocke sur le disque. Aucun appel Azure, aucun credit consomme." },
 
-  'practice.scoreCostFresh': {
-    zh: '消耗额度 · 本次调用 Azure 评分',
-    en: 'Credits used · scored via Azure now',
-    fr: 'Credits utilises · evaluation Azure a l instant' },
   'practice.scoreCostFreshHint': {
     zh: '这条录音还没有存过的评分,本次调用 Azure 发音评估,会消耗额度。评分结果已存入数据库,下次打开直接读取,不再重复消耗。',
     en: 'This recording had no stored score, so Azure pronunciation assessment ran now and used credits. The result is saved to the database; opening it again reads from storage with no further usage.',
     fr: "Cet enregistrement n'avait pas de score: Azure a evalue maintenant et des credits ont ete utilises. Le resultat est enregistre en base." },
-  'practice.scoreCostLocal': {
-    zh: '未消耗额度 · 读取本地已存评分',
-    en: 'No credits used · reading stored score',
-    fr: 'Aucun credit utilise · score deja enregistre' },
   'practice.scoreCostLocalHint': {
     zh: '这条录音之前已经评过分,分数存在数据库里。本次直接读取历史评分,没有调用 Azure,未消耗任何额度。若要重新评分并覆盖旧分,请先重置该录音的评分。',
     en: 'This recording was already scored and the result is in the database. It is read back directly with no Azure call and no credit usage. To re-score and overwrite, reset the score for this recording first.',
@@ -2061,7 +2029,6 @@ const DICT: Record<string, Record<Lang, string>> = {
   'pb.edit.requiredFields': { zh: '公司名与岗位为必填项', en: 'Company and role are required', fr: 'L’entreprise et le poste sont obligatoires' },
   'pb.list.selected': { zh: '已选 {n} 条', en: '{n} selected', fr: '{n} sélectionné(s)' },
   'pb.list.confirmDeleteBatch': { zh: '确认删除选中的 {n} 条机经?\n{names}\n删除后材料与问答一并移除,不可恢复。', en: 'Delete the {n} selected records?\n{names}\nAssets and Q&A will be removed too and cannot be recovered.', fr: 'Supprimer les {n} dossiers sélectionnés ?\n{names}\nLes documents et les Q&R seront aussi supprimés, sans possibilité de récupération.' },
-  'pb.list.confirmDelete': { zh: '确认删除「{company} · {role}」这条机经?\n删除后材料与问答一并移除,不可恢复。', en: 'Delete the record "{company} · {role}"?\nAssets and Q&A will be removed too and cannot be recovered.', fr: 'Supprimer le dossier « {company} · {role} » ?\nLes documents et les Q&R seront aussi supprimés, sans possibilité de récupération.' },
   'pb.created': { zh: '条目已创建', en: 'Record created', fr: 'Dossier créé' },
   'pb.deleted': { zh: '已删除', en: 'Deleted', fr: 'Supprimé' },
   'pb.star.titleRequired': { zh: '标题必填', en: 'Title is required', fr: 'Le titre est requis' },
@@ -2127,14 +2094,12 @@ const DICT: Record<string, Record<Lang, string>> = {
   'ts.cat.title': { zh: '管理分类', en: 'Manage categories', fr: 'Gérer les catégories' },
   'ts.cat.newPh': { zh: '新分类名', en: 'New category name', fr: 'Nom de la nouvelle catégorie' },
   'ts.cat.add': { zh: '添加', en: 'Add', fr: 'Ajouter' },
-  'ts.cat.exists': { zh: '该分类已存在', en: 'Category already exists', fr: 'La catégorie existe déjà' },
   'ts.cat.empty': { zh: '暂无分类', en: 'No categories', fr: 'Aucune catégorie' },
   'ts.cat.renameHint': { zh: '点击重命名', en: 'Click to rename', fr: 'Cliquez pour renommer' },
   'ts.cat.save': { zh: '保存', en: 'Save', fr: 'Enregistrer' },
   'ts.cat.delete': { zh: '删除分类', en: 'Delete category', fr: 'Supprimer la catégorie' },
   'ts.cat.manage': { zh: '管理分类', en: 'Manage categories', fr: 'Gérer les catégories' },
   'ts.cat.renameWarn': { zh: '将 {n} 个条目的分类从「{from}」改为「{to}」?', en: 'Rename category for {n} items from "{from}" to "{to}"?', fr: 'Renommer la catégorie de {n} éléments de « {from} » à « {to} » ?' },
-  'ts.cat.mergeWarn': { zh: '「{to}」已存在!将 {n} 个条目从「{from}」合并到「{to}」,此操作不可逆,继续?', en: '"{to}" already exists! Merge {n} items from "{from}" into "{to}"? This cannot be undone.', fr: '« {to} » existe déjà ! Fusionner {n} éléments de « {from} » vers « {to} » ? Irréversible.' },
   'ts.cat.deleteWarn': { zh: '删除分类「{name}」?其下 {n} 个条目将变为未分类(条目本身保留)。', en: 'Delete category "{name}"? Its {n} items will become uncategorized (items are kept).', fr: 'Supprimer la catégorie « {name} » ? Ses {n} éléments seront non classés (éléments conservés).' },
   'ts.cat.nameTooLong': { zh: '分类名过长,不能超过 {max} 个字符', en: 'Category name is too long — max {max} characters', fr: 'Nom de catégorie trop long — {max} caractères max' },
   'ts.cat.genericError': { zh: '操作失败,请稍后重试', en: 'Something went wrong. Please try again.', fr: 'Une erreur est survenue. Veuillez réessayer.' },
@@ -2247,7 +2212,6 @@ const DICT: Record<string, Record<Lang, string>> = {
   'ts.stage.SystemDesign': { zh: '系统设计', en: 'System design', fr: 'Conception de système' },
   'ts.stage.Behavioral': { zh: '行为面', en: 'Behavioral', fr: 'Comportemental' },
   'ts.stage.Final': { zh: '终面', en: 'Final', fr: 'Final' },
-  'ts.dialog.title': { zh: '新增技术栈条目', en: 'New knowledge entry', fr: 'Nouvelle entrée' },
   // 票71:必填三标签词典不带星——弹窗输入带 required,Material 自动加单星(与 Tracker 新建弹窗口径一致);词典再带星会叠成 **
   'ts.dialog.titleLabel': { zh: '标题', en: 'Title', fr: 'Titre' },
   'ts.dialog.titlePh': { zh: '如 Clean Architecture / 依赖注入', en: 'e.g. Clean Architecture / dependency injection', fr: 'p. ex. Clean Architecture / injection de dépendances' },
@@ -2290,8 +2254,6 @@ const DICT: Record<string, Record<Lang, string>> = {
   'analytics.trendSource': { zh: '趋势来源', en: 'Trend source', fr: 'Source de la tendance' },
   'analytics.sourceFilter': { zh: '显示来源', en: 'Show sources', fr: 'Afficher les sources' },
   'an.noRadar': { zh: '还没有雷达数据。先去「实战机经」导入一场面试录音,系统会据此评分。', en: 'No radar data yet. Import an interview recording in Playbook to get scored.', fr: 'Aucune donnée radar. Importez un enregistrement dans Journal pour être noté.' },
-  'an.curLevel': { zh: '当前水平', en: 'Current', fr: 'Actuel' },
-  'an.bestLevel': { zh: '历史最佳', en: 'Best', fr: 'Record' },
   'an.weakTitle': { zh: '优先补的三项', en: 'Top 3 to improve', fr: '3 priorités à améliorer' },
   'an.bestOf': { zh: '最佳 {n}', en: 'Best {n}', fr: 'Record {n}' },
   'an.funnelTitle': { zh: '曾到达(转化率)', en: 'Ever reached (conversion)', fr: 'Atteint un jour (conversion)' },
@@ -2324,7 +2286,6 @@ const DICT: Record<string, Record<Lang, string>> = {
   'auth.or': { zh: '或', en: 'or', fr: 'ou' },
   'auth.googleSignIn': { zh: '使用 Google 登录', en: 'Sign in with Google', fr: 'Se connecter avec Google' },
   'auth.googleEstablishing': { zh: '正在建立会话…', en: 'Establishing session…', fr: 'Établissement de la session…' },
-  'auth.foot': { zh: '个人使用 · 数据仅存本地', en: 'Personal use · data stays local', fr: 'Usage personnel · données locales uniquement' },
   /* 票123 R-3:登录页页脚的两个事实拆成两段(中点清扫)—— 页脚是登录面唯一的正文串。 */
   'auth.footPersonal': { zh: '个人使用', en: 'Personal use', fr: 'Usage personnel' },
   'auth.footLocal': { zh: '数据仅存本地', en: 'Data stays local', fr: 'Données locales uniquement' },
@@ -2574,11 +2535,6 @@ const DICT: Record<string, Record<Lang, string>> = {
   'pb.v2.d.lastContact': { zh: '最近联系', en: 'Last contact', fr: 'Dernier contact' },
   'pb.v2.d.addMaterial': { zh: '＋ 添加材料', en: '+ Add material', fr: '+ Ajouter un document' },
   'pb.v2.d.mock': { zh: 'AI 模拟面试', en: 'AI mock interview', fr: 'Entretien simulé IA' },
-  'pb.v2.d.openJd': { zh: '打开岗位 JD', en: 'Open job posting', fr: 'Ouvrir l’offre' },
-  'pb.v2.d.editBasic': { zh: '编辑基本信息', en: 'Edit basic info', fr: 'Modifier les infos de base' },
-  'pb.v2.d.addNote': { zh: '记一条备注', en: 'Add a note', fr: 'Ajouter une note' },
-  'pb.v2.d.deleteEntry': { zh: '删除条目', en: 'Delete entry', fr: 'Supprimer le dossier' },
-  'pb.v2.d.confirmDeleteEntry': { zh: '确认删除这个条目?', en: 'Delete this entry?', fr: 'Supprimer ce dossier ?' },
   'pb.v2.d.fCompany': { zh: '公司', en: 'Company', fr: 'Entreprise' },
   'pb.v2.d.fRole': { zh: '岗位', en: 'Role', fr: 'Poste' },
   'pb.v2.d.fResult': { zh: '结果', en: 'Result', fr: 'Résultat' },
@@ -2586,7 +2542,6 @@ const DICT: Record<string, Record<Lang, string>> = {
   'pb.v2.d.fNotes': { zh: '备注', en: 'Notes', fr: 'Notes' },
   'pb.v2.d.nextLabel': { zh: '下一步', en: 'Next step', fr: 'Prochaine étape' },
   'pb.v2.d.nextPendingComm': { zh: '处理沟通记录里的 {n} 条新安排', en: '{n} new arrangement(s) waiting in Communications', fr: '{n} nouvel(s) arrangement(s) en attente dans les communications' },
-  'pb.v2.d.nextPrep': { zh: '备考 Round {n} · {stage}', en: 'Prepare for Round {n} · {stage}', fr: 'Préparer le tour {n} · {stage}' },
   /* 票123 R-3:下一步盒改为「标题 + 堆叠弱化行」(§9 mock 的 .v / .d)。
      标题只说第几轮,阶段/日期/形式各自成行 —— 原 nextPrep 把阶段串在中点上,
      且把日期直接塞进括号(无空格),两处都由本组新键取代。 */
@@ -2668,7 +2623,6 @@ const DICT: Record<string, Record<Lang, string>> = {
   'pb.v2.setDate.save': { zh: '保存日期', en: 'Save date', fr: 'Enregistrer la date' },
   'pb.v2.setDate.saved': { zh: '日期已保存', en: 'Date saved', fr: 'Date enregistrée' },
   'pb.v2.d.scorePts': { zh: '{n} 分', en: '{n} pts', fr: '{n} pts' },
-  'pb.v2.d.addRound': { zh: '＋ 加一轮(粘贴邀约邮件)', en: '+ Add a round (paste invite email)', fr: '+ Ajouter un tour (coller l’e-mail d’invitation)' },
   'pb.v2.d.addRoundTip': { zh: '加一轮', en: 'add a round', fr: 'Ajouter un tour' },
   'pb.v2.d.noRounds': { zh: '还没有轮次。把第一封邀约邮件粘进来,系统会建议你建 Round 1。', en: 'No rounds yet. Paste the first invitation email and the system will suggest creating Round 1.', fr: 'Aucun tour pour l’instant. Collez le premier e-mail d’invitation : le système proposera de créer le tour 1.' },
   'pb.v2.d.weaknessesTitle': { zh: '已识别的短板(来自历次分析)', en: 'Identified weaknesses (from past analyses)', fr: 'Faiblesses identifiées (des analyses passées)' },
@@ -2679,7 +2633,6 @@ const DICT: Record<string, Record<Lang, string>> = {
   'pb.v2.r.roundLabel': { zh: '第 {n} 轮', en: 'Round {n}', fr: 'Tour {n}' },
   'pb.v2.r.interviewersLabel': { zh: '面试官', en: 'Interviewers', fr: 'Intervieweurs' },
   'pb.v2.r.openLink': { zh: '打开', en: 'Open', fr: 'Ouvrir' },
-  'pb.v2.r.location': { zh: '地点', en: 'Location', fr: 'Lieu' },
   'pb.v2.r.ocPending': { zh: '待进行', en: 'Upcoming', fr: 'À venir' },
   'pb.v2.r.ocCancelled': { zh: '已取消', en: 'Cancelled', fr: 'Annulé' },
   'pb.v2.r.stUnscheduled': { zh: '未安排', en: 'Unscheduled', fr: 'Non planifié' },
@@ -2706,12 +2659,6 @@ const DICT: Record<string, Record<Lang, string>> = {
   'pb.v2.r.tabQa': { zh: 'Q&A', en: 'Q&A', fr: 'Q&A' },
   'pb.v2.r.tabMaterials': { zh: '材料', en: 'Materials', fr: 'Documents' },
   'pb.v2.r.matNote': { zh: '本轮全部原始件:邮件 / 录音 / 转写 / 备注 / 指导材料都在这里,旧材料按面试前/后归置。', en: 'All originals for this round: emails / recordings / transcripts / notes / guidance — older items are filed by before/after the interview.', fr: 'Tous les originaux du tour : e-mails / enregistrements / transcriptions / notes / guides ; les anciens sont classés avant/après l’entretien.' },
-  'pb.v2.r.uploadFile': { zh: '上传文件', en: 'Upload file', fr: 'Envoyer un fichier' },
-  'pb.v2.r.addMaterialHere': { zh: '＋ 添加材料到本轮', en: '+ Add material to this round', fr: '+ Ajouter un document à ce tour' },
-  'pb.v2.r.calInApp': { zh: '已加入应用内日历', en: 'In the in-app calendar', fr: 'Dans le calendrier intégré' },
-  'pb.v2.r.calReminders': { zh: '提醒:提前 1 天 + 提前 1 小时', en: 'Reminders: 1 day + 1 hour before', fr: 'Rappels : 1 jour et 1 heure avant' },
-  'pb.v2.r.calNext': { zh: '下一次提醒', en: 'Next reminder', fr: 'Prochain rappel' },
-  'pb.v2.r.calDue': { zh: '提醒已到期', en: 'Reminder due', fr: 'Rappel échu' },
   'pb.v2.r.exportTitle': { zh: '导出本轮实录', en: 'Export round record', fr: 'Exporter le compte rendu du tour' },
   'pb.v2.r.fileSuffix': { zh: '实录', en: 'record', fr: 'compte-rendu' },
   'pb.v2.r.tgTranscript': { zh: '对话原文', en: 'Transcript', fr: 'Transcription' },
@@ -2875,7 +2822,6 @@ const DICT: Record<string, Record<Lang, string>> = {
   'pb.v2.rec.origTag': { zh: '原文 · 未修改', en: 'Original · unedited', fr: 'Original · non modifié' },
   'pb.v2.rec.retranscribe': { zh: '重新转写', en: 'Re-transcribe', fr: 'Retranscrire' },
   'pb.v2.rec.startTranscribe': { zh: '开始转写', en: 'Start transcription', fr: 'Lancer la transcription' },
-  'pb.v2.rec.extractQa': { zh: '从转写抽取问答', en: 'Extract Q&A from transcript', fr: 'Extraire les Q&R de la transcription' },
   'pb.v2.rec.regenerateAnalysis': { zh: '重新生成分析', en: 'Regenerate analysis', fr: 'Régénérer l’analyse' },
   'pb.v2.rec.generateAnalysis': { zh: '生成逐题分析', en: 'Generate per-question analysis', fr: 'Générer l’analyse par question' },
   'pb.v2.rec.renameLabel': { zh: '说话人改名(全篇生效):', en: 'Rename speaker (applies everywhere):', fr: 'Renommer l’intervenant (partout) :' },

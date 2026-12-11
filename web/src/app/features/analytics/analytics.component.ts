@@ -331,6 +331,12 @@ export class AnalyticsComponent implements OnInit, AfterViewInit, OnDestroy {
     const noData = this.t('analytics.noData');
     const chosen = sources.filter((src) => this.selectedSources().includes(src.source));
     const names = chosen.map((src) => this.t(`analytics.source.${src.source}`));
+    // ECharts 雷达的 null 顶点会画到圆心(等同 0),无法画缺口;因此在轴名上标注"无数据",
+    // 避免用户把圆心的点误读为 0。
+    const dimHasData = dimKeys.map((k) => chosen.some((src) => {
+      const p = src.points.find((q) => q.dimension === k);
+      return !!p && (p.hasData ?? p.current != null);
+    }));
 
     return {
       tooltip: {
@@ -346,7 +352,10 @@ export class AnalyticsComponent implements OnInit, AfterViewInit, OnDestroy {
         data: names
       },
       radar: {
-        indicator: dims.map((name) => ({ name, max: 100 })),
+        indicator: dims.map((name, i) => ({
+          name: dimHasData[i] ? name : `${name} · ${noData}`,
+          max: 100
+        })),
         radius: '62%',
         center: ['50%', '46%'],
         splitNumber: 4,
@@ -362,6 +371,9 @@ export class AnalyticsComponent implements OnInit, AfterViewInit, OnDestroy {
           type: 'radar',
           name: names[idx],
           symbolSize: 5,
+          // 系列级颜色:图例图标取系列色,与多边形颜色一致(否则图例回落到 ECharts 默认调色板)
+          itemStyle: { color },
+          lineStyle: { width: 2, color },
           data: [
             {
               name: names[idx],

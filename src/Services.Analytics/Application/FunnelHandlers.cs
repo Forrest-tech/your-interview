@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Analytics.Infrastructure.Persistence;
 
+using Msg = YourInterview.Services.Analytics.Localization.AnalyticsMessages;
+
 namespace YourInterview.Services.Analytics.Application;
 
 // =====================================================================================
@@ -42,7 +44,7 @@ public sealed class GetFunnelQueryValidator : AbstractValidator<GetFunnelQuery>
     public GetFunnelQueryValidator()
     {
         RuleFor(x => x).Must(x => x.From is null || x.To is null || x.From <= x.To)
-            .WithMessage("from 不能晚于 to");
+            .WithMessage(_ => Msg.Get("analytics.funnel.fromAfterTo"));
     }
 }
 

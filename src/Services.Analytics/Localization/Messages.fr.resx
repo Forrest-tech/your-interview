@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"></xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="analytics.ability.unknownSource" xml:space="preserve">
+    <value>Source de compétence inconnue.</value>
+  </data>
+  <data name="analytics.funnel.fromAfterTo" xml:space="preserve">
+    <value>« from » ne peut pas être postérieur à « to ».</value>
+  </data>
+  <data name="analytics.reconcile.knowledgeUnavailable" xml:space="preserve">
+    <value>La source Knowledge est inaccessible ou a renvoyé des données incomplètes. Le rapprochement a été interrompu (la projection n’a pas été modifiée).</value>
+  </data>
+  <data name="analytics.reconcile.jobsUnavailable" xml:space="preserve">
+    <value>L’historique des candidatures Jobs est inaccessible. Le rapprochement a été interrompu (la projection n’a pas été modifiée).</value>
+  </data>
+  <data name="analytics.rebuild.knowledgeUnavailable" xml:space="preserve">
+    <value>La source Knowledge est inaccessible ou a renvoyé des données incomplètes. La reconstruction a été interrompue (la projection n’a pas été modifiée).</value>
+  </data>
+  <data name="analytics.rebuild.jobsUnavailable" xml:space="preserve">
+    <value>L’historique des candidatures Jobs est inaccessible. La reconstruction a été interrompue (la projection n’a pas été modifiée).</value>
+  </data>
+  <data name="analytics.reconcile.pipelineNote" xml:space="preserve">
+    <value>PipelineSnapshot compte les événements de changement de statut en incréments quotidiens (arrivées cumulées), ce qui diffère par conception des décomptes par statut actuel de Jobs ; il est donc hors du périmètre de ce rapprochement (voir replica/analytics-spec.md).</value>
+  </data>
+</root>

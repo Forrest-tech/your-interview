@@ -5,6 +5,8 @@ using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Analytics.Domain;
 using YourInterview.Services.Analytics.Infrastructure.Persistence;
 
+using Msg = YourInterview.Services.Analytics.Localization.AnalyticsMessages;
+
 namespace YourInterview.Services.Analytics.Application;
 
 // =====================================================================================
@@ -83,7 +85,7 @@ public sealed class GetAbilityTrendQueryValidator : AbstractValidator<GetAbility
         // 与 GetDashboardQuery.TrendDays 同口径:7–365,默认 30
         RuleFor(x => x.Days).InclusiveBetween(7, 365);
         RuleFor(x => x.Source).Must(s => s is null || AbilitySources.All.Contains(s))
-            .WithMessage("未知能力来源");
+            .WithMessage(_ => Msg.Get("analytics.ability.unknownSource"));
     }
 }
 

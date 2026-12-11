@@ -167,6 +167,8 @@ public sealed class ServiceAccountLoginTests : IAsyncLifetime
 
         await using (var db = NewDb())
         {
+            // 播种器要求 Service 角色已存在(生产由角色种子保证);干净测试库里先确保它存在。
+            await ServiceRoleAsync(db);
             (await IdentityDbSeeder.EnsureServiceAccountAsync(db, hasher, email, ServicePassword, logger)).Should().BeTrue();
         }
         await using (var db = NewDb())

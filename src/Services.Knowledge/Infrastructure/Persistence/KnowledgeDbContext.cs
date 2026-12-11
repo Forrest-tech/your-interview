@@ -30,6 +30,9 @@ public sealed class KnowledgeDbContext(
     public DbSet<ReviewActivityDay> ReviewActivities => Set<ReviewActivityDay>();
     public DbSet<KnowledgeCategory> Categories => Set<KnowledgeCategory>();
 
+    /// <summary>待确认的知识点建议(S20,由逐题复盘事件产生)。</summary>
+    public DbSet<KnowledgeSuggestion> Suggestions => Set<KnowledgeSuggestion>();
+
     /// <summary>
     /// 把"新加进聚合子集合、但 Id 由 C# 端生成"的子实体显式标成 Added。
     ///
@@ -155,6 +158,24 @@ public sealed class KnowledgeDbContext(
         // 的 lower(Name) 函数唯一索引(见 CaseInsensitiveCategoryNameUniqueIndex
         // 迁移 Up/Down),与 Handler 层 ToLower 回查同口径。
         // S19:知识点分类。(UserId, NormalizedName) 在未软删行上唯一 —— 大小写不敏感去重。
+        b.Entity<KnowledgeSuggestion>(e =>
+        {
+            e.ToTable("knowledge_suggestions");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.UserId).IsRequired();
+            e.Property(x => x.Fingerprint).HasMaxLength(64).IsRequired();
+            e.Property(x => x.QuestionText).HasMaxLength(4000).IsRequired();
+            e.Property(x => x.SuggestedAnswer).HasColumnType("text");
+            e.Property(x => x.CategoryName).HasMaxLength(100).IsRequired();
+            e.Property(x => x.SourceJson).HasColumnType("text").IsRequired();
+            e.Property(x => x.ScoresJson).HasColumnType("text").IsRequired();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            // 幂等:同一用户、同一题面、同一轮次只建议一次
+            e.HasIndex(x => new { x.UserId, x.Fingerprint, x.SourceRoundId }).IsUnique();
+            e.HasIndex(x => new { x.UserId, x.Status });
+            e.HasQueryFilter(x => x.UserId == CurrentUserId);
+        });
+
         b.Entity<KnowledgeCategory>(e =>
         {
             e.ToTable("knowledge_categories");

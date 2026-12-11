@@ -108,6 +108,27 @@ public sealed record InterviewInviteRecorded(
 ) : IntegrationEvent;
 
 /// <summary>
+/// Interviews:轮次提醒到期(S15)→ Identity 按用户偏好发提醒邮件。
+/// 由 ReminderDueDispatcher 每个提醒仅发布一次(EmailDispatchedAt 收口);
+/// 消费端以 ReminderId 作幂等键(reminder:{ReminderId}),重投不重发。
+/// StartsAtUtc 为开场时刻(UTC);TimeZone 为轮次时区(IANA,回落 UTC),
+/// 消费端按用户偏好时区展示本地时间。
+/// </summary>
+public sealed record RoundReminderDue(
+    Guid ReminderId,
+    Guid UserId,
+    Guid EntryId,
+    Guid RoundId,
+    string Kind,
+    DateTimeOffset StartsAtUtc,
+    string TimeZone,
+    string Company,
+    string Role,
+    string Stage,
+    string? MeetingLink
+) : IntegrationEvent;
+
+/// <summary>
 /// 轮次结果的结构化契约(REQ-02+ARC-07,票04)。
 /// 值域与 Interviews 的 InterviewRoundOutcome 逐值对齐(同名同序),
 /// 两侧在各自边界做显式映射:Interviews 发布端由轮次枚举直接映射填充;
@@ -174,12 +195,33 @@ public sealed record InterviewAnalysisRequested(
     string? TranscriptText
 ) : IntegrationEvent;
 
-/// <summary>Interviews 服务:分析完成 → 请求 Knowledge 服务把答不好的题沉淀成技术知识点。</summary>
-public sealed record InterviewKnowledgeExtractionRequested(
-    Guid InterviewEntryId,
-    Guid CompanyId,
-    int OverallScore
+/// <summary>
+/// Interviews 服务:某轮的逐题 AI 复盘完成(S20 自动复盘)→ 把答得弱的技术题作为「待确认建议」交给 Knowledge。
+/// 只含技术题(Technical / SystemDesign / Coding)且 relevance / depth / expression 任一低于 60 的题。
+/// 分数口径为 0-100(AI 复盘原始 0-10 分 ×10)。Knowledge 按 (UserId, 指纹, RoundId) 幂等入库,不直接建卡。
+/// 不含候选人原话、不含 Gmail 消息 id;SuggestedAnswer 为 AI 标准答案。
+/// </summary>
+public sealed record WeakQuestionsIdentified(
+    Guid UserId,
+    Guid EntryId,
+    Guid RoundId,
+    string? Company,
+    int RoundNo,
+    string? RoundStage,
+    DateOnly? Date,
+    Guid? ApplicationId,
+    IReadOnlyList<WeakQuestion> Questions
 ) : IntegrationEvent;
+
+/// <summary>WeakQuestionsIdentified 的单题负载。Type 为题目分类(QuestionCategory 枚举名)。</summary>
+public sealed record WeakQuestion(
+    string Text,
+    string? SuggestedAnswer,
+    int Relevance,
+    int Depth,
+    int Expression,
+    string Type
+);
 
 /// <summary>Knowledge 服务:知识点掌握度变化(int 等级版,给 Analytics 用)。</summary>
 public sealed record KnowledgeLevelChanged(

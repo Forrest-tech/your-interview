@@ -52,6 +52,9 @@ public sealed class AppUser : AuditableAggregateRoot
     public string? PreferredLanguage { get; private set; } = "en";
     public string? TimeZone { get; private set; } = "America/Toronto";
 
+    /// <summary>S15:面试前提醒邮件副本开关(默认开启;用户可在 Profile 关闭)。</summary>
+    public bool ReminderEmailEnabled { get; private set; } = true;
+
     /// <summary>
     /// 邮箱验证时间(S05)。null = 未验证:登录被拦,须点击验证邮件的链接。
     /// Google 登录、既有账号(迁移回填)、管理员代建与 Logto 导入视为已验证。
@@ -104,6 +107,19 @@ public sealed class AppUser : AuditableAggregateRoot
         RaiseDomainEvent(new UserPasswordChanged(Id, Email));
     }
 
+    /// <summary>
+    /// 忘记密码重置成功(S06):设置新哈希(轮换 SecurityStamp、清除强制改密),
+    /// 同时清空登录失败计数与锁定;收到重置链接即证明邮箱归属,故顺带标记邮箱已验证。
+    /// 刷新令牌的撤销由调用方在同一事务内完成。
+    /// </summary>
+    public void CompletePasswordReset(string newHash, DateTimeOffset now)
+    {
+        ChangePassword(newHash);
+        FailedLoginAttempts = 0;
+        LockedUntil = null;
+        MarkEmailVerified(now);
+    }
+
     public void Rename(string displayName)
     {
         DisplayName = displayName;
@@ -113,6 +129,14 @@ public sealed class AppUser : AuditableAggregateRoot
     public void SetAvatar(string? url)
     {
         AvatarUrl = url;
+        Touch();
+    }
+
+    /// <summary>S15:设置提醒邮件开关。null 保留现值。</summary>
+    public void SetReminderEmailEnabled(bool? enabled)
+    {
+        if (enabled is null) return;
+        ReminderEmailEnabled = enabled.Value;
         Touch();
     }
 

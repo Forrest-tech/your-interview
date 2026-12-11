@@ -132,7 +132,7 @@ Status values follow PROTOCOL: TODO / DOING / PUSHED / VERIFIED / BLOCKED-DECISI
 | [S17](S17-resume-server-first.md) | Resume server-first | P1 | – | 193 | PUSHED | | PR #21 (CI green) |
 | [S18](S18-remove-hidden-dead-parts.md) | Remove hidden/dead parts | P3 | – | 194 | PUSHED | | PRs #22–#32, #30, #31, #32; verification PR #33 (open items: other hide flags, row-count baseline, i18n) |
 | [S19](S19-techstack-category-entity.md) | Tech Stack category entity | P2 | S18 | 195 | DOING | | PR #34 backend merged, verification PR #35; frontend not started |
-| [S20](S20-weak-question-suggestions.md) | Weak-question suggestions | P2 | S03, S19 | 196 | TODO | | |
+| [S20](S20-weak-question-suggestions.md) | Weak-question suggestions | P2 | S03, S19 | 196 | PUSHED | c8b9448 | PR #55 (Interviews 641, Knowledge 187, AiGateway 45, Worker 117; web tsc/Jest/ng build green; live E2E not run) |
 | [S21](S21-ability-events-radar.md) | Ability events + radar per source | P1 | S00 | 197 | TODO | | |
 | [S22](S22-funnel-mastery.md) | Funnel + mastery aggregation | P2 | S21 | 198 | PUSHED | (see branch) | [evidence/S22-live.md](evidence/S22-live.md) |
 | [S23](S23-mock-honest-scoring-voice.md) | Mock honest scoring + voice | P1 | S03, S21 | 199 | TODO | | |

@@ -22,6 +22,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     public DbSet<LogtoUserMapping> LogtoUserMappings => Set<LogtoUserMapping>();
     public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();
     public DbSet<EmailOutboxMessage> EmailOutbox => Set<EmailOutboxMessage>();
+    public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
     public DbSet<UserPurgeStatus> UserPurgeStatuses => Set<UserPurgeStatus>();
     public DbSet<AdminContentGrant> AdminContentGrants => Set<AdminContentGrant>();
 
@@ -51,6 +52,17 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             e.HasIndex(x => new { x.TargetUserId, x.IssuedAt });
         });
 
+        // S06:忘记密码令牌(只存哈希,30 分钟,一次性)
+        b.Entity<PasswordResetToken>(e =>
+        {
+            e.ToTable("password_reset_tokens");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.TokenHash).HasMaxLength(128).IsRequired();
+            e.Property(x => x.RequestedIp).HasMaxLength(64);
+            e.HasIndex(x => x.TokenHash).IsUnique();
+            e.HasIndex(x => new { x.UserId, x.CreatedAt });
+        });
+
         b.Entity<AppUser>(e =>
         {
             e.ToTable("users");
@@ -65,6 +77,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             e.Property(x => x.SecurityStamp).HasMaxLength(64).IsRequired();
             e.Property(x => x.PreferredLanguage).HasMaxLength(16);
             e.Property(x => x.TimeZone).HasMaxLength(64);
+            e.Property(x => x.ReminderEmailEnabled).HasDefaultValue(true);
             // 乐观并发:PostgreSQL 的 xmin 系统列,零额外字段成本
             e.UseXminAsConcurrencyToken();
             // S08:清理中(Purging)的账号对常规查询不可见;清理流程显式 IgnoreQueryFilters

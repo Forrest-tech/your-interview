@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using YourInterview.BuildingBlocks.Email;
+using YourInterview.BuildingBlocks.Security;
 using YourInterview.Services.Identity.Application.Auth;
 using YourInterview.Services.Identity.Domain;
 using YourInterview.Services.Identity.Infrastructure.Persistence;
@@ -54,9 +55,14 @@ public sealed class EmailVerificationApiTests : IAsyncLifetime
             {
                 b.UseEnvironment("Development");
                 b.ConfigureTestServices(services =>
+                {
                     // ServiceDefaults 按入口程序集扫描 MediatR 处理器;测试宿主的入口是测试进程,
                     // 故须补注册 Identity 程序集的处理器(与 Interviews 测试同口径)。
-                    services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(RegisterUserCommand).Assembly)));
+                    services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(RegisterUserCommand).Assembly));
+                    // S07 人机验证在 register/login 前置。本类验证 S05 邮箱流程,不走 Cloudflare 网络校验,
+                    // 故以放行桩替换(后注册覆盖前者);S07 的校验语义由 S07TurnstileAuthTests 覆盖。
+                    services.AddSingleton<ITurnstileVerifier>(new PassThroughTurnstile());
+                });
             });
     }
 
@@ -289,6 +295,12 @@ public sealed class EmailVerificationApiTests : IAsyncLifetime
         => new(new DbContextOptionsBuilder<IdentityDbContext>().UseNpgsql(Cs).Options);
 
     private static string NewEmail() => $"s05-{Guid.NewGuid():N}@test.local";
+
+    /// <summary>测试宿主的人机验证放行桩(S07 之后 register/login 必须经过 ITurnstileVerifier)。</summary>
+    private sealed class PassThroughTurnstile : ITurnstileVerifier
+    {
+        public Task<bool> VerifyAsync(string? token, string? remoteIp, CancellationToken ct = default) => Task.FromResult(true);
+    }
 
     private HttpClient Client() => _factory!.CreateClient();
 

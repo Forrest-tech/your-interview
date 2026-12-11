@@ -28,4 +28,20 @@ public sealed class AiInternalController(ISender sender) : ControllerBase
         var r = await sender.Send(new ResolveCredentialQuery(kind, ownerUserId), ct);
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
     }
+
+    /// <summary>
+    /// 服务侧代用户补全(S20 自动复盘后台任务)。用 ownerUserId 取该用户的 LLM 凭据,
+    /// 调用记入 call_logs(purpose 原样保留,便于按功能统计)。prompt 正文不落库。
+    /// </summary>
+    [HttpPost("complete")]
+    public async Task<IResult> Complete([FromBody] InternalCompleteBody body, CancellationToken ct)
+    {
+        var r = await sender.Send(new CompleteCommand(body.OwnerUserId, body.Purpose, body.Prompt,
+            body.SystemPrompt, body.Temperature, body.MaxTokens), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
 }
+
+/// <summary>服务侧补全请求体(ownerUserId 为凭据归属用户,由服务账号代为指定)。</summary>
+public sealed record InternalCompleteBody(Guid OwnerUserId, string Purpose, string Prompt,
+    string? SystemPrompt = null, double? Temperature = null, int? MaxTokens = null);

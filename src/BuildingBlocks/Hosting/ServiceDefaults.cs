@@ -39,8 +39,8 @@ public static class ServiceDefaults
     public const string CorsPolicy = "your-interview-cors";
 
     /// <summary>
-    /// CORS 白名单的**统一默认口径**(ARC-18/票50):与网关(Services.Gateway/appsettings.json 的
-    /// Cors:AllowedOrigins 及网关代码兜底)逐项一致,网关与各服务共读同一配置键
+    /// CORS 白名单的**统一默认口径**(ARC-18/票50):与网关(Services.Gateway 的 Cors:AllowedOrigins
+    /// 及其 Development 兜底)逐项一致,网关与各服务共读同一配置键
     /// <c>Cors:AllowedOrigins</c>(环境变量 Cors__AllowedOrigins__0... 同样生效)。
     /// 逐项依据:
     ///   · http://localhost:4200 —— Angular dev server(ng serve)的规范 Origin;
@@ -52,6 +52,12 @@ public static class ServiceDefaults
     /// </summary>
     public static readonly string[] DefaultCorsAllowedOrigins =
         ["http://localhost:4200", "http://localhost:5100", "http://127.0.0.1:4200"];
+
+    /// <summary>
+    /// S26:服务级 CORS 开关,读 <c>Cors:Enabled</c>,缺省 false(容器内只有网关对外)。
+    /// </summary>
+    public static bool IsCorsEnabled(IConfiguration configuration)
+        => configuration.GetValue<bool>("Cors:Enabled");
 
     /// <summary>
     /// ARC-18(票50):CORS 白名单的**唯一解析口径**。读统一配置键 <c>Cors:AllowedOrigins</c>
@@ -199,12 +205,17 @@ public static class ServiceDefaults
         // 现白名单自统一配置 Cors:AllowedOrigins 读取(解析口径见 ResolveCorsAllowedOrigins),
         // 与网关逐项一致;白名单外 Origin 的预检/实际请求均无 Access-Control-Allow-Origin 回头。
         // 无 Origin 头的请求(服务间调用/健康检查/curl)不经 CORS 判定,不受影响。
-        var corsAllowedOrigins = ResolveCorsAllowedOrigins(builder.Configuration);
-        builder.Services.AddCors(o => o.AddPolicy(CorsPolicy, p => p
-            .SetIsOriginAllowed(origin => IsCorsOriginAllowed(origin, corsAllowedOrigins))
-            .AllowAnyHeader()
-            .AllowAnyMethod()
-            .AllowCredentials()));
+        // S26:默认关闭。浏览器只经网关(唯一对外入口)访问,服务间调用与健康检查不需要 CORS。
+        // 仅在直连排查等场景显式设置 Cors:Enabled=true(或 Cors__Enabled=true)才注册策略。
+        if (IsCorsEnabled(builder.Configuration))
+        {
+            var corsAllowedOrigins = ResolveCorsAllowedOrigins(builder.Configuration);
+            builder.Services.AddCors(o => o.AddPolicy(CorsPolicy, p => p
+                .SetIsOriginAllowed(origin => IsCorsOriginAllowed(origin, corsAllowedOrigins))
+                .AllowAnyHeader()
+                .AllowAnyMethod()
+                .AllowCredentials()));
+        }
 
         // ---------- 健康检查 ----------
         builder.Services.AddHealthChecks();
@@ -460,7 +471,8 @@ public static class ServiceDefaults
             app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", serviceName));
         }
 
-        app.UseCors(CorsPolicy);
+        if (IsCorsEnabled(app.Configuration))
+            app.UseCors(CorsPolicy);
         app.UseAuthentication();
         // S09:管理员内容查看授权(只读 + 撤销核验 + 审计),必须在认证之后
         app.UseMiddleware<YourInterview.BuildingBlocks.Security.ContentGrantMiddleware>();

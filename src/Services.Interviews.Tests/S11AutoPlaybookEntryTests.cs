@@ -256,6 +256,7 @@ internal static class S11Db
         try { ok = await db.Database.CanConnectAsync(); }
         catch (Exception ex) { throw new InvalidOperationException(Unavailable, ex); }
         if (!ok) throw new InvalidOperationException(Unavailable);
+        await TestDbMigrator.MigrateOnceAsync(db);
     }
 
     public static async Task CleanupUserAsync(string cs, Guid user)

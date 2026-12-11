@@ -97,12 +97,14 @@ foreach (var url in clusterUrls)
 Log.Information("网关探活下游 {Count} 个: {Urls}", clusterUrls.Count,
     clusterUrls.Count == 0 ? "(无)" : string.Join(", ", clusterUrls));
 
-// ---------- CORS:前端 SPA 与网关不同源 ----------
-// ARC-18/票50:与服务级 ServiceDefaults 同一口径——同键 Cors:AllowedOrigins、同默认三项
-// (网关不引用 BuildingBlocks,故兜底数组在此逐字对齐 ServiceDefaults.DefaultCorsAllowedOrigins;
-//  此前兜底缺 http://127.0.0.1:4200,与本服务 appsettings.json 不一致,现对齐)。
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
-                     ?? ["http://localhost:4200", "http://localhost:5100", "http://127.0.0.1:4200"];
+// ---------- CORS:前端 SPA 与网关不同源(S26) ----------
+// 只有网关处理浏览器 Origin;下游服务默认不开 CORS(见 ServiceDefaults 的 Cors:Enabled)。
+// 白名单只来自配置键 Cors:AllowedOrigins(生产经环境变量 Cors__AllowedOrigins__0... 注入)。
+// 规则:
+//   · 生产(Production)白名单为空 → 启动即失败(fail closed),不回落到 localhost。
+//   · 任何环境都不接受通配 "*"(与 AllowCredentials 组合即为全放行+凭据,禁止)。
+//   · 本地开发(Development)白名单为空时回落到 localhost 三项,仅供 ng serve 使用。
+var allowedOrigins = ResolveGatewayCorsOrigins(builder.Configuration, builder.Environment);
 
 builder.Services.AddCors(o => o.AddPolicy("spa", p => p
     .WithOrigins(allowedOrigins)
@@ -256,4 +258,32 @@ app.MapFallback("/api/{**path}", () => Results.Problem(
 app.Run();
 
 // 供 Services.Gateway.Tests 的 WebApplicationFactory<Program> 引用(顶层语句默认 internal)。
+
+/// <summary>
+/// S26:网关 CORS 白名单解析(纯函数口径,供 Program 与测试共用语义)。
+/// 归一化(去空白/去尾斜杠/去重);含 * 的条目直接抛错,不静默丢弃。
+/// </summary>
+static string[] ResolveGatewayCorsOrigins(IConfiguration configuration, IHostEnvironment environment)
+{
+    var configured = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+    var origins = configured
+        .Where(o => !string.IsNullOrWhiteSpace(o))
+        .Select(o => o.Trim().TrimEnd('/'))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToArray();
+
+    if (origins.Any(o => o.Contains('*')))
+        throw new InvalidOperationException("Cors:AllowedOrigins must not contain wildcards when credentials are allowed.");
+
+    if (origins.Length > 0)
+        return origins;
+
+    if (environment.IsDevelopment())
+        return ["http://localhost:4200", "http://localhost:5100", "http://127.0.0.1:4200"];
+
+    throw new InvalidOperationException(
+        $"Cors:AllowedOrigins is empty in environment '{environment.EnvironmentName}'. " +
+        "Set Cors__AllowedOrigins__0 (for example https://<public-domain>).");
+}
+
 public partial class Program;

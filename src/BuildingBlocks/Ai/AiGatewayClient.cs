@@ -112,6 +112,27 @@ public sealed class AiGatewayClient(
         return dto;
     }
 
+    /// <summary>服务侧补全(S20):服务令牌 + ownerUserId,不透传用户 JWT(后台任务无 HttpContext)。</summary>
+    public async Task<AiCompletionResult> CompleteForUserAsync(Guid ownerUserId, string purpose, string prompt,
+        string? systemPrompt, double? temperature, int? maxTokens, CancellationToken ct)
+    {
+        if (serviceTokens is null)
+            throw new AiGatewayException("未注册服务账号令牌提供者,无法服务侧补全。", false);
+
+        const string path = "/api/ai/internal/complete";
+        var body = new { ownerUserId, purpose, prompt, systemPrompt, temperature, maxTokens };
+        using var req = new HttpRequestMessage(HttpMethod.Post, path)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(body, JsonOpts), Encoding.UTF8, "application/json")
+        };
+        if (!await serviceTokens.AuthorizeAsync(req, ct))
+            throw new AiGatewayException("无法获取服务账号令牌,服务侧补全失败。", false);
+
+        var raw = await ExecuteAsync(req, path, ct);
+        return JsonSerializer.Deserialize<AiCompletionResult>(raw, JsonOpts)
+            ?? throw new AiGatewayException("AiGateway 返回了空的补全结果。", false);
+    }
+
     /// <summary>S04:转发调用者 JWT 查询其语音密钥是否已配置。失败抛 AiGatewayException(由调用方映射)。</summary>
     public async Task<bool> GetSpeechConfiguredAsync(CancellationToken ct)
     {

@@ -27,6 +27,14 @@
       [attr.aria-label]="t('ts.trash.title')">
         <mat-icon>delete_outline</mat-icon>
       </button>
+      <button mat-stroked-button class="suggest-btn" data-testid="suggestions-button"
+              (click)="openSuggestions()" [matTooltip]="t('ts.suggestions.sub')">
+        <mat-icon>lightbulb</mat-icon>
+        {{ t('ts.suggestions.button') }}
+        @if (suggestionCount() > 0) {
+          <span class="review-badge" data-testid="suggestions-badge">{{ suggestionBadge(suggestionCount()) }}</span>
+        }
+      </button>
       @if (duplicateGroups().length > 0) {
         <button mat-stroked-button class="dup-btn" (click)="openDuplicates()">
           <mat-icon>content_copy</mat-icon>

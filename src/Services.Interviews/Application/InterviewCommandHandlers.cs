@@ -387,13 +387,13 @@ public sealed class RequestAnalysisCommandHandler(InterviewsDbContext db, IAiGat
     }
 }
 
-public sealed class ApplyAnalysisCommandHandler(InterviewsDbContext db)
+public sealed class ApplyAnalysisCommandHandler(InterviewsDbContext db, IAiGatewayClient ai)
     : IRequestHandler<ApplyAnalysisCommand, Result>
 {
     public async Task<Result> Handle(ApplyAnalysisCommand request, CancellationToken ct)
     {
         var e = await OwnedEntry.LoadAsync(db, request.EntryId, request.UserId, request.OwnerUserId,
-            q => q.Include(x => x.Assets).Include(x => x.Questions)
+            q => q.Include(x => x.Assets).Include(x => x.Questions).Include(x => x.Rounds)
                 .Include(x => x.Weaknesses).Include(x => x.Snapshots), ct);
         if (e is null) return Result.Failure(Error.NotFound("面试条目"));
 
@@ -412,6 +412,8 @@ public sealed class ApplyAnalysisCommandHandler(InterviewsDbContext db)
                 PlaybookText.SummaryToBulletsJson(request.Summary));
             // 分析结果回写 = 流水线终点:同事务关单
             await db.StageCloseOpenJobsAsync(request.EntryId, AnalysisJobStatus.Succeeded, null, ct);
+            // S20:用户配置了 LLM 凭据时,为本条目各可复盘轮次入队逐题自动复盘(同事务落库)
+            await QuestionReviewJobs.EnqueueAfterAnalysisAsync(db, ai, e, DateTimeOffset.UtcNow, ct);
             await db.SaveChangesAsync(ct);
             return Result.Success();
         }
@@ -673,6 +675,10 @@ public sealed class UpdateRoundCommandHandler(InterviewsDbContext db)
         if (!RoundOutcomeParser.TryParse(request.Outcome, out var outcome))
             return Result.Failure(Error.Validation("Round.InvalidOutcome", "轮次结果无效"));
 
+        // S15:轮次时区必须是可解析的 IANA ID(空串 = 清空,null = 不改)。
+        if (!string.IsNullOrWhiteSpace(request.TimeZone) && !ReminderSchedule.IsValidTimeZone(request.TimeZone))
+            return Result.Failure(Error.Validation("Round.InvalidTimeZone", "轮次时区无效"));
+
         // 票101:钉版对象是轮次行本身。
         if (request.Version is { } rv)
         {
@@ -688,7 +694,8 @@ public sealed class UpdateRoundCommandHandler(InterviewsDbContext db)
                 request.Format, request.Location, outcome, request.Notes, request.Feedback);
             var round = e.Rounds.FirstOrDefault(r => r.Id == request.RoundId);
             round?.UpdateDetails(request.MeetingLink, request.ScheduledTime, request.PrepQuestionsJson,
-                request.EmailsJson, request.Transcript, request.RecordingUrl, request.ChecklistJson);
+                request.EmailsJson, request.Transcript, request.RecordingUrl, request.ChecklistJson,
+                request.TimeZone?.Trim());
             InterviewMappingExtensions.RefreshEnteredActiveAt(e, beforeOutcome);
             await db.SaveChangesAsync(ct);
             // CONF-CAL-2:改期 → 提醒重算;出终态 → 取消待触发提醒。

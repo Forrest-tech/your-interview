@@ -45,6 +45,19 @@ export class AuthApiService {
     return this.api.post('/api/auth/resend-verification', { email });
   }
 
+  /**
+   * S06 忘记密码:发送重置链接。后端对任何邮箱都回 202,调用方不据此判断邮箱是否存在。
+   * Turnstile 未通过时后端回 400(auth.botCheckFailed)。
+   */
+  forgotPassword(email: string, turnstileToken: string): Observable<unknown> {
+    return this.api.post('/api/auth/forgot-password', { email, turnstileToken });
+  }
+
+  /** S06 重置密码:凭邮件链接中的令牌设新密码(204)。过期 410;无效或已用 400。 */
+  resetPassword(token: string, newPassword: string): Observable<unknown> {
+    return this.api.post('/api/auth/reset-password', { token, newPassword });
+  }
+
   changePassword(body: unknown): Observable<unknown> {
     return this.api.post('/api/auth/change-password', body);
   }

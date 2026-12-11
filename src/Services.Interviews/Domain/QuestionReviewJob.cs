@@ -47,6 +47,13 @@ public sealed class QuestionReviewJob : Entity
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? CompletedAt { get; private set; }
 
+    /// <summary>
+    /// 执行租约(跨副本互斥):认领时写入 LockedBy / LockedUntil,执行结束(成功或失败)清空。
+    /// 租约过期(LockedUntil &lt;= now)视为持有者已崩溃,可被其它副本重新认领。
+    /// </summary>
+    public string? LockedBy { get; private set; }
+    public DateTimeOffset? LockedUntil { get; private set; }
+
     /// <summary>可查询形式(进 Where 用);计算属性不可翻译。</summary>
     public static readonly Expression<Func<QuestionReviewJob, bool>> IsPendingFilter =
         j => j.Status == QuestionReviewJobStatus.Pending;
@@ -64,6 +71,7 @@ public sealed class QuestionReviewJob : Entity
         LastError = null;
         NextAttemptAt = null;
         CompletedAt = now;
+        ReleaseLease();
     }
 
     /// <summary>执行失败 → 记原因并退避;次数耗尽判 Dead。</summary>
@@ -82,5 +90,13 @@ public sealed class QuestionReviewJob : Entity
         {
             NextAttemptAt = now + BackoffAfter(Attempts);
         }
+        ReleaseLease();
+    }
+
+    /// <summary>释放执行租约(由终态迁移调用)。</summary>
+    private void ReleaseLease()
+    {
+        LockedBy = null;
+        LockedUntil = null;
     }
 }

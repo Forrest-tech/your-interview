@@ -110,6 +110,50 @@ public static class QuestionReviewJobs
     }
 
     /// <summary>
+    /// 跨副本认领到期任务(S20 · 防重复派发)。
+    /// 一个短事务内:SELECT ... FOR UPDATE SKIP LOCKED 锁住本批到期且未被租约占用的 Pending 行 →
+    /// 写入 LockedBy / LockedUntil 租约 → 提交。其它副本对已锁行直接跳过,不会等待也不会拿到同一行。
+    /// 事务提交后租约仍有效(复盘要多次 LLM 调用,不能把事务一直开着),因此提交后其它副本在租约到期前也不会认领。
+    /// 持有者崩溃时租约过期,任务自动可被重新认领(陈旧租约回收)。
+    /// </summary>
+    public static async Task<List<QuestionReviewJob>> ClaimDueAsync(InterviewsDbContext db, string owner,
+        DateTimeOffset now, TimeSpan lease, int batchSize, CancellationToken ct)
+    {
+        var leaseUntil = now + lease;
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+        var ids = await db.Database.SqlQuery<Guid>($"""
+            SELECT "Id" FROM interviews.question_review_jobs
+            WHERE "Status" = 'Pending'
+              AND ("NextAttemptAt" IS NULL OR "NextAttemptAt" <= {now})
+              AND ("LockedUntil" IS NULL OR "LockedUntil" <= {now})
+            ORDER BY "CreatedAt"
+            LIMIT {batchSize}
+            FOR UPDATE SKIP LOCKED
+            """).ToListAsync(ct);
+
+        if (ids.Count == 0)
+        {
+            await tx.CommitAsync(ct);
+            return [];
+        }
+
+        await db.QuestionReviewJobs
+            .Where(j => ids.Contains(j.Id))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(j => j.LockedBy, owner)
+                .SetProperty(j => j.LockedUntil, leaseUntil), ct);
+
+        var claimed = await db.QuestionReviewJobs
+            .Where(j => ids.Contains(j.Id))
+            .OrderBy(j => j.CreatedAt)
+            .ToListAsync(ct);
+
+        await tx.CommitAsync(ct);
+        return claimed;
+    }
+
+    /// <summary>
     /// 执行一个复盘任务:(无题则抽题)→ 逐题复盘(purpose = question-review-auto)→ 选弱技术题 → 发布。
     /// 结果写回 job(成功关单 / 失败退避)。不抛业务异常;基础设施异常由调用方记为失败。
     /// </summary>

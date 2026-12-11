@@ -358,6 +358,7 @@ public sealed class InterviewsDbContext(
             e.HasKey(x => x.Id);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.LastError).HasMaxLength(2000);
+            e.Property(x => x.LockedBy).HasMaxLength(100);
             e.HasIndex(x => x.Status);
             e.HasIndex(x => new { x.UserId, x.RoundId });
         });

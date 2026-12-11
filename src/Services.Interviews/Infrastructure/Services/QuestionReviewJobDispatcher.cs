@@ -22,6 +22,15 @@ public sealed class QuestionReviewJobDispatcher(
     /// <summary>每轮最多处理几个任务:复盘一轮要多次 LLM 调用,串行且小批量,避免占满限流额度。</summary>
     private const int BatchSize = 3;
 
+    /// <summary>
+    /// 执行租约时长。须大于一个任务的最坏执行时间(≈ 逐题 LLM 调用 × 题数),否则活任务的租约会被误回收。
+    /// 持有者崩溃时,最多等这么久任务即可被其它副本重新认领。
+    /// </summary>
+    private static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(10);
+
+    /// <summary>本派发器实例的租约持有者标识(多副本下区分各自认领的行)。</summary>
+    private readonly string _owner = $"{Environment.MachineName}:{Environment.ProcessId}:{Guid.NewGuid():N}";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         logger.LogInformation("逐题自动复盘派发器已启动(轮询 {Interval}s)", PollInterval.TotalSeconds);
@@ -53,14 +62,10 @@ public sealed class QuestionReviewJobDispatcher(
         var ai = scope.ServiceProvider.GetRequiredService<IAiGatewayClient>();
         var publish = scope.ServiceProvider.GetRequiredService<IPublishEndpoint>();
 
-        var now = DateTimeOffset.UtcNow;
         // 系统级任务:无当前用户,跨用户扫描(任务表不挂归属过滤器,见 DbContext 映射)
-        var due = await db.QuestionReviewJobs
-            .Where(QuestionReviewJob.IsPendingFilter)
-            .Where(j => j.NextAttemptAt == null || j.NextAttemptAt <= now)
-            .OrderBy(j => j.CreatedAt)
-            .Take(BatchSize)
-            .ToListAsync(ct);
+        // 跨副本安全:FOR UPDATE SKIP LOCKED + 执行租约认领,同一任务不会被两个副本同时拿到(见 ClaimDueAsync)
+        var due = await QuestionReviewJobs.ClaimDueAsync(db, _owner, DateTimeOffset.UtcNow,
+            LeaseDuration, BatchSize, ct);
 
         foreach (var job in due)
         {

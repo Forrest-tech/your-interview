@@ -28,7 +28,8 @@ builder.Services.AddScoped<YourInterview.Services.Analytics.Application.IKnowled
     YourInterview.Services.Analytics.Infrastructure.Services.HttpKnowledgeTruthSource>();
 
 // ---------- S22:漏斗读模型的真源通道 —— Jobs 投递历史(服务账号令牌)与当前分布(转发调用方令牌) ----------
-builder.Services.AddSingleton<YourInterview.Services.Analytics.Infrastructure.Services.ServiceAccountTokenProvider>();
+// 服务账号令牌走 BuildingBlocks 共享实现(经 Identity /api/internal/auth/service-login,不过 Turnstile)
+builder.Services.AddServiceAccountTokens();
 builder.Services.AddScoped<YourInterview.Services.Analytics.Application.IJobsStatusHistorySource,
     YourInterview.Services.Analytics.Infrastructure.Services.HttpJobsStatusHistorySource>();
 builder.Services.AddScoped<YourInterview.Services.Analytics.Application.IJobsStageCounts,

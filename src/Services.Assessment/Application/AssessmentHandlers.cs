@@ -38,8 +38,9 @@ public sealed record QuestionDto(Guid Id, int Sequence, string QuestionText, str
     // ★ 票108 A09:题目行读时 xmin —— answer/score/skip 回传钉版,过期得 409。
     uint? Version = null);
 
-public sealed record ScoresDto(int Pronunciation, int Fluency, int SentenceIntegrity,
-    int Structure, int TechnicalDepth, int Relevance, int Overall, string WeakestDimension);
+/// <summary>六维结果。口述三维(发音/流利度/完整性)在打字作答时为 null(S23),前端显示"—"。</summary>
+public sealed record ScoresDto(int? Pronunciation, int? Fluency, int? SentenceIntegrity,
+    int Structure, int TechnicalDepth, int Relevance, int? Overall, string? WeakestDimension);
 
 public sealed record SessionDetailDto(Guid Id, string Title, string Mode, string? Topic,
     string? CompanyStyle, string Status, int TargetQuestionCount, string Language,
@@ -185,7 +186,7 @@ public sealed class GetSessionQueryHandler(AssessmentDbContext db)
             i.Evidence, i.Suggestion, i.Severity)).ToList(),
         q.TopIssue?.Title, version);
 
-    internal static ScoresDto? ToScores((int Pronunciation, int Fluency, int SentenceIntegrity,
+    internal static ScoresDto? ToScores((int? Pronunciation, int? Fluency, int? SentenceIntegrity,
         int Structure, int TechnicalDepth, int Relevance)? t)
     {
         if (t is null) return null;
@@ -230,10 +231,11 @@ public sealed class GetAssessmentStatsQueryHandler(AssessmentDbContext db)
         int? avgOverall = null;
         if (allScored.Count > 0)
         {
+            // 口述维度只对测到的题目取均值(打字题不计入),全部未测则为 null
             var d = new DimensionScores(
-                (int)Math.Round(allScored.Average(q => q.Scores!.Pronunciation)),
-                (int)Math.Round(allScored.Average(q => q.Scores!.Fluency)),
-                (int)Math.Round(allScored.Average(q => q.Scores!.SentenceIntegrity)),
+                MockSpeechScores.AverageMeasured(allScored.Select(q => q.Scores!.Pronunciation)),
+                MockSpeechScores.AverageMeasured(allScored.Select(q => q.Scores!.Fluency)),
+                MockSpeechScores.AverageMeasured(allScored.Select(q => q.Scores!.SentenceIntegrity)),
                 (int)Math.Round(allScored.Average(q => q.Scores!.Structure)),
                 (int)Math.Round(allScored.Average(q => q.Scores!.TechnicalDepth)),
                 (int)Math.Round(allScored.Average(q => q.Scores!.Relevance)));
@@ -389,7 +391,9 @@ public sealed class AddQuestionsCommandHandler(AssessmentDbContext db)
 public sealed record AnswerQuestionCommand(Guid SessionId, Guid QuestionId, Guid UserId,
     string? AnswerText, string? AudioPath, double? DurationSeconds, string? TranscriptJson,
     // ★ 票108 A09:题目行读时 xmin(不传 = 不钉版,兼容旧调用方)。
-    uint? Version = null)
+    uint? Version = null,
+    // S23:作答方式与口述规则评分(仅口述作答由语音管线填入;打字作答保持默认)。
+    string AnswerMode = AnswerModes.Text, string? SpeechScoresJson = null)
     : IRequest<Result<Guid>>;
 
 public sealed class AnswerQuestionCommandValidator : AbstractValidator<AnswerQuestionCommand>
@@ -414,7 +418,8 @@ public sealed class AnswerQuestionCommandHandler(AssessmentDbContext db)
 
         try
         {
-            s.AnswerQuestion(r.QuestionId, r.AnswerText, r.AudioPath, r.DurationSeconds, r.TranscriptJson);
+            s.AnswerQuestion(r.QuestionId, r.AnswerText, r.AudioPath, r.DurationSeconds, r.TranscriptJson,
+                r.AnswerMode, r.SpeechScoresJson);
         }
         catch (InvalidOperationException ex)
         {
@@ -430,7 +435,7 @@ public sealed class AnswerQuestionCommandHandler(AssessmentDbContext db)
 
 /// <summary>评分:写回六维分数 + 明细问题 + 点评 + 推荐答案。</summary>
 public sealed record ScoreQuestionCommand(Guid SessionId, Guid QuestionId, Guid UserId,
-    int Pronunciation, int Fluency, int SentenceIntegrity, int Structure, int TechnicalDepth,
+    int? Pronunciation, int? Fluency, int? SentenceIntegrity, int Structure, int TechnicalDepth,
     int Relevance, string? Comment, string? RecommendedAnswer, string? BetterStructure,
     string? FillerWordsJson, IReadOnlyList<IssueDraftIn> Issues,
     // ★ 票108 A09:题目行读时 xmin(不传 = 不钉版;AI 编排路径不传,行为不变)。
@@ -442,9 +447,13 @@ public sealed class ScoreQuestionCommandValidator : AbstractValidator<ScoreQuest
     {
         // 六维全部 0-100。区间校验放在这里而不是只靠领域层 Clamp ——
         // Clamp 会让越界数据静默通过,而 AI 给出 120 分明显是错的,应该报错让人看见。
-        RuleFor(x => x.Pronunciation).InclusiveBetween(0, 100);
-        RuleFor(x => x.Fluency).InclusiveBetween(0, 100);
-        RuleFor(x => x.SentenceIntegrity).InclusiveBetween(0, 100);
+        // 口述三维可为 null(打字作答),有值时才校验区间(S23)。
+        RuleFor(x => x.Pronunciation).Must(v => !v.HasValue || (v >= 0 && v <= 100))
+            .WithMessage("发音须在 0-100 之间");
+        RuleFor(x => x.Fluency).Must(v => !v.HasValue || (v >= 0 && v <= 100))
+            .WithMessage("流利度须在 0-100 之间");
+        RuleFor(x => x.SentenceIntegrity).Must(v => !v.HasValue || (v >= 0 && v <= 100))
+            .WithMessage("语句完整性须在 0-100 之间");
         RuleFor(x => x.Structure).InclusiveBetween(0, 100);
         RuleFor(x => x.TechnicalDepth).InclusiveBetween(0, 100);
         RuleFor(x => x.Relevance).InclusiveBetween(0, 100);
@@ -487,8 +496,9 @@ public sealed class ScoreQuestionCommandHandler(AssessmentDbContext db, IPublish
         await db.SaveChangesAsync(ct);
 
         // S21:模拟问答评分落库后发布 → Analytics mock 来源。
-        // AnswerMode 固定 text:S23 之前尚无语音作答路径(见 MockAnswerScored 契约注释)。
-        await publish.Publish(new MockAnswerScored(r.UserId, r.SessionId, r.QuestionId, "text",
+        // S23:AnswerMode 取题目实际作答方式(text | voice),口述三维按题目存的规则评分结果。
+        var answerMode = s.Questions.First(q => q.Id == r.QuestionId).AnswerMode;
+        await publish.Publish(new MockAnswerScored(r.UserId, r.SessionId, r.QuestionId, answerMode,
             r.Pronunciation, r.Fluency, r.SentenceIntegrity, r.Structure, r.TechnicalDepth,
             r.Relevance, DateTimeOffset.UtcNow), ct);
         return Result.Success();

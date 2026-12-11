@@ -55,6 +55,20 @@ builder.Services.AddSingleton<YourInterview.SharedContracts.Ai.ILlmClientFactory
 // LLM 凭据解析(数据库 > 环境变量 > appsettings)。
 // 单例:内部用 IServiceScopeFactory 读 Scoped 的 DbContext,查完即释放。
 builder.Services.AddSingleton<IAiKeyProvider, AiKeyProvider>();
+
+// S03:凭据静态加密。主密钥缺失即启动失败(见 CredentialCipher.Create)。
+builder.Services.AddSingleton(sp => YourInterview.BuildingBlocks.Security.CredentialCipher.Create(
+    builder.Configuration, builder.Environment.IsDevelopment(),
+    sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<YourInterview.BuildingBlocks.Security.CredentialCipher>>()));
+builder.Services.AddScoped<YourInterview.Services.AiGateway.Infrastructure.Storage.CredentialReencryptionService>();
+
+// S03:Azure Speech 令牌端点探测(保存前真测)。
+builder.Services.AddHttpClient(YourInterview.Services.AiGateway.Infrastructure.Speech.AzureSpeechCredentialProbe.HttpClientName, c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(20);
+});
+builder.Services.AddSingleton<YourInterview.Services.AiGateway.Infrastructure.Speech.IAzureSpeechCredentialProbe,
+    YourInterview.Services.AiGateway.Infrastructure.Speech.AzureSpeechCredentialProbe>();
 builder.Services.AddSingleton<YourInterview.Services.AiGateway.Application.AiKeyProviderHolder>();
 
 builder.Services.AddMassTransitWithRabbitMq(builder.Configuration);

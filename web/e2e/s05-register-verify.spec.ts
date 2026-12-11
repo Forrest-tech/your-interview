@@ -18,8 +18,10 @@ test('register, verify through the mailed link, then sign in', async ({ page, re
   await page.locator('input[name="email"]').fill(email);
   await page.locator('input[name="displayName"]').fill('S05 E2E');
   await page.locator('input[name="password"]').fill(password);
-  await page.getByRole('checkbox').click();
-  await page.getByRole('button', { name: /注册|Sign up|S'inscrire/ }).click();
+  // 人机验证是 Turnstile 小部件(跨域 iframe,页面上没有 checkbox);令牌到位后提交按钮才启用。
+  const submitRegister = page.getByRole('button', { name: /注册|Sign up|S'inscrire/ });
+  await expect(submitRegister).toBeEnabled();
+  await submitRegister.click();
 
   await expect(page.getByText(/请查收验证邮件|Check your inbox|Vérifiez votre boîte/)).toBeVisible();
   await expect(page).not.toHaveURL(/\/dashboard/);
@@ -38,8 +40,9 @@ test('register, verify through the mailed link, then sign in', async ({ page, re
   await page.goto('/login');
   await page.locator('input[name="email"]').fill(email);
   await page.locator('input[name="password"]').fill(password);
-  await page.getByRole('checkbox').click();
-  await page.getByRole('button', { name: /^(登录|Sign in|Connexion)$/ }).click();
+  const submitLogin = page.getByRole('button', { name: /^(登录|Sign in|Connexion)$/ });
+  await expect(submitLogin).toBeEnabled();
+  await submitLogin.click();
   await expect(page.getByText(/邮箱尚未验证|not verified yet|pas encore vérifié/)).toBeVisible();
 
   // 4) 点击验证链接 → 建立会话 → 仪表盘
@@ -51,7 +54,7 @@ test('register, verify through the mailed link, then sign in', async ({ page, re
   await page.goto('/login');
   await page.locator('input[name="email"]').fill(email);
   await page.locator('input[name="password"]').fill(password);
-  await page.getByRole('checkbox').click();
-  await page.getByRole('button', { name: /^(登录|Sign in|Connexion)$/ }).click();
+  await expect(submitLogin).toBeEnabled();
+  await submitLogin.click();
   await expect(page).toHaveURL(/\/dashboard/);
 });

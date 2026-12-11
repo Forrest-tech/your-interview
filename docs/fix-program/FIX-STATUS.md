@@ -73,8 +73,8 @@
 | 票号 | Slice | 标题 | 优先级 | 依赖 | 状态 |
 |---|---|---|---|---|---|
 | 176 | S00 | Baseline and governance | P0 | – | PUSHED（`ad9b6c5`，CI 48091837446 全绿；未满足的 Done-when 项见计划 §6） |
-| 177 | S01 | Gateway auth, rate limits, 404 | P0 | S00 | TODO |
-| 178 | S02 | Own-data permissions | P0 | S00 | TODO |
+| 177 | S01 | Gateway auth, rate limits, 404 | P0 | S00 | PUSHED |
+| 178 | S02 | Own-data permissions | P0 | S00 | PUSHED |
 | 179 | S03 | Encrypted credential vault | P0 | S02 | TODO |
 | 180 | S04 | Worker uses the user's Speech key | P0 | S03 | TODO |
 | 181 | S05 | Email platform + verification | P0 | S01 | PUSHED（`feature/s05-email-verification` @ `6f916e6`，未合入 develop-new-features，未开 PR；BLOCKED-EXTERNAL：SES 域名/DNS/沙盒退出/真发/收件箱测试，见 `docs/plans/2026-12-module-review/evidence/S05-live.md`） |
@@ -89,15 +89,15 @@
 | 190 | S14 | Calendar by month | P2 | S12 | TODO |
 | 191 | S15 | Email reminders | P2 | S05, S14 | TODO |
 | 192 | S16 | Tracker prefs, stale, favorites (73) | P2 | S00 | VERIFIED（9f112f8；live `docs/plans/2026-12-module-review/evidence/S16-live.md`） |
-| 193 | S17 | Resume server-first | P1 | – | TODO |
-| 194 | S18 | Remove hidden/dead parts | P3 | – | TODO |
-| 195 | S19 | Tech Stack category entity | P2 | S18 | TODO |
+| 193 | S17 | Resume server-first | P1 | – | PUSHED |
+| 194 | S18 | Remove hidden/dead parts | P3 | – | PUSHED |
+| 195 | S19 | Tech Stack category entity | P2 | S18 | DOING |
 | 196 | S20 | Weak-question suggestions | P2 | S03, S19 | TODO |
 | 197 | S21 | Ability events + radar per source | P1 | S00 | TODO |
 | 198 | S22 | Funnel + mastery aggregation | P2 | S21 | TODO |
 | 199 | S23 | Mock honest scoring + voice | P1 | S03, S21 | TODO |
 | 200 | S24 | Mock context per mode | P2 | S23, S16 | TODO |
-| 201 | S25 | Dictionary audio credits | P0 | – | TODO |
+| 201 | S25 | Dictionary audio credits | P0 | – | PUSHED |
 | 202 | S26 | Legal public, privacy, CORS | P0 | S08, S09 | TODO |
 | 203 | S27 | OCR for Resume/Tracker/Tech Stack | P2 | S01 | TODO |
 | 204 | S28 | One API client per area | P3 | S18 | TODO |
@@ -1038,3 +1038,9 @@
 ---
 
 **模块复审 2026-12 · S27 票号撞车备注（只记录，不改号）**：S27（PLAN 映射为票 203）与本台账既有「票 203」条目（2026-10-26 页头/Prep 报告条目）编号重复。按 PROTOCOL §9 不复用编号、只增不改：本台账既有条目保持原号，S27 在模块复审队列中仍以 PLAN 编号 S27 引用，待 Forrest 裁定是否改为新号（待确认）。分支 `feature/s27-ocr-consumers`，本地提交与实现状态见该分支。
+
+---
+
+## module-review 进度同步（2026-12-09）
+
+`docs/plans/2026-12-module-review/PLAN.md` §5 与本台账同步：已合并且 CI 绿的切片标 PUSHED，S19 为 DOING（后端已合并并经独立验证，前端未做）。核验报告中的未决项（S18 其余 `hide*` 旗标、行数基线、i18n；S19 前端、Playwright、真库合并报告）未在本次关单，见各 evidence 文件。

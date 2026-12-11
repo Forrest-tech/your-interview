@@ -42,6 +42,10 @@ public static class Permissions
     // 普通用户角色持有;不再借用 mock.manage 或 jobs.write 这类无关权限。
     public const string SettingsWrite = "settings.write";
 
+    // 服务间凭据解析(module-review 2026-12 · S03):AiGateway /api/ai/internal/credentials/{kind}。
+    // 仅 Service 角色持有;网关对外返回 404,人类账号即使持有也无法经网关访问。
+    public const string AiCredentialsResolve = "ai.credentials.resolve";
+
     // 管理面
     public const string AdminUsersRead = "admin.users.read";
     public const string AdminUsersWrite = "admin.users.write";
@@ -58,7 +62,7 @@ public static class Permissions
         MockRead, MockAnswer, MockManage,
         AnalyticsRead, AnalyticsWrite, AnalyticsWriteback,
         JobsInternalRead,
-        SettingsWrite,
+        SettingsWrite, AiCredentialsResolve,
         AdminUsersRead, AdminUsersWrite, AdminRolesWrite,
         AdminContentModerate, AdminAuditRead, AdminSystemWrite
     ];
@@ -110,6 +114,7 @@ public static class Roles
         [
             Permissions.InterviewsRead, Permissions.InterviewsWrite, Permissions.InterviewsAnalyze,
             Permissions.AnalyticsWrite, Permissions.AnalyticsWriteback,
+            Permissions.AiCredentialsResolve,
             Permissions.JobsInternalRead
         ]
     };

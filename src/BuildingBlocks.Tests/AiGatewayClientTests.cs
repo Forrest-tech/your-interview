@@ -246,6 +246,9 @@ public sealed class AiGatewayClientTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddHttpContextAccessor();
+        // S03:注册口径现包含服务账号令牌提供者,需要 IConfiguration(真实宿主恒有)。
+        services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
         services.AddAiGatewayClient(configured);
         using var sp = services.BuildServiceProvider();
         var client = sp.GetRequiredService<IAiGatewayClient>();

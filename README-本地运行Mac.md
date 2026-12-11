@@ -71,6 +71,12 @@ grep -rn REPLACE_WITH .env src/Analysis.Worker/appsettings.Development.json
 
 输出为空就说明配好了。
 
+### 凭据主密钥（必须备份）
+
+`.env` 里的 `Credentials__MasterKey` 用于加密所有用户保存的 LLM / 搜索 / 语音密钥。
+生成：`openssl rand -base64 32`，写入 `.env`。**丢失即所有已保存密钥不可读**，请同时存入密码管理器。
+完整备份与一次性迁移流程见 `docs/plans/2026-12-module-review/runbooks/credential-master-key.md`。
+
 ## 三点五、一条命令起全套(推荐)
 
 起环境的正确顺序是:**起容器 → 等数据库真能连 → 建 schema → 跑迁移 → 起后自检**。

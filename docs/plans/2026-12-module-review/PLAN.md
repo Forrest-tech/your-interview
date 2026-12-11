@@ -148,6 +148,19 @@ Status values follow PROTOCOL: TODO / DOING / PUSHED / VERIFIED / BLOCKED-DECISI
 
 **Progress:** 0 / 32 slices VERIFIED. Audit status of 2026-12-11 (code state, not VERIFIED): 15 DONE-IN-CODE (S00, S01, S04, S06, S12, S13, S14, S17, S19, S20, S22, S24, S25, S27, S28); 17 PARTIAL (S02, S03, S05, S07, S08, S09, S10, S11, S15, S16, S18, S21, S23, S26, S29, S30, S31). S16 was recorded as VERIFIED before this audit and is now PARTIAL on the mockup approval. Merged state as of 2026-12-11 (develop-new-features @ 026a4177). Status values are not VERIFIED unless the slice's evidence file says so and its checklist is closed; see FIX-STATUS.
 
+### Owner decisions (2026-12-11) — 不再重复询问
+
+- **真实库**：宿主 5432 的 `yourinterview`（容器 `yourinterview-postgres`）是 Forrest 的真实库。5434 是测试库。
+- **备份**：2026-12-11 18:38 已用 `scripts/backup-real-db.sh` 对真实库备份（仓库外 `../recordings/db-backups/`）。任何迁移前必须再备份一次。
+- **已发生的副作用**：aigateway 容器在 5432 上启动并跑过迁移（schema `aigateway`）。
+- **S03 重加密**：暂不执行。主密钥备份未经验证，没有它，重加密后的凭据可能无法解密。验证备份后再执行。
+- **S10 删除 `interview_rounds`**：推迟一个版本，本轮不删。
+- **S11 真实库回填**：以 PR #94 的证据为准待核对，核对通过前不视为完成。
+- **S30 Part B**：本轮不删除端点和 `Topic` 列。“已导入”前提无法由我验证，需要以后用可验证的证据推进。
+- **S26**：法务文本为正式版，草稿横幅已移除（PR #93）。
+- **外部凭据**：DeepSeek、Azure Speech、Turnstile 的 key 已用只读接口或 `siteverify` 验证可用。
+- **S05 SES、S07 生产 Turnstile**：开发阶段用 mock；上线所需的 DNS、退出沙箱、生产 widget 需要账号操作，见 PR 说明。
+
 **Regression floor (S00 baseline, 2026-12-08, local, `develop-new-features` @ `0304c25` + S00 edits):**
 - .NET (Docker SDK, test DB on 5434): Identity 93/93 · AiGateway 26/26 · Analysis.Worker 116/116 · BuildingBlocks 230/230 · Analytics 83/83 · Jobs 514/514 · Knowledge 170/170 · Interviews 575/575 · Assessment 553/553 (full run) + 1/1 budget test run in isolation.
   - Assessment `DictionaryStartupBudgetTests.StartupBudget_LoadUnder2s_MemoryUnder320MB` is excluded from the full run and run in its own step, as ticket 238 set up and as CI already does. Its body and budgets (2000 ms / 320 MB) are frozen by the ticket 130 red line and were not changed. An earlier figure of 553/554 came from an unfiltered local run that did not match CI.

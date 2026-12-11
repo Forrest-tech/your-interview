@@ -6,6 +6,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Results;
+using YourInterview.BuildingBlocks.Security;
 using YourInterview.Services.AiGateway.Domain;
 using YourInterview.Services.AiGateway.Infrastructure.Persistence;
 using YourInterview.Services.AiGateway.Infrastructure.Storage;
@@ -61,7 +62,7 @@ public sealed class ListAiProvidersQueryHandler : IRequestHandler<ListAiProvider
     }
 }
 
-public sealed class GetAiSettingQueryHandler(AiGatewayDbContext db)
+public sealed class GetAiSettingQueryHandler(AiGatewayDbContext db, CredentialCipher cipher)
     : IRequestHandler<GetAiSettingQuery, Result<AiSettingStatusDto>>
 {
     public async Task<Result<AiSettingStatusDto>> Handle(GetAiSettingQuery request, CancellationToken ct)
@@ -74,7 +75,7 @@ public sealed class GetAiSettingQueryHandler(AiGatewayDbContext db)
 
         return Result.Success(new AiSettingStatusDto(
             true, row.Protocol, row.Model, row.BaseUrl, row.Endpoint, row.ApiVersion,
-            row.DisplayName, Mask(row.ApiKey), row.UpdatedAt));
+            row.DisplayName, Mask(cipher.Decrypt(row.ApiKey)), row.UpdatedAt));
     }
 
     /// <summary>只露前 3 后 4(与 Assessment 侧同一口径),中间用点。</summary>
@@ -124,6 +125,7 @@ public sealed class SaveAiSettingCommandValidator : AbstractValidator<SaveAiSett
 public sealed class SaveAiSettingCommandHandler(
     AiGatewayDbContext db,
     ILlmClientFactory clientFactory,
+    CredentialCipher cipher,
     ILogger<SaveAiSettingCommandHandler> logger)
     : IRequestHandler<SaveAiSettingCommand, Result<AiSettingStatusDto>>
 {
@@ -155,21 +157,23 @@ public sealed class SaveAiSettingCommandHandler(
                 new Error("Ai.ProbeUnexpected", $"保存前验证失败:{ex.Message}", ErrorType.Failure));
         }
 
+        // S03:落库只存 v1: 密文;明文不进数据库、不进日志。
+        var sealedKey = cipher.Encrypt(request.ApiKey);
         var existing = await db.AiSettings.FirstOrDefaultAsync(x => x.UserId == request.UserId, ct);
         if (existing is null)
         {
-            var created = new AiSetting(request.UserId, request.Protocol, request.ApiKey, request.BaseUrl,
+            var created = new AiSetting(request.UserId, request.Protocol, sealedKey, request.BaseUrl,
                 request.Model, request.Endpoint, request.ApiVersion, request.DisplayName);
             db.AiSettings.Add(created);
         }
         else
         {
-            existing.Update(request.Protocol, request.ApiKey, request.BaseUrl, request.Model,
+            existing.Update(request.Protocol, sealedKey, request.BaseUrl, request.Model,
                 request.Endpoint, request.ApiVersion, request.DisplayName);
         }
 
         await db.SaveChangesAsync(ct);
-        return await new GetAiSettingQueryHandler(db).Handle(new GetAiSettingQuery(request.UserId), ct);
+        return await new GetAiSettingQueryHandler(db, cipher).Handle(new GetAiSettingQuery(request.UserId), ct);
     }
 }
 
@@ -353,7 +357,7 @@ public sealed record PrepSourceSearchDto(
 
 public sealed record GetPrepSourceSettingsQuery(Guid UserId) : IRequest<Result<PrepSourceSettingsDto>>;
 
-public sealed class GetPrepSourceSettingsQueryHandler(AiGatewayDbContext db)
+public sealed class GetPrepSourceSettingsQueryHandler(AiGatewayDbContext db, CredentialCipher cipher)
     : IRequestHandler<GetPrepSourceSettingsQuery, Result<PrepSourceSettingsDto>>
 {
     public async Task<Result<PrepSourceSettingsDto>> Handle(GetPrepSourceSettingsQuery request, CancellationToken ct)
@@ -363,15 +367,15 @@ public sealed class GetPrepSourceSettingsQueryHandler(AiGatewayDbContext db)
         // 无记录 = 默认口径:内部开、外部关、未配置搜索服务。
         if (row is null)
             return Result.Success(new PrepSourceSettingsDto(true, true, false, false, null, false, null, null));
-        return Result.Success(ToDto(row));
+        return Result.Success(ToDto(row, cipher));
     }
 
-    internal static PrepSourceSettingsDto ToDto(PrepSourceSetting row) => new(
+    internal static PrepSourceSettingsDto ToDto(PrepSourceSetting row, CredentialCipher cipher) => new(
         row.QuestionBankEnabled, row.CompanyBackgroundEnabled,
         row.WebExperiencesEnabled, row.GlassdoorEnabled,
         row.SearchProvider,
         !string.IsNullOrWhiteSpace(row.SearchApiKey),
-        string.IsNullOrWhiteSpace(row.SearchApiKey) ? null : Mask(row.SearchApiKey!),
+        string.IsNullOrWhiteSpace(row.SearchApiKey) ? null : Mask(cipher.Decrypt(row.SearchApiKey!)),
         row.UpdatedAt);
 
     private static string Mask(string key)
@@ -403,7 +407,7 @@ public sealed class SavePrepSourceSettingsCommandValidator : AbstractValidator<S
     }
 }
 
-public sealed class SavePrepSourceSettingsCommandHandler(AiGatewayDbContext db)
+public sealed class SavePrepSourceSettingsCommandHandler(AiGatewayDbContext db, CredentialCipher cipher)
     : IRequestHandler<SavePrepSourceSettingsCommand, Result<PrepSourceSettingsDto>>
 {
     public async Task<Result<PrepSourceSettingsDto>> Handle(SavePrepSourceSettingsCommand request, CancellationToken ct)
@@ -424,10 +428,12 @@ public sealed class SavePrepSourceSettingsCommandHandler(AiGatewayDbContext db)
             row = new PrepSourceSetting(request.UserId);
             db.PrepSourceSettings.Add(row);
         }
+        // S03:搜索密钥落库前加密;null(不改原密钥)原样保留。
         row.Update(request.QuestionBankEnabled, request.CompanyBackgroundEnabled,
-            request.WebExperiencesEnabled, request.GlassdoorEnabled, provider, key);
+            request.WebExperiencesEnabled, request.GlassdoorEnabled, provider,
+            key is null ? null : cipher.Encrypt(key));
         await db.SaveChangesAsync(ct);
-        return Result.Success(GetPrepSourceSettingsQueryHandler.ToDto(row));
+        return Result.Success(GetPrepSourceSettingsQueryHandler.ToDto(row, cipher));
     }
 }
 
@@ -437,7 +443,7 @@ public sealed record SearchPrepSourcesCommand(
     : IRequest<Result<PrepSourceSearchDto>>;
 
 public sealed class SearchPrepSourcesCommandHandler(
-    AiGatewayDbContext db, IHttpClientFactory httpFactory,
+    AiGatewayDbContext db, IHttpClientFactory httpFactory, CredentialCipher cipher,
     ILogger<SearchPrepSourcesCommandHandler> logger)
     : IRequestHandler<SearchPrepSourcesCommand, Result<PrepSourceSearchDto>>
 {
@@ -457,7 +463,7 @@ public sealed class SearchPrepSourcesCommandHandler(
             return Result.Success(new PrepSourceSearchDto(source, "disabled", row?.SearchProvider, [], null));
 
         var provider = row?.SearchProvider;
-        var apiKey = row?.SearchApiKey;
+        var apiKey = string.IsNullOrWhiteSpace(row?.SearchApiKey) ? null : cipher.Decrypt(row!.SearchApiKey!);
         if (string.IsNullOrWhiteSpace(provider) || string.IsNullOrWhiteSpace(apiKey))
             return Result.Success(new PrepSourceSearchDto(source, "notConfigured", provider, [], null));
 
@@ -571,7 +577,7 @@ public sealed record ExtractImageTextCommand(Guid UserId, string ImageBase64, st
 public sealed record ImageTextDto(string Status, string? Text);
 
 public sealed class ExtractImageTextCommandHandler(
-    AiGatewayDbContext db, IHttpClientFactory httpFactory,
+    AiGatewayDbContext db, IHttpClientFactory httpFactory, CredentialCipher cipher,
     ILogger<ExtractImageTextCommandHandler> logger)
     : IRequestHandler<ExtractImageTextCommand, ImageTextDto>
 {
@@ -589,13 +595,14 @@ public sealed class ExtractImageTextCommandHandler(
             .FirstOrDefaultAsync(x => x.UserId == request.UserId, ct);
         if (row is null || string.IsNullOrWhiteSpace(row.ApiKey) || string.IsNullOrWhiteSpace(row.Model))
             return new ImageTextDto("notConfigured", null);
+        var plainKey = cipher.Decrypt(row.ApiKey);
         var mime = string.IsNullOrWhiteSpace(request.MimeType) ? "image/png" : request.MimeType.Trim();
         try
         {
             return (row.Protocol ?? "").Trim().ToLowerInvariant() switch
             {
-                "anthropic" => await ViaAnthropic(row, request.ImageBase64, mime, ct),
-                "openai-compatible" => await ViaOpenAiCompatible(row, request.ImageBase64, mime, ct),
+                "anthropic" => await ViaAnthropic(row, plainKey, request.ImageBase64, mime, ct),
+                "openai-compatible" => await ViaOpenAiCompatible(row, plainKey, request.ImageBase64, mime, ct),
                 _ => new ImageTextDto("unsupported", null),
             };
         }
@@ -607,7 +614,7 @@ public sealed class ExtractImageTextCommandHandler(
     }
 
     private async Task<ImageTextDto> ViaOpenAiCompatible(
-        AiSetting row, string b64, string mime, CancellationToken ct)
+        AiSetting row, string apiKey, string b64, string mime, CancellationToken ct)
     {
         var baseUrl = (row.BaseUrl ?? "").TrimEnd('/');
         if (baseUrl.Length == 0) return new ImageTextDto("failed", null);
@@ -632,7 +639,7 @@ public sealed class ExtractImageTextCommandHandler(
         {
             Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"),
         };
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", row.ApiKey.Trim());
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
         var client = httpFactory.CreateClient("vision");
         using var resp = await client.SendAsync(req, ct);
         var raw = await resp.Content.ReadAsStringAsync(ct);
@@ -650,7 +657,7 @@ public sealed class ExtractImageTextCommandHandler(
     }
 
     private async Task<ImageTextDto> ViaAnthropic(
-        AiSetting row, string b64, string mime, CancellationToken ct)
+        AiSetting row, string apiKey, string b64, string mime, CancellationToken ct)
     {
         var baseUrl = string.IsNullOrWhiteSpace(row.BaseUrl)
             ? "https://api.anthropic.com/v1" : row.BaseUrl.TrimEnd('/');
@@ -675,7 +682,7 @@ public sealed class ExtractImageTextCommandHandler(
         {
             Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"),
         };
-        req.Headers.Add("x-api-key", row.ApiKey.Trim());
+        req.Headers.Add("x-api-key", apiKey.Trim());
         req.Headers.Add("anthropic-version", "2023-06-01");
         var client = httpFactory.CreateClient("vision");
         using var resp = await client.SendAsync(req, ct);

@@ -213,6 +213,17 @@ app.MapGet("/api/gateway/info", (IConfiguration cfg) => Results.Ok(new
     }).ToList()
 }));
 
+// S03:/api/ai/internal/** 只供服务间直连 AiGateway 内部地址使用(返回明文凭据),
+// 网关对外一律 404,且不论认证与否都不转发。字面量段比 /api/ai/{**catch-all} 更具体,优先命中。
+app.MapMethods("/api/ai/internal/{**rest}",
+    new[] { "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS" },
+    () => Results.Problem(
+        statusCode: StatusCodes.Status404NotFound,
+        title: "Route not found",
+        detail: "The requested API route does not exist.",
+        extensions: new Dictionary<string, object?> { ["code"] = "gateway.routeNotFound" }))
+    .AllowAnonymous();
+
 app.MapReverseProxy();
 
 // S01:未知 /api 路径 → 网关自己的 404 ProblemDetails(不再代理到 Identity 的 catch-all)。

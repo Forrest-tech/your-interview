@@ -42,7 +42,7 @@ public sealed class AiSetting
     ///  决定用哪个客户端实现 —— 不是厂商名(DeepSeek 与 Qwen 同属 openai-compatible)。</summary>
     public string Protocol { get; private set; } = LlmProviders.OpenAiCompatible;
 
-    /// <summary>API Key。⚠️ 只存服务端,任何接口都不返回明文。</summary>
+    /// <summary>API Key 的**存储值**:v1: 密文(S03 静态加密)或迁移前的旧明文。⚠️ 任何接口都不返回明文。</summary>
     public string ApiKey { get; private set; } = string.Empty;
 
     /// <summary>协议地址(openai-compatible / anthropic 用)。不含 /chat/completions。</summary>
@@ -80,9 +80,17 @@ public sealed class AiSetting
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    /// <summary>转成调用用的连接参数。key 为空时返回 null(调用方必须处理)。</summary>
-    public LlmConnection? ToConnection()
-        => string.IsNullOrWhiteSpace(ApiKey)
+    /// <summary>
+    /// 只替换存储中的密钥(密文或迁移用的明文)。不改 UpdatedAt —— 静态加密迁移不是用户可见的改动。
+    /// </summary>
+    public void ReplaceStoredApiKey(string storedApiKey) => ApiKey = storedApiKey;
+
+    /// <summary>
+    /// 转成调用用的连接参数。调用方先用 CredentialCipher 解出明文再传入(本实体不接触加解密)。
+    /// 明文为空时返回 null(调用方必须处理)。
+    /// </summary>
+    public LlmConnection? ToConnection(string plainApiKey)
+        => string.IsNullOrWhiteSpace(plainApiKey)
             ? null
-            : new LlmConnection(Protocol, ApiKey, BaseUrl, Model, Endpoint, ApiVersion);
+            : new LlmConnection(Protocol, plainApiKey, BaseUrl, Model, Endpoint, ApiVersion);
 }

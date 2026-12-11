@@ -108,7 +108,7 @@ export class PracticeGradingSession {
    */
   syncAzureReadyFromServer(): void {
     if (this.azureReady()) return;   // 本地已声明配置过 → 不必等网络
-    this.host.practiceApi.getSpeechSettings().subscribe({
+    this.host.aiApi.getSpeechSettings().subscribe({
       next: (s) => {
         if (s?.hasKey) {
           this.azureReady.set(true);

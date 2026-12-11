@@ -1,6 +1,7 @@
 import { firstValueFrom } from 'rxjs';
 import { OcrApiService, OcrServiceResult } from '../api/ocr-api.service';
 import { PracticeApiService } from '../api/practice-api.service';
+import { AiApiService } from '../api/ai-api.service';
 import { OcrDeps, SharedPageResult } from './ocr-image';
 
 /** 单张图同步识别的超时(与共享 OCR 的最慢单图耗时同量级)。 */
@@ -38,7 +39,11 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * - 视觉兜底:PracticeApiService.extractImageText(用户自己的 LLM key,AiGateway 视觉通道);
  * - hasLlmKey:读 AiGateway 设置的 configured 位(只读状态,不取 key)。
  */
-export function buildOcrDeps(ocr: OcrApiService, practice: PracticeApiService): OcrDeps {
+export function buildOcrDeps(
+  ocr: OcrApiService,
+  practice: PracticeApiService,
+  ai: AiApiService,
+): OcrDeps {
   return {
     async recognizeShared(blob, { viaJob }) {
       const b64 = await blobToBase64(blob);
@@ -66,7 +71,7 @@ export function buildOcrDeps(ocr: OcrApiService, practice: PracticeApiService): 
     },
 
     async hasLlmKey() {
-      const s = await firstValueFrom(practice.getAiSettings());
+      const s = await firstValueFrom(ai.getAiSettings());
       return !!s?.configured;
     },
   };

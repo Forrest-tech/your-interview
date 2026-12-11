@@ -229,6 +229,11 @@ services:
     environment:
       <<: *service-env
       ASPNETCORE_URLS: "http://+:8080"
+      # S03:语音凭据经 AiGateway 解析(服务账号身份),故需要网关、Identity 地址与服务账号。
+      AiGateway__BaseUrl: "http://aigateway:8080/"
+      Services__Identity: "http://identity:8080"
+      ServiceAccount__Email: "${SERVICE_ACCOUNT_EMAIL:-service.analysis@your-interview.local}"
+      ServiceAccount__Password: "${SERVICE_ACCOUNT_PASSWORD:-}"
       # ★ 2026-09-27(Forrest 明确要求):**录音必须落在 Mac 本机**,不能只存在
       #   Docker 数据卷里(数据卷在宿主机上看不见、也摸不着)。
       #   ★ 2026-09-27 晚(Forrest 再次明确要求):录音**不能放在仓库里面** ——
@@ -304,6 +309,16 @@ services:
       ASPNETCORE_URLS: "http://+:8080"
       # schema 是 aigateway,与宿主机进程共用同一库
       ConnectionStrings__AiGatewayDb: "Host=host.docker.internal;Port=5432;Database=yourinterview;Username=postgres;Password=${PGPASSWORD_LOCAL};Search Path=aigateway"
+      # S03:凭据主密钥(AES-256-GCM,base64 32 字节)。只从 .env 读取,绝不写进仓库。
+      # 生成:openssl rand -base64 32 。丢失 = 已保存的全部密钥不可读,备份见
+      # docs/plans/2026-12-module-review/runbooks/credential-master-key.md
+      Credentials__MasterKey: "${Credentials__MasterKey}"
+      # 仅开发/CI:未配置主密钥时在 Development 下派生固定开发密钥(默认关闭)。
+      Credentials__AllowDevKey: "${Credentials__AllowDevKey:-false}"
+      # 一次性数据迁移开关(默认关闭)。真实库执行前须先 pg_dump 并获 Forrest 确认。
+      Credentials__ReencryptOnStartup: "${Credentials__ReencryptOnStartup:-false}"
+      # S03 结构迁移开关(默认关闭;真实库开启前须 pg_dump 并获 Forrest 确认,见 runbook §2.5)。
+      Migrations__S03SpeechEnabled: "${Migrations__S03SpeechEnabled:-false}"
     depends_on: *service-deps
     healthcheck: *service-health
 

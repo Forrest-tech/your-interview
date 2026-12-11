@@ -40,13 +40,16 @@ public sealed class PrepSourceSetting
     /// <summary>搜索服务商:tavily | serper。null = 未配置。</summary>
     public string? SearchProvider { get; private set; }
 
-    /// <summary>搜索服务 API Key。⚠️ 只存服务端,任何接口都不返回明文。</summary>
+    /// <summary>搜索服务 API Key 的**存储值**(v1: 密文或迁移前的旧明文)。⚠️ 任何接口都不返回明文。</summary>
     public string? SearchApiKey { get; private set; }
 
     public DateTimeOffset UpdatedAt { get; private set; }
     public DateTimeOffset? CreatedAt { get; private set; }
 
-    /// <summary>覆盖配置。apiKey 为 null = 保留原密钥(前端未重填时)。</summary>
+    /// <summary>只替换存储中的搜索密钥(密文或迁移用的明文),不改 UpdatedAt。</summary>
+    public void ReplaceStoredSearchKey(string? storedSearchKey) => SearchApiKey = storedSearchKey;
+
+    /// <summary>覆盖配置。apiKey 为 null = 保留原密钥(前端未重填时);非 null 时应为已加密的存储值。</summary>
     public void Update(bool questionBank, bool companyBackground, bool web, bool glassdoor,
         string? searchProvider, string? apiKey)
     {

@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using MassTransit;
 using YourInterview.Analysis.Worker.Analysis;
+using YourInterview.BuildingBlocks.Security;
 using YourInterview.BuildingBlocks.Storage;
 using YourInterview.SharedContracts.Events;
 using YourInterview.SharedContracts.Analysis;
@@ -23,7 +24,7 @@ namespace YourInterview.Analysis.Worker.Consumers;
 public sealed class InterviewAnalysisRequestedConsumer(
     AnalysisPipeline pipeline,
     IHttpClientFactory httpFactory,
-    ServiceTokenProvider tokens,
+    ServiceAccountTokenProvider tokens,
     IConfiguration config,
     ILogger<InterviewAnalysisRequestedConsumer> logger)
     : IConsumer<InterviewAnalysisRequested>

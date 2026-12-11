@@ -71,6 +71,7 @@ public sealed class SaveAiSettingHandlerDbTests : IAsyncLifetime
         var user = NewUser();
         await using var db = NewDb();
         var handler = new SaveAiSettingCommandHandler(db, OkFactory(),
+            new YourInterview.BuildingBlocks.Security.CredentialCipher(new byte[32]),
             NullLogger<SaveAiSettingCommandHandler>.Instance);
         var model = new string('m', 200);
         var r = await handler.Handle(Cmd(user, model), default);
@@ -87,6 +88,7 @@ public sealed class SaveAiSettingHandlerDbTests : IAsyncLifetime
         var user = NewUser();
         await using var db = NewDb();
         var handler = new SaveAiSettingCommandHandler(db, OkFactory(),
+            new YourInterview.BuildingBlocks.Security.CredentialCipher(new byte[32]),
             NullLogger<SaveAiSettingCommandHandler>.Instance);
         await Assert.ThrowsAsync<DbUpdateException>(
             () => handler.Handle(Cmd(user, new string('m', 201)), default));

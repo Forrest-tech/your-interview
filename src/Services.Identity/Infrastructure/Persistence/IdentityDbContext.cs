@@ -21,6 +21,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     public DbSet<LogtoUserMapping> LogtoUserMappings => Set<LogtoUserMapping>();
     public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();
     public DbSet<EmailOutboxMessage> EmailOutbox => Set<EmailOutboxMessage>();
+    public DbSet<UserPurgeStatus> UserPurgeStatuses => Set<UserPurgeStatus>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -44,7 +45,9 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             e.ToTable("users");
             e.HasKey(x => x.Id);
             e.Property(x => x.Email).HasMaxLength(320).IsRequired();
-            e.HasIndex(x => x.Email).IsUnique();
+            // S08:清理中(Purging)的账号不占用邮箱,硬删后即彻底释放;待删除(PendingDeletion)仍占用。
+            e.HasIndex(x => x.Email).IsUnique().HasFilter("\"Status\" <> 'Purging'");
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
             e.Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
             e.Property(x => x.PasswordHash).HasMaxLength(512).IsRequired();
             e.Property(x => x.AvatarUrl).HasMaxLength(1024);
@@ -54,7 +57,8 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             e.Property(x => x.ReminderEmailEnabled).HasDefaultValue(true);
             // 乐观并发:PostgreSQL 的 xmin 系统列,零额外字段成本
             e.UseXminAsConcurrencyToken();
-            e.HasQueryFilter(x => !x.IsDeleted);
+            // S08:清理中(Purging)的账号对常规查询不可见;清理流程显式 IgnoreQueryFilters
+            e.HasQueryFilter(x => !x.IsDeleted && x.Status != AccountStatus.Purging);
             e.HasMany(x => x.Roles).WithOne(r => r.User).HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
             e.Metadata.FindNavigation(nameof(AppUser.Roles))!.SetPropertyAccessMode(PropertyAccessMode.Field);
         });
@@ -111,6 +115,16 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             e.Property(x => x.UserAgent).HasMaxLength(512);
             e.HasIndex(x => new { x.UserId, x.OccurredAt });
             e.HasIndex(x => x.OccurredAt);
+        });
+
+        // S08:各服务账号清理进度(主键 UserId + Service)
+        b.Entity<UserPurgeStatus>(e =>
+        {
+            e.ToTable("user_purge_status");
+            e.HasKey(x => new { x.UserId, x.Service });
+            e.Property(x => x.Service).HasMaxLength(32).IsRequired();
+            e.Property(x => x.Error).HasMaxLength(500);
+            e.HasIndex(x => x.ConfirmedAt);
         });
 
         // 票241:Guid ↔ Logto ID 迁移映射表 + 审批门镜像(identity schema,单数表名)。

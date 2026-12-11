@@ -1,0 +1,11 @@
+Subject: Your YourInterview account is scheduled for deletion
+
+Hello {{DisplayName}},
+
+We received a request to delete your YourInterview account. Your account is now locked and all of your data will be permanently deleted on {{ScheduledFor}} (UTC).
+
+Until then you can restore your account at any time by signing in at {{LoginUrl}} and choosing "Restore account".
+
+If you did not request this, sign in before that date and restore the account, then change your password.
+
+— The YourInterview team

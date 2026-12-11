@@ -884,6 +884,8 @@ export interface AdminUser {
   lockedUntil?: string;
   /** 票101:读时 xmin(管理员保存回传)。 */
   version?: number;
+  /** S08:账号生命周期(Active / PendingDeletion 宽限期 / Purging 清理中)。 */
+  accountStatus?: 'Active' | 'PendingDeletion' | 'Purging';
 }
 
 export interface AdminRole {

@@ -40,6 +40,8 @@ builder.Services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
     // 每个消费者独立队列 —— 一个消费者反复失败(反复重投)不会拖垮其他读模型更新
     x.AddConsumer<KnowledgeLevelChangedConsumer>();
     x.AddConsumer<KnowledgeItemDeletedConsumer>();
+    // S08:账号删除的跨服务清理
+    x.AddConsumer<YourInterview.Services.Analytics.Application.AnalyticsUserDataPurgeConsumer>();
     // S22:同一用户的状态流转串行消费。并发时两条事件会同时为同一 (投递, 阶段) 插入"曾到达"行,
     // 撞复合主键 → 回滚重试(实测会刷 ERR 日志并拖慢)。串行后 AnyAsync 的先查后插即无竞态。
     x.AddConsumer<JobApplicationStatusChangedConsumer>(cfg =>

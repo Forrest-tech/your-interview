@@ -39,6 +39,16 @@ export class AdminApiService {
     return this.api.delete<void>(`${AdminApiService.BASE}/users/${id}`, ApiClient.ifMatch(version));
   }
 
+  /** S08:撤销待删除账号的删除申请。 */
+  cancelUserDeletion(id: string): Observable<void> {
+    return this.api.post<void>(`${AdminApiService.BASE}/users/${id}/cancel-deletion`, {});
+  }
+
+  /** S08:清理中的账号手动重试未确认服务的清理。 */
+  retryUserPurge(id: string): Observable<void> {
+    return this.api.post<void>(`${AdminApiService.BASE}/users/${id}/retry-purge`, {});
+  }
+
   getRoles(): Observable<AdminRole[]> {
     return this.api.get<AdminRole[]>(`${AdminApiService.BASE}/roles`);
   }

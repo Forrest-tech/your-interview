@@ -3,6 +3,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -32,7 +33,7 @@ interface StdEdit { spoken: string; technical: string; }
 @Component({
   selector: 'app-round-record',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatButtonModule, MatIconModule],
+  imports: [CommonModule, FormsModule, MatButtonModule, MatIconModule, RouterLink],
   template: `
     <div class="record" [style.--qa-scale]="zoom.scale()">
       <div class="toolbar">
@@ -52,6 +53,7 @@ interface StdEdit { spoken: string; technical: string; }
         <!-- 票191：Text size 与逐题分析按钮已上移至父级详情卡 .rc-head 右上角一行，此处不再渲染，避免重复。 -->
       </div>
       @if (notice()) { <p class="notice">{{ notice() }}</p> }
+      @if (speechNoticeVisible()) { <p class="notice warn">{{ t('pb.v2.speechNotConfigured') }} <a routerLink="/settings/ai">{{ t('pb.v2.goToAiSettings') }}</a></p> }
       @if (tts.error()) { <p class="notice warn">{{ tts.error() }}</p> }
 
       <!-- 说话人改名 -->
@@ -304,6 +306,10 @@ export class RoundRecordComponent {
   readonly audioUrl = signal<string | null>(null);
   readonly busy = signal(false);
   readonly notice = signal<string | null>(null);
+  /** S04:用户未配置 Azure Speech 密钥(转写提交 409 speech.notConfigured,或 Worker 上报的失败码)。 */
+  readonly speechMissing = signal(false);
+  readonly speechNoticeVisible = computed(() =>
+    this.speechMissing() || this.entry().failureReason === SPEECH_NOT_CONFIGURED_CODE);
   readonly currentSeg = signal(-1);
   readonly playMode = signal<'all' | 'segment'>('all');
   readonly rate = signal(1);
@@ -597,6 +603,7 @@ export class RoundRecordComponent {
     const a = this.audioAsset();
     if (!a) return;
     this.busy.set(true);
+    this.speechMissing.set(false);
     try {
       await this.interviewsApi.startTranscription(this.entry().id, a.id).toPromise();
       this.notice.set(this.t('pb.v2.rec.transcribeSubmitted'));
@@ -604,7 +611,13 @@ export class RoundRecordComponent {
       // 录音资产转写稿，出现即停并刷新段落显示；超时停并保留本提示（用户可重载或切轮，与今日一致）。
       this.startPolling(this.entry().id, this.round().id, a.id);
     } catch (e) {
-      this.notice.set(this.fmt('pb.v2.rec.transcribeFailed', { msg: errText(e, this.t('pb.v2.rec.unknownError')) }));
+      // S04:未配置 Speech 密钥 → 行内提示 + 去设置的链接,不展示原始错误
+      if (errCode(e) === SPEECH_NOT_CONFIGURED_CODE) {
+        this.speechMissing.set(true);
+        this.notice.set(this.t('pb.v2.speechNotConfigured'));
+      } else {
+        this.notice.set(this.fmt('pb.v2.rec.transcribeFailed', { msg: errText(e, this.t('pb.v2.rec.unknownError')) }));
+      }
     } finally {
       this.busy.set(false);
     }
@@ -678,6 +691,13 @@ export class RoundRecordComponent {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 }
+
+/** 后端 ProblemDetails 的 code(ApiClient.rethrow 把它挂在抛出的 Error 上)。 */
+function errCode(e: unknown): string | undefined {
+  return (e as { code?: string } | null)?.code;
+}
+
+const SPEECH_NOT_CONFIGURED_CODE = 'speech.notConfigured';
 
 function errText(e: unknown, unknownLabel = 'Unknown error'): string {
   if (e instanceof Error) return e.message;

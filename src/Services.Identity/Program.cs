@@ -1,3 +1,4 @@
+using MassTransit;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
@@ -6,12 +7,14 @@ using YourInterview.BuildingBlocks.Email;
 using YourInterview.BuildingBlocks.Hosting;
 using YourInterview.BuildingBlocks.Persistence;
 using YourInterview.Services.Identity.Application.Abstractions;
+using YourInterview.Services.Identity.Application.Account;
 using YourInterview.Services.Identity.Application.Auth;
 using YourInterview.Services.Identity.Application.Logto;
 using YourInterview.Services.Identity.Application.Reminders;
 using YourInterview.SharedContracts;
 using YourInterview.Services.Identity.Infrastructure.Persistence;
 using YourInterview.BuildingBlocks.Security;
+using YourInterview.SharedContracts;
 using YourInterview.Services.Identity.Infrastructure.Services;
 using YourInterview.Services.Identity.Infrastructure.Security;
 var builder = WebApplication.CreateBuilder(args);
@@ -86,11 +89,22 @@ builder.AddServiceDefaults(ServiceName, services =>
     services.Configure<AppPublicOptions>(builder.Configuration.GetSection(AppPublicOptions.SectionName));
     services.AddScoped<VerificationMailer>();
 
-    // ---------- S15:轮次提醒邮件副本(消费 Interviews 的 RoundReminderDue,入出站表) ----------
+    // ---------- S08:账号删除(宽限期 30 天 / 恢复)+ 跨服务清理 ----------
+    services.Configure<AccountDeletionOptions>(builder.Configuration.GetSection(AccountDeletionOptions.SectionName));
+    services.AddScoped<AccountDeletionMailer>();
+    services.AddScoped<AccountPurgeFinalizer>();
+    services.AddScoped<AccountPurgeSweeper>();
+    services.AddScoped<IUserPurgePublisher, MassTransitUserPurgePublisher>();
+    services.AddHostedService<AccountPurgeService>();
+    // ---------- 消息总线(单次注册,合并 S08 与 S15 的消费者) ----------
+    // S08:消费各服务的 UserDataPurged 确认(Messaging:Enabled=false 时为空实现)
+    // S15:轮次提醒邮件副本(消费 Interviews 的 RoundReminderDue,入出站表)
     services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
     {
+        x.AddConsumer<UserDataPurgedConsumer>();
         x.AddConsumer<RoundReminderDueConsumer>();
     });
+
     // ---------- Cloudflare Turnstile(S07):register / login 服务端校验;Enabled=false 仅 Development ----------
     services.AddTurnstileVerification(builder.Configuration, builder.Environment);
 

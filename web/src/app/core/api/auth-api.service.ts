@@ -4,6 +4,12 @@ import { ApiClient } from './api-client';
 
 import { AuthResult, AuthUser } from '../models/api.models';
 
+/** S08:删除申请的回执。scheduledFor 为 ISO 时间。 */
+export interface AccountDeletionScheduled {
+  status: 'pendingDeletion';
+  scheduledFor: string;
+}
+
 /** 注册回执(S05):202 verificationRequired,不含任何令牌,须先点击验证邮件。 */
 export interface RegistrationAccepted {
   status: 'verificationRequired';
@@ -41,6 +47,21 @@ export class AuthApiService {
 
   changePassword(body: unknown): Observable<unknown> {
     return this.api.post('/api/auth/change-password', body);
+  }
+
+  /** S08:申请删除自己的账号(202 + 到期日)。密码用户传 password;Google 用户传 confirmEmail。 */
+  requestAccountDeletion(body: { password?: string; confirmEmail?: string }): Observable<AccountDeletionScheduled> {
+    return this.api.deleteWithBody<AccountDeletionScheduled>('/api/auth/me', body);
+  }
+
+  /** S08:宽限期内用密码恢复账号(成功即签发会话,由调用方落库)。 */
+  restoreAccount(email: string, password: string): Observable<AuthResult> {
+    return this.api.post<AuthResult>('/api/auth/restore', { email, password });
+  }
+
+  /** S08:宽限期内的 Google 账号恢复入口(重新走一次 Google 授权,带 restore 标记)。 */
+  getGoogleRestoreUrl(returnUrl: string): string {
+    return '/api/auth/google/authorize?restore=true&returnUrl=' + encodeURIComponent(returnUrl);
   }
 
   getGoogleAuthorizeUrl(returnUrl: string): string {

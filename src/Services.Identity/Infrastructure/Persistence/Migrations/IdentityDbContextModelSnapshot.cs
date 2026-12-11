@@ -142,6 +142,12 @@ namespace YourInterview.Services.Identity.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("DeletionRequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletionScheduledFor")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("DisplayName")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -195,6 +201,11 @@ namespace YourInterview.Services.Identity.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<string>("TimeZone")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
@@ -211,7 +222,8 @@ namespace YourInterview.Services.Identity.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Email")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"Status\" <> 'Purging'");
 
                     b.ToTable("users", "identity");
                 });
@@ -401,6 +413,44 @@ namespace YourInterview.Services.Identity.Infrastructure.Persistence.Migrations
                     b.HasKey("RoleId", "Permission");
 
                     b.ToTable("role_permissions", "identity");
+                });
+
+            modelBuilder.Entity("YourInterview.Services.Identity.Domain.UserPurgeStatus", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Service")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int?>("FilesDeleted")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("LastRequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("RowsDeleted")
+                        .HasColumnType("integer");
+
+                    b.HasKey("UserId", "Service");
+
+                    b.HasIndex("ConfirmedAt");
+
+                    b.ToTable("user_purge_status", "identity");
                 });
 
             modelBuilder.Entity("YourInterview.Services.Identity.Domain.UserRole", b =>

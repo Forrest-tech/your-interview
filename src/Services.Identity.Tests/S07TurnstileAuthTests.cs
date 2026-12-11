@@ -153,8 +153,9 @@ public sealed class S07TurnstileAuthTests : IAsyncLifetime
         result.IsSuccess.Should().BeTrue();
         result.Value.Email.Should().Be(AppUser.Normalize(email), "注册只回执,不签发令牌");
         await using var verify = NewDb();
-        var created = await verify.Users.AsNoTracking().SingleAsync(u => u.Email == AppUser.Normalize(email));
+        var created = await verify.Users.IgnoreQueryFilters().SingleAsync(u => u.Email == AppUser.Normalize(email));
         _userIds.Add(created.Id);
+        created.EmailVerifiedAt.Should().BeNull("S05:注册只建号,未验证前不签发会话");
     }
 
     [Fact]

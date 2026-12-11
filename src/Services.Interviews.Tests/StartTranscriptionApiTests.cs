@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using YourInterview.Services.Interviews.Api;
@@ -19,6 +20,7 @@ using YourInterview.Services.Interviews.Application;
 using YourInterview.Services.Interviews.Domain;
 using YourInterview.Services.Interviews.Infrastructure.Persistence;
 using YourInterview.Services.Interviews.Infrastructure.Services;
+using YourInterview.SharedContracts.Ai;
 using YourInterview.SharedContracts.Security;
 using Xunit;
 
@@ -62,6 +64,8 @@ public sealed class StartTranscriptionApiTests : IAsyncLifetime
 
     private WebApplicationFactory<InterviewsController>? _factory;
     private HttpClient? _client;
+    /// <summary>S04:替换真实 AiGateway 客户端,让 Speech 密钥预检可控(默认已配置)。</summary>
+    private readonly FakeSpeechGateway _speech = new(configured: true);
     private InterviewsDbContext _db = null!;
     private bool _available;
 
@@ -96,11 +100,15 @@ public sealed class StartTranscriptionApiTests : IAsyncLifetime
         // 跨类并行下进程级环境变量可能被另一类覆盖/清空（见 SigningKey 注释），
         // 但回落目标是主机可写默认目录，竞态也不会重现 /app 建目录失败。
 
+        var speech = _speech;
         _factory = new WebApplicationFactory<InterviewsController>()
             .WithWebHostBuilder(builder =>
             {
                 builder.ConfigureTestServices(services =>
                 {
+                    // S04:音频分析前的 Speech 密钥预检走 AiGateway;测试里以可控替身代替真实 HTTP。
+                    services.RemoveAll<IAiGatewayClient>();
+                    services.AddSingleton<IAiGatewayClient>(speech);
                     // EntryAssembly 扫描在测试宿主下扫不到 Interviews Handler,补注册本程序集。
                     services.AddMediatR(cfg =>
                         cfg.RegisterServicesFromAssembly(typeof(BeginTranscriptionCommand).Assembly));
@@ -153,6 +161,22 @@ public sealed class StartTranscriptionApiTests : IAsyncLifetime
         await _db.SaveChangesAsync();
         _db.ChangeTracker.Clear();
         return (e, audioId);
+    }
+
+    /// <summary>只实现 Speech 预检所需的方法;其余成员在本测试中不应被调用。</summary>
+    private sealed class FakeSpeechGateway(bool configured) : IAiGatewayClient
+    {
+        public bool Configured { get; set; } = configured;
+
+        public Task<bool> GetSpeechConfiguredAsync(CancellationToken ct) => Task.FromResult(Configured);
+
+        public Task<AiCompletionResult> CompleteAsync(string purpose, string prompt, string? systemPrompt,
+            double? temperature, int? maxTokens, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<PrepSourceSettingsDto> GetPrepSourceSettingsAsync(CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<PrepSourceSearchDto> SearchPrepSourcesAsync(string source, string company, string? role,
+            string? stage, CancellationToken ct) => throw new NotSupportedException();
     }
 
     private static string Token(params string[] permissions)
@@ -309,5 +333,85 @@ public sealed class StartTranscriptionApiTests : IAsyncLifetime
         body.GetProperty("status").GetInt32().Should().Be(409);
         body.GetProperty("detail").GetString().Should().Be("材料不存在");
         body.GetProperty("code").GetString().Should().Be("Transcription.InvalidState");
+    }
+
+    // ---------------- S04:Speech 密钥预检(module-review 2026-12) ----------------
+
+    [Fact]
+    public async Task StartTranscription_WithAudioAndNoSpeechKey_Returns409_SpeechNotConfigured_AndQueuesNothing()
+    {
+        if (!_available) return;
+        _speech.Configured = false;
+        var (e, _) = await SeedEntryAsync(withAudio: true);
+
+        var resp = await PostAsync($"/api/interviews/{e.Id}/transcription/start",
+            Token(Permissions.InterviewsWrite));
+
+        resp.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        var body = await ProblemBodyAsync(resp);
+        body.GetProperty("code").GetString().Should().Be("speech.notConfigured");
+        body.GetProperty("status").GetInt32().Should().Be(409);
+        (await ReloadStatusAsync(e.Id)).Should().Be(InterviewStatus.AssetsUploaded, "预检失败不得推进状态");
+        var jobs = await _db.AnalysisJobs.IgnoreQueryFilters().AsNoTracking()
+            .Where(j => j.InterviewEntryId == e.Id).ToListAsync();
+        jobs.Should().BeEmpty("未配置密钥时不得排队转写任务");
+    }
+
+    [Fact]
+    public async Task StartAssetTranscription_WithAudioAndNoSpeechKey_Returns409_SpeechNotConfigured()
+    {
+        if (!_available) return;
+        _speech.Configured = false;
+        var (e, audioId) = await SeedEntryAsync(withAudio: true);
+
+        var resp = await PostAsync($"/api/interviews/{e.Id}/assets/{audioId}/transcribe",
+            Token(Permissions.InterviewsWrite));
+
+        resp.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await ProblemBodyAsync(resp)).GetProperty("code").GetString().Should().Be("speech.notConfigured");
+    }
+
+    [Fact]
+    public async Task Analyze_WithAudioAndNoSpeechKey_Returns409_SpeechNotConfigured()
+    {
+        if (!_available) return;
+        _speech.Configured = false;
+        var (e, _) = await SeedEntryAsync(withAudio: true);
+
+        var resp = await PostAsync($"/api/interviews/{e.Id}/analyze",
+            Token(Permissions.InterviewsAnalyze));
+
+        resp.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await ProblemBodyAsync(resp)).GetProperty("code").GetString().Should().Be("speech.notConfigured");
+        (await ReloadStatusAsync(e.Id)).Should().Be(InterviewStatus.AssetsUploaded);
+    }
+
+    [Fact]
+    public async Task Analyze_WithAudioAndSpeechKey_PassesPrecheck()
+    {
+        if (!_available) return;
+        _speech.Configured = true;
+        var (e, _) = await SeedEntryAsync(withAudio: true);
+
+        var resp = await PostAsync($"/api/interviews/{e.Id}/analyze",
+            Token(Permissions.InterviewsAnalyze));
+
+        // 预检放行后,由领域状态机拒绝(条目仍是草稿),错误码不是 speech.notConfigured
+        resp.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await ProblemBodyAsync(resp)).GetProperty("code").GetString().Should().NotBe("speech.notConfigured");
+    }
+
+    [Fact]
+    public async Task Analyze_TextOnlyEntry_WithoutSpeechKey_IsNotBlockedBySpeechPrecheck()
+    {
+        if (!_available) return;
+        _speech.Configured = false;
+        var (e, _) = await SeedEntryAsync(withAudio: false);
+
+        var resp = await PostAsync($"/api/interviews/{e.Id}/analyze",
+            Token(Permissions.InterviewsAnalyze));
+
+        // 纯文本条目不需要 Speech 密钥:预检不介入(错误来自状态机,与密钥无关)
+        (await ProblemBodyAsync(resp)).GetProperty("code").GetString().Should().NotBe("speech.notConfigured");
     }
 }

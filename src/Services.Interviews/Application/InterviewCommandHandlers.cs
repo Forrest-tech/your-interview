@@ -324,7 +324,42 @@ public sealed class SaveTranscriptCommandHandler(InterviewsDbContext db)
     }
 }
 
-public sealed class RequestAnalysisCommandHandler(InterviewsDbContext db)
+/// <summary>
+/// S04:排队录音转写前的 Speech 密钥预检(module-review 2026-12)。
+/// 只在条目含录音材料时检查 —— 纯文本条目不需要 Speech 密钥,行为不变。
+/// 检查的是**调用者自己**的密钥(转发其 JWT 到 AiGateway 的 /api/ai/speech/status),
+/// 因此服务账号调用须由调用方通过 SkipSpeechCheck 跳过。
+/// </summary>
+internal static class SpeechKeyPrecheck
+{
+    public const string NotConfiguredCode = "speech.notConfigured";
+
+    /// <summary>返回 null = 放行;否则返回应直接回给调用方的失败结果。</summary>
+    public static async Task<Result?> CheckAsync(IAiGatewayClient ai, InterviewEntry e, CancellationToken ct)
+    {
+        var hasAudio = e.Assets.Any(a => a.Kind == AssetKind.Audio && !string.IsNullOrWhiteSpace(a.StoragePath));
+        if (!hasAudio) return null;
+
+        bool configured;
+        try
+        {
+            configured = await ai.GetSpeechConfiguredAsync(ct);
+        }
+        catch (AiGatewayException)
+        {
+            // 无法确认密钥状态:不放行(避免入队后 Worker 才失败),也不误报"未配置"
+            return Result.Failure(new Error("speech.statusUnavailable",
+                "Could not verify the Azure Speech key status. Try again shortly.", ErrorType.Failure));
+        }
+
+        return configured
+            ? null
+            : Result.Failure(Error.Conflict(NotConfiguredCode,
+                "Azure Speech key is not set. Add your key under Settings > AI before analysing recordings."));
+    }
+}
+
+public sealed class RequestAnalysisCommandHandler(InterviewsDbContext db, IAiGatewayClient ai)
     : IRequestHandler<RequestAnalysisCommand, Result>
 {
     public async Task<Result> Handle(RequestAnalysisCommand request, CancellationToken ct)
@@ -332,6 +367,12 @@ public sealed class RequestAnalysisCommandHandler(InterviewsDbContext db)
         var e = await OwnedEntry.LoadAsync(db, request.EntryId, request.UserId, request.OwnerUserId,
             q => q.Include(x => x.Assets).Include(x => x.Questions).Include(x => x.Weaknesses), ct);
         if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+
+        if (!request.SkipSpeechCheck)
+        {
+            var block = await SpeechKeyPrecheck.CheckAsync(ai, e, ct);
+            if (block is not null) return block;
+        }
 
         try
         {

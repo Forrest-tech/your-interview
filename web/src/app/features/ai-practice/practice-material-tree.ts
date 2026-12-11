@@ -558,7 +558,7 @@ export class PracticeMaterialTree {
   /**
    * 打开回收站:开对话框 + 拉清单。
    *
-   * ★ 契约 C2:恢复动作只经 PracticeMaterialTree / PracticeApi 的既有通道 ——
+   * ★ 契约 C2:恢复动作只经 PracticeMaterialTree / PracticeApiService 的既有通道 ——
    *   对话框是纯展示 + 抛事件的受控组件,自己不另起一套树状态,
    *   也不裸调 ApiClient;清单数据与开闭状态都在本状态域。
    */
@@ -625,7 +625,7 @@ export class PracticeMaterialTree {
       next: (r) => {
         this.trashRestoringId.set(null);
         this.host.toast(this.host.t('practice.trash.restored'));
-        // 契约 C1:以响应里的 nodes 重置本地树 + 采纳版本号(PracticeApi 已在 service 层写回)。
+        // 契约 C1:以响应里的 nodes 重置本地树 + 采纳版本号(PracticeApiService 已在 service 层写回)。
         this.adoptRestoredTree(r.nodes);
         // 清单即时移除该项(服务端已恢复它)—— 徽标随之更新。
         this.trashItems.update((list) => list.filter(x => x.id !== id));

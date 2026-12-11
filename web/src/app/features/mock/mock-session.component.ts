@@ -14,78 +14,11 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { MatDividerModule } from '@angular/material/divider';
 import { catchError, of } from 'rxjs';
-import { MockApiService } from '../../core/api/mock-api.service';
+import { AssessmentApiService, AssessmentIssue, AssessmentQuestion, AssessmentSessionDetail } from '../../core/api/assessment-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DimensionIssue, MockQuestion, MockSessionDetail } from '../../core/models/api.models';
+import { AuthService } from '../../core/auth/auth.service';
 import { AiApiService } from '../../core/api/ai-api.service';
 import { RecorderService } from '../../core/recorder/recorder.service';
-import { AuthService } from '../../core/auth/auth.service';
-
-/**
- * 后端 QuestionDto(Assessment 服务)。
- * 与 api.models.ts 里的 MockQuestion 字段名不同(那边对应另一版契约),
- * 这里以后端实际 JSON 为准单独声明,避免"类型看着对、字段全是 undefined"。
- */
-interface AssessmentQuestion {
-  id: string;
-  sequence: number;
-  questionText: string;
-  type: string;
-  difficulty: number;
-  state: string;
-  expectedPointsJson?: string;
-  answerText?: string;
-  comment?: string;
-  recommendedAnswer?: string;
-  betterStructure?: string;
-  overall?: number;
-  scores?: AssessmentScores;
-  issues?: AssessmentIssue[];
-  topIssueTitle?: string;
-  /** ★ 票108 A09:题目行读时版本 —— 作答回传钉版,过期得 409。 */
-  version?: number | null;
-}
-
-/** 六维分数(Assessment 服务用 ScoresDto,比 MockSession 多一个 sentenceIntegrity)。 */
-interface AssessmentScores {
-  /** S23:口述三维在打字作答时为 null(未测量),界面显示"—",绝不当 0 处理。 */
-  pronunciation: number | null;
-  fluency: number | null;
-  sentenceIntegrity: number | null;
-  structure: number;
-  technicalDepth: number;
-  relevance: number;
-  overall: number | null;
-  weakestDimension: string | null;
-}
-
-/** 后端 DimensionIssueDto:字段是 title/detail,不是 issue。 */
-interface AssessmentIssue {
-  dimension: string;
-  title: string;
-  detail?: string;
-  evidence?: string;
-  suggestion?: string;
-  severity: number;
-}
-
-/** 会话详情(Assessment 的 SessionDetailDto)。 */
-interface AssessmentSessionDetail {
-  id: string;
-  title: string;
-  mode: string;
-  topic?: string;
-  status: string;
-  questionCount?: number;
-  startedAt: string;
-  completedAt?: string;
-  overallSummary?: string;
-  priorityAction?: string;
-  overallScore?: number;
-  averageScores?: AssessmentScores;
-  questions: AssessmentQuestion[];
-  weaknesses?: { dimension: string; count: number; avgSeverity: number }[];
-}
 
 /**
  * AI 模拟答题页 —— 交互核心。
@@ -115,7 +48,7 @@ interface AssessmentSessionDetail {
   styleUrl: './mock-session.component.scss'
 })
 export class MockSessionComponent implements OnInit, OnDestroy {
-  private readonly mockApi = inject(MockApiService);
+  private readonly assessmentApi = inject(AssessmentApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly dialog = inject(MatDialog);
   private readonly snack = inject(MatSnackBar);
@@ -218,7 +151,7 @@ export class MockSessionComponent implements OnInit, OnDestroy {
     if (showSpinner) this.loading.set(true);
     this.error.set(null);
 
-    this.mockApi.getSession<AssessmentSessionDetail>(this.id())
+    this.assessmentApi.getSession(this.id())
       .pipe(catchError((e: Error) => {
         this.error.set(e.message);
         this.loading.set(false);
@@ -269,7 +202,7 @@ export class MockSessionComponent implements OnInit, OnDestroy {
   generateQuestions(): void {
     if (this.genState() === 'generating') return;
     this.genState.set('generating');
-    this.mockApi.generateQuestions(this.id())
+    this.assessmentApi.generateQuestions(this.id())
       .subscribe({
         next: () => {
           this.genState.set('idle');
@@ -286,7 +219,7 @@ export class MockSessionComponent implements OnInit, OnDestroy {
   scoreWithAi(questionId: string): void {
     this.busy.set('score');
     this.scoreError.set(null);
-    this.mockApi.scoreWithAi(this.id(), questionId)
+    this.assessmentApi.scoreWithAi(this.id(), questionId)
       .subscribe({
         next: () => {
           this.busy.set(null);
@@ -339,7 +272,7 @@ export class MockSessionComponent implements OnInit, OnDestroy {
     const q = this.current();
     if (!q) return;
     this.busy.set('answer');
-    this.mockApi.answerVoice(this.id(), q.id, blob, durationSeconds, q.version ?? null).subscribe({
+    this.assessmentApi.answerVoice(this.id(), q.id, blob, durationSeconds, q.version ?? null).subscribe({
       next: () => {
         this.busy.set(null);
         this.answerText.set('');
@@ -367,7 +300,7 @@ export class MockSessionComponent implements OnInit, OnDestroy {
 
     // 后端签名是 AnswerBody(AnswerText, AudioPath, DurationSeconds, TranscriptJson)。
     // 端点路径按 questionId 走 —— 这是每个题目的答案,不是会话级答案。
-    this.mockApi.answerQuestion<void>(
+    this.assessmentApi.answerQuestion<void>(
       this.id(), q.id,
       { answerText: text, audioPath: null, durationSeconds: null, transcriptJson: null, version: q.version ?? null })
       .subscribe({
@@ -437,7 +370,7 @@ export class MockSessionComponent implements OnInit, OnDestroy {
 
   private doComplete(): void {
     this.busy.set('complete');
-    this.mockApi.completeSession<{
+    this.assessmentApi.completeSession<{
       overallScore?: number;
       scoredQuestions: number;
       weaknesses: { dimension: string; count: number; avgSeverity: number }[];

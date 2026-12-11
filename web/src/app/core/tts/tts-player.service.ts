@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { PracticeApi } from '../api/practice-api.service';
+import { PracticeApiService } from '../api/practice-api.service';
 import { I18nService } from '../i18n/i18n.service';
 import {
   getCachedAudio, putCachedAudio, ttsKey
@@ -17,7 +17,7 @@ import {
  */
 @Injectable({ providedIn: 'root' })
 export class TtsPlayerService {
-  private readonly practiceApi = inject(PracticeApi);
+  private readonly practiceApi = inject(PracticeApiService);
   private readonly i18n = inject(I18nService);
 
   /** 当前正在播的文本指纹(同一时刻只播一段)。 */

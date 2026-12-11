@@ -65,7 +65,7 @@ public sealed class S07TurnstileAuthTests : IAsyncLifetime
     private async Task<AppUser> SeedUserAsync(IdentityDbContext db)
     {
         var user = new AppUser(Uq("s07"), "S07 User", new Argon2PasswordHasher().Hash(CorrectPassword));
-        user.MarkEmailVerified(DateTimeOffset.UtcNow); // S05:未验证邮箱的账号登录被拒(403),此处只关心 Turnstile 与密码路径
+        user.MarkEmailVerified(DateTimeOffset.UtcNow); // S05:未验证账号登录会被 403,种子账号须视为已验证
         db.Users.Add(user);
         await db.SaveChangesAsync();
         _userIds.Add(user.Id);
@@ -78,8 +78,10 @@ public sealed class S07TurnstileAuthTests : IAsyncLifetime
 
     private RegisterUserCommandHandler BuildRegister(IdentityDbContext db, ITurnstileVerifier turnstile) =>
         new(db, new Argon2PasswordHasher(),
-            new VerificationMailer(db, Options.Create(new AppPublicOptions()), Options.Create(new EmailVerificationOptions())),
-            TimeProvider.System, new FakeCurrentUser(_ua), turnstile, NullLogger<RegisterUserCommandHandler>.Instance);
+            new VerificationMailer(db, Microsoft.Extensions.Options.Options.Create(new AppPublicOptions()),
+                Microsoft.Extensions.Options.Options.Create(new EmailVerificationOptions())),
+            TimeProvider.System, new FakeCurrentUser(_ua),
+            turnstile, NullLogger<RegisterUserCommandHandler>.Instance);
 
     private static AuthResponseBuilder BuildAuthBuilder(IdentityDbContext db)
     {
@@ -149,6 +151,7 @@ public sealed class S07TurnstileAuthTests : IAsyncLifetime
             new RegisterUserCommand(email, "Reg OK", CorrectPassword, TurnstileToken: "good-token"), default);
 
         result.IsSuccess.Should().BeTrue();
+        result.Value.Email.Should().Be(AppUser.Normalize(email), "注册只回执,不签发令牌");
         await using var verify = NewDb();
         var created = await verify.Users.IgnoreQueryFilters().SingleAsync(u => u.Email == AppUser.Normalize(email));
         _userIds.Add(created.Id);

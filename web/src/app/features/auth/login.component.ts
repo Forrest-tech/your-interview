@@ -12,9 +12,9 @@ import { AuthService } from '../../core/auth/auth.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { AuthApiService } from '../../core/api/auth-api.service';
 import { LogtoService } from '../../core/auth/logto.service';
-import { ResendVerificationComponent } from './resend-verification.component';
 import { TurnstileWidgetComponent } from '../../shared/turnstile/turnstile-widget.component';
 import { isBotCheckFailure } from '../../shared/turnstile/turnstile.helpers';
+import { ResendVerificationComponent } from './resend-verification.component';
 
 /** Google 登录状态(是否配置了凭据)。 */
 interface GoogleLoginStatus {
@@ -34,7 +34,7 @@ function scheduledForOf(e: unknown): string | null {
   imports: [
     CommonModule, FormsModule, RouterLink, MatCardModule, MatFormFieldModule,
     MatInputModule, MatButtonModule, MatIconModule, MatProgressBarModule,
-    ResendVerificationComponent, TurnstileWidgetComponent
+    TurnstileWidgetComponent, ResendVerificationComponent
   ],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss'
@@ -55,14 +55,11 @@ export class LoginComponent implements OnInit {
   password = '';
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+  /** S05:登录被拒因邮箱未验证(auth.emailNotVerified)时记下该邮箱,页面据此提供重发入口。 */
+  readonly unverifiedEmail = signal<string | null>(null);
   /** 中性提示(区别于红色报错):如改密成功后"请重新登录"。 */
   readonly notice = signal<string | null>(null);
   readonly hidePassword = signal(true);
-  /**
-   * S05:登录被拒因邮箱未验证(auth.emailNotVerified)时,记下该邮箱,
-   * 页面据此显示"请先验证邮箱"并提供重发入口。
-   */
-  readonly unverifiedEmail = signal<string | null>(null);
   /**
    * S08:账号处于删除宽限期(auth.pendingDeletion / Google 回程 pendingDeletion 参数)。
    * 记下到期时间(ISO)与邮箱,页面显示"待删除 + 恢复账号"。

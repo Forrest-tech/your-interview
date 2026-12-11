@@ -10,9 +10,9 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { AuthService } from '../../core/auth/auth.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { LogtoService } from '../../core/auth/logto.service';
-import { ResendVerificationComponent } from './resend-verification.component';
 import { TurnstileWidgetComponent } from '../../shared/turnstile/turnstile-widget.component';
 import { isBotCheckFailure } from '../../shared/turnstile/turnstile.helpers';
+import { ResendVerificationComponent } from './resend-verification.component';
 
 /**
  * ★ ML-FIX-UI(W-UI-5):注册页 —— 后端 /api/auth/register 早已是
@@ -26,7 +26,7 @@ import { isBotCheckFailure } from '../../shared/turnstile/turnstile.helpers';
   imports: [
     CommonModule, FormsModule, RouterLink, MatFormFieldModule,
     MatInputModule, MatButtonModule, MatIconModule, MatProgressBarModule,
-    ResendVerificationComponent, TurnstileWidgetComponent
+    TurnstileWidgetComponent, ResendVerificationComponent
   ],
   templateUrl: './register.component.html',
   styleUrl: './register.component.scss'
@@ -65,7 +65,7 @@ export class RegisterComponent implements OnInit {
     this.error.set(null);
 
     const address = this.email.trim();
-    this.auth.register(address, this.displayName.trim(), this.password, this.i18n.lang(), token).subscribe({
+    this.auth.register(address, this.displayName.trim(), this.password, token, this.i18n.lang()).subscribe({
       next: () => {
         this.busy.set(false);
         this.pendingEmail.set(address);

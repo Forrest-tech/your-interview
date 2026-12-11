@@ -26,11 +26,11 @@ public sealed record UserProfile(
 public sealed record AuthResult(AuthTokens Tokens, UserProfile Profile);
 
 /// <summary>
-/// 注册(S05):只建号并发送验证邮件,不签发任何令牌(回执 <see cref="RegistrationAccepted"/>)。
-/// PreferredLanguage 为注册时的界面语言(zh/en/fr),决定验证邮件文种;缺省按 en。
+/// 注册(S05):只建号并发验证邮件,不签发任何令牌(回执 <see cref="RegistrationAccepted"/>)。
 /// TurnstileToken 由前端 Turnstile 控件签发,处理器先于一切业务校验它。
+/// PreferredLanguage 为注册时的界面语言(zh/en/fr),决定验证邮件文种;缺省按 en。
 /// </summary>
-public sealed record RegisterUserCommand(string Email, string DisplayName, string Password, string? PreferredLanguage = null, string? TurnstileToken = null)
+public sealed record RegisterUserCommand(string Email, string DisplayName, string Password, string? TurnstileToken = null, string? PreferredLanguage = null)
     : IRequest<Result<RegistrationAccepted>>;
 
 /// <summary>登录。TurnstileToken 同上;人机验证失败不计入账号失败次数。</summary>

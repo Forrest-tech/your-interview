@@ -48,14 +48,11 @@ export class LoginComponent implements OnInit {
   password = '';
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+  /** S05:登录被拒因邮箱未验证(auth.emailNotVerified)时记下该邮箱,页面据此提供重发入口。 */
+  readonly unverifiedEmail = signal<string | null>(null);
   /** 中性提示(区别于红色报错):如改密成功后"请重新登录"。 */
   readonly notice = signal<string | null>(null);
   readonly hidePassword = signal(true);
-  /**
-   * S05:登录被拒因邮箱未验证(auth.emailNotVerified)时,记下该邮箱,
-   * 页面据此显示"请先验证邮箱"并提供重发入口。
-   */
-  readonly unverifiedEmail = signal<string | null>(null);
   /** Cloudflare Turnstile 令牌 —— 有效时才允许提交;服务端校验后即失效。 */
   turnstileToken: string | null = null;
   private readonly botCheck = viewChild(TurnstileWidgetComponent);

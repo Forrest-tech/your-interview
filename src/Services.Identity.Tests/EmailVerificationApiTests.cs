@@ -48,6 +48,8 @@ public sealed class EmailVerificationApiTests : IAsyncLifetime
         Environment.SetEnvironmentVariable("ConnectionStrings__Identity", Cs);
         Environment.SetEnvironmentVariable("Jwt__SigningKey", SigningKey);
         Environment.SetEnvironmentVariable("Email__Provider", "Log");
+        // S07:人机验证在 Development 可关闭(生产启动即拒绝);本类专测邮箱验证,不测 Turnstile。
+        Environment.SetEnvironmentVariable("Turnstile__Enabled", "false");
         _factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(b =>
             {

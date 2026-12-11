@@ -167,11 +167,11 @@ export class AuthService {
    */
   /**
    * S05:注册只建号并发验证邮件,后端回 202 回执、不签发令牌 —— 因此这里不落会话。
-   * 用户须点击邮件链接(/verify-email)后才会被登录。
+   * 用户须点击邮件链接(/verify-email)后才会被登录。Turnstile 令牌先于一切校验。
    */
   register(email: string, displayName: string, password: string, turnstileToken: string, preferredLanguage?: string): Observable<RegistrationAccepted> {
     return this.api.post<RegistrationAccepted>('/api/auth/register', {
-      email, displayName, password, preferredLanguage, turnstileToken
+      email, displayName, password, turnstileToken, preferredLanguage
     });
   }
 

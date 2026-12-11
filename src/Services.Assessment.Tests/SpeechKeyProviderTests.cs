@@ -127,6 +127,26 @@ public sealed class SpeechKeyProviderTests
     }
 
     [Fact]
+    public async Task NotConfigured_IsNotCached_SoSavingAKeyTakesEffectImmediately()
+    {
+        var (provider, gateway, _) = Build();
+        var user = Guid.NewGuid();
+
+        (await provider.ResolveAsync(user, default)).HasKey.Should().BeFalse();
+        gateway.SpeechCalls.Should().Be(1);
+
+        // 用户随后保存了密钥(时钟未前进,远未到 TTL)
+        gateway.Respond = _ => new ResolvedCredentialDto("speech", true, "saved-after-miss-0000001", null, null, null,
+            null, null, "eastus", null);
+
+        var snap = await provider.ResolveAsync(user, default);
+
+        snap.HasKey.Should().BeTrue("未配置不缓存,下一次解析必须回到网关");
+        snap.Key.Should().Be("saved-after-miss-0000001");
+        gateway.SpeechCalls.Should().Be(2);
+    }
+
+    [Fact]
     public async Task GatewayFailure_IsNotCached_AndPropagates()
     {
         var (provider, gateway, _) = Build();

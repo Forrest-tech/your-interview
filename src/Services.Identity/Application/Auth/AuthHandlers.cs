@@ -39,6 +39,14 @@ public sealed record RegisterUserCommand(string Email, string DisplayName, strin
 public sealed record LoginCommand(string Email, string Password, string? Device = null, string? TurnstileToken = null)
     : IRequest<Result<AuthResult>>;
 
+/// <summary>
+/// 服务账号登录(module-review 2026-12 · 服务间取令牌)。仅由 <c>/api/internal/auth/service-login</c> 发出,
+/// 网关不转发 /api/internal。不做 Turnstile(服务进程没有浏览器);账号必须持有 Service 角色,否则按凭据错误拒绝。
+/// 绝不能暴露给公开端点:公开登录仍须人机验证。
+/// </summary>
+public sealed record ServiceLoginCommand(string Email, string Password, string? Device = null)
+    : IRequest<Result<AuthResult>>;
+
 /// <summary>认证错误码(前端据 code 做本地化文案)。</summary>
 public static class AuthErrors
 {
@@ -256,7 +264,7 @@ public sealed class LoginCommandHandler(
     ICurrentUser currentUser,
     ITurnstileVerifier turnstile,
     ILogger<LoginCommandHandler> logger)
-    : IRequestHandler<LoginCommand, Result<AuthResult>>
+    : IRequestHandler<LoginCommand, Result<AuthResult>>, IRequestHandler<ServiceLoginCommand, Result<AuthResult>>
 {
     /// <summary>未验证邮箱登录被拒的错误码(前端据此显示"请先验证邮箱"并提供重发)。</summary>
     public const string EmailNotVerifiedCode = "auth.emailNotVerified";
@@ -270,7 +278,17 @@ public sealed class LoginCommandHandler(
         if (!await turnstile.VerifyAsync(request.TurnstileToken, currentUser.IpAddress, ct))
             return Result.Failure<AuthResult>(AuthErrors.BotCheckFailed());
 
-        var email = AppUser.Normalize(request.Email);
+        return await AuthenticateAsync(request.Email, request.Password, request.Device, serviceAccountOnly: false, ct);
+    }
+
+    /// <summary>服务账号登录:不做人机验证,只接受持有 Service 角色的账号(见 <see cref="ServiceLoginCommand"/>)。</summary>
+    public Task<Result<AuthResult>> Handle(ServiceLoginCommand request, CancellationToken ct) =>
+        AuthenticateAsync(request.Email, request.Password, request.Device, serviceAccountOnly: true, ct);
+
+    private async Task<Result<AuthResult>> AuthenticateAsync(string rawEmail, string password, string? device,
+        bool serviceAccountOnly, CancellationToken ct)
+    {
+        var email = AppUser.Normalize(rawEmail);
         var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
 
         // 统一错误信息:不泄露"邮箱是否存在"(防用户枚举)
@@ -292,7 +310,7 @@ public sealed class LoginCommandHandler(
         if (!user.IsActive)
             return Result.Failure<AuthResult>(Error.Forbidden(IdentityMessages.Get("identity.account.disabled")));
 
-        if (!hasher.Verify(request.Password, user.PasswordHash))
+        if (!hasher.Verify(password, user.PasswordHash))
         {
             user.RecordFailedLogin();
             LoginAudit.WriteFailed(db, currentUser, user.Id, "wrong_password");
@@ -300,6 +318,10 @@ public sealed class LoginCommandHandler(
             logger.LogWarning("登录失败(密码错误) {Email} 第 {Count} 次", email, user.FailedLoginAttempts);
             return Result.Failure<AuthResult>(Error.Unauthorized(IdentityMessages.Get("identity.auth.invalidCredentials")));
         }
+
+        // 服务端点:非服务账号即使密码正确也不签发令牌(与凭据错误同一口径,不泄露账号类型)
+        if (serviceAccountOnly && !await db.UserRoles.AnyAsync(ur => ur.UserId == user.Id && ur.Role.Name == Roles.Service, ct))
+            return Result.Failure<AuthResult>(Error.Unauthorized(IdentityMessages.Get("identity.auth.invalidCredentials")));
 
         // S08:宽限期内的账号:密码验对后明示待删除(409 + 到期日),由前端提供"恢复账号"。
         // Description 承载 ISO 到期时间(控制器据此写入 scheduledFor 扩展字段)。
@@ -313,12 +335,12 @@ public sealed class LoginCommandHandler(
                 IdentityMessages.Get("identity.auth.emailNotVerified"), ErrorType.Forbidden));
 
         // 参数升级:老哈希强度不够时,登录成功顺手重哈希
-        if (hasher.NeedsRehash(user.PasswordHash)) user.ChangePassword(hasher.Hash(request.Password));
+        if (hasher.NeedsRehash(user.PasswordHash)) user.ChangePassword(hasher.Hash(password));
 
         user.RecordSuccessfulLogin();
         await db.SaveChangesAsync(ct);
 
-        var result = await authBuilder.BuildAsync(user, request.Device, currentUser.IpAddress, ct);
+        var result = await authBuilder.BuildAsync(user, device, currentUser.IpAddress, ct);
         return Result.Success(result);
     }
 }

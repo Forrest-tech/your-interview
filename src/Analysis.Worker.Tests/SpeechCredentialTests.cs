@@ -103,7 +103,7 @@ public sealed class SpeechCredentialTests
     /// <summary>身份登录返回令牌;其余(Interviews 回调)一律 204。</summary>
     private static HttpResponseMessage Respond(HttpRequestMessage req)
     {
-        if (req.RequestUri!.AbsolutePath == "/api/auth/login")
+        if (req.RequestUri!.AbsolutePath == "/api/internal/auth/service-login")
         {
             return new HttpResponseMessage(HttpStatusCode.OK)
             {

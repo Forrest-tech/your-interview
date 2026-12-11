@@ -3,6 +3,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import type { Observable } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -35,6 +36,32 @@ type RoundTab = 'prep' | 'record' | 'qa' | 'materials' | 'comm';
  */
 export function editableRoundOutcome(stored: string): string {
   return stored;
+}
+
+/** 条目详情里某轮次的服务端当前版本;找不到该轮次返回 undefined。 */
+export function roundVersionFromDetail(
+  detail: { rounds?: { id: string; version?: number }[] } | null | undefined,
+  roundId: string
+): number | undefined {
+  return detail?.rounds?.find(x => x.id === roundId)?.version;
+}
+
+/**
+ * 快捷保存(只改结果/日期)的 PUT 前先读回服务端当前版本再写。
+ * 原因(S15):提醒对账 GET /reminders 会为未记录时区的轮次回填 UPDATE,轮次行 xmin 变化,
+ * 页面快照里的 version 随即过期;若仍用快照版本 PUT,会 409。乐观并发(票101)保持不变。
+ */
+export async function putRoundWithCurrentVersion(
+  api: { getEntry(id: string): Observable<{ rounds?: { id: string; version?: number }[] }>;
+         updateRound(entryId: string, roundId: string, body: Record<string, unknown>): Observable<unknown> },
+  entryId: string,
+  roundId: string,
+  body: Record<string, unknown>
+): Promise<unknown> {
+  const detail = await api.getEntry(entryId).toPromise();
+  const version = roundVersionFromDetail(detail, roundId);
+  if (version === undefined) throw new Error(`[round] 轮次 ${roundId} 不在条目 ${entryId} 中`);
+  return api.updateRound(entryId, roundId, { ...body, version }).toPromise();
 }
 
 /** 轮次阶段口径:与 rounds-timeline / Tracker smart-add / Tech Stack 共用的同一套取值。 */
@@ -484,7 +511,8 @@ export class RoundCardComponent implements OnInit {
     const r = this.round();
     this.savingOutcome.set(true);
     try {
-      await this.interviewsApi.updateRound(this.entry().id, r.id, {
+      // 版本由 putRoundWithCurrentVersion 现读覆盖,快照 r.version 可能已被提醒对账回填过期(S15)
+      await putRoundWithCurrentVersion(this.interviewsApi, this.entry().id, r.id, {
         stage: r.stage,
         scheduledDate: patch.scheduledDate ?? (r.scheduledDate || null),
         scheduledTime: patch.scheduledTime ?? (r.scheduledTime ?? ''),
@@ -493,9 +521,8 @@ export class RoundCardComponent implements OnInit {
         location: r.location || null,
         meetingLink: r.meetingLink ?? '',
         outcome: patch.outcome ?? (r.outcome || 'Pending'),
-        feedback: r.feedback || null,
-        version: r.version ?? null
-      }).toPromise();
+        feedback: r.feedback || null
+      });
       this.snack.open(this.t(okKey), this.t('common.close'), { duration: 2500 });
       this.remindersSvc.refresh();
       this.changed.emit();

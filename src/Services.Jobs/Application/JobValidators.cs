@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -15,13 +16,13 @@ public sealed class CreateCompanyCommandValidator : AbstractValidator<CreateComp
     {
         // 票107:WithMessage 只挂紧邻的前一条规则——必填/长度文案须分挂两条规则,
         // 否则长度违规会被误标「必填」、空值只回英文默认文案。
-        RuleFor(x => x.Name).NotEmpty().WithMessage("公司名称必填")
-            .MaximumLength(300).WithMessage("公司名称长度不能超过 {MaxLength} 个字符");
+        RuleFor(x => x.Name).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.validation.companyNameRequired"))
+            .MaximumLength(300).WithMessage(_ => JobsMessages.Get("jobs.validation.companyNameTooLong"));
         RuleFor(x => x.Website).MaximumLength(1024)
             .Must(BeValidUrl).When(x => !string.IsNullOrWhiteSpace(x.Website))
-            .WithMessage("官网地址格式不正确");
+            .WithMessage(_ => JobsMessages.Get("jobs.validation.websiteInvalid"));
         RuleFor(x => x.CompanyType).Must(t => new[] { "DirectEmployer", "Agency", "Staffing", "Unknown" }.Contains(t))
-            .WithMessage("公司类型必须是 DirectEmployer / Agency / Staffing / Unknown");
+            .WithMessage(_ => JobsMessages.Get("jobs.validation.companyTypeInvalid"));
     }
 
     private static bool BeValidUrl(string? url)
@@ -48,8 +49,8 @@ public sealed class CreateApplicationCommandValidator : AbstractValidator<Create
     public CreateApplicationCommandValidator()
     {
         RuleFor(x => x.CompanyId).NotEmpty();
-        RuleFor(x => x.Role).NotEmpty().WithMessage("岗位名称必填")
-            .MaximumLength(300).WithMessage("岗位名称长度不能超过 {MaxLength} 个字符");
+        RuleFor(x => x.Role).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.validation.roleRequired"))
+            .MaximumLength(300).WithMessage(_ => JobsMessages.Get("jobs.validation.roleTooLong"));
         RuleFor(x => x.Link).MaximumLength(2048);
         // FUN-02/FUN-04:JdText 与统一口径对齐 (JdTextLimits.MaxLength),超长给明确 400 而不是落库 500。
         RuleFor(x => x.JdText).MaximumLength(JdTextLimits.MaxLength);
@@ -60,7 +61,7 @@ public sealed class CreateApplicationCommandValidator : AbstractValidator<Create
         RuleFor(x => x.CompanyDescription).MaximumLength(JdTextLimits.MaxLength);
         RuleFor(x => x.Notes).MaximumLength(8000);
         RuleFor(x => x.Priority).Must(p => p is null || Enum.TryParse<Priority>(p, true, out _))
-            .WithMessage("优先级必须是 Low / Medium / High / Critical");
+            .WithMessage(_ => JobsMessages.Get("jobs.validation.priorityInvalid"));
     }
 }
 
@@ -98,7 +99,7 @@ public sealed class ChangeApplicationStatusCommandValidator : AbstractValidator<
         RuleFor(x => x.Id).NotEmpty();
         RuleFor(x => x.Status).NotEmpty()
             .Must(s => Enum.TryParse<ApplicationStatus>(s, true, out _))
-            .WithMessage("无效的状态值");
+            .WithMessage(_ => JobsMessages.Get("jobs.validation.statusInvalid"));
     }
 }
 

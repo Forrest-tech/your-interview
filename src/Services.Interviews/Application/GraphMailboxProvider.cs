@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using YourInterview.Services.Interviews.Domain;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Application;
 
@@ -302,7 +303,7 @@ public sealed class GraphMailboxProvider(HttpClient http) : IMailboxProvider
         using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
         var root = doc.RootElement;
         var access = root.TryGetProperty("access_token", out var a) ? a.GetString() : null;
-        if (access is null) throw new MailboxProviderException("Graph token 响应缺 access_token。");
+        if (access is null) throw new MailboxProviderException(InterviewsMessages.Get("interviews.mailbox.graphNoAccessToken"));
         var refresh = root.TryGetProperty("refresh_token", out var r) ? r.GetString() : null;
         var scope = root.TryGetProperty("scope", out var s) ? s.GetString() ?? string.Empty : string.Empty;
         DateTimeOffset? expires = null;
@@ -315,15 +316,15 @@ public sealed class GraphMailboxProvider(HttpClient http) : IMailboxProvider
     {
         if (resp.IsSuccessStatusCode) return;
         if (resp.StatusCode == HttpStatusCode.Unauthorized)
-            throw new MailboxAuthException("Outlook 授权失效（401），请重新连接邮箱。");
+            throw new MailboxAuthException(InterviewsMessages.Get("interviews.mailbox.outlookAuthExpired"));
         if (resp.StatusCode == (HttpStatusCode)429)
         {
             var retry = resp.Headers.RetryAfter?.Delta;
-            throw new MailboxRateLimitedException("Outlook 限流（429），请稍后重试。", retry);
+            throw new MailboxRateLimitedException(InterviewsMessages.Get("interviews.mailbox.outlookRateLimited"), retry);
         }
         var body = string.Empty;
         try { body = await resp.Content.ReadAsStringAsync(ct); } catch { /* 忽略 */ }
-        throw new MailboxProviderException($"Graph API 错误 {(int)resp.StatusCode}：{Truncate(body)}");
+        throw new MailboxProviderException(InterviewsMessages.Get("interviews.mailbox.graphApiError", (int)resp.StatusCode, Truncate(body)));
     }
 
     private static string Truncate(string s) => s.Length <= 300 ? s : s[..300];

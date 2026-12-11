@@ -57,7 +57,7 @@ public sealed class S21ScorePublisherTests : IAsyncLifetime
         await using (var db = NewDb())
         {
             var created = await new CreateSessionCommandHandler(db).Handle(
-                new CreateSessionCommand(user, "S21 发布测试", SessionMode.FullLoop, null, null, 3, "en"), default);
+                new CreateSessionCommand(user, "S21 发布测试", SessionMode.FullLoop, null, null, 3, "en", Guid.NewGuid()), default);
             created.IsSuccess.Should().BeTrue();
             sid = created.Value;
         }

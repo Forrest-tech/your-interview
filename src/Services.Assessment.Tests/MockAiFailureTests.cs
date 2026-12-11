@@ -20,6 +20,7 @@ public sealed class MockAiFailureTests
     [Fact]
     public void Generation_upstream_failure_maps_to_502_fixed_detail()
     {
+        using var _ = new LanguageScope("zh-CN"); // S29:锁 zh 定稿文案
         var ex = new AiGatewayException("无法连接 AiGateway:Connection refused (127.0.0.1:5268)", false);
         var p = MockAiFailure.For(ex, scoring: false);
         p.StatusCode.Should().Be(502);
@@ -31,6 +32,7 @@ public sealed class MockAiFailureTests
     [Fact]
     public void Scoring_upstream_failure_maps_to_502_scoring_code()
     {
+        using var _ = new LanguageScope("zh-CN"); // S29:锁 zh 定稿文案
         var ex = new AiGatewayException("无法连接 AiGateway:Connection refused", false);
         var p = MockAiFailure.For(ex, scoring: true);
         p.StatusCode.Should().Be(502);
@@ -46,6 +48,7 @@ public sealed class MockAiFailureTests
     [InlineData(true)]
     public void Configuration_error_maps_to_503_regardless_of_chain(bool scoring)
     {
+        using var _ = new LanguageScope("zh-CN"); // S29:锁 zh 定稿文案(改前定版逐字守恒)
         var ex = new AiGatewayException("未配置 LLM 凭据", isConfigurationError: true);
         var p = MockAiFailure.For(ex, scoring);
         p.StatusCode.Should().Be(503);

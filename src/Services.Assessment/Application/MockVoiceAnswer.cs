@@ -9,6 +9,8 @@ using YourInterview.Services.Assessment.Infrastructure.Persistence;
 using YourInterview.Services.Assessment.Infrastructure.Speech;
 using YourInterview.Services.Assessment.Infrastructure.Storage;
 
+using Msg = YourInterview.Services.Assessment.Localization.AssessmentMessages;
+
 namespace YourInterview.Services.Assessment.Application;
 
 /// <summary>口述作答的入口限制(S23)。</summary>
@@ -54,17 +56,17 @@ public sealed class AnswerVoiceQuestionCommandHandler(
     {
         var s = await db.Sessions.Include(x => x.Questions)
             .FirstOrDefaultAsync(x => x.Id == r.SessionId && x.UserId == r.UserId, ct);
-        if (s is null) return Result.Failure(Error.NotFound("模拟练习"));
+        if (s is null) return Result.Failure(Msg.NotFound("模拟练习", "assessment.notFound.session"));
 
         var q = s.Questions.FirstOrDefault(x => x.Id == r.QuestionId);
-        if (q is null) return Result.Failure(Error.NotFound("题目"));
+        if (q is null) return Result.Failure(Msg.NotFound("题目", "assessment.notFound.question"));
         if (q.State == QuestionState.Scored)
-            return Result.Failure(Error.Validation("Answer", "该题已评分,不能重复作答"));
+            return Result.Failure(Msg.Validation("Answer", "assessment.question.alreadyScored"));
 
         // 用户自己的 Speech key(AiGateway 保管)。没有就明确拒绝,不回落到他人/环境密钥。
         var creds = await keys.ResolveAsync(r.UserId, ct);
         if (!creds.HasKey)
-            return Result.Failure(Error.Validation(NotConfiguredCode, "尚未配置语音密钥,请到设置页保存 Azure Speech 密钥后再口述作答。"));
+            return Result.Failure(Msg.Validation(NotConfiguredCode, "assessment.voice.notConfigured"));
 
         var recordingId = Guid.NewGuid();
         var ext = r.ContentType.Contains("ogg", StringComparison.OrdinalIgnoreCase) ? "ogg" : "webm";
@@ -73,7 +75,7 @@ public sealed class AnswerVoiceQuestionCommandHandler(
 
         var transcript = await stt.TranscribeAsync(r.Audio, r.ContentType, creds, ct);
         if (transcript.Status != "Success" || string.IsNullOrWhiteSpace(transcript.Text))
-            return Result.Failure(Error.Validation(NoSpeechCode, "没有识别到语音内容,请再说一次或改用打字作答。"));
+            return Result.Failure(Msg.Validation(NoSpeechCode, "assessment.voice.noSpeech"));
 
         // 口述无脚本:规格未定义发音的参考文本,故不做逐词发音评估。发音一律 null(显示"—"),不编造。
         // 流利度与语句完整性由转写文本的指标规则评分。

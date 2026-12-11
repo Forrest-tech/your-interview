@@ -12,6 +12,7 @@ using YourInterview.Services.Interviews.Infrastructure.Persistence;
 using YourInterview.Services.Interviews.Infrastructure.Services;
 using YourInterview.Services.Interviews.Infrastructure.Storage;
 using YourInterview.SharedContracts.Ai;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Application;
 
@@ -25,7 +26,7 @@ public sealed class UpdateQuestionMasteryCommandHandler(InterviewsDbContext db)
     {
         var e = await db.Entries.Include(x => x.Questions)
             .FirstOrDefaultAsync(x => x.Id == request.EntryId && x.UserId == request.UserId, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
 
         // 票101:钉版对象是题目行本身。
         if (request.Version is { } qv)
@@ -42,7 +43,7 @@ public sealed class UpdateQuestionMasteryCommandHandler(InterviewsDbContext db)
         }
         catch (InvalidOperationException ex)
         {
-            return Result.Failure(Error.NotFound(ex.Message));
+            return Result.Failure(InterviewsErrors.NotFoundFrom(ex));
         }
     }
 }
@@ -56,7 +57,7 @@ public sealed class GetLatestSnapshotQueryHandler(InterviewsDbContext db)
     {
         var exists = await db.Entries.AnyAsync(x => x.Id == request.EntryId && x.UserId == request.UserId, ct);
         if (!exists)
-            return Result.Failure<AnalysisSnapshotDto?>(Error.NotFound("面试条目"));
+            return Result.Failure<AnalysisSnapshotDto?>(InterviewsErrors.EntryNotFound());
 
         // 票19:Json 字段存版本信封,EF 投影直读列会漏出信封形 —— 先加载实体再经属性 getter 映射
         var snap = await db.AnalysisSnapshots.AsNoTracking()
@@ -114,7 +115,7 @@ public sealed class UpdateRoundEmailsCommandHandler(InterviewsDbContext db)
     {
         var e = await db.Entries.Include(x => x.Rounds)
             .FirstOrDefaultAsync(x => x.Id == request.EntryId && x.UserId == request.UserId, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
 
         // 票101:钉版对象是轮次行本身。
         if (request.Version is { } rv)
@@ -132,7 +133,7 @@ public sealed class UpdateRoundEmailsCommandHandler(InterviewsDbContext db)
         }
         catch (InvalidOperationException ex)
         {
-            return Result.Failure(Error.NotFound(ex.Message));
+            return Result.Failure(InterviewsErrors.NotFoundFrom(ex));
         }
     }
 }

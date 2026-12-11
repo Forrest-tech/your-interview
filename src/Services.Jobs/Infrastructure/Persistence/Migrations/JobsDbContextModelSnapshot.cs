@@ -140,6 +140,28 @@ namespace YourInterview.Services.Jobs.Infrastructure.Persistence.Migrations
                     b.ToTable("application_communications", "jobs");
                 });
 
+            modelBuilder.Entity("YourInterview.Services.Jobs.Domain.ApplicationContextCache", b =>
+                {
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("FetchedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LinksJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ApplicationId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("application_context_cache", "jobs");
+                });
+
             modelBuilder.Entity("YourInterview.Services.Jobs.Domain.ApplicationFavorite", b =>
                 {
                     b.Property<Guid>("Id")
@@ -691,6 +713,15 @@ namespace YourInterview.Services.Jobs.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("YourInterview.Services.Jobs.Domain.ApplicationCommunication", b =>
+                {
+                    b.HasOne("YourInterview.Services.Jobs.Domain.JobApplication", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("YourInterview.Services.Jobs.Domain.ApplicationContextCache", b =>
                 {
                     b.HasOne("YourInterview.Services.Jobs.Domain.JobApplication", null)
                         .WithMany()

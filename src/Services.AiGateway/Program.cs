@@ -10,6 +10,8 @@ using YourInterview.SharedContracts;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults("aigateway-api");
+// S09:AiGateway 持有 BYO 密钥,一律拒绝管理员内容查看授权(硬编码,不随配置变化)
+builder.Services.PostConfigure<YourInterview.BuildingBlocks.Security.ContentGrantOptions>(o => o.RefuseAll = true);
 
 // ---------- 数据库:独占 schema "aigateway" ----------
 builder.Services.AddDbContext<AiGatewayDbContext>((sp, options) =>

@@ -1,0 +1,316 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"></xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="identity.auth.tokenMissingOrInvalid" xml:space="preserve">
+    <value>访问令牌缺失或无效,请重新登录</value>
+  </data>
+  <data name="identity.auth.roleLacksPermission" xml:space="preserve">
+    <value>当前角色缺少该操作所需权限</value>
+  </data>
+  <data name="identity.auth.botCheckFailed" xml:space="preserve">
+    <value>人机验证失败,请重试</value>
+  </data>
+  <data name="identity.auth.emailTaken" xml:space="preserve">
+    <value>该邮箱已被注册</value>
+  </data>
+  <data name="identity.auth.invalidCredentials" xml:space="preserve">
+    <value>邮箱或密码不正确</value>
+  </data>
+  <data name="identity.auth.lockedOut" xml:space="preserve">
+    <value>账号因多次登录失败被暂时锁定,请稍后再试</value>
+  </data>
+  <data name="identity.auth.emailNotVerified" xml:space="preserve">
+    <value>邮箱尚未验证,请先点击验证邮件中的链接</value>
+  </data>
+  <data name="identity.auth.refreshTokenInvalid" xml:space="preserve">
+    <value>刷新令牌无效</value>
+  </data>
+  <data name="identity.auth.refreshTokenReused" xml:space="preserve">
+    <value>安全异常:令牌已被使用过,请重新登录</value>
+  </data>
+  <data name="identity.auth.refreshTokenExpired" xml:space="preserve">
+    <value>刷新令牌已过期,请重新登录</value>
+  </data>
+  <data name="identity.auth.userUnavailable" xml:space="preserve">
+    <value>用户不可用</value>
+  </data>
+  <data name="identity.auth.currentPasswordIncorrect" xml:space="preserve">
+    <value>当前密码不正确</value>
+  </data>
+  <data name="identity.auth.passwordIncorrect" xml:space="preserve">
+    <value>密码不正确</value>
+  </data>
+  <data name="identity.google.notConfigured" xml:space="preserve">
+    <value>Google 登录尚未配置,请使用邮箱登录</value>
+  </data>
+  <data name="identity.google.notCompleted" xml:space="preserve">
+    <value>Google 登录未完成</value>
+  </data>
+  <data name="identity.google.missingParameters" xml:space="preserve">
+    <value>Google 登录参数缺失</value>
+  </data>
+  <data name="identity.google.sessionExpired" xml:space="preserve">
+    <value>登录会话已过期,请重试</value>
+  </data>
+  <data name="identity.google.failed" xml:space="preserve">
+    <value>Google 登录失败,请重试</value>
+  </data>
+  <data name="identity.google.emailNotVerified" xml:space="preserve">
+    <value>该 Google 账号的邮箱未通过验证,无法登录</value>
+  </data>
+  <data name="identity.google.registerViaLogto" xml:space="preserve">
+    <value>新用户请使用 Logto 注册(含 Google 登录与管理员审批)</value>
+  </data>
+  <data name="identity.legacy.registrationClosedTitle" xml:space="preserve">
+    <value>旧注册通道已关闭</value>
+  </data>
+  <data name="identity.legacy.registrationClosed" xml:space="preserve">
+    <value>请使用 Logto 注册(邮箱验证 + 管理员审批后方可登录)。</value>
+  </data>
+  <data name="identity.legacy.loginClosedTitle" xml:space="preserve">
+    <value>旧登录签发已关闭</value>
+  </data>
+  <data name="identity.legacy.refreshClosedTitle" xml:space="preserve">
+    <value>旧刷新签发已关闭</value>
+  </data>
+  <data name="identity.legacy.useLogto" xml:space="preserve">
+    <value>请使用 Logto 登录(旧账号已迁移,密码不变)。</value>
+  </data>
+  <data name="identity.verification.expiredTitle" xml:space="preserve">
+    <value>验证链接已过期</value>
+  </data>
+  <data name="identity.verification.invalid" xml:space="preserve">
+    <value>验证链接无效或已使用,请重新获取验证邮件</value>
+  </data>
+  <data name="identity.verification.expired" xml:space="preserve">
+    <value>验证链接已过期,请重新获取验证邮件</value>
+  </data>
+  <data name="identity.verification.accountUnavailable" xml:space="preserve">
+    <value>验证链接无效或账号不可用</value>
+  </data>
+  <data name="identity.reset.invalid" xml:space="preserve">
+    <value>重置链接无效或已使用,请重新申请</value>
+  </data>
+  <data name="identity.reset.expired" xml:space="preserve">
+    <value>重置链接已过期,请重新申请</value>
+  </data>
+  <data name="identity.validation.emailRequired" xml:space="preserve">
+    <value>邮箱不能为空</value>
+  </data>
+  <data name="identity.validation.emailInvalid" xml:space="preserve">
+    <value>请输入合法邮箱地址</value>
+  </data>
+  <data name="identity.validation.emailTooLong" xml:space="preserve">
+    <value>邮箱长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="identity.validation.displayNameRequired" xml:space="preserve">
+    <value>显示名称不能为空</value>
+  </data>
+  <data name="identity.validation.displayNameTooLong" xml:space="preserve">
+    <value>显示名称长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="identity.validation.languageUnsupported" xml:space="preserve">
+    <value>语言仅支持 zh/en/fr</value>
+  </data>
+  <data name="identity.validation.passwordMinLength" xml:space="preserve">
+    <value>密码至少 12 位(OWASP 建议)</value>
+  </data>
+  <data name="identity.validation.passwordUppercase" xml:space="preserve">
+    <value>密码需包含大写字母</value>
+  </data>
+  <data name="identity.validation.passwordLowercase" xml:space="preserve">
+    <value>密码需包含小写字母</value>
+  </data>
+  <data name="identity.validation.passwordDigit" xml:space="preserve">
+    <value>密码需包含数字</value>
+  </data>
+  <data name="identity.validation.passwordSpecial" xml:space="preserve">
+    <value>密码需包含特殊字符</value>
+  </data>
+  <data name="identity.validation.newPasswordSameAsCurrent" xml:space="preserve">
+    <value>新密码不能与当前密码相同</value>
+  </data>
+  <data name="identity.validation.rolesRequired" xml:space="preserve">
+    <value>必须指定至少一个角色</value>
+  </data>
+  <data name="identity.validation.unknownPermissions" xml:space="preserve">
+    <value>存在未知权限点: {PropertyValue}</value>
+  </data>
+  <data name="identity.notFound.user" xml:space="preserve">
+    <value>用户不存在</value>
+  </data>
+  <data name="identity.notFound.role" xml:space="preserve">
+    <value>角色不存在</value>
+  </data>
+  <data name="identity.account.disabled" xml:space="preserve">
+    <value>账号已停用,请联系管理员</value>
+  </data>
+  <data name="identity.account.gracePeriodEnded" xml:space="preserve">
+    <value>宽限期已结束,账号无法恢复</value>
+  </data>
+  <data name="identity.account.pendingDeletion" xml:space="preserve">
+    <value>账号已排定删除,可在到期前恢复</value>
+  </data>
+  <data name="identity.account.alreadyScheduled" xml:space="preserve">
+    <value>账号已排定删除</value>
+  </data>
+  <data name="identity.account.purging" xml:space="preserve">
+    <value>账号正在清理中</value>
+  </data>
+  <data name="identity.account.confirmationRequired" xml:space="preserve">
+    <value>请输入当前密码,或输入账号邮箱以确认删除</value>
+  </data>
+  <data name="identity.account.notInGracePeriod" xml:space="preserve">
+    <value>账号未处于删除宽限期</value>
+  </data>
+  <data name="identity.account.cancelOnlyPending" xml:space="preserve">
+    <value>只有待删除的账号可以撤销删除</value>
+  </data>
+  <data name="identity.account.retryOnlyPurging" xml:space="preserve">
+    <value>只有清理中的账号可以重试清理</value>
+  </data>
+  <data name="identity.admin.legacyCreationClosed" xml:space="preserve">
+    <value>灰度期旧管理端不再新建账号,请走 Logto 注册与审批流</value>
+  </data>
+  <data name="identity.admin.emailExists" xml:space="preserve">
+    <value>该邮箱已存在</value>
+  </data>
+  <data name="identity.admin.rolesNotFound" xml:space="preserve">
+    <value>指定的角色不存在: {0}</value>
+  </data>
+  <data name="identity.admin.idTaken" xml:space="preserve">
+    <value>该 Guid 已有旧账号,无需重导</value>
+  </data>
+  <data name="identity.admin.logtoIdTaken" xml:space="preserve">
+    <value>该 Logto ID 已有映射行</value>
+  </data>
+  <data name="identity.admin.selfDeactivate" xml:space="preserve">
+    <value>不能停用自己的账号</value>
+  </data>
+  <data name="identity.admin.selfDemote" xml:space="preserve">
+    <value>不能移除自己的管理员角色</value>
+  </data>
+  <data name="identity.admin.selfDelete" xml:space="preserve">
+    <value>不能删除自己的账号</value>
+  </data>
+  <data name="identity.admin.lastAdmin" xml:space="preserve">
+    <value>系统必须保留至少一个启用状态的管理员</value>
+  </data>
+  <data name="identity.admin.logtoNotConfigured" xml:space="preserve">
+    <value>已映射用户启用/停用需同步 Logto,但 Management 凭据未配置,旧侧未提交</value>
+  </data>
+  <data name="identity.admin.logtoSyncFailed" xml:space="preserve">
+    <value>Logto 同步失败,旧侧未提交,请重试(原因:{0})</value>
+  </data>
+  <data name="identity.admin.saveFailed" xml:space="preserve">
+    <value>旧侧保存失败,已尝试回滚 Logto 侧,请核对两边状态后重试</value>
+  </data>
+  <data name="identity.admin.mappedUserResetPassword" xml:space="preserve">
+    <value>已迁移用户请走 Logto 管理端重置密码,旧管理端不再处理</value>
+  </data>
+  <data name="identity.admin.mappedUserUnlock" xml:space="preserve">
+    <value>已迁移用户请走 Logto 管理端解锁,旧管理端不再处理</value>
+  </data>
+  <data name="identity.admin.mappedUserDelete" xml:space="preserve">
+    <value>已迁移用户请在 Logto Console 删除,旧管理端不再处理</value>
+  </data>
+  <data name="identity.role.systemRename" xml:space="preserve">
+    <value>系统内置角色不允许改名</value>
+  </data>
+  <data name="identity.role.adminLock" xml:space="preserve">
+    <value>Admin 角色必须保留用户管理权限</value>
+  </data>
+  <data name="identity.role.selfLockout" xml:space="preserve">
+    <value>不能移除自己所属角色上的 {0} —— 否则你将无法进入管理后台</value>
+  </data>
+  <data name="identity.role.exists" xml:space="preserve">
+    <value>同名角色已存在</value>
+  </data>
+  <data name="identity.role.inUse" xml:space="preserve">
+    <value>该角色仍被用户使用,请先调整用户角色</value>
+  </data>
+  <data name="identity.permission.action.read" xml:space="preserve">
+    <value>查看</value>
+  </data>
+  <data name="identity.permission.action.write" xml:space="preserve">
+    <value>管理</value>
+  </data>
+  <data name="identity.permission.jobs.read" xml:space="preserve">
+    <value>查看求职跟踪数据</value>
+  </data>
+  <data name="identity.permission.jobs.write" xml:space="preserve">
+    <value>新建/修改投递记录</value>
+  </data>
+  <data name="identity.permission.jobs.delete" xml:space="preserve">
+    <value>删除投递记录</value>
+  </data>
+  <data name="identity.permission.interviews.read" xml:space="preserve">
+    <value>查看实战机经</value>
+  </data>
+  <data name="identity.permission.interviews.write" xml:space="preserve">
+    <value>新增/编辑机经条目与素材</value>
+  </data>
+  <data name="identity.permission.interviews.analyze" xml:space="preserve">
+    <value>触发录音/文本分析</value>
+  </data>
+  <data name="identity.permission.interviews.delete" xml:space="preserve">
+    <value>删除机经条目</value>
+  </data>
+  <data name="identity.permission.knowledge.read" xml:space="preserve">
+    <value>查看技术栈知识库</value>
+  </data>
+  <data name="identity.permission.knowledge.write" xml:space="preserve">
+    <value>编辑技术条目</value>
+  </data>
+  <data name="identity.permission.knowledge.delete" xml:space="preserve">
+    <value>删除技术条目</value>
+  </data>
+  <data name="identity.permission.mock.read" xml:space="preserve">
+    <value>查看 AI 实战模拟</value>
+  </data>
+  <data name="identity.permission.mock.answer" xml:space="preserve">
+    <value>参与模拟答题</value>
+  </data>
+  <data name="identity.permission.mock.manage" xml:space="preserve">
+    <value>管理模拟题库与会话</value>
+  </data>
+  <data name="identity.permission.admin.users.read" xml:space="preserve">
+    <value>查看用户列表</value>
+  </data>
+  <data name="identity.permission.admin.users.write" xml:space="preserve">
+    <value>增删改用户</value>
+  </data>
+  <data name="identity.permission.admin.roles.write" xml:space="preserve">
+    <value>管理角色与权限</value>
+  </data>
+  <data name="identity.permission.admin.content.moderate" xml:space="preserve">
+    <value>内容审核</value>
+  </data>
+  <data name="identity.permission.admin.audit.read" xml:space="preserve">
+    <value>查看审计日志</value>
+  </data>
+  <data name="identity.permission.admin.system.write" xml:space="preserve">
+    <value>修改系统配置</value>
+  </data>
+  <data name="identity.role.systemReadOnly" xml:space="preserve">
+    <value>系统内置角色为只读,请新建自定义角色</value>
+  </data>
+  <data name="identity.role.systemReadOnlyDelete" xml:space="preserve">
+    <value>系统内置角色为只读,不允许删除</value>
+  </data>
+  <data name="identity.contentAccess.reasonLength" xml:space="preserve">
+    <value>查看理由需为 {0}–{1} 个字符</value>
+  </data>
+  <data name="identity.contentAccess.selfView" xml:space="preserve">
+    <value>不能以管理员身份查看自己的内容</value>
+  </data>
+  <data name="identity.notFound.contentGrant" xml:space="preserve">
+    <value>内容查看授权不存在</value>
+  </data>
+</root>

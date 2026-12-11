@@ -1,3 +1,4 @@
+using YourInterview.Services.Identity.Localization;
 using System.Globalization;
 using System.Text.Json;
 using FluentValidation;
@@ -138,29 +139,29 @@ public sealed class RequestAccountDeletionCommandHandler(
     public async Task<Result<DateTimeOffset>> Handle(RequestAccountDeletionCommand request, CancellationToken ct)
     {
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.UserId, ct);
-        if (user is null) return Result.Failure<DateTimeOffset>(Error.NotFound("用户"));
+        if (user is null) return Result.Failure<DateTimeOffset>(IdentityMessages.UserNotFound());
 
         if (user.Status == AccountStatus.PendingDeletion)
-            return Result.Failure<DateTimeOffset>(Error.Conflict("Account.AlreadyScheduled", "账号已排定删除"));
+            return Result.Failure<DateTimeOffset>(Error.Conflict("Account.AlreadyScheduled", IdentityMessages.Get("identity.account.alreadyScheduled")));
         if (user.Status == AccountStatus.Purging)
-            return Result.Failure<DateTimeOffset>(Error.Conflict("Account.Purging", "账号正在清理中"));
+            return Result.Failure<DateTimeOffset>(Error.Conflict("Account.Purging", IdentityMessages.Get("identity.account.purging")));
 
         if (!string.IsNullOrEmpty(request.Password))
         {
             if (!hasher.Verify(request.Password, user.PasswordHash))
-                return Result.Failure<DateTimeOffset>(Error.Validation("Auth.WrongPassword", "密码不正确"));
+                return Result.Failure<DateTimeOffset>(Error.Validation("Auth.WrongPassword", IdentityMessages.Get("identity.auth.passwordIncorrect")));
         }
         else if (string.IsNullOrWhiteSpace(request.ConfirmEmail)
                  || AppUser.Normalize(request.ConfirmEmail) != user.Email)
         {
             return Result.Failure<DateTimeOffset>(Error.Validation(ConfirmationRequiredCode,
-                "请输入当前密码,或输入账号邮箱以确认删除"));
+                IdentityMessages.Get("identity.account.confirmationRequired")));
         }
 
         // 最后一个启用的管理员不能删除自己(否则系统没人能进后台)
         if (await AdminGuard.ActiveAdminCountAsync(db, ct) <= 1
             && await IsActiveAdminAsync(user.Id, ct))
-            return Result.Failure<DateTimeOffset>(Error.Conflict("Admin.LastAdmin", "系统必须保留至少一个启用状态的管理员"));
+            return Result.Failure<DateTimeOffset>(Error.Conflict("Admin.LastAdmin", IdentityMessages.Get("identity.admin.lastAdmin")));
 
         var now = clock.GetUtcNow();
         var scheduledFor = AccountDeletionFlow.Schedule(db, user, now, options.Value, mailer, currentUser, adminInitiated: false);
@@ -208,14 +209,14 @@ public sealed class RestoreAccountCommandHandler(
 
         // 与登录同口径:不存在 / 密码错误都回统一的 401
         if (user is null || !hasher.Verify(request.Password, user.PasswordHash))
-            return Result.Failure<AuthResult>(Error.Unauthorized("邮箱或密码不正确"));
+            return Result.Failure<AuthResult>(Error.Unauthorized(IdentityMessages.Get("identity.auth.invalidCredentials")));
 
         if (user.Status != AccountStatus.PendingDeletion)
-            return Result.Failure<AuthResult>(new Error(NotPendingCode, "账号未处于删除宽限期", ErrorType.Conflict));
+            return Result.Failure<AuthResult>(new Error(NotPendingCode, IdentityMessages.Get("identity.account.notInGracePeriod"), ErrorType.Conflict));
 
         var now = clock.GetUtcNow();
         if (user.DeletionScheduledFor is not null && user.DeletionScheduledFor <= now)
-            return Result.Failure<AuthResult>(new Error(ExpiredCode, "宽限期已结束,账号无法恢复", ErrorType.Conflict));
+            return Result.Failure<AuthResult>(new Error(ExpiredCode, IdentityMessages.Get("identity.account.gracePeriodEnded"), ErrorType.Conflict));
 
         user.CancelDeletion();
         db.AuditLogs.Add(new AuditLog(user.Id, "auth.account.deletion_restored", "AppUser", user.Id.ToString(),
@@ -238,9 +239,9 @@ public sealed class AdminCancelAccountDeletionCommandHandler(
     public async Task<Result> Handle(AdminCancelAccountDeletionCommand request, CancellationToken ct)
     {
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.UserId, ct);
-        if (user is null) return Result.Failure(Error.NotFound("用户"));
+        if (user is null) return Result.Failure(IdentityMessages.UserNotFound());
         if (user.Status != AccountStatus.PendingDeletion)
-            return Result.Failure(Error.Conflict("Account.NotPendingDeletion", "只有待删除的账号可以撤销删除"));
+            return Result.Failure(Error.Conflict("Account.NotPendingDeletion", IdentityMessages.Get("identity.account.cancelOnlyPending")));
 
         user.CancelDeletion();
         AdminAudit.Write(db, currentUser, "admin.user.deletion_cancelled", "AppUser", user.Id.ToString(),
@@ -263,9 +264,9 @@ public sealed class AdminRetryAccountPurgeCommandHandler(
     public async Task<Result> Handle(AdminRetryAccountPurgeCommand request, CancellationToken ct)
     {
         var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == request.UserId, ct);
-        if (user is null) return Result.Failure(Error.NotFound("用户"));
+        if (user is null) return Result.Failure(IdentityMessages.UserNotFound());
         if (user.Status != AccountStatus.Purging)
-            return Result.Failure(Error.Conflict("Account.NotPurging", "只有清理中的账号可以重试清理"));
+            return Result.Failure(Error.Conflict("Account.NotPurging", IdentityMessages.Get("identity.account.retryOnlyPurging")));
 
         var rows = await db.UserPurgeStatuses.Where(r => r.UserId == user.Id && r.ConfirmedAt == null).ToListAsync(ct);
         foreach (var r in rows) r.ResetAttempts();
@@ -321,16 +322,8 @@ public sealed class AccountPurgeSweeper(
         var now = clock.GetUtcNow();
         var opts = options.Value;
 
-        // 1) 到期转入清理中
-        var due = await db.Users.Where(u => u.Status == AccountStatus.PendingDeletion
-                                           && u.DeletionScheduledFor <= now).ToListAsync(ct);
-        foreach (var user in due)
-        {
-            user.MarkPurging();
-            foreach (var svc in YourInterview.SharedContracts.Events.PurgeServices.All)
-                db.UserPurgeStatuses.Add(new UserPurgeStatus(user.Id, svc, now));
-        }
-        if (due.Count > 0) await db.SaveChangesAsync(ct);
+        // 1) 到期转入清理中(跨副本/并发安全,见 ClaimAndSeedDueAsync)
+        var scheduled = await ClaimAndSeedDueAsync(now, ct);
 
         // 2) 广播 / 重试
         var cutoff = now.AddHours(-opts.RetryAfterHours);
@@ -340,33 +333,113 @@ public sealed class AccountPurgeSweeper(
         foreach (var userId in purgingIds)
         {
             ct.ThrowIfCancellationRequested();
-            var rows = await db.UserPurgeStatuses.Where(r => r.UserId == userId && r.ConfirmedAt == null).ToListAsync(ct);
-            if (rows.Count == 0)
+            var anyUnconfirmed = await db.UserPurgeStatuses.AsNoTracking()
+                .AnyAsync(r => r.UserId == userId && r.ConfirmedAt == null, ct);
+            if (!anyUnconfirmed)
             {
                 if (await finalizer.TryFinalizeAsync(userId, now, ct)) finalized++;
                 continue;
             }
 
-            var due2 = rows.Where(r => r.Attempts < opts.MaxBroadcasts
-                                       && (r.LastRequestedAt is null || r.LastRequestedAt <= cutoff)).ToList();
-            if (due2.Count == 0) continue;
+            if (await TryBroadcastAsync(userId, now, cutoff, opts.MaxBroadcasts, ct)) broadcast++;
+        }
+
+        return new AccountPurgeSweepResult(scheduled, broadcast, finalized);
+    }
+
+    /// <summary>
+    /// 认领到期账号并播种进度行。一个事务内 SELECT ... FOR UPDATE SKIP LOCKED 锁住到期的 PendingDeletion 用户
+    /// (与 S20 QuestionReviewJobs.ClaimDueAsync 同口径):并发的另一轮扫描(多副本,或同库的其它宿主)
+    /// 要么跳过被锁的行,要么在本事务提交后看到已是 Purging 而不再选中,因此同一用户只会被一个扫描者转入清理中。
+    /// 播种用 INSERT ... ON CONFLICT DO NOTHING,与既有残留行(如管理员重试)共存也不会撞主键。
+    /// 返回本轮实际认领的用户数。
+    /// </summary>
+    private async Task<int> ClaimAndSeedDueAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+            var ids = await db.Database.SqlQuery<Guid>($"""
+                SELECT "Id" FROM identity.users
+                WHERE "Status" = 'PendingDeletion'
+                  AND NOT "IsDeleted"
+                  AND "DeletionScheduledFor" <= {now}
+                ORDER BY "Id"
+                FOR UPDATE SKIP LOCKED
+                """).ToListAsync(ct);
+
+            if (ids.Count == 0)
+            {
+                await tx.CommitAsync(ct);
+                return 0;
+            }
+
+            var users = await db.Users.Where(u => ids.Contains(u.Id)).ToListAsync(ct);
+            foreach (var user in users) user.MarkPurging();
+            await db.SaveChangesAsync(ct);
+
+            foreach (var user in users)
+                foreach (var svc in YourInterview.SharedContracts.Events.PurgeServices.All)
+                    await db.Database.ExecuteSqlAsync($"""
+                        INSERT INTO identity.user_purge_status ("UserId", "Service", "RequestedAt", "Attempts")
+                        VALUES ({user.Id}, {svc}, {now}, 0)
+                        ON CONFLICT ("UserId", "Service") DO NOTHING
+                        """, ct);
+
+            await tx.CommitAsync(ct);
+            return users.Count;
+        });
+    }
+
+    /// <summary>
+    /// 对一个 Purging 用户尝试广播。事务内以 FOR UPDATE SKIP LOCKED 锁住"到期可广播"的未确认进度行:
+    /// 另一个并发扫描者已持锁(或已提交了 LastRequestedAt/Attempts)时这里取不到行,直接跳过,
+    /// 因此同一用户同一时刻只会被广播一次。发布与记录在同一把锁内完成,失败语义与原先一致(记录错误、下轮重试)。
+    /// </summary>
+    private async Task<bool> TryBroadcastAsync(Guid userId, DateTimeOffset now, DateTimeOffset cutoff,
+        int maxBroadcasts, CancellationToken ct)
+    {
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+            var rows = await db.UserPurgeStatuses.FromSql($"""
+                SELECT * FROM identity.user_purge_status
+                WHERE "UserId" = {userId}
+                  AND "ConfirmedAt" IS NULL
+                  AND "Attempts" < {maxBroadcasts}
+                  AND ("LastRequestedAt" IS NULL OR "LastRequestedAt" <= {cutoff})
+                FOR UPDATE SKIP LOCKED
+                """).ToListAsync(ct);
+
+            if (rows.Count == 0)
+            {
+                await tx.CommitAsync(ct);
+                return false;
+            }
 
             try
             {
                 await publisher.BroadcastAsync(userId, now, ct);
-                foreach (var r in due2) r.RecordBroadcast(now);
+                foreach (var r in rows) r.RecordBroadcast(now);
                 await db.SaveChangesAsync(ct);
-                broadcast++;
+                await tx.CommitAsync(ct);
+                return true;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                foreach (var r in due2) r.RecordError($"广播失败: {ex.GetType().Name}");
+                foreach (var r in rows) r.RecordError($"广播失败: {ex.GetType().Name}");
                 await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
                 logger.LogWarning(ex, "账号清理广播失败 user={UserId}", userId);
+                return false;
             }
-        }
-
-        return new AccountPurgeSweepResult(due.Count, broadcast, finalized);
+        });
     }
 }
 

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Knowledge.Domain;
 using YourInterview.Services.Knowledge.Infrastructure.Persistence;
+using YourInterview.Services.Knowledge.Localization;
 
 namespace YourInterview.Services.Knowledge.Application;
 
@@ -132,9 +133,9 @@ public sealed class AddCustomCategoryCommandValidator : AbstractValidator<AddCus
     public AddCustomCategoryCommandValidator()
     {
         // 票107:必填/长度文案分挂两条规则(WithMessage 只挂紧邻的前一条规则)。
-        RuleFor(x => x.Name).NotEmpty().WithMessage("分类名必填")
+        RuleFor(x => x.Name).NotEmpty().WithMessage(_ => KnowledgeMessages.Get("knowledge.category.nameRequired"))
             .MaximumLength(TechStackLocalDataRules.MaxCategoryNameLength)
-            .WithMessage("分类名长度不能超过 {MaxLength} 个字符");
+            .WithMessage(_ => KnowledgeMessages.Get("knowledge.category.nameMaxLength"));
     }
 }
 
@@ -145,9 +146,9 @@ public sealed class ImportCustomCategoriesCommandValidator : AbstractValidator<I
         // Must 谓词须 null-safe(票14 boundary 教训:同链后续规则仍会执行,null 上 .Count 抛 NRE)。
         RuleFor(x => x.Names).NotNull()
             .Must(ns => ns is null || ns.Count <= TechStackLocalDataRules.MaxImportCategories)
-            .WithMessage("一次导入的分类数过多");
+            .WithMessage(_ => KnowledgeMessages.Get("knowledge.category.tooManyImported"));
         RuleForEach(x => x.Names).MaximumLength(TechStackLocalDataRules.MaxCategoryNameLength)
-            .WithMessage("分类名不超过 100 字符"); // 票83:文案含上限值(票75 同族口径)
+            .WithMessage(_ => KnowledgeMessages.Get("knowledge.category.nameTooLong100")); // 票83:文案含上限值(票75 同族口径)
     }
 }
 
@@ -157,15 +158,15 @@ public sealed class ImportReviewActivityCommandValidator : AbstractValidator<Imp
     {
         RuleFor(x => x.Entries).NotNull()
             .Must(es => es is null || es.Count <= TechStackLocalDataRules.MaxImportActivityDays)
-            .WithMessage("一次导入的复习天数过多");
+            .WithMessage(_ => KnowledgeMessages.Get("knowledge.review.tooManyDays"));
         RuleForEach(x => x.Entries).ChildRules(item =>
         {
             item.RuleFor(e => e.Date)
                 .Must(d => TechStackLocalDataRules.TryParseLocalDate(d, out _))
-                .WithMessage("日期必须是 YYYY-MM-DD 格式的真实日历日");
+                .WithMessage(_ => KnowledgeMessages.Get("knowledge.review.invalidDate"));
             item.RuleFor(e => e.Count)
                 .InclusiveBetween(1, TechStackLocalDataRules.MaxDailyCount)
-                .WithMessage("单日复习次数须在 1..100000");
+                .WithMessage(_ => KnowledgeMessages.Get("knowledge.review.dailyCountRange"));
         });
     }
 }
@@ -196,7 +197,7 @@ public sealed class AddCustomCategoryCommandHandler(KnowledgeDbContext db)
     public async Task<Result> Handle(AddCustomCategoryCommand request, CancellationToken ct)
     {
         var name = TechStackLocalDataRules.NormalizeCategoryNames([request.Name]).FirstOrDefault();
-        if (name is null) return Result.Failure(Error.Validation("Category.Empty", "分类名不能为空"));
+        if (name is null) return Result.Failure(KnowledgeErrors.Validation("Category.Empty", "knowledge.category.nameEmpty"));
 
         // 含软删行查:删除是软删,重加必须恢复原行(NormalizedName 唯一索引不允许第二行)。
         // 票92 并发兜底:撞唯一约束/xmin 冲突后清跟踪回查,按 DecideAddCategory(raceLost: true)
@@ -225,8 +226,8 @@ public sealed class AddCustomCategoryCommandHandler(KnowledgeDbContext db)
         }
         return Conflict();
 
-        static Result Conflict() => Result.Failure(Error.Conflict(
-            "Category.CreateConflict", "分类创建与并发请求冲突,请刷新后重试"));
+        static Result Conflict() => Result.Failure(KnowledgeErrors.Conflict(
+            "Category.CreateConflict", "knowledge.category.createConflict"));
     }
 
     private Task<KnowledgeCategory?> FindAsync(Guid userId, string name, CancellationToken ct)

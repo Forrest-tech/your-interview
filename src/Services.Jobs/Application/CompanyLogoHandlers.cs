@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -188,7 +189,7 @@ public sealed class RefreshLogoCommandHandler(
     {
         var company = await db.Companies
             .FirstOrDefaultAsync(c => c.Id == request.CompanyId && c.UserId == request.UserId, ct);
-        if (company is null) return Result.Failure<RefreshLogoResultDto>(Error.NotFound("公司"));
+        if (company is null) return Result.Failure<RefreshLogoResultDto>(JobsMessages.CompanyNotFound());
 
         // 第 1 步除外:已有值也不跳过,用户显式触发即按票 249 链序重算。
         string? logo = null;

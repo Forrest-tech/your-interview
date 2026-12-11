@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Interviews.Domain;
 using YourInterview.Services.Interviews.Infrastructure.Persistence;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Application;
 
@@ -49,7 +50,7 @@ public sealed class RefreshMailboxCommandHandler(
         catch (MailboxRateLimitedException ex)
         {
             return Result.Success(new RefreshMailboxResult(0, 0, 0, 0,
-                [ex.RetryAfter is { } ra ? $"邮箱限流，请 {ra.TotalSeconds:0} 秒后重试。" : "邮箱限流，请稍后重试。"],
+                [RateLimitedReason(ex.RetryAfter)],
                 false, true, false, false));
         }
         catch (MailboxProviderException ex)
@@ -67,7 +68,7 @@ public sealed class RefreshMailboxCommandHandler(
         if (request.EntryId is { } scopedId) entriesQuery = entriesQuery.Where(e => e.Id == scopedId);
         var entries = await entriesQuery.ToListAsync(ct);
         if (request.EntryId is not null && entries.Count == 0)
-            return Result.Failure<RefreshMailboxResult>(Error.NotFound("面试条目"));
+            return Result.Failure<RefreshMailboxResult>(InterviewsErrors.EntryNotFound());
         var entryById = entries.ToDictionary(e => e.Id);
 
         var rulesQuery = db.MailMatchRules.IgnoreQueryFilters().Where(r => r.UserId == request.UserId);
@@ -149,13 +150,13 @@ public sealed class RefreshMailboxCommandHandler(
         {
             await db.SaveChangesAsync(ct);
             return Result.Success(new RefreshMailboxResult(0, 0, 0, 0,
-                [ex.RetryAfter is { } ra ? $"邮箱限流，请 {ra.TotalSeconds:0} 秒后重试。" : "邮箱限流，请稍后重试。"],
+                [RateLimitedReason(ex.RetryAfter)],
                 false, true, false, false));
         }
         catch (OperationCanceledException)
         {
             await db.SaveChangesAsync(ct);
-            return Result.Success(new RefreshMailboxResult(0, 0, 0, 0, ["刷新已取消。"], true, false, false, false));
+            return Result.Success(new RefreshMailboxResult(0, 0, 0, 0, [InterviewsMessages.Get("interviews.mailbox.refreshCancelled")], true, false, false, false));
         }
 
         var counters = new RefreshCounters();
@@ -188,9 +189,7 @@ public sealed class RefreshMailboxCommandHandler(
         {
             await db.SaveChangesAsync(ct);
             return Result.Success(new RefreshMailboxResult(counters.Added, counters.Pending, counters.Skipped,
-                counters.Failed, [.. counters.Reasons, ex.RetryAfter is { } ra
-                    ? $"邮箱限流，请 {ra.TotalSeconds:0} 秒后重试。"
-                    : "邮箱限流，请稍后重试。"],
+                counters.Failed, [.. counters.Reasons, RateLimitedReason(ex.RetryAfter)],
                 cancelled, true, false, false));
         }
 
@@ -357,9 +356,7 @@ public sealed class RefreshMailboxCommandHandler(
         {
             await db.SaveChangesAsync(CancellationToken.None);
             return Result.Success(new RefreshMailboxResult(counters.Added, counters.Pending, counters.Skipped,
-                counters.Failed, [.. counters.Reasons, ex.RetryAfter is { } ra
-                    ? $"邮箱限流，请 {ra.TotalSeconds:0} 秒后重试。"
-                    : "邮箱限流，请稍后重试。"],
+                counters.Failed, [.. counters.Reasons, RateLimitedReason(ex.RetryAfter)],
                 false, true, false, false));
         }
     }
@@ -609,7 +606,7 @@ public sealed class RefreshMailboxCommandHandler(
                     var detail = ex.Message;
                     if (detail.Length > 300) detail = detail[..300];
                     var label = string.IsNullOrWhiteSpace(messageSubject) ? id : Truncate(messageSubject);
-                    counters.Reasons.Add($"《{label}》取信失败：{detail}");
+                    counters.Reasons.Add(InterviewsMessages.Get("interviews.mailbox.fetchFailed", label, detail));
                 }
             }
             if (onAfterMessage is not null) await onAfterMessage(i + 1);
@@ -634,7 +631,7 @@ public sealed class RefreshMailboxCommandHandler(
                 var detail = ex.InnerException?.Message ?? ex.Message;
                 if (detail.Length > 300) detail = detail[..300];
                 var label = string.IsNullOrWhiteSpace(messageSubject) ? id : Truncate(messageSubject);
-                counters.Reasons.Add($"《{label}》保存失败：{detail}");
+                counters.Reasons.Add(InterviewsMessages.Get("interviews.mailbox.saveFailed", label, detail));
             }
             // 票 306：本封已处理（导入/待确认/跳过/失败均算），逐封进度 + 心跳。
             jobs.ReportChecked(request.UserId, request.EntryId);
@@ -691,13 +688,18 @@ public sealed class RefreshMailboxCommandHandler(
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 failed++;
-                reasons.Add($"《{Truncate(message.Subject)}》导入失败：{ex.Message}");
+                reasons.Add(InterviewsMessages.Get("interviews.mailbox.importFailed", Truncate(message.Subject), ex.Message));
             }
         }
         return (added, skipped, failed, reasons);
     }
 
     private static string Truncate(string s) => s.Length <= 60 ? s : s[..60] + "…";
+
+    /// <summary>S29:限流提示随请求语言(刷新任务经 Task.Run 继承请求的 AsyncLocal 语言)。</summary>
+    private static string RateLimitedReason(TimeSpan? retryAfter) => retryAfter is { } ra
+        ? InterviewsMessages.Get("interviews.mailbox.rateLimitedRetryIn", ra.TotalSeconds.ToString("0", System.Globalization.CultureInfo.InvariantCulture))
+        : InterviewsMessages.Get("interviews.mailbox.rateLimited");
 }
 
 /// <summary>票 240：导入单封的共享逻辑（刷新 + 待确认确认共用；只 INSERT，绝不 UPDATE 已有资源）。</summary>
@@ -771,10 +773,10 @@ public static class MailboxImportHelper
         if (already) return null;
 
         if (string.IsNullOrEmpty(message.RawMimeBase64Url))
-            throw new MailboxProviderException("邮箱未返回原文（$value/format=raw 失败），不存假原文。");
+            throw new MailboxProviderException(InterviewsMessages.Get("interviews.mailbox.noRawMessage"));
         byte[] rawBytes;
         try { rawBytes = GmailMailboxProvider.DecodeBase64Url(message.RawMimeBase64Url); }
-        catch { throw new MailboxProviderException("原文解码失败，不存假原文。"); }
+        catch { throw new MailboxProviderException(InterviewsMessages.Get("interviews.mailbox.rawDecodeFailed")); }
         var sha = Convert.ToHexString(SHA256.HashData(rawBytes)).ToLowerInvariant();
 
         var body = message.BodyText;
@@ -782,7 +784,7 @@ public static class MailboxImportHelper
             body = StripHtml(message.BodyHtml);
         if (string.IsNullOrWhiteSpace(body)) body = message.Subject;
         if (string.IsNullOrWhiteSpace(body))
-            throw new MailboxProviderException("邮件无正文内容。");
+            throw new MailboxProviderException(InterviewsMessages.Get("interviews.mailbox.emptyBody"));
         body = body.Trim();
 
         var (roundId, phase) = ResolveRound(entry, message.ReceivedAt);

@@ -15,6 +15,11 @@
 # 环境变量可覆盖：
 #   DOTNET_IMAGE        默认 mcr.microsoft.com/dotnet/sdk:8.0
 #   TEST_DB_CONNECTION  默认指向 host.docker.internal:5434 的测试库
+#
+# IPv4 固定：Docker Desktop（Mac）容器内 host.docker.internal 有时解析成 IPv6，
+# Npgsql 报 "Network is unreachable"。容器启动时用 `getent ahostsv4` 把连接串里的
+# host.docker.internal 换成它的 IPv4 地址（不写死任何 IP；解析失败则原样保留）。
+# 只改 Host，端口安全闸在宿主侧先行检查，不受影响。
 # =============================================================================
 set -euo pipefail
 
@@ -25,7 +30,7 @@ fi
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 IMAGE="${DOTNET_IMAGE:-mcr.microsoft.com/dotnet/sdk:8.0}"
-TEST_DB_CONNECTION="${TEST_DB_CONNECTION:-Host=host.docker.internal;Port=5434;Database=yourinterview;Username=postgres;Password=postgres}"
+TEST_DB_CONNECTION="${TEST_DB_CONNECTION:-Host=host.docker.internal;Port=5434;Database=yourinterview;Username=postgres;Password=postgres;Timeout=60}"
 
 VERB="$1"
 shift
@@ -68,6 +73,14 @@ docker run --rm \
   -w /src \
   "$IMAGE" \
   bash -c 'set -e
+    HDI_V4="$(getent ahostsv4 host.docker.internal 2>/dev/null | awk "NR==1{print \$1}")"
+    if [ -n "$HDI_V4" ]; then
+      export TEST_DB_CONNECTION="${TEST_DB_CONNECTION//host.docker.internal/$HDI_V4}"
+      args=(); for a in "$@"; do args+=("${a//host.docker.internal/$HDI_V4}"); done
+      set -- "${args[@]}"
+    else
+      echo "警告：host.docker.internal 无 IPv4 解析，连接串保持原样" >&2
+    fi
     if [ "$INSTALL_EF" = "1" ] && [ ! -x /root/.dotnet/tools/dotnet-ef ]; then
       dotnet tool install --global dotnet-ef --version "8.*" >/dev/null
     fi

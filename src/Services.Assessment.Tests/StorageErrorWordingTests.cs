@@ -33,6 +33,7 @@ public sealed class StorageErrorWordingTests
     [Fact]
     public void File_path_failure_returns_fixed_wording_without_os_detail()
     {
+        using var _ = new LanguageScope("zh-CN"); // S29:锁 zh 定稿文案
         var file = Path.Combine(Path.GetTempPath(), "t117-" + Guid.NewGuid().ToString("N") + ".tmp");
         File.WriteAllText(file, "x");
         try

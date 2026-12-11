@@ -2,7 +2,8 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { ApiClient } from './api-client';
 import { Application, InterviewAsset, InterviewDetail, InterviewEntry, PlaybookEntrySummary, Paged, RoundReminderDto, UpcomingRound } from '../models/api.models';
-import { CompanySummary, CoverageRow, InterviewStats } from './jobs-api.service';
+import { BackupRestoreResultDto, CompanySummary, CoverageRow, InterviewStats } from './jobs-api.service';
+import type { InterviewsBackup } from '../../features/tracker/tracker-backup.helpers';
 
 /** 后端 PrepPlanDto。 */
 export interface PrepPlanResult {
@@ -20,6 +21,16 @@ export class InterviewsApiService {
   private readonly api = inject(ApiClient);
 
   private static readonly BASE = '/api/interviews';
+
+  /** S30:当前用户的 STAR 故事、历史复盘归档、历史粘贴材料归档。 */
+  getBackup(): Observable<InterviewsBackup> {
+    return this.api.get<InterviewsBackup>(`${InterviewsApiService.BASE}/backup`);
+  }
+
+  /** S30:从备份恢复(按 id 幂等;旧格式无 id 时按 clientId / 归档键合并)。 */
+  restoreBackup(backup: InterviewsBackup): Observable<BackupRestoreResultDto> {
+    return this.api.post<BackupRestoreResultDto>(`${InterviewsApiService.BASE}/backup/restore`, backup);
+  }
 
   /** S10:按 Tracker 投递反查 Playbook 条目与轮次摘要;无条目返回 404。 */
   getByApplication(applicationId: string): Observable<PlaybookEntrySummary> {

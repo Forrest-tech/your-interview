@@ -1,3 +1,4 @@
+using YourInterview.Services.Identity.Localization;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -43,8 +44,8 @@ public sealed class AuthController(
     {
         if (!legacyAuth.Value.LegacyRegistrationEnabled)
             return Microsoft.AspNetCore.Http.Results.Problem(
-                statusCode: StatusCodes.Status410Gone, title: "旧注册通道已关闭",
-                detail: "请使用 Logto 注册(邮箱验证 + 管理员审批后方可登录)。");
+                statusCode: StatusCodes.Status410Gone, title: IdentityMessages.Get("identity.legacy.registrationClosedTitle"),
+                detail: IdentityMessages.Get("identity.legacy.registrationClosed"));
         var result = await sender.Send(command, ct);
         // S05:注册只建号并发验证邮件,不签发令牌 —— 202 + 回执,用户点击邮件链接后才能登录。
         return result.IsSuccess
@@ -69,7 +70,7 @@ public sealed class AuthController(
         if (result.IsSuccess) return Microsoft.AspNetCore.Http.Results.Ok(result.Value);
         if (result.Error.Code == VerifyEmailCommandHandler.ExpiredCode)
             return Microsoft.AspNetCore.Http.Results.Problem(
-                statusCode: StatusCodes.Status410Gone, title: "验证链接已过期",
+                statusCode: StatusCodes.Status410Gone, title: IdentityMessages.Get("identity.verification.expiredTitle"),
                 detail: result.Error.Description,
                 extensions: new Dictionary<string, object?> { ["code"] = result.Error.Code });
         return result.ToProblemDetails();
@@ -139,8 +140,8 @@ public sealed class AuthController(
     {
         if (!legacyAuth.Value.IssuanceEnabled)
             return Microsoft.AspNetCore.Http.Results.Problem(
-                statusCode: StatusCodes.Status410Gone, title: "旧登录签发已关闭",
-                detail: "请使用 Logto 登录(旧账号已迁移,密码不变)。");
+                statusCode: StatusCodes.Status410Gone, title: IdentityMessages.Get("identity.legacy.loginClosedTitle"),
+                detail: IdentityMessages.Get("identity.legacy.useLogto"));
         var cmd = command with { Device = command.Device ?? Request.Headers.UserAgent.FirstOrDefault() };
         var result = await sender.Send(cmd, ct);
         if (result.IsSuccess) return Microsoft.AspNetCore.Http.Results.Ok(result.Value);
@@ -148,7 +149,7 @@ public sealed class AuthController(
         if (result.Error.Code == LoginCommandHandler.PendingDeletionCode)
             return Microsoft.AspNetCore.Http.Results.Problem(
                 statusCode: StatusCodes.Status409Conflict, title: "Conflict",
-                detail: "账号已排定删除,可在到期前恢复",
+                detail: IdentityMessages.Get("identity.account.pendingDeletion"),
                 extensions: new Dictionary<string, object?>
                 {
                     ["code"] = result.Error.Code,
@@ -198,8 +199,8 @@ public sealed class AuthController(
     {
         if (!legacyAuth.Value.IssuanceEnabled)
             return Microsoft.AspNetCore.Http.Results.Problem(
-                statusCode: StatusCodes.Status410Gone, title: "旧刷新签发已关闭",
-                detail: "请使用 Logto 登录(旧账号已迁移,密码不变)。");
+                statusCode: StatusCodes.Status410Gone, title: IdentityMessages.Get("identity.legacy.refreshClosedTitle"),
+                detail: IdentityMessages.Get("identity.legacy.useLogto"));
         var result = await sender.Send(command, ct);
         return result.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(result.Value) : result.ToProblemDetails();
     }
@@ -431,6 +432,31 @@ public sealed class AdminController(ISender sender) : ControllerBase
         var r = await sender.Send(new AdminAuditLogQuery(action, userId, from, to, page, pageSize), ct);
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
     }
+
+    // ---------- 内容查看授权(S09) ----------
+
+    /// <summary>管理员以只读身份查看用户内容:需理由,授权 30 分钟,返回只读授权令牌。</summary>
+    [HttpPost("users/{id:guid}/content-access")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.AdminContentModerate)]
+    public async Task<IResult> IssueContentAccess(Guid id, [FromBody] ContentAccessBody body, CancellationToken ct)
+    {
+        var r = await sender.Send(new IssueContentGrantCommand(id, body.Reason), ct);
+        return r.IsSuccess
+            ? Microsoft.AspNetCore.Http.Results.Ok(new { grantId = r.Value.GrantId, targetUserId = r.Value.TargetUserId,
+                token = r.Value.Token, expiresAt = r.Value.ExpiresAt })
+            : r.ToProblemDetails();
+    }
+
+    /// <summary>撤销内容查看授权(立即生效:各服务下次请求时核验)。</summary>
+    [HttpDelete("content-access/{grantId:guid}")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.AdminContentModerate)]
+    public async Task<IResult> RevokeContentAccess(Guid grantId, CancellationToken ct)
+    {
+        var r = await sender.Send(new RevokeContentGrantCommand(grantId), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.NoContent() : r.ToProblemDetails();
+    }
+
+    public sealed record ContentAccessBody(string Reason);
 
     public sealed record AdminUpdateUserBody(string DisplayName, bool IsActive, bool RequirePasswordChange, string[] Roles, uint? Version = null); // 票101 Version
     public sealed record ResetPasswordBody(string NewPassword);

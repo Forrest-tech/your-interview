@@ -165,6 +165,12 @@
                   <button mat-icon-button [matTooltip]="t('common.edit')" (click)="openEditUser(u)">
                     <mat-icon>edit</mat-icon>
                   </button>
+                  @if (canModerateContent()) {
+                    <button mat-icon-button [matTooltip]="t('admin.content.viewAction')" data-testid="view-content"
+                            (click)="openContentView(u, $event)">
+                      <mat-icon>visibility</mat-icon>
+                    </button>
+                  }
                   <button mat-icon-button [disabled]="isSelf(u)"
                           [matTooltip]="u.isActive ? t('admin.deactivate') : t('admin.activate')"
                           (click)="toggleActive(u, $event)">

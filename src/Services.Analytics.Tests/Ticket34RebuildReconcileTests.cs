@@ -85,7 +85,7 @@ public sealed class Ticket34RebuildReconcileTests
             d.Scope == "mastery" && d.Key == "GhostTopic" && d.Truth == 0);
         r.Value.Differences.Should().Contain(d =>
             d.Scope == "ability" && d.Key == "technicalDepth" && d.Projected == 3 && d.Truth == 46);
-        r.Value.PipelineNote.Should().Contain("逐日增量");
+        r.Value.PipelineNote.Should().Contain("daily increments"); // S29:无请求上下文时为 en
         // 只读:行数与值不变
         (await db.MasteryBreakdowns.CountAsync()).Should().Be(2);
         (await db.MasteryItemStates.CountAsync()).Should().Be(0);

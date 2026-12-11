@@ -5,6 +5,8 @@ using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Analytics.Domain;
 using YourInterview.Services.Analytics.Infrastructure.Persistence;
 
+using Msg = YourInterview.Services.Analytics.Localization.AnalyticsMessages;
+
 namespace YourInterview.Services.Analytics.Application;
 
 // =====================================================================================
@@ -213,7 +215,7 @@ public sealed class GetRadarQueryValidator : AbstractValidator<GetRadarQuery>
     public GetRadarQueryValidator()
     {
         RuleFor(x => x.Source).Must(s => s is null || AbilitySources.All.Contains(s))
-            .WithMessage("未知能力来源");
+            .WithMessage(_ => Msg.Get("analytics.ability.unknownSource"));
     }
 }
 

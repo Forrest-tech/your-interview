@@ -452,7 +452,7 @@ public sealed class MailboxAsyncRefreshTests : IAsyncLifetime, IDisposable
         tracker.StartOrAttach(userId, null, JobWorker(db, fake, protection, userId, root));
         var terminal = await WaitTerminalAsync(tracker, userId);
         terminal.State.Should().Be(MailboxRefreshJobState.RateLimited);
-        terminal.FailedReasons.Should().Contain(r => r.Contains("限流"));
+        terminal.FailedReasons.Should().Contain(r => r.Contains("rate limited")); // S29:默认 en
     }
 
     [Fact]

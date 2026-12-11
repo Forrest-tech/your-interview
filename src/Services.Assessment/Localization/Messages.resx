@@ -1,0 +1,364 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"></xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="assessment.session.invalidMode" xml:space="preserve">
+    <value>Unsupported practice mode '{0}'. Valid values: {1}.</value>
+  </data>
+  <data name="assessment.session.topicRequired" xml:space="preserve">
+    <value>Topic practice requires a Topic.</value>
+  </data>
+  <data name="assessment.session.companyStyleRequired" xml:space="preserve">
+    <value>Company-style practice requires a CompanyStyle.</value>
+  </data>
+  <data name="assessment.session.closed" xml:space="preserve">
+    <value>This session has ended; no more questions can be added.</value>
+  </data>
+  <data name="assessment.session.full" xml:space="preserve">
+    <value>This session already has its {0} questions.</value>
+  </data>
+  <data name="assessment.questions.required" xml:space="preserve">
+    <value>Provide at least one question.</value>
+  </data>
+  <data name="assessment.answer.textOrAudioRequired" xml:space="preserve">
+    <value>An answer must include text or audio.</value>
+  </data>
+  <data name="assessment.score.pronunciationRange" xml:space="preserve">
+    <value>Pronunciation must be between 0 and 100.</value>
+  </data>
+  <data name="assessment.score.fluencyRange" xml:space="preserve">
+    <value>Fluency must be between 0 and 100.</value>
+  </data>
+  <data name="assessment.score.sentenceIntegrityRange" xml:space="preserve">
+    <value>Sentence integrity must be between 0 and 100.</value>
+  </data>
+  <data name="assessment.question.alreadyScored" xml:space="preserve">
+    <value>This question has already been scored and cannot be answered again.</value>
+  </data>
+  <data name="assessment.question.notAnswered" xml:space="preserve">
+    <value>This question has not been answered yet and cannot be scored.</value>
+  </data>
+  <data name="assessment.notFound.session" xml:space="preserve">
+    <value>Mock session not found.</value>
+  </data>
+  <data name="assessment.notFound.question" xml:space="preserve">
+    <value>Question not found.</value>
+  </data>
+  <data name="assessment.notFound.category" xml:space="preserve">
+    <value>Category not found.</value>
+  </data>
+  <data name="assessment.notFound.material" xml:space="preserve">
+    <value>Practice material not found.</value>
+  </data>
+  <data name="assessment.notFound.recording" xml:space="preserve">
+    <value>Recording not found.</value>
+  </data>
+  <data name="assessment.notFound.recordingFile" xml:space="preserve">
+    <value>Recording file not found.</value>
+  </data>
+  <data name="assessment.notFound.voiceTrack" xml:space="preserve">
+    <value>Voice track not found.</value>
+  </data>
+  <data name="assessment.notFound.voiceTrackFile" xml:space="preserve">
+    <value>Voice track file not found.</value>
+  </data>
+  <data name="assessment.notFound.score" xml:space="preserve">
+    <value>Score not found.</value>
+  </data>
+  <data name="assessment.mockAi.notConfiguredTitle" xml:space="preserve">
+    <value>AI not configured</value>
+  </data>
+  <data name="assessment.mockAi.notConfiguredDetail" xml:space="preserve">
+    <value>The AI service has no credentials yet. Save an LLM key in Settings and try again.</value>
+  </data>
+  <data name="assessment.mockAi.generationFailedTitle" xml:space="preserve">
+    <value>AI question generation failed</value>
+  </data>
+  <data name="assessment.mockAi.generationFailedDetail" xml:space="preserve">
+    <value>AI question generation failed: questions could not be generated right now. Please try again later.</value>
+  </data>
+  <data name="assessment.mockAi.scoringFailedTitle" xml:space="preserve">
+    <value>AI scoring failed</value>
+  </data>
+  <data name="assessment.mockAi.scoringFailedDetail" xml:space="preserve">
+    <value>AI scoring failed: the answer could not be scored right now. Please try again later.</value>
+  </data>
+  <data name="assessment.mockAi.invalidQuestions" xml:space="preserve">
+    <value>The AI response could not be parsed into questions; no questions were generated. You can retry.</value>
+  </data>
+  <data name="assessment.mockAi.invalidScore" xml:space="preserve">
+    <value>The AI response could not be parsed into a score; nothing was saved. You can retry scoring.</value>
+  </data>
+  <data name="assessment.voice.audioMissingTitle" xml:space="preserve">
+    <value>Recording missing</value>
+  </data>
+  <data name="assessment.voice.audioMissing" xml:space="preserve">
+    <value>Please upload a non-empty audio file.</value>
+  </data>
+  <data name="assessment.voice.tooLargeTitle" xml:space="preserve">
+    <value>Recording too large</value>
+  </data>
+  <data name="assessment.voice.tooLarge" xml:space="preserve">
+    <value>Recordings cannot exceed 25 MB.</value>
+  </data>
+  <data name="assessment.voice.unsupportedFormatTitle" xml:space="preserve">
+    <value>Unsupported recording format</value>
+  </data>
+  <data name="assessment.voice.unsupportedFormat" xml:space="preserve">
+    <value>Please record in webm or ogg format.</value>
+  </data>
+  <data name="assessment.voice.tooLongTitle" xml:space="preserve">
+    <value>Recording too long</value>
+  </data>
+  <data name="assessment.voice.tooLong" xml:space="preserve">
+    <value>A single spoken answer cannot exceed {0} seconds.</value>
+  </data>
+  <data name="assessment.voice.notConfiguredTitle" xml:space="preserve">
+    <value>Speech key not configured</value>
+  </data>
+  <data name="assessment.voice.notConfigured" xml:space="preserve">
+    <value>No speech key is configured. Save your Azure Speech key in Settings before answering by voice.</value>
+  </data>
+  <data name="assessment.voice.noSpeechTitle" xml:space="preserve">
+    <value>No speech detected</value>
+  </data>
+  <data name="assessment.voice.noSpeech" xml:space="preserve">
+    <value>No speech was detected. Please try again or type your answer.</value>
+  </data>
+  <data name="assessment.voice.upstreamFailedTitle" xml:space="preserve">
+    <value>Speech service unavailable</value>
+  </data>
+  <data name="assessment.voice.upstreamFailed" xml:space="preserve">
+    <value>The Azure speech service call failed. Please try again later.</value>
+  </data>
+  <data name="assessment.speech.notConfiguredTitle" xml:space="preserve">
+    <value>Azure Speech not configured</value>
+  </data>
+  <data name="assessment.pronunciation.notConfigured" xml:space="preserve">
+    <value>The server has no usable Azure Speech key, so pronunciation assessment is unavailable. Save a key in AI speech settings first.</value>
+  </data>
+  <data name="assessment.pronunciation.audioEmptyTitle" xml:space="preserve">
+    <value>Empty audio</value>
+  </data>
+  <data name="assessment.pronunciation.audioEmpty" xml:space="preserve">
+    <value>Please record before submitting for scoring.</value>
+  </data>
+  <data name="assessment.pronunciation.audioFormatTitle" xml:space="preserve">
+    <value>Unsupported audio format</value>
+  </data>
+  <data name="assessment.pronunciation.audioFormat" xml:space="preserve">
+    <value>PCM WAV is required, or send Float32 PCM samples for the server to wrap.</value>
+  </data>
+  <data name="assessment.speech.invalidCredentialTitle" xml:space="preserve">
+    <value>Invalid key or region</value>
+  </data>
+  <data name="assessment.speech.invalidCredentialDetail" xml:space="preserve">
+    <value>Azure rejected the key or region. Check the key and region and try again.</value>
+  </data>
+  <data name="assessment.speech.credentialRejectedDetail" xml:space="preserve">
+    <value>Azure rejected the key or region. The credentials were not saved.</value>
+  </data>
+  <data name="assessment.speech.pronunciationFailedTitle" xml:space="preserve">
+    <value>Pronunciation assessment failed</value>
+  </data>
+  <data name="assessment.speech.pronunciationFailedDetail" xml:space="preserve">
+    <value>Pronunciation assessment failed: scoring could not be completed right now. Please try again later.</value>
+  </data>
+  <data name="assessment.speech.synthesisFailedTitle" xml:space="preserve">
+    <value>Speech synthesis failed</value>
+  </data>
+  <data name="assessment.speech.synthesisFailedDetail" xml:space="preserve">
+    <value>Speech synthesis failed: audio could not be generated right now. Please try again later.</value>
+  </data>
+  <data name="assessment.speech.movedTitle" xml:space="preserve">
+    <value>Endpoint moved</value>
+  </data>
+  <data name="assessment.speech.moved" xml:space="preserve">
+    <value>Speech credentials have moved to the AI gateway. Use /api/ai/speech/settings and /api/ai/speech/test-credential instead.</value>
+  </data>
+  <data name="assessment.speech.testNotConfigured" xml:space="preserve">
+    <value>The server has no usable key yet. Save a key in AI speech settings first.</value>
+  </data>
+  <data name="assessment.speech.testOk" xml:space="preserve">
+    <value>Connection OK, the key works.</value>
+  </data>
+  <data name="assessment.speech.connectionFailedTitle" xml:space="preserve">
+    <value>Connection failed</value>
+  </data>
+  <data name="assessment.speech.unexpectedResponse" xml:space="preserve">
+    <value>Azure did not respond as expected.</value>
+  </data>
+  <data name="assessment.tts.textEmptyTitle" xml:space="preserve">
+    <value>Empty text</value>
+  </data>
+  <data name="assessment.tts.textEmpty" xml:space="preserve">
+    <value>Please select the material text to read aloud first.</value>
+  </data>
+  <data name="assessment.tts.textTooLong" xml:space="preserve">
+    <value>The text has {0} characters, which exceeds the {1}-character limit.</value>
+  </data>
+  <data name="assessment.tts.notConfigured" xml:space="preserve">
+    <value>The server has no usable Azure Speech key, so demo reading is unavailable. Save a key in AI speech settings first.</value>
+  </data>
+  <data name="assessment.suggest.defaultTopic" xml:space="preserve">
+    <value>General</value>
+  </data>
+  <data name="assessment.suggest.title" xml:space="preserve">
+    <value>Weakness focus · {0}</value>
+  </data>
+  <data name="assessment.suggest.rationaleNoHistory" xml:space="preserve">
+    <value>No practice history yet — start with a general mock to build your baseline.</value>
+  </data>
+  <data name="assessment.suggest.rationaleTopDimension" xml:space="preserve">
+    <value>"{0}" lost the most points in past scores ({1} issues) — focus here first.</value>
+  </data>
+  <data name="assessment.dimension.pronunciation.what" xml:space="preserve">
+    <value>Pronunciation of terms, stress placement and clarity. Note: historical data shows pronunciation is usually **not** the bottleneck (92.8/100).</value>
+  </data>
+  <data name="assessment.dimension.pronunciation.how" xml:space="preserve">
+    <value>Only drill it when low scores cluster on technical terms: build a term pronunciation list and fix C# = see-sharp, thread, algorithm, vision one by one.</value>
+  </data>
+  <data name="assessment.dimension.fluency.what" xml:space="preserve">
+    <value>Pauses, filler words (um/uh), pace and self-repetition. Repeating yourself to buy thinking time under pressure is a typical issue.</value>
+  </data>
+  <data name="assessment.dimension.fluency.how" xml:space="preserve">
+    <value>Replace filler words with a two-second silent "Let me think for a second"; pause rather than say um/uh.</value>
+  </data>
+  <data name="assessment.dimension.sentenceIntegrity.what" xml:space="preserve">
+    <value>Whether sentences are complete, average sentence length, and fragments. An average of 7.5 words per sentence means the information is chopped into pieces.</value>
+  </data>
+  <data name="assessment.dimension.sentenceIntegrity.how" xml:space="preserve">
+    <value>Practise three-sentence units of "conclusion + two supporting sentences" and merge short sentences into compound sentences that express cause or concession.</value>
+  </data>
+  <data name="assessment.dimension.structure.what" xml:space="preserve">
+    <value>Whether there is a skeleton: conclusion first + First/Second/Third + trade-off. A missing skeleton is the biggest opportunity for gains.</value>
+  </data>
+  <data name="assessment.dimension.structure.how" xml:space="preserve">
+    <value>Memorise the all-purpose skeleton: "The short answer is X. Three things I'd focus on. First... Second... Third... The main trade-off is..."</value>
+  </data>
+  <data name="assessment.dimension.technicalDepth.what" xml:space="preserve">
+    <value>Whether the knowledge is correct and covers principles and trade-offs (not just conclusions).</value>
+  </data>
+  <data name="assessment.dimension.technicalDepth.how" xml:space="preserve">
+    <value>Review the tech stack module with SM-2; for every question you must be able to say "why do it this way" and "what does it cost".</value>
+  </data>
+  <data name="assessment.dimension.relevance.what" xml:space="preserve">
+    <value>Whether you answered the actual question. Answering off-topic (treating a system design question as a project recap) has historically been the biggest problem.</value>
+  </data>
+  <data name="assessment.dimension.relevance.how" xml:space="preserve">
+    <value>Before answering, restate the question to confirm understanding: "So you're asking about X, right?" Then begin.</value>
+  </data>
+  <data name="assessment.category.nameRequired" xml:space="preserve">
+    <value>Category name cannot be empty.</value>
+  </data>
+  <data name="assessment.category.nameTooLong" xml:space="preserve">
+    <value>Category names can be at most 100 characters.</value>
+  </data>
+  <data name="assessment.category.nameLength" xml:space="preserve">
+    <value>Category names must be 1–100 characters.</value>
+  </data>
+  <data name="assessment.category.duplicate" xml:space="preserve">
+    <value>Category "{0}" already exists.</value>
+  </data>
+  <data name="assessment.category.unsupportedSource" xml:space="preserve">
+    <value>Unsupported data source.</value>
+  </data>
+  <data name="assessment.material.nameTooLong" xml:space="preserve">
+    <value>Material names cannot exceed {MaxLength} characters.</value>
+  </data>
+  <data name="assessment.material.treeConflict" xml:space="preserve">
+    <value>The material tree was changed in another tab, so this save did not take effect. Refresh and try again.</value>
+  </data>
+  <data name="assessment.material.deleteGuard" xml:space="preserve">
+    <value>To prevent accidental deletion, this save was blocked: it would delete {0}/{1} materials (more than 80%). If you really want to delete them, send force=true explicitly in the request.</value>
+  </data>
+  <data name="assessment.material.unknownMarkColor" xml:space="preserve">
+    <value>Unknown mark color: {0}</value>
+  </data>
+  <data name="assessment.storage.notConfigured" xml:space="preserve">
+    <value>Audio storage is not configured (Storage:RootDirectory).</value>
+  </data>
+  <data name="assessment.recording.empty" xml:space="preserve">
+    <value>The recording is empty.</value>
+  </data>
+  <data name="assessment.recording.tooLarge" xml:space="preserve">
+    <value>The recording is {0} MB, which exceeds the {1} MB limit.</value>
+  </data>
+  <data name="assessment.recording.noAudioTitle" xml:space="preserve">
+    <value>No audio received</value>
+  </data>
+  <data name="assessment.recording.noAudio" xml:space="preserve">
+    <value>Please record before uploading.</value>
+  </data>
+  <data name="assessment.shadow.durationPositive" xml:space="preserve">
+    <value>Row duration must be greater than 0.</value>
+  </data>
+  <data name="assessment.shadow.takeRateRange" xml:space="preserve">
+    <value>The shadowing speed must be within (0, 2].</value>
+  </data>
+  <data name="assessment.shadow.laneShiftFinite" xml:space="preserve">
+    <value>laneShift must be a finite number.</value>
+  </data>
+  <data name="assessment.recording.deleteConflict" xml:space="preserve">
+    <value>The recording was changed in another tab, so this delete did not take effect. Refresh and try again.</value>
+  </data>
+  <data name="assessment.recording.voiceTrackNotAudio" xml:space="preserve">
+    <value>The voice track must be an audio file.</value>
+  </data>
+  <data name="assessment.recording.voiceTrackVerifyFailed" xml:space="preserve">
+    <value>The voice track failed verification after it was written. Please try again.</value>
+  </data>
+  <data name="assessment.recording.shadowNotScored" xml:space="preserve">
+    <value>Shadowing rows are not scored.</value>
+  </data>
+  <data name="assessment.storage.homeShortcut" xml:space="preserve">
+    <value>~ cannot be resolved inside the container: add HOST_HOME=/Users/&lt;your-username&gt; to .env and rebuild the assessment container, or enter the full absolute path.</value>
+  </data>
+  <data name="assessment.storage.notAbsolute" xml:space="preserve">
+    <value>Enter an absolute local path, for example /Users/&lt;your-username&gt;/Documents/your-interview/recordings</value>
+  </data>
+  <data name="assessment.storage.tooShallow" xml:space="preserve">
+    <value>This path is too shallow (close to the system root). Please choose a dedicated folder.</value>
+  </data>
+  <data name="assessment.storage.hasDotDot" xml:space="preserve">
+    <value>The path cannot contain "..".</value>
+  </data>
+  <data name="assessment.storage.notActive" xml:space="preserve">
+    <value>The new folder is not available yet. Mount it as instructed before migrating.</value>
+  </data>
+  <data name="assessment.storage.sameRoot" xml:space="preserve">
+    <value>The default folder is already in use; no migration needed.</value>
+  </data>
+  <data name="assessment.storage.recordingIdPlaceholder" xml:space="preserve">
+    <value>{recordingId}</value>
+  </data>
+  <data name="assessment.storage.pathEmpty" xml:space="preserve">
+    <value>The path is empty.</value>
+  </data>
+  <data name="assessment.storage.mustBeAbsolute" xml:space="preserve">
+    <value>Enter an absolute path (starting with /).</value>
+  </data>
+  <data name="assessment.storage.insideContainer" xml:space="preserve">
+    <value>This folder is inside the container and not visible on your Mac. Mount a local folder into the container first (see the instructions on the page).</value>
+  </data>
+  <data name="assessment.storage.notWritable" xml:space="preserve">
+    <value>The folder is not writable.</value>
+  </data>
+  <data name="assessment.storage.noWritePermission" xml:space="preserve">
+    <value>No write permission. Please choose another folder.</value>
+  </data>
+  <data name="assessment.storage.createFailed" xml:space="preserve">
+    <value>Could not create or write to the folder. Choose another folder or check permissions and try again.</value>
+  </data>
+  <data name="assessment.storage.unavailable" xml:space="preserve">
+    <value>The folder is unavailable. Choose another folder or check permissions and try again.</value>
+  </data>
+  <data name="assessment.storage.mountMismatch" xml:space="preserve">
+    <value>The container currently mounts {0}, not the folder you chose. Update .env accordingly and rebuild the assessment container.</value>
+  </data>
+</root>

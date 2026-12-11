@@ -12,6 +12,7 @@ using YourInterview.Services.Interviews.Infrastructure.Persistence;
 using YourInterview.Services.Interviews.Infrastructure.Services;
 using YourInterview.Services.Interviews.Infrastructure.Storage;
 using YourInterview.SharedContracts.Ai;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Application;
 
@@ -32,7 +33,7 @@ public sealed class DeleteAssetCommandHandler(InterviewsDbContext db)
     public async Task<Result> Handle(DeleteAssetCommand request, CancellationToken ct)
     {
         var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
         try { e.RemoveAsset(request.AssetId); }
         catch (InvalidOperationException ex) { return Result.Failure(Error.Conflict("Asset.Delete", ex.Message)); }
         await db.SaveChangesAsync(ct);
@@ -46,7 +47,7 @@ public sealed class ReassignAssetCommandHandler(InterviewsDbContext db)
     public async Task<Result> Handle(ReassignAssetCommand request, CancellationToken ct)
     {
         var e = await LoadFull(db, request.EntryId, request.UserId, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
         // 票101:钉版对象是材料行本身。
         if (request.Version is { } av)
         {
@@ -81,7 +82,7 @@ public sealed class UpdateAssetMetaCommandHandler(InterviewsDbContext db)
     public async Task<Result> Handle(UpdateAssetMetaCommand request, CancellationToken ct)
     {
         var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
         if (request.Version is { } av)
         {
             var x0 = e.Assets.FirstOrDefault(x => x.Id == request.AssetId);
@@ -104,7 +105,7 @@ public sealed class SetQuestionReviewCommandHandler(InterviewsDbContext db)
     public async Task<Result> Handle(SetQuestionReviewCommand request, CancellationToken ct)
     {
         var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
         if (request.Version is { } qv)
         {
             var x0 = e.Questions.FirstOrDefault(x => x.Id == request.QuestionId);
@@ -127,7 +128,7 @@ public sealed class SetRoundReviewCommandHandler(InterviewsDbContext db)
     public async Task<Result> Handle(SetRoundReviewCommand request, CancellationToken ct)
     {
         var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
         if (request.Version is { } rv)
         {
             var x0 = e.Rounds.FirstOrDefault(x => x.Id == request.RoundId);
@@ -150,11 +151,11 @@ public sealed class RestorePrepReportCommandHandler(InterviewsDbContext db)
     public async Task<Result<string>> Handle(RestorePrepReportCommand request, CancellationToken ct)
     {
         var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct);
-        if (e is null) return Result.Failure<string>(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure<string>(InterviewsErrors.EntryNotFound());
         var round = e.Rounds.FirstOrDefault(r => r.Id == request.RoundId);
-        if (round is null) return Result.Failure<string>(Error.NotFound("轮次"));
+        if (round is null) return Result.Failure<string>(InterviewsErrors.RoundNotFound());
         var restored = PrepReportHistory.RestoreLatest(round.PrepReportJson ?? "");
-        if (restored is null) return Result.Failure<string>(Error.Validation("PrepReport.History", "没有可恢复的上一版"));
+        if (restored is null) return Result.Failure<string>(InterviewsErrors.Validation("PrepReport.History", "interviews.prepReport.noHistory"));
         try { e.SetRoundPrepReport(request.RoundId, restored); }
         catch (InvalidOperationException ex) { return Result.Failure<string>(Error.Conflict("Round.PrepReport", ex.Message)); }
         await db.SaveChangesAsync(ct);
@@ -172,7 +173,7 @@ public sealed class SetRoundPrepReportCommandHandler(InterviewsDbContext db)
     public async Task<Result> Handle(SetRoundPrepReportCommand request, CancellationToken ct)
     {
         var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
         if (request.Version is { } rv)
         {
             var x0 = e.Rounds.FirstOrDefault(x => x.Id == request.RoundId);
@@ -195,7 +196,7 @@ public sealed class RenameSpeakerCommandHandler(InterviewsDbContext db)
     public async Task<Result<int>> Handle(RenameSpeakerCommand request, CancellationToken ct)
     {
         var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct);
-        if (e is null) return Result.Failure<int>(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure<int>(InterviewsErrors.EntryNotFound());
         try
         {
             var n = e.RenameSpeakerInRound(request.RoundId, request.From, request.To);
@@ -218,14 +219,14 @@ public sealed class GenerateRoundReviewCommandHandler(InterviewsDbContext db, IA
     public async Task<Result<string>> Handle(GenerateRoundReviewCommand request, CancellationToken ct)
     {
         var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct, request.OwnerUserId);
-        if (e is null) return Result.Failure<string>(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure<string>(InterviewsErrors.EntryNotFound());
         var round = e.Rounds.FirstOrDefault(r => r.Id == request.RoundId);
-        if (round is null) return Result.Failure<string>(Error.NotFound("轮次"));
+        if (round is null) return Result.Failure<string>(InterviewsErrors.RoundNotFound());
 
         var questions = e.Questions.Where(q => q.RoundId == round.Id).OrderBy(q => q.Sequence).ToList();
         if (questions.Count == 0)
-            return Result.Failure<string>(Error.Validation("Review.NoQuestions",
-                "本轮还没有题目,请先从转写抽取问答或手工添加题目。"));
+            return Result.Failure<string>(InterviewsErrors.Validation("Review.NoQuestions",
+                "interviews.review.noQuestions"));
 
         var hasAudio = e.Assets.Any(a => a.RoundId == round.Id && a.Kind == AssetKind.Audio);
         var transcript = RoundTranscript(e, round);
@@ -259,8 +260,8 @@ public sealed class GenerateRoundReviewCommandHandler(InterviewsDbContext db, IA
         }
         catch (AiGatewayException ex) when (ex.IsConfigurationError)
         {
-            return Result.Failure<string>(Error.Validation("Review.AiNotConfigured",
-                "AI 未配置:请先在设置里配置模型凭据。"));
+            return Result.Failure<string>(InterviewsErrors.Validation("Review.AiNotConfigured",
+                "interviews.ai.notConfigured"));
         }
         catch (AiGatewayException ex)
         {
@@ -269,7 +270,7 @@ public sealed class GenerateRoundReviewCommandHandler(InterviewsDbContext db, IA
 
         var json = ExtractJson(completion.Text);
         if (json is null)
-            return Result.Failure<string>(Error.Validation("Review.BadAiJson", "AI 返回内容无法解析为 JSON,请重试。"));
+            return Result.Failure<string>(InterviewsErrors.Validation("Review.BadAiJson", "interviews.ai.badJson"));
 
         try
         {
@@ -299,7 +300,7 @@ public sealed class GenerateRoundReviewCommandHandler(InterviewsDbContext db, IA
         }
         catch (JsonException)
         {
-            return Result.Failure<string>(Error.Validation("Review.BadAiJson", "AI 返回 JSON 结构不完整,请重试。"));
+            return Result.Failure<string>(InterviewsErrors.Validation("Review.BadAiJson", "interviews.ai.incompleteJson"));
         }
 
         await db.SaveChangesAsync(ct);
@@ -411,13 +412,13 @@ public sealed class ExtractRoundQuestionsCommandHandler(InterviewsDbContext db, 
     public async Task<Result<int>> Handle(ExtractRoundQuestionsCommand request, CancellationToken ct)
     {
         var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct, request.OwnerUserId);
-        if (e is null) return Result.Failure<int>(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure<int>(InterviewsErrors.EntryNotFound());
         var round = e.Rounds.FirstOrDefault(r => r.Id == request.RoundId);
-        if (round is null) return Result.Failure<int>(Error.NotFound("轮次"));
+        if (round is null) return Result.Failure<int>(InterviewsErrors.RoundNotFound());
 
         var transcript = GenerateRoundReviewCommandHandler.RoundTranscript(e, round);
         if (string.IsNullOrWhiteSpace(transcript))
-            return Result.Failure<int>(Error.Validation("Extract.NoTranscript", "本轮还没有转写材料可抽取。"));
+            return Result.Failure<int>(InterviewsErrors.Validation("Extract.NoTranscript", "interviews.extract.noTranscript"));
 
         // 已有本轮题目时不重复抽取(幂等保护)
         if (e.Questions.Any(q => q.RoundId == round.Id))
@@ -540,9 +541,9 @@ public sealed class GeneratePrepReportCommandHandler(InterviewsDbContext db, IAi
     public async Task<Result<string>> Handle(GeneratePrepReportCommand request, CancellationToken ct)
     {
         var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct);
-        if (e is null) return Result.Failure<string>(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure<string>(InterviewsErrors.EntryNotFound());
         var round = e.Rounds.FirstOrDefault(r => r.Id == request.RoundId);
-        if (round is null) return Result.Failure<string>(Error.NotFound("轮次"));
+        if (round is null) return Result.Failure<string>(InterviewsErrors.RoundNotFound());
 
         var lang = NormalizeLanguage(request.Language);
         var ctx = await LoadSourceContext(e, round, ct);

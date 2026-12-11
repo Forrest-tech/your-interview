@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Knowledge.Domain;
 using YourInterview.Services.Knowledge.Infrastructure.Persistence;
+using YourInterview.Services.Knowledge.Localization;
 
 namespace YourInterview.Services.Knowledge.Application;
 
@@ -115,7 +116,7 @@ public sealed class GetSourceTrailQueryHandler(KnowledgeDbContext db, TimeProvid
     {
         var now = clock.GetUtcNow();
         var item = await db.Items.AsNoTracking().FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (item is null) return Result.Failure<SourceTrailDto>(Error.NotFound("知识点"));
+        if (item is null) return Result.Failure<SourceTrailDto>(KnowledgeErrors.ItemNotFound());
 
         // 同场面试一起进来的题:这是"反查"真正有价值的部分 ——
         // 复习时想回忆的不是孤零零一题,而是"那一场我被问住的这一串"。
@@ -183,12 +184,12 @@ public sealed class MergeDuplicatesCommandHandler(KnowledgeDbContext db)
     public async Task<Result> Handle(MergeDuplicatesCommand request, CancellationToken ct)
     {
         if (request.KeepId == request.MergeId)
-            return Result.Failure(Error.Validation("Merge.Self", "不能与自己合并"));
+            return Result.Failure(KnowledgeErrors.Validation("Merge.Self", "knowledge.merge.self"));
 
         var keep = await db.Items.FirstOrDefaultAsync(x => x.Id == request.KeepId && x.UserId == request.UserId, ct);
-        if (keep is null) return Result.Failure(Error.NotFound("要保留的知识点"));
+        if (keep is null) return Result.Failure(KnowledgeErrors.NotFound("要保留的知识点", "knowledge.item.keepNotFound"));
         var dup = await db.Items.FirstOrDefaultAsync(x => x.Id == request.MergeId && x.UserId == request.UserId, ct);
-        if (dup is null) return Result.Failure(Error.NotFound("要合并的知识点"));
+        if (dup is null) return Result.Failure(KnowledgeErrors.NotFound("要合并的知识点", "knowledge.item.mergeNotFound"));
 
         // 合并策略:保留方已有的字段一律不动(用户的编辑优先),
         // 只把保留方为空、被合并方有内容的字段补进来 —— 合并是"补缺",不是"覆盖"。
@@ -225,10 +226,10 @@ public sealed class ImportInterviewCandidatesCommandHandler(KnowledgeDbContext d
     {
         if (request.Items is null || request.Items.Count == 0)
             return Result.Failure<CandidateImportResultDto>(
-                Error.Validation("Import.Empty", "没有待导入的题目"));
+                KnowledgeErrors.Validation("Import.Empty", "knowledge.import.noQuestions"));
         if (request.Items.Count > 300)
             return Result.Failure<CandidateImportResultDto>(
-                Error.Validation("Import.TooMany", "单次最多导入 300 条"));
+                KnowledgeErrors.Validation("Import.TooMany", "knowledge.import.tooMany300"));
 
         // ---- 先建"已有指纹"集合,保证幂等 ----
         var seen = new HashSet<string>(StringComparer.Ordinal);

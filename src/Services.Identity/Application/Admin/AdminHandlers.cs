@@ -10,6 +10,8 @@ using YourInterview.Services.Identity.Domain;
 using YourInterview.Services.Identity.Infrastructure.Persistence;
 using YourInterview.Services.Identity.Infrastructure.Security;
 using YourInterview.SharedContracts.Security;
+using YourInterview.BuildingBlocks.Localization;
+using YourInterview.Services.Identity.Localization;
 
 namespace YourInterview.Services.Identity.Application.Admin;
 
@@ -103,7 +105,7 @@ public sealed class AdminCreateUserCommandValidator : AbstractValidator<AdminCre
         RuleFor(x => x.DisplayName).NotEmpty().MaximumLength(200);
         RuleFor(x => x.Password).NotEmpty().MinimumLength(12)
             .Matches("[A-Z]").Matches("[a-z]").Matches("[0-9]").Matches("[^a-zA-Z0-9]");
-        RuleFor(x => x.Roles).NotEmpty().WithMessage("必须指定至少一个角色");
+        RuleFor(x => x.Roles).NotEmpty().WithMessage(_ => IdentityMessages.Get("identity.validation.rolesRequired"));
     }
 }
 
@@ -114,7 +116,7 @@ public sealed class AdminUpsertRoleCommandValidator : AbstractValidator<AdminUps
         RuleFor(x => x.Name).NotEmpty().MaximumLength(100);
         RuleFor(x => x.Permissions).NotNull();
         RuleForEach(x => x.Permissions).Must(p => Permissions.All.Contains(p))
-            .WithMessage("存在未知权限点: {PropertyValue}");
+            .WithMessage(_ => IdentityMessages.Get("identity.validation.unknownPermissions"));
     }
 }
 
@@ -229,10 +231,10 @@ public sealed class AdminCreateUserCommandHandler(
         // 回滚时开关翻回 true,旧端建号随之恢复(与回滚语义一致)。
         if (!legacyAuth.Value.LegacyRegistrationEnabled)
             return Result.Failure<Guid>(Error.Conflict("Admin.LegacyCreationClosed",
-                "灰度期旧管理端不再新建账号,请走 Logto 注册与审批流"));
+                IdentityMessages.Get("identity.admin.legacyCreationClosed")));
         var email = AppUser.Normalize(request.Email);
         if (await db.Users.AnyAsync(u => u.Email == email, ct))
-            return Result.Failure<Guid>(Error.Conflict("Auth.EmailTaken", "该邮箱已存在"));
+            return Result.Failure<Guid>(Error.Conflict("Auth.EmailTaken", IdentityMessages.Get("identity.admin.emailExists")));
 
         // ★ M2.4:角色名写错要报 400,而不是悄悄忽略。
         //   之前传一个不存在的角色名会静默建出"零角色"账号 ——
@@ -241,9 +243,9 @@ public sealed class AdminCreateUserCommandHandler(
         var validRoles = await db.Roles.Where(r => wanted.Contains(r.Name)).ToListAsync(ct);
         if (validRoles.Count != wanted.Length)
             return Result.Failure<Guid>(Error.Validation("Role.NotFound",
-                $"指定的角色不存在: {string.Join(", ", wanted.Except(validRoles.Select(r => r.Name)))}"));
+                IdentityMessages.Get("identity.admin.rolesNotFound", string.Join(", ", wanted.Except(validRoles.Select(r => r.Name))))));
         if (validRoles.Count == 0)
-            return Result.Failure<Guid>(Error.Validation("Role.NotFound", "必须指定至少一个角色"));
+            return Result.Failure<Guid>(Error.Validation("Role.NotFound", IdentityMessages.Get("identity.validation.rolesRequired")));
 
         var user = new AppUser(email, request.DisplayName, hasher.Hash(request.Password));
         user.RequirePasswordChange(); // 管理员代建的账号,首次登录必须改密
@@ -278,10 +280,10 @@ public sealed class AdminImportLogtoUserCommandHandler(
     public async Task<Result<Guid>> Handle(AdminImportLogtoUserCommand request, CancellationToken ct)
     {
         if (await db.Users.AnyAsync(u => u.Id == request.LegacyUserId, ct))
-            return Result.Failure<Guid>(Error.Conflict("Auth.IdTaken", "该 Guid 已有旧账号,无需重导"));
+            return Result.Failure<Guid>(Error.Conflict("Auth.IdTaken", IdentityMessages.Get("identity.admin.idTaken")));
         var email = AppUser.Normalize(request.Email);
         if (await db.Users.AnyAsync(u => u.Email == email, ct))
-            return Result.Failure<Guid>(Error.Conflict("Auth.EmailTaken", "该邮箱已存在"));
+            return Result.Failure<Guid>(Error.Conflict("Auth.EmailTaken", IdentityMessages.Get("identity.admin.emailExists")));
 
         var user = new AppUser(request.LegacyUserId, email, request.DisplayName,
             hasher.Hash(Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N")));
@@ -299,7 +301,7 @@ public sealed class AdminImportLogtoUserCommandHandler(
         if (existingMirror is null)
         {
             if (await db.LogtoUserMappings.AnyAsync(m => m.LogtoUserId == request.LogtoUserId, ct))
-                return Result.Failure<Guid>(Error.Conflict("Auth.LogtoIdTaken", "该 Logto ID 已有映射行"));
+                return Result.Failure<Guid>(Error.Conflict("Auth.LogtoIdTaken", IdentityMessages.Get("identity.admin.logtoIdTaken")));
             db.LogtoUserMappings.Add(new LogtoUserMapping(
                 request.LogtoUserId, request.LegacyUserId, email, "migrated", false));
         }
@@ -326,7 +328,7 @@ public sealed class AdminUpdateUserCommandHandler(
         // 但方向相反:那边是"该 Added 被当 Modified",这边是"该跳过被当新增")。
         var user = await db.Users.Include(u => u.Roles)
             .FirstOrDefaultAsync(u => u.Id == request.UserId, ct);
-        if (user is null) return Result.Failure(Error.NotFound("用户"));
+        if (user is null) return Result.Failure(IdentityMessages.UserNotFound());
 
         // 票241 round-3/4/5 + round-15(3):已映射用户的启用/停用走双写,不是拒绝。
         // round-9 的拒绝规则只覆盖 delete / reset-password / unlock 三个端点,停用
@@ -346,25 +348,25 @@ public sealed class AdminUpdateUserCommandHandler(
         // ★ M2.4 防自锁:管理员停用自己 / 摘掉自己的 Admin 角色,会当场失去管理后台入口,
         //   只能靠改库救回来。Azure AD、AWS IAM、Keycloak 都把这条挡在 API 层。
         if (isSelf && !request.IsActive)
-            return Result.Failure(Error.Conflict("Admin.SelfDeactivate", "不能停用自己的账号"));
+            return Result.Failure(Error.Conflict("Admin.SelfDeactivate", IdentityMessages.Get("identity.admin.selfDeactivate")));
 
         var wanted = AdminGuard.NormalizeRoles(request.Roles);
         var roles = await db.Roles.Where(r => wanted.Contains(r.Name)).ToListAsync(ct);
         if (roles.Count != wanted.Length)
             return Result.Failure(Error.Validation("Role.NotFound",
-                $"指定的角色不存在: {string.Join(", ", wanted.Except(roles.Select(r => r.Name)))}"));
+                IdentityMessages.Get("identity.admin.rolesNotFound", string.Join(", ", wanted.Except(roles.Select(r => r.Name))))));
 
         var adminRoleId = await AdminGuard.AdminRoleIdAsync(db, ct);
         var hadAdmin = adminRoleId is not null && user.Roles.Any(ur => ur.RoleId == adminRoleId.Value);
         var willHaveAdmin = roles.Any(r => r.Name == Roles.Admin);
 
         if (isSelf && hadAdmin && !willHaveAdmin)
-            return Result.Failure(Error.Conflict("Admin.SelfDemote", "不能移除自己的管理员角色"));
+            return Result.Failure(Error.Conflict("Admin.SelfDemote", IdentityMessages.Get("identity.admin.selfDemote")));
 
         // ★ 最后一个管理员保护:把唯一的 Admin 降级或停用,系统从此没人进得了管理后台。
         if (hadAdmin && (!willHaveAdmin || !request.IsActive)
             && await AdminGuard.ActiveAdminCountAsync(db, ct) <= 1)
-            return Result.Failure(Error.Conflict("Admin.LastAdmin", "系统必须保留至少一个启用状态的管理员"));
+            return Result.Failure(Error.Conflict("Admin.LastAdmin", IdentityMessages.Get("identity.admin.lastAdmin")));
 
         // 双写第一步(Logto 先行,旧侧后行):守卫已全部通过,此时 Logto 失败
         // 仍可干净回滚 —— 旧侧实体尚未改动,只要不 SaveChanges 就等于没提交。
@@ -377,7 +379,7 @@ public sealed class AdminUpdateUserCommandHandler(
                     "reason: Logto Management 未配置,双写无法执行,旧侧未提交");
                 await db.SaveChangesAsync(ct); // 只存审计行,用户行未改动
                 return Result.Failure(Error.Conflict("Admin.LogtoNotConfigured",
-                    "已映射用户启用/停用需同步 Logto,但 Management 凭据未配置,旧侧未提交"));
+                    IdentityMessages.Get("identity.admin.logtoNotConfigured")));
             }
             try
             {
@@ -390,7 +392,7 @@ public sealed class AdminUpdateUserCommandHandler(
                     $"reason: {ex.GetType().Name}: {ex.Message}");
                 await db.SaveChangesAsync(ct); // 只存审计行,用户行未改动
                 return Result.Failure(Error.Conflict("Admin.LogtoSyncFailed",
-                    $"Logto 同步失败,旧侧未提交,请重试(原因:{ex.Message})"));
+                    IdentityMessages.Get("identity.admin.logtoSyncFailed", ex.Message)));
             }
         }
 
@@ -435,7 +437,7 @@ public sealed class AdminUpdateUserCommandHandler(
                 catch { /* 补偿失败也只能明示错误,扫表兜底 */ }
             }
             return Result.Failure(Error.Conflict("Admin.SaveFailed",
-                "旧侧保存失败,已尝试回滚 Logto 侧,请核对两边状态后重试"));
+                IdentityMessages.Get("identity.admin.saveFailed")));
         }
         return Result.Success();
     }
@@ -448,13 +450,13 @@ public sealed class AdminResetPasswordCommandHandler(
     public async Task<Result> Handle(AdminResetPasswordCommand request, CancellationToken ct)
     {
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.UserId, ct);
-        if (user is null) return Result.Failure(Error.NotFound("用户"));
+        if (user is null) return Result.Failure(IdentityMessages.UserNotFound());
 
         // 票241 round-9:已映射用户的密码只在 Logto 侧有效,旧端重置改不到登录密码,
         // 静默成功会误导管理员 —— 一律拒绝,走 /api/admin/logto/users/{id}/reset-password。
         if (await db.LogtoUserMappings.AnyAsync(m => m.LegacyUserId == user.Id, ct))
             return Result.Failure(Error.Conflict("Admin.MappedUser",
-                "已迁移用户请走 Logto 管理端重置密码,旧管理端不再处理"));
+                IdentityMessages.Get("identity.admin.mappedUserResetPassword")));
 
         user.ChangePassword(hasher.Hash(request.NewPassword));
         user.RequirePasswordChange();
@@ -477,13 +479,13 @@ public sealed class AdminUnlockUserCommandHandler(IdentityDbContext db, ICurrent
     public async Task<Result> Handle(AdminUnlockUserCommand request, CancellationToken ct)
     {
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.UserId, ct);
-        if (user is null) return Result.Failure(Error.NotFound("用户"));
+        if (user is null) return Result.Failure(IdentityMessages.UserNotFound());
 
         // 票241 round-10:解锁的映射块与删除/重置同规则 —— 已映射用户的旧侧解锁
         // 不再是 policy fallback,一律拒绝(走 Logto 管理端 unlock / Console 解封)。
         if (await db.LogtoUserMappings.AnyAsync(m => m.LegacyUserId == user.Id, ct))
             return Result.Failure(Error.Conflict("Admin.MappedUser",
-                "已迁移用户请走 Logto 管理端解锁,旧管理端不再处理"));
+                IdentityMessages.Get("identity.admin.mappedUserUnlock")));
 
         user.Unlock();
 
@@ -506,26 +508,26 @@ public sealed class AdminDeleteUserCommandHandler(
     public async Task<Result<DateTimeOffset>> Handle(AdminDeleteUserCommand request, CancellationToken ct)
     {
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.UserId, ct);
-        if (user is null) return Result.Failure<DateTimeOffset>(Error.NotFound("用户"));
+        if (user is null) return Result.Failure<DateTimeOffset>(IdentityMessages.UserNotFound());
 
         // 票241 round-9:已映射用户不在旧管理端删除(Logto Console/Management API 专管)。
         if (await db.LogtoUserMappings.AnyAsync(m => m.LegacyUserId == user.Id, ct))
             return Result.Failure<DateTimeOffset>(Error.Conflict("Admin.MappedUser",
-                "已迁移用户请在 Logto Console 删除,旧管理端不再处理"));
+                IdentityMessages.Get("identity.admin.mappedUserDelete")));
 
         if (currentUser.UserId == request.UserId)
-            return Result.Failure<DateTimeOffset>(Error.Conflict("Admin.SelfDelete", "不能删除自己的账号"));
+            return Result.Failure<DateTimeOffset>(Error.Conflict("Admin.SelfDelete", IdentityMessages.Get("identity.admin.selfDelete")));
 
         var adminRoleId = await AdminGuard.AdminRoleIdAsync(db, ct);
         if (adminRoleId is not null
             && await db.UserRoles.AnyAsync(ur => ur.UserId == user.Id && ur.RoleId == adminRoleId.Value, ct)
             && await AdminGuard.ActiveAdminCountAsync(db, ct) <= 1)
-            return Result.Failure<DateTimeOffset>(Error.Conflict("Admin.LastAdmin", "系统必须保留至少一个启用状态的管理员"));
+            return Result.Failure<DateTimeOffset>(Error.Conflict("Admin.LastAdmin", IdentityMessages.Get("identity.admin.lastAdmin")));
 
         if (user.Status == AccountStatus.PendingDeletion)
-            return Result.Failure<DateTimeOffset>(Error.Conflict("Account.AlreadyScheduled", "账号已排定删除"));
+            return Result.Failure<DateTimeOffset>(Error.Conflict("Account.AlreadyScheduled", IdentityMessages.Get("identity.account.alreadyScheduled")));
         if (user.Status == AccountStatus.Purging)
-            return Result.Failure<DateTimeOffset>(Error.Conflict("Account.Purging", "账号正在清理中"));
+            return Result.Failure<DateTimeOffset>(Error.Conflict("Account.Purging", IdentityMessages.Get("identity.account.purging")));
 
         ConcurrencyPin.Pin(db, user, request.Version);
 
@@ -567,15 +569,19 @@ public sealed class AdminUpsertRoleCommandHandler(IdentityDbContext db, ICurrent
         {
             var found = await db.Roles.Include(r => r.Permissions)
                 .FirstOrDefaultAsync(r => r.Id == request.RoleId.Value, ct);
-            if (found is null) return Result.Failure<Guid>(Error.NotFound("角色"));
+            if (found is null) return Result.Failure<Guid>(IdentityMessages.RoleNotFound());
+            // S09:系统角色只读(权限在代码里定义);自定义角色照常可改
+            if (found.IsSystemRole)
+                return Result.Failure<Guid>(Error.Validation("admin.systemRoleReadOnly",
+                    IdentityMessages.Get("identity.role.systemReadOnly")));
             role = found;
             ConcurrencyPin.Pin(db, role, request.Version); // 票101:旧版本保存 → 409
 
             if (role.IsSystemRole && role.Name != request.Name)
-                return Result.Failure<Guid>(Error.Conflict("Role.System", "系统内置角色不允许改名"));
+                return Result.Failure<Guid>(Error.Conflict("Role.System", IdentityMessages.Get("identity.role.systemRename")));
 
             if (role.Name == Roles.Admin && !request.Permissions.Contains(Permissions.AdminUsersWrite))
-                return Result.Failure<Guid>(Error.Conflict("Role.AdminLock", "Admin 角色必须保留用户管理权限"));
+                return Result.Failure<Guid>(Error.Conflict("Role.AdminLock", IdentityMessages.Get("identity.role.adminLock")));
 
             // ★ M2.4:别把自己脚下的梯子抽掉 ——
             //   管理员改掉"自己所属角色"的用户/审计权限,保存完立刻进不去管理后台。
@@ -587,13 +593,13 @@ public sealed class AdminUpsertRoleCommandHandler(IdentityDbContext db, ICurrent
                     .ToArray();
                 if (lost.Length > 0)
                     return Result.Failure<Guid>(Error.Conflict("Role.SelfLockout",
-                        $"不能移除自己所属角色上的 {string.Join(", ", lost)} —— 否则你将无法进入管理后台"));
+                        IdentityMessages.Get("identity.role.selfLockout", string.Join(", ", lost))));
             }
         }
         else
         {
             if (await db.Roles.AnyAsync(r => r.Name == request.Name, ct))
-                return Result.Failure<Guid>(Error.Conflict("Role.Exists", "同名角色已存在"));
+                return Result.Failure<Guid>(Error.Conflict("Role.Exists", IdentityMessages.Get("identity.role.exists")));
 
             role = new AppRole(request.Name, request.Description);
             db.Roles.Add(role);
@@ -620,11 +626,12 @@ public sealed class AdminDeleteRoleCommandHandler(IdentityDbContext db, ICurrent
     public async Task<Result> Handle(AdminDeleteRoleCommand request, CancellationToken ct)
     {
         var role = await db.Roles.FirstOrDefaultAsync(r => r.Id == request.RoleId, ct);
-        if (role is null) return Result.Failure(Error.NotFound("角色"));
-        if (role.IsSystemRole) return Result.Failure(Error.Conflict("Role.System", "系统内置角色不允许删除"));
+        if (role is null) return Result.Failure(IdentityMessages.RoleNotFound());
+        if (role.IsSystemRole)
+            return Result.Failure(Error.Validation("admin.systemRoleReadOnly", IdentityMessages.Get("identity.role.systemReadOnlyDelete")));
 
         if (await db.UserRoles.AnyAsync(ur => ur.RoleId == role.Id, ct))
-            return Result.Failure(Error.Conflict("Role.InUse", "该角色仍被用户使用,请先调整用户角色"));
+            return Result.Failure(Error.Conflict("Role.InUse", IdentityMessages.Get("identity.role.inUse")));
 
         ConcurrencyPin.Pin(db, role, request.Version);
         role.MarkDeleted();
@@ -639,38 +646,24 @@ public sealed class AdminDeleteRoleCommandHandler(IdentityDbContext db, ICurrent
 
 public sealed class AdminPermissionCatalogQueryHandler : IRequestHandler<AdminPermissionCatalogQuery, Result<IReadOnlyList<PermissionCatalogItem>>>
 {
-    private static readonly Dictionary<string, string> Descriptions = new()
-    {
-        [Permissions.JobsRead] = "查看求职跟踪数据",
-        [Permissions.JobsWrite] = "新建/修改投递记录",
-        [Permissions.JobsDelete] = "删除投递记录",
-        [Permissions.InterviewsRead] = "查看实战机经",
-        [Permissions.InterviewsWrite] = "新增/编辑机经条目与素材",
-        [Permissions.InterviewsAnalyze] = "触发录音/文本分析",
-        [Permissions.InterviewsDelete] = "删除机经条目",
-        [Permissions.KnowledgeRead] = "查看技术栈知识库",
-        [Permissions.KnowledgeWrite] = "编辑技术条目",
-        [Permissions.KnowledgeDelete] = "删除技术条目",
-        [Permissions.MockRead] = "查看 AI 实战模拟",
-        [Permissions.MockAnswer] = "参与模拟答题",
-        [Permissions.MockManage] = "管理模拟题库与会话",
-        [Permissions.AdminUsersRead] = "查看用户列表",
-        [Permissions.AdminUsersWrite] = "增删改用户",
-        [Permissions.AdminRolesWrite] = "管理角色与权限",
-        [Permissions.AdminContentModerate] = "内容审核",
-        [Permissions.AdminAuditRead] = "查看审计日志",
-        [Permissions.AdminSystemWrite] = "修改系统配置"
-    };
+    // S29:描述与动作词按请求语言取自 Messages*.resx(identity.permission.<权限点>);
+    // 没有描述键的权限点(内部/服务权限)仍回退为权限点本身。
+    private const string DescriptionPrefix = "identity.permission.";
 
     public Task<Result<IReadOnlyList<PermissionCatalogItem>>> Handle(AdminPermissionCatalogQuery request, CancellationToken ct)
     {
+        var language = RequestLanguage.Value;
+        var manage = IdentityMessages.Resolve(DescriptionPrefix + "action.write", language);
+        var view = IdentityMessages.Resolve(DescriptionPrefix + "action.read", language);
         var items = Permissions.All.Select(p =>
         {
             var parts = p.Split('.', 2);
             var resource = parts[0];
-            var action = parts.Length > 1 ? parts[1].Replace("write", "管理").Replace("read", "查看") : "";
-            return new PermissionCatalogItem(p, resource, action,
-                Descriptions.TryGetValue(p, out var d) ? d : p);
+            var action = parts.Length > 1 ? parts[1].Replace("write", manage).Replace("read", view) : "";
+            var description = IdentityMessages.Lookup(DescriptionPrefix + p, language)
+                ?? IdentityMessages.Lookup(DescriptionPrefix + p, MessageCatalog.English)
+                ?? p;
+            return new PermissionCatalogItem(p, resource, action, description);
         }).ToList();
 
         return Task.FromResult(Result.Success<IReadOnlyList<PermissionCatalogItem>>(items));

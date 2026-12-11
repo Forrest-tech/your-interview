@@ -1,0 +1,310 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"></xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="jobs.notFound.application" xml:space="preserve">
+    <value>投递记录不存在</value>
+  </data>
+  <data name="jobs.notFound.company" xml:space="preserve">
+    <value>公司不存在</value>
+  </data>
+  <data name="jobs.notFound.answerTemplate" xml:space="preserve">
+    <value>问答模板不存在</value>
+  </data>
+  <data name="jobs.notFound.communication" xml:space="preserve">
+    <value>沟通记录不存在</value>
+  </data>
+  <data name="jobs.notFound.trackerPreferences" xml:space="preserve">
+    <value>Tracker 偏好不存在</value>
+  </data>
+  <data name="jobs.notFound.coverLetter" xml:space="preserve">
+    <value>求职信不存在</value>
+  </data>
+  <data name="jobs.notFound.applicationQuestion" xml:space="preserve">
+    <value>自备问题不存在</value>
+  </data>
+  <data name="jobs.validation.companyNameRequired" xml:space="preserve">
+    <value>公司名称必填</value>
+  </data>
+  <data name="jobs.validation.companyNameTooLong" xml:space="preserve">
+    <value>公司名称长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="jobs.validation.websiteInvalid" xml:space="preserve">
+    <value>官网地址格式不正确</value>
+  </data>
+  <data name="jobs.validation.companyTypeInvalid" xml:space="preserve">
+    <value>公司类型必须是 DirectEmployer / Agency / Staffing / Unknown</value>
+  </data>
+  <data name="jobs.validation.roleRequired" xml:space="preserve">
+    <value>岗位名称必填</value>
+  </data>
+  <data name="jobs.validation.roleTooLong" xml:space="preserve">
+    <value>岗位名称长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="jobs.validation.priorityInvalid" xml:space="preserve">
+    <value>优先级必须是 Low / Medium / High / Critical</value>
+  </data>
+  <data name="jobs.validation.statusInvalid" xml:space="preserve">
+    <value>无效的状态值</value>
+  </data>
+  <data name="jobs.validation.fileEmpty" xml:space="preserve">
+    <value>文件内容不能为空</value>
+  </data>
+  <data name="jobs.validation.pdfTooLarge" xml:space="preserve">
+    <value>PDF 不能超过 10MB</value>
+  </data>
+  <data name="jobs.validation.staleDaysRange" xml:space="preserve">
+    <value>停滞阈值须在 {From}–{To} 天之间</value>
+  </data>
+  <data name="jobs.validation.weeklyGoalRange" xml:space="preserve">
+    <value>每周目标须在 {From}–{To} 之间</value>
+  </data>
+  <data name="jobs.validation.tooManyDismissed" xml:space="preserve">
+    <value>一次导入的「不再提示」数量过多</value>
+  </data>
+  <data name="jobs.validation.categoryRequired" xml:space="preserve">
+    <value>分类必填</value>
+  </data>
+  <data name="jobs.validation.categoryTooLong" xml:space="preserve">
+    <value>分类长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="jobs.validation.questionRequired" xml:space="preserve">
+    <value>问题必填</value>
+  </data>
+  <data name="jobs.validation.questionTooLong" xml:space="preserve">
+    <value>问题长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="jobs.validation.answerRequired" xml:space="preserve">
+    <value>答案必填</value>
+  </data>
+  <data name="jobs.validation.answerTooLong" xml:space="preserve">
+    <value>答案长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="jobs.validation.communicationTypeInvalid" xml:space="preserve">
+    <value>沟通类型必须是 Email / Call / Interview / Message / Note</value>
+  </data>
+  <data name="jobs.validation.contentRequired" xml:space="preserve">
+    <value>内容必填</value>
+  </data>
+  <data name="jobs.validation.contentTooLong" xml:space="preserve">
+    <value>内容长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="jobs.validation.tooManyFavorites" xml:space="preserve">
+    <value>一次导入的收藏数过多</value>
+  </data>
+  <data name="jobs.validation.tooManyQuestions" xml:space="preserve">
+    <value>一次导入的问题数过多</value>
+  </data>
+  <data name="jobs.validation.questionItemTooLong" xml:space="preserve">
+    <value>问题过长</value>
+  </data>
+  <data name="jobs.validation.coverLetterContentRequired" xml:space="preserve">
+    <value>求职信内容不能为空。</value>
+  </data>
+  <data name="jobs.validation.resumeTextRequired" xml:space="preserve">
+    <value>简历文本必填</value>
+  </data>
+  <data name="jobs.validation.resumeTextEmpty" xml:space="preserve">
+    <value>简历文本不能为空</value>
+  </data>
+  <data name="jobs.validation.resumeTextTooLong" xml:space="preserve">
+    <value>简历文本长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="jobs.upload.noFileTitle" xml:space="preserve">
+    <value>没有收到文件</value>
+  </data>
+  <data name="jobs.upload.noFile" xml:space="preserve">
+    <value>请选择 PDF 简历再上传。</value>
+  </data>
+  <data name="jobs.upload.pdfOnlyTitle" xml:space="preserve">
+    <value>只支持 PDF</value>
+  </data>
+  <data name="jobs.upload.pdfOnly" xml:space="preserve">
+    <value>请上传 .pdf 文件。</value>
+  </data>
+  <data name="jobs.company.notFoundForApplication" xml:space="preserve">
+    <value>指定的公司不存在</value>
+  </data>
+  <data name="jobs.company.hasApplications" xml:space="preserve">
+    <value>该公司下还有 {0} 条投递记录,请先处理</value>
+  </data>
+  <data name="jobs.application.sectionsInvalid" xml:space="preserve">
+    <value>小节列表格式无效</value>
+  </data>
+  <data name="jobs.application.statusInvalid" xml:space="preserve">
+    <value>无效状态:{0}</value>
+  </data>
+  <data name="jobs.application.invalidTransition" xml:space="preserve">
+    <value>不允许从 {0} 直接流转到 {1}</value>
+  </data>
+  <data name="jobs.import.rowMissingFields" xml:space="preserve">
+    <value>第 {0} 行:公司或岗位为空,已跳过</value>
+  </data>
+  <data name="jobs.resume.empty" xml:space="preserve">
+    <value>简历内容不能为空</value>
+  </data>
+  <data name="jobs.resume.concurrentUpload" xml:space="preserve">
+    <value>简历已被其他页签修改,本次上传未生效,请刷新后重试</value>
+  </data>
+  <data name="jobs.coverLetter.resumeMissing" xml:space="preserve">
+    <value>尚未录入简历 —— 求职信必须基于你的真实经历撰写,请先录入简历。</value>
+  </data>
+  <data name="jobs.coverLetter.alreadyExists" xml:space="preserve">
+    <value>该投递已有求职信内容。如需重新生成,请勾选"覆盖现有内容"。</value>
+  </data>
+  <data name="jobs.coverLetter.emptyGeneration" xml:space="preserve">
+    <value>AI 返回了空内容,请重试。</value>
+  </data>
+  <data name="jobs.coverLetter.emptyCannotFinalize" xml:space="preserve">
+    <value>求职信内容为空,不能标记为已确认。</value>
+  </data>
+  <data name="jobs.parse.empty" xml:space="preserve">
+    <value>粘贴内容为空</value>
+  </data>
+  <data name="jobs.parse.jdTooLong" xml:space="preserve">
+    <value>内容过长,请先截取 JD 正文</value>
+  </data>
+  <data name="jobs.parse.inviteTooLong" xml:space="preserve">
+    <value>邮件内容过长</value>
+  </data>
+  <data name="jobs.smartAdd.companyRequired" xml:space="preserve">
+    <value>公司名不能为空</value>
+  </data>
+  <data name="jobs.smartAdd.roleRequired" xml:space="preserve">
+    <value>职位不能为空</value>
+  </data>
+  <data name="jobs.linkedin.notJobUrl" xml:space="preserve">
+    <value>只能抓取 LinkedIn 职位页链接(linkedin.com/jobs/view/...)。</value>
+  </data>
+  <data name="jobs.linkedin.needsLogin" xml:space="preserve">
+    <value>LinkedIn 要求登录后才能抓取该职位页。请先在服务器上登录一次,再重试。</value>
+  </data>
+  <data name="jobs.linkedin.fetchFailed" xml:space="preserve">
+    <value>抓取 LinkedIn 职位页失败。请稍后重试,或手动粘贴职位描述文本。</value>
+  </data>
+  <data name="jobs.backup.empty" xml:space="preserve">
+    <value>备份内容不能为空</value>
+  </data>
+  <data name="jobs.backup.version" xml:space="preserve">
+    <value>不支持的备份格式版本</value>
+  </data>
+  <data name="jobs.backup.tooManyCompanies" xml:space="preserve">
+    <value>备份中的公司过多</value>
+  </data>
+  <data name="jobs.backup.tooManyApplications" xml:space="preserve">
+    <value>备份中的投递过多</value>
+  </data>
+  <data name="jobs.backup.tooManyFavorites" xml:space="preserve">
+    <value>备份中的收藏过多</value>
+  </data>
+  <data name="jobs.backup.tooManyQuestions" xml:space="preserve">
+    <value>备份中的自备问题过多</value>
+  </data>
+  <data name="jobs.backup.tooManyTemplates" xml:space="preserve">
+    <value>备份中的问答模板过多</value>
+  </data>
+  <data name="jobs.backup.tooManyCommunications" xml:space="preserve">
+    <value>备份中的沟通记录过多</value>
+  </data>
+  <data name="jobs.backup.companyNoId" xml:space="preserve">
+    <value>备份中的公司缺少 id</value>
+  </data>
+  <data name="jobs.backup.companyNoName" xml:space="preserve">
+    <value>备份中的公司缺少名称</value>
+  </data>
+  <data name="jobs.backup.appNoId" xml:space="preserve">
+    <value>备份中的投递缺少 id</value>
+  </data>
+  <data name="jobs.backup.appNoCompanyId" xml:space="preserve">
+    <value>备份中的投递缺少公司 id</value>
+  </data>
+  <data name="jobs.backup.appNoRole" xml:space="preserve">
+    <value>备份中的投递缺少岗位</value>
+  </data>
+  <data name="jobs.backup.appBadStatus" xml:space="preserve">
+    <value>备份中的投递状态无法识别</value>
+  </data>
+  <data name="jobs.backup.appBadPriority" xml:space="preserve">
+    <value>备份中的投递优先级无法识别</value>
+  </data>
+  <data name="jobs.backup.historyNoId" xml:space="preserve">
+    <value>备份中的流转历史缺少 id</value>
+  </data>
+  <data name="jobs.backup.historyBadStatus" xml:space="preserve">
+    <value>备份中的流转历史状态无法识别</value>
+  </data>
+  <data name="jobs.backup.favNoId" xml:space="preserve">
+    <value>备份中的收藏缺少 id</value>
+  </data>
+  <data name="jobs.backup.favNoAppId" xml:space="preserve">
+    <value>备份中的收藏缺少投递 id</value>
+  </data>
+  <data name="jobs.backup.qNoId" xml:space="preserve">
+    <value>备份中的自备问题缺少 id</value>
+  </data>
+  <data name="jobs.backup.qNoAppId" xml:space="preserve">
+    <value>备份中的自备问题缺少投递 id</value>
+  </data>
+  <data name="jobs.backup.qNoText" xml:space="preserve">
+    <value>备份中的自备问题缺少正文</value>
+  </data>
+  <data name="jobs.backup.tNoId" xml:space="preserve">
+    <value>备份中的问答模板缺少 id</value>
+  </data>
+  <data name="jobs.backup.tNoCategory" xml:space="preserve">
+    <value>备份中的问答模板缺少分类</value>
+  </data>
+  <data name="jobs.backup.tNoQuestion" xml:space="preserve">
+    <value>备份中的问答模板缺少问题</value>
+  </data>
+  <data name="jobs.backup.tNoAnswer" xml:space="preserve">
+    <value>备份中的问答模板缺少回答</value>
+  </data>
+  <data name="jobs.backup.cNoId" xml:space="preserve">
+    <value>备份中的沟通记录缺少 id</value>
+  </data>
+  <data name="jobs.backup.cNoAppId" xml:space="preserve">
+    <value>备份中的沟通记录缺少投递 id</value>
+  </data>
+  <data name="jobs.backup.cNoType" xml:space="preserve">
+    <value>备份中的沟通记录缺少类型</value>
+  </data>
+  <data name="jobs.backup.cNoContent" xml:space="preserve">
+    <value>备份中的沟通记录缺少正文</value>
+  </data>
+  <data name="jobs.backup.staleRange" xml:space="preserve">
+    <value>备份中的停滞阈值超出范围</value>
+  </data>
+  <data name="jobs.backup.goalRange" xml:space="preserve">
+    <value>备份中的每周目标超出范围</value>
+  </data>
+  <data name="jobs.backup.dupIds" xml:space="preserve">
+    <value>备份文件中有重复的记录 id,无法判断以哪条为准</value>
+  </data>
+  <data name="jobs.backup.fieldTooLong" xml:space="preserve">
+    <value>备份中有字段超过长度上限,恢复已取消(未写入任何数据)</value>
+  </data>
+  <data name="jobs.backup.brokenRef" xml:space="preserve">
+    <value>备份中有记录引用了不存在的数据,恢复已取消(未写入任何数据)</value>
+  </data>
+  <data name="jobs.backup.saveConflict" xml:space="preserve">
+    <value>恢复与现有数据或并发操作冲突,未写入任何数据,请重试</value>
+  </data>
+  <data name="jobs.backup.foreign" xml:space="preserve">
+    <value>备份中有 {0} 条记录属于其他账号,已拒绝恢复(未写入任何数据)。只能恢复本账号导出的备份。</value>
+  </data>
+  <data name="jobs.backup.companyNameTaken" xml:space="preserve">
+    <value>公司「{0}」已存在另一条记录,无法按备份改名</value>
+  </data>
+  <data name="jobs.backup.missingCompany" xml:space="preserve">
+    <value>投递「{0}」引用的公司不在备份里,也不在本账号中</value>
+  </data>
+  <data name="jobs.backup.unknownApps" xml:space="preserve">
+    <value>备份中有 {0} 个投递引用既不在备份里,也不在本账号中</value>
+  </data>
+</root>

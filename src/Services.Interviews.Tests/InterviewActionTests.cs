@@ -35,7 +35,7 @@ public sealed class InterviewActionTests
 
         var act = () => e.AddAction("   ", null, null);
 
-        act.Should().Throw<InvalidOperationException>().WithMessage("*标题不能为空*");
+        act.Should().Throw<InvalidOperationException>().WithMessage("*to-do title cannot be empty*");
     }
 
     [Fact]
@@ -96,6 +96,6 @@ public sealed class InterviewActionTests
 
         var act = () => e.RemoveAction(Guid.NewGuid());
 
-        act.Should().Throw<InvalidOperationException>().WithMessage("*待办不存在*");
+        act.Should().Throw<InvalidOperationException>().WithMessage("*To-do not found*");
     }
 }

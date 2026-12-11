@@ -7,6 +7,7 @@ using YourInterview.BuildingBlocks.Web;
 using YourInterview.Services.Interviews.Application;
 using YourInterview.Services.Interviews.Domain;
 using YourInterview.SharedContracts.Security;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Api;
 
@@ -56,6 +57,15 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
+    /// <summary>S24:某投递的历史面试题(本投递 + 同公司其他条目),供模拟面试出题上下文。</summary>
+    [HttpGet("by-application/{applicationId:guid}/questions")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
+    public async Task<IResult> GetPastQuestions(Guid applicationId, CancellationToken ct = default)
+    {
+        var r = await sender.Send(new GetApplicationPastQuestionsQuery(Me, applicationId), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
     /// <summary>
     /// S11:批量反查 Playbook 条目(Tracker 列表/看板的 Playbook chip)。
     /// ids 为逗号分隔的投递 Id,最多 200 个;返回存在条目的 {applicationId, entryId}[]。
@@ -68,7 +78,7 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
         foreach (var raw in (ids ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (!Guid.TryParse(raw, out var id))
-                return Results.Problem(title: "ids 含非法 Guid", statusCode: StatusCodes.Status400BadRequest);
+                return Results.Problem(title: InterviewsMessages.Get("interviews.request.invalidIds"), statusCode: StatusCodes.Status400BadRequest);
             parsed.Add(id);
         }
         var r = await sender.Send(new GetEntryIdsByApplicationsQuery(Me, parsed), ct);
@@ -169,8 +179,8 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
             var form = await Request.ReadFormAsync(ct);
             var file = form.Files.FirstOrDefault(f => f.Name == "file" || f.Name == "File");
             if (file is null || file.Length == 0)
-                return Results.Problem(title: "没有收到音频文件",
-                    detail: "请在表单里带上 file 字段。",
+                return Results.Problem(title: InterviewsMessages.Get("interviews.audio.noFileTitle"),
+                    detail: InterviewsMessages.Get("interviews.audio.noFileDetail"),
                     statusCode: StatusCodes.Status400BadRequest);
 
             double? duration = null;
@@ -194,7 +204,7 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
         // ---- 形态二:JSON(保持原有契约) ----
         var body = await Request.ReadFromJsonAsync<AttachAssetBody>(ct);
         if (body is null)
-            return Results.Problem(title: "请求体为空", statusCode: StatusCodes.Status400BadRequest);
+            return Results.Problem(title: InterviewsMessages.Get("interviews.request.emptyBody"), statusCode: StatusCodes.Status400BadRequest);
 
         // A6:纯文本资产 —— body 带 textContent 时按 Kind=Text 登记(粘贴文本按钮走这条)。
         // 文本内容直接就是转写稿,不走 STT;文件名缺省为 pasted-text.txt。
@@ -404,7 +414,7 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
     public async Task<IResult> RoundsInRange([FromQuery] string? from, [FromQuery] string? to, CancellationToken ct)
     {
         if (!TryParseDay(from, out var f) || !TryParseDay(to, out var t))
-            return Result.Failure(Error.Validation("Rounds.RangeInvalid", "from / to 须为 yyyy-MM-dd")).ToProblemDetails();
+            return Result.Failure(InterviewsErrors.Validation("Rounds.RangeInvalid", "interviews.rounds.rangeInvalid")).ToProblemDetails();
         var r = await sender.Send(new GetRoundsInRangeQuery(Me, f, t), ct);
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
@@ -806,6 +816,29 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
         var items = (body.Items ?? []).Select(i => new LegacyPastedImportItem(
             i.EntryId ?? string.Empty, i.Content ?? string.Empty)).ToList();
         var r = await sender.Send(new ImportLegacyPastedCommand(Me, items), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    // ---------------- S30:Tracker 备份(Interviews 段) ----------------
+
+    /// <summary>当前用户的 STAR 故事、历史复盘归档、历史粘贴材料归档(备份/恢复同形状)。</summary>
+    [HttpGet("backup")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
+    public async Task<IResult> GetBackup(CancellationToken ct)
+    {
+        var r = await sender.Send(new GetInterviewsBackupQuery(Me), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>
+    /// 从备份恢复(按 Id 幂等 upsert;无 Id 的旧格式按 clientId / 归档键合并)。
+    /// 任何 Id 已属于其他账号 → 409 整份拒绝、不写入;返回对账 { created, updated }。
+    /// </summary>
+    [HttpPost("backup/restore")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsWrite)]
+    public async Task<IResult> RestoreBackup([FromBody] InterviewsBackupDto body, CancellationToken ct)
+    {
+        var r = await sender.Send(new RestoreInterviewsBackupCommand(Me, body), ct);
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 

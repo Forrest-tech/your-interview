@@ -2,6 +2,7 @@ import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { catchError, switchMap, throwError } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
+import { withGrantAuthorization } from '../auth/content-grant';
 
 /**
  * 统一挂 Bearer 令牌 + 401 自动刷新并重放请求。
@@ -25,6 +26,10 @@ import { AuthService } from '../auth/auth.service';
  *   刷新失败 → clearSession()(纯本地清理,绝不再发请求)。
  */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
+  // S09:管理员内容查看专用作用域 —— 只换成授权令牌,不走会话刷新(授权过期即结束查看)
+  const grantReq = withGrantAuthorization(req);
+  if (grantReq) return next(grantReq);
+
   const auth = inject(AuthService);
   const token = auth.accessToken();
 

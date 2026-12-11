@@ -8,6 +8,8 @@ using YourInterview.Services.AiGateway.Infrastructure.Persistence;
 using YourInterview.Services.AiGateway.Infrastructure.Speech;
 using YourInterview.SharedContracts.Ai;
 
+using Msg = YourInterview.Services.AiGateway.Localization.AiGatewayMessages;
+
 namespace YourInterview.Services.AiGateway.Application;
 
 // ============================================================================
@@ -28,18 +30,19 @@ internal static class SpeechCredentialRules
 {
     public const string RejectedCode = "Speech.CredentialRejected";
     public const string ProbeUnexpectedCode = "Speech.ProbeUnexpected";
-    public const string RejectedMessage = "密钥或区域无效,凭据未保存。请核对 Azure 门户里的密钥与区域。";
+    /// <summary>S29:按请求语言渲染(每次读取)。</summary>
+    public static string RejectedMessage => Msg.Get("aiGateway.speech.rejected");
 
     public static Error? Validate(string? key, string? region)
     {
         if (string.IsNullOrWhiteSpace(key))
-            return Error.Validation("Speech.KeyEmpty", "密钥不能为空。");
+            return Msg.Validation("Speech.KeyEmpty", "aiGateway.speech.keyRequired");
         if (key.Trim().Length < 16)
-            return Error.Validation("Speech.KeyTooShort", "密钥长度明显不足,请核对 Azure 门户里的密钥。");
+            return Msg.Validation("Speech.KeyTooShort", "aiGateway.speech.keyTooShort");
         if (string.IsNullOrWhiteSpace(region))
-            return Error.Validation("Speech.RegionEmpty", "区域不能为空。");
+            return Msg.Validation("Speech.RegionEmpty", "aiGateway.speech.regionRequired");
         if (!AzureSpeechCredentialProbe.RegionPattern.IsMatch(region.Trim().ToLowerInvariant()))
-            return Error.Validation("Speech.RegionInvalid", "区域格式不合法(例如 canadacentral)。");
+            return Msg.Validation("Speech.RegionInvalid", "aiGateway.speech.regionInvalid");
         return null;
     }
 
@@ -98,8 +101,8 @@ public sealed class SaveSpeechSettingCommandHandler(AiGatewayDbContext db, IAzur
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             logger.LogWarning(ex, "保存语音凭据时 Azure 令牌端点不可达,未写库");
-            return Result.Failure<SpeechSettingStatusDto>(new Error(SpeechCredentialRules.ProbeUnexpectedCode,
-                "Azure 未按预期响应,凭据未保存,请稍后重试或核对密钥与区域。", ErrorType.Failure));
+            return Result.Failure<SpeechSettingStatusDto>(Msg.Failure(SpeechCredentialRules.ProbeUnexpectedCode,
+                ErrorType.Failure, "aiGateway.speech.saveUnexpected"));
         }
 
         // S03:落库只存 v1: 密文。
@@ -154,7 +157,7 @@ public sealed class TestSpeechCredentialCommandHandler(IAzureSpeechCredentialPro
         try
         {
             await probe.ProbeAsync(r.Key.Trim(), r.Region.Trim().ToLowerInvariant(), ct);
-            return Result.Success(new SpeechTestResultDto(true, "连接正常,密钥可用。"));
+            return Result.Success(new SpeechTestResultDto(true, Msg.Get("aiGateway.speech.testOk")));
         }
         catch (SpeechCredentialRejectedException ex)
         {
@@ -165,8 +168,8 @@ public sealed class TestSpeechCredentialCommandHandler(IAzureSpeechCredentialPro
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             logger.LogWarning(ex, "测试语音凭据时 Azure 令牌端点不可达");
-            return Result.Failure<SpeechTestResultDto>(new Error(SpeechCredentialRules.ProbeUnexpectedCode,
-                "Azure 未按预期响应,请稍后重试。", ErrorType.Failure));
+            return Result.Failure<SpeechTestResultDto>(Msg.Failure(SpeechCredentialRules.ProbeUnexpectedCode,
+                ErrorType.Failure, "aiGateway.speech.testUnexpected"));
         }
     }
 }
@@ -213,7 +216,7 @@ public sealed class ResolveCredentialQueryHandler(AiGatewayDbContext db, Credent
             }
             default:
                 return Result.Failure<ResolvedCredentialDto>(
-                    Error.Validation("Credential.UnknownKind", "kind 只支持 llm / speech / search。"));
+                    Msg.Validation("Credential.UnknownKind", "aiGateway.credential.unknownKind"));
         }
     }
 

@@ -120,6 +120,21 @@ export interface MockSuggestion {
   rationale: string;
 }
 
+/** S24:会话出题上下文快照(后端 MockSessionContextDto)。 */
+export interface MockSessionContext {
+  applicationId: string | null;
+  mode: string;
+  snapshot: {
+    company?: string | null;
+    role?: string | null;
+    budget?: number;
+    usedChars?: number;
+    sources?: { name: string; status: string }[];
+    truncated?: string[];
+    links?: { url: string; title: string | null; status: string }[];
+  } | null;
+}
+
 /**
  * AI 模拟(Assessment 服务)后端访问层。
  *
@@ -138,6 +153,11 @@ export class AssessmentApiService {
 
   getSession(id: string): Observable<AssessmentSessionDetail> {
     return this.api.get<AssessmentSessionDetail>(`${AssessmentApiService.BASE}/${id}`);
+  }
+
+  /** S24:会话的投递归属与出题上下文快照(用于"Based on"与上下文查看)。 */
+  getSessionContext(id: string): Observable<MockSessionContext> {
+    return this.api.get<MockSessionContext>(`${AssessmentApiService.BASE}/${id}/context`);
   }
 
   createSession(body: unknown): Observable<{ id: string }> {

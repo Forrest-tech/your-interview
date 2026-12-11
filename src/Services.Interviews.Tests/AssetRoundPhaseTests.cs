@@ -38,7 +38,7 @@ public sealed class AssetRoundPhaseTests
         var act = () => e.AttachAsset(AssetKind.Text, "x.txt", null, 1, null, null,
             transcriptText: "hello", roundId: Guid.NewGuid(), phase: AssetPhase.Post);
 
-        act.Should().Throw<InvalidOperationException>().WithMessage("*轮次不存在*");
+        act.Should().Throw<InvalidOperationException>().WithMessage("*linked round does not exist*");
     }
 
     [Fact]

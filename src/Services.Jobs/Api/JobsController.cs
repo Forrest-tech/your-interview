@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using Microsoft.AspNetCore.Authorization;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
@@ -318,6 +319,32 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
+    // ---------- S30:Tracker 备份(后端为准,替代 localStorage 备份) ----------
+
+    /// <summary>
+    /// 当前用户的 Tracker 备份:公司、投递(含流转历史)、收藏、自备问题、问答库、
+    /// 沟通记录、偏好。形状与 backup/restore 的请求体一致,导出即可原样恢复。
+    /// </summary>
+    [HttpGet("backup")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsRead)]
+    public async Task<IResult> GetBackup(CancellationToken ct)
+    {
+        var r = await sender.Send(new GetJobsBackupQuery(Me), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>
+    /// 从备份恢复(按 Id 幂等 upsert,只写当前用户的行)。任何 Id 已属于其他账号 →
+    /// 409 整份拒绝、不写入;返回对账 { created, updated },重复恢复两者为 0。
+    /// </summary>
+    [HttpPost("backup/restore")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
+    public async Task<IResult> RestoreBackup([FromBody] JobsBackupDto body, CancellationToken ct)
+    {
+        var r = await sender.Send(new RestoreJobsBackupCommand(Me, body), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
     // ---------- 智能粘贴(需求 6.2.2 / 6.2.3) ----------
 
     /// <summary>
@@ -349,7 +376,7 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         if (!url.Contains("linkedin.com/jobs/view/"))
             return Microsoft.AspNetCore.Http.Results.Problem(
                 title: "Not a LinkedIn job URL",
-                detail: "Only LinkedIn job page URLs (linkedin.com/jobs/view/...) can be fetched.",
+                detail: JobsMessages.Get("jobs.linkedin.notJobUrl"),
                 statusCode: Microsoft.AspNetCore.Http.StatusCodes.Status400BadRequest,
                 extensions: new Dictionary<string, object?>
                     { ["code"] = Application.LinkedInFetchFailure.NotLinkedInJobUrlCode });
@@ -567,11 +594,11 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         [FromHeader(Name = "If-Match")] string? ifMatch = null)
     {
         if (file is null || file.Length == 0)
-            return Microsoft.AspNetCore.Http.Results.Problem(title: "没有收到文件",
-                detail: "请选择 PDF 简历再上传。", statusCode: StatusCodes.Status400BadRequest);
+            return Microsoft.AspNetCore.Http.Results.Problem(title: JobsMessages.Get("jobs.upload.noFileTitle"),
+                detail: JobsMessages.Get("jobs.upload.noFile"), statusCode: StatusCodes.Status400BadRequest);
         if (!IsPdf(file))
-            return Microsoft.AspNetCore.Http.Results.Problem(title: "只支持 PDF",
-                detail: "请上传 .pdf 文件。", statusCode: StatusCodes.Status400BadRequest);
+            return Microsoft.AspNetCore.Http.Results.Problem(title: JobsMessages.Get("jobs.upload.pdfOnlyTitle"),
+                detail: JobsMessages.Get("jobs.upload.pdfOnly"), statusCode: StatusCodes.Status400BadRequest);
 
         await using var ms = new MemoryStream();
         await file.CopyToAsync(ms, ct);
@@ -652,6 +679,19 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
     }
 
     /// <summary>
+    /// S24:模拟面试的投递上下文(公司 + 岗位 + JD + 简历 + 外链抓取结果)。owner-only:他人投递返回 404。
+    /// refresh=true 绕过 24 小时缓存重抓外链。
+    /// </summary>
+    [HttpGet("applications/{id:guid}/interview-context")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsRead)]
+    public async Task<IResult> GetInterviewContext(Guid id, [FromQuery] bool refresh = false,
+        [FromQuery] bool links = true, CancellationToken ct = default)
+    {
+        var r = await sender.Send(new GetInterviewContextQuery(Me, id, refresh, links), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>
     /// 下载某条投递的有效简历 PDF —— 有 tailored 下 tailored,没有回落基础(去重:不复制)。
     /// </summary>
     [HttpGet("applications/{applicationId:guid}/resume-file")]
@@ -678,11 +718,11 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         [FromHeader(Name = "If-Match")] string? ifMatch = null)
     {
         if (file is null || file.Length == 0)
-            return Microsoft.AspNetCore.Http.Results.Problem(title: "没有收到文件",
-                detail: "请选择 PDF 简历再上传。", statusCode: StatusCodes.Status400BadRequest);
+            return Microsoft.AspNetCore.Http.Results.Problem(title: JobsMessages.Get("jobs.upload.noFileTitle"),
+                detail: JobsMessages.Get("jobs.upload.noFile"), statusCode: StatusCodes.Status400BadRequest);
         if (!IsPdf(file))
-            return Microsoft.AspNetCore.Http.Results.Problem(title: "只支持 PDF",
-                detail: "请上传 .pdf 文件。", statusCode: StatusCodes.Status400BadRequest);
+            return Microsoft.AspNetCore.Http.Results.Problem(title: JobsMessages.Get("jobs.upload.pdfOnlyTitle"),
+                detail: JobsMessages.Get("jobs.upload.pdfOnly"), statusCode: StatusCodes.Status400BadRequest);
 
         await using var ms = new MemoryStream();
         await file.CopyToAsync(ms, ct);

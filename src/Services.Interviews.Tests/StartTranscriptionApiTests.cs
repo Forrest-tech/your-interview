@@ -22,6 +22,7 @@ using YourInterview.Services.Interviews.Infrastructure.Persistence;
 using YourInterview.Services.Interviews.Infrastructure.Services;
 using YourInterview.SharedContracts.Ai;
 using YourInterview.SharedContracts.Security;
+using YourInterview.BuildingBlocks.Localization;
 using Xunit;
 
 namespace YourInterview.Services.Interviews.Tests;
@@ -113,6 +114,10 @@ public sealed class StartTranscriptionApiTests : IAsyncLifetime
                     // EntryAssembly 扫描在测试宿主下扫不到 Interviews Handler,补注册本程序集。
                     services.AddMediatR(cfg =>
                         cfg.RegisterServicesFromAssembly(typeof(BeginTranscriptionCommand).Assembly));
+                    // S29:同理补注册本程序集的校验器(生产由 EntryAssembly 扫描),
+                    // 让 ValidationBehavior 在测试宿主里真跑,校验失败的本地化文案才测得到。
+                    FluentValidation.ServiceCollectionExtensions.AddValidatorsFromAssembly(
+                        services, typeof(BeginTranscriptionCommand).Assembly);
                     // 摘除全部后台巡检/派发:它们连的是共享测试库、跨用户全表扫描,会抢走或改写其它测试类的行
                     // (复盘任务被认领、提醒被对账),造成别处偶发失败。派发本身非本票断言面。
                     var hosted = services.Where(d =>
@@ -277,7 +282,7 @@ public sealed class StartTranscriptionApiTests : IAsyncLifetime
         body.GetProperty("type").GetString().Should()
             .Be("https://tools.ietf.org/html/rfc9110#section-15.5.5");
         body.GetProperty("status").GetInt32().Should().Be(404);
-        body.GetProperty("detail").GetString().Should().Be("面试条目 不存在");
+        body.GetProperty("detail").GetString().Should().Be("Interview entry not found."); // S29:未带 Accept-Language → en
         body.GetProperty("code").GetString().Should().Be("面试条目.NotFound");
     }
 
@@ -296,9 +301,78 @@ public sealed class StartTranscriptionApiTests : IAsyncLifetime
         body.GetProperty("type").GetString().Should()
             .Be("https://tools.ietf.org/html/rfc9110#section-15.5.10");
         body.GetProperty("status").GetInt32().Should().Be(409);
-        body.GetProperty("detail").GetString().Should().Be("还没有上传任何材料,无法开始转写");
+        body.GetProperty("detail").GetString().Should().Be("No materials have been uploaded yet, so transcription cannot start.");
         body.GetProperty("code").GetString().Should().Be("Transcription.InvalidState");
         (await ReloadStatusAsync(e.Id)).Should().Be(InterviewStatus.Draft);
+    }
+
+    // ---------------- S29:Accept-Language 本地化 detail ----------------
+
+    private Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, string token,
+        string acceptLanguage, HttpContent? content = null)
+    {
+        var req = new HttpRequestMessage(method, url) { Content = content };
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        req.Headers.AcceptLanguage.ParseAdd(acceptLanguage);
+        return _client!.SendAsync(req);
+    }
+
+    [Fact]
+    public async Task AcceptLanguageFr_NotFound_DetailIsFrench_CodeUnchanged()
+    {
+        if (!_available) return;
+
+        var resp = await SendAsync(HttpMethod.Post, $"/api/interviews/{Guid.NewGuid()}/transcription/start",
+            Token(Permissions.InterviewsWrite), "fr-FR,fr;q=0.9,en;q=0.5");
+
+        resp.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var body = await ProblemBodyAsync(resp);
+        body.GetProperty("detail").GetString().Should().Be("Entrée d’entretien introuvable.");
+        body.GetProperty("code").GetString().Should().Be("面试条目.NotFound");
+    }
+
+    [Fact]
+    public async Task AcceptLanguageFr_ResultValidationFailure_DetailIsFrench()
+    {
+        if (!_available) return;
+
+        var resp = await SendAsync(HttpMethod.Get, "/api/interviews/rounds?from=2026-13-01&to=x",
+            Token(Permissions.InterviewsRead), "fr");
+
+        resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var body = await ProblemBodyAsync(resp);
+        body.GetProperty("detail").GetString().Should()
+            .Be("from et to doivent être des dates au format yyyy-MM-dd.");
+        body.GetProperty("code").GetString().Should().Be("Rounds.RangeInvalid");
+    }
+
+    [Fact]
+    public async Task AcceptLanguageFr_FluentValidationFailure_MessagesAreFrench()
+    {
+        if (!_available) return;
+
+        var resp = await SendAsync(HttpMethod.Post, "/api/interviews", Token(Permissions.InterviewsWrite), "fr",
+            new StringContent("{\"companyName\":\"\",\"role\":\"Dev\"}", Encoding.UTF8, "application/json"));
+
+        resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        // 校验异常由 ServiceDefaults 写 ValidationProblemDetails(application/json),文案在 errors 里
+        var body = JsonDocument.Parse(await resp.Content.ReadAsStringAsync()).RootElement;
+        body.GetProperty("title").GetString().Should().Be(
+            MessageCatalog.Resolve(MessageKeys.CommonValidationFailed, MessageCatalog.French));
+        body.GetProperty("errors").GetProperty("CompanyName")[0].GetString().Should()
+            .Be("Le nom de l’entreprise est obligatoire.");
+    }
+
+    [Fact]
+    public async Task AcceptLanguageZh_NotFound_DetailIsChinese()
+    {
+        if (!_available) return;
+
+        var resp = await SendAsync(HttpMethod.Post, $"/api/interviews/{Guid.NewGuid()}/transcription/start",
+            Token(Permissions.InterviewsWrite), "zh-CN");
+
+        resp.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ProblemBodyAsync(resp)).GetProperty("detail").GetString().Should().Be("面试条目不存在");
     }
 
     // ---------------- StartAssetTranscription(同型包装,顺带) ----------------
@@ -335,7 +409,7 @@ public sealed class StartTranscriptionApiTests : IAsyncLifetime
         var body = await ProblemBodyAsync(resp);
         body.GetProperty("title").GetString().Should().Be("Conflict");
         body.GetProperty("status").GetInt32().Should().Be(409);
-        body.GetProperty("detail").GetString().Should().Be("材料不存在");
+        body.GetProperty("detail").GetString().Should().Be("Material not found.");
         body.GetProperty("code").GetString().Should().Be("Transcription.InvalidState");
     }
 

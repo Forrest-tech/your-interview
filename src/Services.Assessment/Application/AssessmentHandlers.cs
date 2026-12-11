@@ -8,6 +8,8 @@ using YourInterview.Services.Assessment.Domain;
 using YourInterview.Services.Assessment.Infrastructure.Persistence;
 using YourInterview.SharedContracts.Events;
 
+using Msg = YourInterview.Services.Assessment.Localization.AssessmentMessages;
+
 namespace YourInterview.Services.Assessment.Application;
 
 // =====================================================================================
@@ -150,7 +152,7 @@ public sealed class GetSessionQueryHandler(AssessmentDbContext db)
             .Include(x => x.Questions).ThenInclude(x => x.Issues)
             .FirstOrDefaultAsync(x => x.Id == r.Id && x.UserId == r.UserId, ct);
 
-        if (s is null) return Result.Failure<SessionDetailDto>(Error.NotFound("模拟练习"));
+        if (s is null) return Result.Failure<SessionDetailDto>(Msg.NotFound("模拟练习", "assessment.notFound.session"));
 
         // ★ 票111 A08:会话行自身读时 xmin(同题目口径投影读)。
         var sessionVersion = await db.Sessions.AsNoTracking()
@@ -259,33 +261,21 @@ public sealed class GetAssessmentStatsQueryHandler(AssessmentDbContext db)
     /// 权重与 DimensionScores.Overall 的计算保持一致;
     /// "怎么提升"写的是可执行动作,不是"多练习"这种废话。
     /// </summary>
-    internal static readonly IReadOnlyList<DimensionInfoDto> Dimensions =
+    /// S29:WhatItMeasures / HowToImprove 是用户可见说明,按请求语言从 resx 解析(每次读取渲染);
+    /// Key / NameZh / NameEn 是数据契约(NameZh 字段按名即中文,前端按 key 本地化轴名),保持原值。
+    internal static IReadOnlyList<DimensionInfoDto> Dimensions =>
     [
-        new("pronunciation", "发音", "Pronunciation",
-            "术语读音、重音位置、清晰度。注意:历史数据显示发音通常**不是**瓶颈(92.8/100)。",
-            "只当低分集中在专业术语时才专项练:建术语发音表,C#=see-sharp、thread、algorithm、vision 逐个纠。",
-            0.08),
-        new("fluency", "流利度", "Fluency",
-            "停顿、填充词(um/uh)、语速、自我重复。压力下用重复换思考时间是典型问题。",
-            "用\"Let me think for a second\"的静默两秒替代填充词;宁可停顿,不要 um/uh。",
-            0.14),
-        new("sentenceIntegrity", "语句完整性", "Sentence Integrity",
-            "句子是否完整、平均句长、有没有残句。平均句长 7.5 词 = 信息被切成碎片。",
-            "练\"结论句 + 两个支撑句\"的三句话单元,把短句合并成带因果/让步关系的复合句。",
-            0.10),
-        new("structure", "结构", "Structure",
-            "有没有骨架:结论先行 + First/Second/Third + trade-off。缺骨架是最大增量项。",
-            "背万能骨架:\"The short answer is X. Three things I'd focus on. First... Second... Third... The main trade-off is...\"",
-            0.22),
-        new("technicalDepth", "技术深度", "Technical Depth",
-            "知识点是否正确、有没有讲到原理与权衡(而不是只给结论)。",
-            "技术栈模块按 SM-2 复习;每题必须能说出\"为什么这么做\"和\"代价是什么\"。",
-            0.28),
-        new("relevance", "相关性", "Relevance",
-            "有没有答到点子上。答非所问(把 system design 题当项目回忆答)是历史重灾区。",
-            "答题前先复述问题确认理解:\"So you're asking about X, right?\" 再开始。",
-            0.18)
+        Dimension("pronunciation", "发音", "Pronunciation", 0.08),
+        Dimension("fluency", "流利度", "Fluency", 0.14),
+        Dimension("sentenceIntegrity", "语句完整性", "Sentence Integrity", 0.10),
+        Dimension("structure", "结构", "Structure", 0.22),
+        Dimension("technicalDepth", "技术深度", "Technical Depth", 0.28),
+        Dimension("relevance", "相关性", "Relevance", 0.18)
     ];
+
+    private static DimensionInfoDto Dimension(string key, string nameZh, string nameEn, double weight) =>
+        new(key, nameZh, nameEn, Msg.Get($"assessment.dimension.{key}.what"),
+            Msg.Get($"assessment.dimension.{key}.how"), weight);
 }
 
 /// <summary>六维说明单独暴露(前端不需要拿统计也能渲染轴定义)。</summary>
@@ -304,7 +294,8 @@ public sealed class GetDimensionsQueryHandler
 
 /// <summary>开始一次练习。</summary>
 public sealed record CreateSessionCommand(Guid UserId, string Title, SessionMode Mode,
-    string? Topic, string? CompanyStyle, int TargetQuestionCount, string Language)
+    string? Topic, string? CompanyStyle, int TargetQuestionCount, string Language,
+    Guid? ApplicationId = null)
     : IRequest<Result<Guid>>;
 
 public sealed class CreateSessionCommandValidator : AbstractValidator<CreateSessionCommand>
@@ -320,10 +311,10 @@ public sealed class CreateSessionCommandValidator : AbstractValidator<CreateSess
         // 主题练习必须给主题,公司风格练习必须给公司 —— 否则 AI 无从出题
         RuleFor(x => x.Topic).NotEmpty()
             .When(x => x.Mode == SessionMode.TopicDrill)
-            .WithMessage("主题练习必须指定 Topic");
+            .WithMessage(_ => Msg.Get("assessment.session.topicRequired"));
         RuleFor(x => x.CompanyStyle).NotEmpty()
             .When(x => x.Mode == SessionMode.CompanyStyle)
-            .WithMessage("公司风格练习必须指定 CompanyStyle");
+            .WithMessage(_ => Msg.Get("assessment.session.companyStyleRequired"));
     }
 }
 
@@ -332,8 +323,13 @@ public sealed class CreateSessionCommandHandler(AssessmentDbContext db)
 {
     public async Task<Result<Guid>> Handle(CreateSessionCommand r, CancellationToken ct)
     {
+        // S24:公司风格与完整模拟的上下文来自某条 Tracker 投递,必须先选投递。
+        if (r.Mode is SessionMode.CompanyStyle or SessionMode.FullLoop && r.ApplicationId is null)
+            return Result.Failure<Guid>(Error.Validation("mock.applicationRequired",
+                "公司风格与完整模拟需要先选择一条投递"));
+
         var s = new MockSession(r.UserId, r.Title, r.Mode, r.Topic, r.CompanyStyle,
-            r.TargetQuestionCount, r.Language);
+            r.TargetQuestionCount, r.Language, r.ApplicationId);
         db.Sessions.Add(s);
         await db.SaveChangesAsync(ct);
         return Result.Success(s.Id);
@@ -348,7 +344,7 @@ public sealed class AddQuestionsCommandValidator : AbstractValidator<AddQuestion
 {
     public AddQuestionsCommandValidator()
     {
-        RuleFor(x => x.Questions).NotEmpty().WithMessage("至少要给一道题");
+        RuleFor(x => x.Questions).NotEmpty().WithMessage(_ => Msg.Get("assessment.questions.required"));
         RuleForEach(x => x.Questions).ChildRules(q =>
         {
             q.RuleFor(i => i.QuestionText).NotEmpty().MaximumLength(4000);
@@ -365,7 +361,7 @@ public sealed class AddQuestionsCommandHandler(AssessmentDbContext db)
     {
         var s = await db.Sessions.Include(x => x.Questions)
             .FirstOrDefaultAsync(x => x.Id == r.SessionId && x.UserId == r.UserId, ct);
-        if (s is null) return Result.Failure<IReadOnlyList<Guid>>(Error.NotFound("模拟练习"));
+        if (s is null) return Result.Failure<IReadOnlyList<Guid>>(Msg.NotFound("模拟练习", "assessment.notFound.session"));
 
         var ids = new List<Guid>();
         try
@@ -403,7 +399,7 @@ public sealed class AnswerQuestionCommandValidator : AbstractValidator<AnswerQue
         // 文本和音频至少有一个 —— 纯音频回答是完全合法的(练口述)
         RuleFor(x => x).Must(x => !string.IsNullOrWhiteSpace(x.AnswerText) ||
                                   !string.IsNullOrWhiteSpace(x.AudioPath))
-            .WithMessage("回答必须提供文本或音频至少一项");
+            .WithMessage(_ => Msg.Get("assessment.answer.textOrAudioRequired"));
     }
 }
 
@@ -414,7 +410,7 @@ public sealed class AnswerQuestionCommandHandler(AssessmentDbContext db)
     {
         var s = await db.Sessions.Include(x => x.Questions)
             .FirstOrDefaultAsync(x => x.Id == r.SessionId && x.UserId == r.UserId, ct);
-        if (s is null) return Result.Failure<Guid>(Error.NotFound("模拟练习"));
+        if (s is null) return Result.Failure<Guid>(Msg.NotFound("模拟练习", "assessment.notFound.session"));
 
         try
         {
@@ -449,11 +445,11 @@ public sealed class ScoreQuestionCommandValidator : AbstractValidator<ScoreQuest
         // Clamp 会让越界数据静默通过,而 AI 给出 120 分明显是错的,应该报错让人看见。
         // 口述三维可为 null(打字作答),有值时才校验区间(S23)。
         RuleFor(x => x.Pronunciation).Must(v => !v.HasValue || (v >= 0 && v <= 100))
-            .WithMessage("发音须在 0-100 之间");
+            .WithMessage(_ => Msg.Get("assessment.score.pronunciationRange"));
         RuleFor(x => x.Fluency).Must(v => !v.HasValue || (v >= 0 && v <= 100))
-            .WithMessage("流利度须在 0-100 之间");
+            .WithMessage(_ => Msg.Get("assessment.score.fluencyRange"));
         RuleFor(x => x.SentenceIntegrity).Must(v => !v.HasValue || (v >= 0 && v <= 100))
-            .WithMessage("语句完整性须在 0-100 之间");
+            .WithMessage(_ => Msg.Get("assessment.score.sentenceIntegrityRange"));
         RuleFor(x => x.Structure).InclusiveBetween(0, 100);
         RuleFor(x => x.TechnicalDepth).InclusiveBetween(0, 100);
         RuleFor(x => x.Relevance).InclusiveBetween(0, 100);
@@ -473,7 +469,7 @@ public sealed class ScoreQuestionCommandHandler(AssessmentDbContext db, IPublish
     {
         var s = await db.Sessions.Include(x => x.Questions).ThenInclude(x => x.Issues)
             .FirstOrDefaultAsync(x => x.Id == r.SessionId && x.UserId == r.UserId, ct);
-        if (s is null) return Result.Failure<Guid>(Error.NotFound("模拟练习"));
+        if (s is null) return Result.Failure<Guid>(Msg.NotFound("模拟练习", "assessment.notFound.session"));
 
         var scores = new DimensionScores(r.Pronunciation, r.Fluency, r.SentenceIntegrity,
             r.Structure, r.TechnicalDepth, r.Relevance);
@@ -517,7 +513,7 @@ public sealed class SkipQuestionCommandHandler(AssessmentDbContext db)
     {
         var s = await db.Sessions.Include(x => x.Questions)
             .FirstOrDefaultAsync(x => x.Id == r.SessionId && x.UserId == r.UserId, ct);
-        if (s is null) return Result.Failure<Guid>(Error.NotFound("模拟练习"));
+        if (s is null) return Result.Failure<Guid>(Msg.NotFound("模拟练习", "assessment.notFound.session"));
 
         try { s.SkipQuestion(r.QuestionId); }
         catch (InvalidOperationException ex) { return Result.Failure<Guid>(Error.Validation("Skip", ex.Message)); }
@@ -543,7 +539,7 @@ public sealed class CompleteSessionCommandHandler(AssessmentDbContext db)
     {
         var s = await db.Sessions.Include(x => x.Questions).ThenInclude(x => x.Issues)
             .FirstOrDefaultAsync(x => x.Id == r.SessionId && x.UserId == r.UserId, ct);
-        if (s is null) return Result.Failure<SessionSummaryResult>(Error.NotFound("模拟练习"));
+        if (s is null) return Result.Failure<SessionSummaryResult>(Msg.NotFound("模拟练习", "assessment.notFound.session"));
 
         s.Complete(r.OverallSummary, r.PriorityAction);
         await db.SaveChangesAsync(ct);
@@ -565,7 +561,7 @@ public sealed class AbandonSessionCommandHandler(AssessmentDbContext db)
     public async Task<Result> Handle(AbandonSessionCommand r, CancellationToken ct)
     {
         var s = await db.Sessions.FirstOrDefaultAsync(x => x.Id == r.SessionId && x.UserId == r.UserId, ct);
-        if (s is null) return Result.Failure<SessionSummaryResult>(Error.NotFound("模拟练习"));
+        if (s is null) return Result.Failure<SessionSummaryResult>(Msg.NotFound("模拟练习", "assessment.notFound.session"));
 
         s.Abandon();
         await db.SaveChangesAsync(ct);
@@ -581,7 +577,7 @@ public sealed class DeleteSessionCommandHandler(AssessmentDbContext db)
     public async Task<Result> Handle(DeleteSessionCommand r, CancellationToken ct)
     {
         var s = await db.Sessions.FirstOrDefaultAsync(x => x.Id == r.SessionId && x.UserId == r.UserId, ct);
-        if (s is null) return Result.Failure<SessionSummaryResult>(Error.NotFound("模拟练习"));
+        if (s is null) return Result.Failure<SessionSummaryResult>(Msg.NotFound("模拟练习", "assessment.notFound.session"));
 
         ConcurrencyPin.Pin(db, s, r.Version);
         s.MarkDeleted();
@@ -620,28 +616,14 @@ public sealed class SuggestSessionCommandHandler(AssessmentDbContext db)
         var top = issues.FirstOrDefault();
         // ★ ML-FIX-UI(W-UI-9):推荐文案此前硬编码中文,英文 UI 下推荐卡也出中文。
         //   维度码本身是存储值(各语言共用),只本地化模板与无历史默认主题。
-        var lang = r.Lang switch { "en" => "en", "fr" => "fr", _ => "zh" };
-        var defaultTopic = lang switch { "en" => "General", "fr" => "Général", _ => "综合" };
+        // S29:文案移入 resx;Lang(zh/en/fr,未知回落 zh)映射到消息目录语言。
+        var lang = r.Lang switch { "en" => "en", "fr" => "fr", _ => "zh-CN" };
+        var defaultTopic = Msg.Resolve("assessment.suggest.defaultTopic", lang);
         var topic = top?.Dimension ?? defaultTopic;
-        var title = lang switch
-        {
-            "en" => $"Weakness focus · {topic}",
-            "fr" => $"Renforcement des faiblesses · {topic}",
-            _ => $"薄弱点强化 · {topic}"
-        };
+        var title = Msg.Resolve("assessment.suggest.title", lang, topic);
         var rationale = top is null
-            ? lang switch
-            {
-                "en" => "No practice history yet — start with a general mock to build your baseline.",
-                "fr" => "Aucun historique de pratique pour l'instant — commencez par une simulation générale pour établir votre score de base.",
-                _ => "还没有历史练习记录,先从综合模拟起步建立基线分。"
-            }
-            : lang switch
-            {
-                "en" => $"\"{top.Dimension}\" lost the most points in past scores ({top.Count} issues) — focus here first.",
-                "fr" => $"« {top.Dimension} » a perdu le plus de points dans les scores passés ({top.Count} problèmes) — concentrez-vous d'abord ici.",
-                _ => $"历史评分里 \"{top.Dimension}\" 这一维扣分最多(共 {top.Count} 条问题),优先强攻。"
-            };
+            ? Msg.Resolve("assessment.suggest.rationaleNoHistory", lang)
+            : Msg.Resolve("assessment.suggest.rationaleTopDimension", lang, top.Dimension, top.Count);
 
         return Result.Success(new SuggestedSessionDto(
             title, SessionMode.WeaknessFocus, topic,

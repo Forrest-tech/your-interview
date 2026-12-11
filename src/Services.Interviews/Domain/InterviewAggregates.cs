@@ -1,5 +1,6 @@
 using YourInterview.BuildingBlocks.Domain;
 using YourInterview.Services.Interviews.Domain.JsonFields;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Domain;
 
@@ -316,10 +317,10 @@ public sealed class InterviewEntry : AuditableAggregateRoot
         Guid? roundId = null, AssetPhase? phase = null, string? metaJson = null)
     {
         if (Status == InterviewStatus.Analyzing || Status == InterviewStatus.Transcribing)
-            throw new InvalidOperationException($"当前状态 {Status} 不允许变更材料,请等待流程结束");
+            throw new InterviewsDomainException("当前状态 {Status} 不允许变更材料,请等待流程结束", "interviews.asset.busy", Status);
 
         if (roundId is not null && !_rounds.Any(r => r.Id == roundId.Value))
-            throw new InvalidOperationException("关联的轮次不存在");
+            throw new InterviewsDomainException("关联的轮次不存在", "interviews.round.linkedNotFound");
 
         var asset = new InterviewAsset(Id, kind, fileName, contentType, sizeBytes, storagePath,
             blobUrl, durationSeconds, sourceLanguage, sha256, roundId, phase);
@@ -331,7 +332,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
         if (kind is AssetKind.Transcript or AssetKind.Notes or AssetKind.Text)
         {
             if (string.IsNullOrWhiteSpace(transcriptText))
-                throw new InvalidOperationException("文本类材料必须提供内容");
+                throw new InterviewsDomainException("文本类材料必须提供内容", "interviews.asset.textRequired");
             asset.SetTranscript(transcriptText, transcriptSegmentsJson);
             if (Status == InterviewStatus.Draft) TransitionTo(InterviewStatus.AssetsUploaded);
             TransitionTo(InterviewStatus.Transcribed);
@@ -340,7 +341,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
         else if (kind is AssetKind.PrepDoc or AssetKind.Email or AssetKind.Feedback or AssetKind.Other)
         {
             if (string.IsNullOrWhiteSpace(transcriptText))
-                throw new InvalidOperationException("文本类材料必须提供内容");
+                throw new InterviewsDomainException("文本类材料必须提供内容", "interviews.asset.textRequired");
             asset.SetTranscript(transcriptText, transcriptSegmentsJson);
         }
         else if (!string.IsNullOrWhiteSpace(transcriptText))
@@ -359,7 +360,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
     public void RemoveAsset(Guid assetId)
     {
         var asset = _assets.FirstOrDefault(a => a.Id == assetId)
-            ?? throw new InvalidOperationException("材料不存在");
+            ?? throw new InterviewsDomainException("材料不存在", "interviews.asset.notFound");
         _assets.Remove(asset);
         Touch();
     }
@@ -378,7 +379,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
         if (Status is InterviewStatus.Transcribing or InterviewStatus.Analyzing
             or InterviewStatus.Analyzed) return;
         if (!_assets.Any())
-            throw new InvalidOperationException("还没有上传任何材料,无法开始转写");
+            throw new InterviewsDomainException("还没有上传任何材料,无法开始转写", "interviews.transcription.noAssets");
 
         InterviewAsset? audio;
         if (assetId is not null)
@@ -386,9 +387,9 @@ public sealed class InterviewEntry : AuditableAggregateRoot
             // 指定了材料就必须精确命中:不存在 / 不是录音 / 没有落盘路径都直接报错,
             // 绝不回落到"第一件录音" —— 多轮条目里那会把别的轮次的录音送去转写。
             audio = _assets.FirstOrDefault(a => a.Id == assetId.Value)
-                ?? throw new InvalidOperationException("材料不存在");
+                ?? throw new InterviewsDomainException("材料不存在", "interviews.asset.notFound");
             if (audio.Kind != AssetKind.Audio || string.IsNullOrWhiteSpace(audio.StoragePath))
-                throw new InvalidOperationException("指定材料不是可转写的录音文件");
+                throw new InterviewsDomainException("指定材料不是可转写的录音文件", "interviews.transcription.notAudio");
         }
         else
         {
@@ -409,7 +410,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
     public void CompleteTranscription(Guid assetId, string fullText, string? segmentsJson)
     {
         var asset = _assets.FirstOrDefault(a => a.Id == assetId)
-            ?? throw new InvalidOperationException("材料不存在");
+            ?? throw new InterviewsDomainException("材料不存在", "interviews.asset.notFound");
 
         asset.SetTranscript(fullText, segmentsJson);
         TranscribedAt = DateTimeOffset.UtcNow;
@@ -429,7 +430,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
     {
         if (Status == InterviewStatus.Analyzed) return; // 幂等
         if (_assets.All(a => string.IsNullOrWhiteSpace(a.TranscriptText)))
-            throw new InvalidOperationException("没有可分析的转写文本,请先完成转写");
+            throw new InterviewsDomainException("没有可分析的转写文本,请先完成转写", "interviews.analysis.noTranscript");
         TransitionTo(InterviewStatus.Analyzing);
         Touch();
     }
@@ -514,7 +515,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
         Guid? roundId = null, string? askedBy = null)
     {
         if (roundId is not null && !_rounds.Any(r => r.Id == roundId.Value))
-            throw new InvalidOperationException("关联的轮次不存在");
+            throw new InterviewsDomainException("关联的轮次不存在", "interviews.round.linkedNotFound");
         var seq = _questions.Count == 0 ? 1 : _questions.Max(q => q.Sequence) + 1;
         var q = new InterviewQuestion(Id, seq, questionText, category, difficulty, roundId, askedBy);
         q.FillAnswer(myAnswerText, null, false, null, null, null);
@@ -528,7 +529,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
         string? stuckReason, string? recommendedAnswer)
     {
         var q = _questions.FirstOrDefault(x => x.Id == questionId)
-            ?? throw new InvalidOperationException("问题不存在");
+            ?? throw new InterviewsDomainException("问题不存在", "interviews.question.notFound");
         q.UpdateFromAnalysis(questionText, myAnswerText, assessment, category, difficulty,
             gotStuck, stuckReason, recommendedAnswer, q.AskedAtSeconds);
         Touch();
@@ -537,7 +538,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
     public void RemoveQuestion(Guid questionId)
     {
         var q = _questions.FirstOrDefault(x => x.Id == questionId)
-            ?? throw new InvalidOperationException("问题不存在");
+            ?? throw new InterviewsDomainException("问题不存在", "interviews.question.notFound");
         _questions.Remove(q);
         Touch();
     }
@@ -546,7 +547,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
     public void SetQuestionMastery(Guid questionId, int mastery)
     {
         var q = _questions.FirstOrDefault(x => x.Id == questionId)
-            ?? throw new InvalidOperationException("问题不存在");
+            ?? throw new InterviewsDomainException("问题不存在", "interviews.question.notFound");
         q.SetMastery(mastery);
         Touch();
     }
@@ -557,9 +558,9 @@ public sealed class InterviewEntry : AuditableAggregateRoot
     public void ReassignAsset(Guid assetId, Guid? roundId)
     {
         var a = _assets.FirstOrDefault(x => x.Id == assetId)
-            ?? throw new InvalidOperationException("材料不存在");
+            ?? throw new InterviewsDomainException("材料不存在", "interviews.asset.notFound");
         if (roundId is not null && !_rounds.Any(r => r.Id == roundId.Value))
-            throw new InvalidOperationException("目标轮次不存在");
+            throw new InterviewsDomainException("目标轮次不存在", "interviews.round.targetNotFound");
         a.Reassign(roundId);
         Touch();
     }
@@ -568,7 +569,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
     public void UpdateAssetMeta(Guid assetId, string? metaJson)
     {
         var a = _assets.FirstOrDefault(x => x.Id == assetId)
-            ?? throw new InvalidOperationException("材料不存在");
+            ?? throw new InterviewsDomainException("材料不存在", "interviews.asset.notFound");
         a.SetMeta(metaJson);
         Touch();
     }
@@ -577,7 +578,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
     public void SetQuestionReview(Guid questionId, string? reviewJson)
     {
         var q = _questions.FirstOrDefault(x => x.Id == questionId)
-            ?? throw new InvalidOperationException("问题不存在");
+            ?? throw new InterviewsDomainException("问题不存在", "interviews.question.notFound");
         q.SetReview(reviewJson);
         Touch();
     }
@@ -586,7 +587,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
     public void SetRoundReview(Guid roundId, string? reviewJson)
     {
         var r = _rounds.FirstOrDefault(x => x.Id == roundId)
-            ?? throw new InvalidOperationException("轮次不存在");
+            ?? throw new InterviewsDomainException("轮次不存在", "interviews.round.notFound");
         r.SetReview(reviewJson);
         Touch();
     }
@@ -595,7 +596,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
     public void SetRoundPrepReport(Guid roundId, string? prepReportJson)
     {
         var r = _rounds.FirstOrDefault(x => x.Id == roundId)
-            ?? throw new InvalidOperationException("轮次不存在");
+            ?? throw new InterviewsDomainException("轮次不存在", "interviews.round.notFound");
         r.SetPrepReport(prepReportJson);
         Touch();
     }
@@ -607,7 +608,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
     public int RenameSpeakerInRound(Guid roundId, string from, string to)
     {
         if (string.IsNullOrWhiteSpace(from) || string.IsNullOrWhiteSpace(to))
-            throw new InvalidOperationException("改名参数不能为空");
+            throw new InterviewsDomainException("改名参数不能为空", "interviews.speaker.renameEmpty");
         var changed = 0;
         foreach (var a in _assets.Where(a => a.RoundId == roundId
                      && !string.IsNullOrWhiteSpace(a.TranscriptSegmentsJson)))
@@ -648,7 +649,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
         string? format, string? location, InterviewRoundOutcome outcome, string? notes, string? feedback)
     {
         var r = _rounds.FirstOrDefault(x => x.Id == roundId)
-            ?? throw new InvalidOperationException("轮次不存在");
+            ?? throw new InterviewsDomainException("轮次不存在", "interviews.round.notFound");
         var outcomeChanged = r.Outcome != outcome;
         var oldScheduledDate = r.ScheduledDate;
         r.Update(stage, scheduledDate, interviewers, format, location, outcome, notes, feedback);
@@ -675,7 +676,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
     public void RemoveRound(Guid roundId)
     {
         var r = _rounds.FirstOrDefault(x => x.Id == roundId)
-            ?? throw new InvalidOperationException("轮次不存在");
+            ?? throw new InterviewsDomainException("轮次不存在", "interviews.round.notFound");
         var hadDate = r.ScheduledDate is not null;
         var order = r.Order;
         var stage = r.Stage;
@@ -694,7 +695,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
     public void SetRoundEmails(Guid roundId, string? emailsJson)
     {
         var r = _rounds.FirstOrDefault(x => x.Id == roundId)
-            ?? throw new InvalidOperationException("轮次不存在");
+            ?? throw new InterviewsDomainException("轮次不存在", "interviews.round.notFound");
         r.UpdateEmails(emailsJson);
         Touch();
     }
@@ -705,7 +706,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
     public InterviewAction AddAction(string title, string? detail, DateTimeOffset? dueDate)
     {
         if (string.IsNullOrWhiteSpace(title))
-            throw new InvalidOperationException("待办标题不能为空");
+            throw new InterviewsDomainException("待办标题不能为空", "interviews.action.titleRequired");
         var a = new InterviewAction(Id, title.Trim(), detail, dueDate);
         _actions.Add(a);
         Touch();
@@ -719,7 +720,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
     public void UpdateAction(Guid actionId, string? title, bool? isDone, DateTimeOffset? dueDate)
     {
         var a = _actions.FirstOrDefault(x => x.Id == actionId)
-            ?? throw new InvalidOperationException("待办不存在");
+            ?? throw new InterviewsDomainException("待办不存在", "interviews.action.notFound");
         a.Update(title, dueDate);
         if (isDone.HasValue) a.SetDone(isDone.Value);
         Touch();
@@ -728,7 +729,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
     public void RemoveAction(Guid actionId)
     {
         var a = _actions.FirstOrDefault(x => x.Id == actionId)
-            ?? throw new InvalidOperationException("待办不存在");
+            ?? throw new InterviewsDomainException("待办不存在", "interviews.action.notFound");
         _actions.Remove(a);
         Touch();
     }
@@ -761,7 +762,7 @@ public sealed class InterviewEntry : AuditableAggregateRoot
     {
         if (target == Status) return;
         if (!CanTransitionTo(target))
-            throw new InvalidOperationException($"不允许从 {Status} 直接流转到 {target}");
+            throw new InterviewsDomainException("不允许从 {Status} 直接流转到 {target}", "interviews.entry.badTransition", Status, target);
         Status = target;
     }
 }
@@ -1003,7 +1004,7 @@ public sealed class InterviewQuestion : Entity
     internal void SetMastery(int mastery)
     {
         if (mastery is < 0 or > 3)
-            throw new InvalidOperationException("掌握度只能是 0-3(0=待练,1=练习中,2=已掌握,3=还卡壳)");
+            throw new InterviewsDomainException("掌握度只能是 0-3(0=待练,1=练习中,2=已掌握,3=还卡壳)", "interviews.question.masteryRange");
         Mastery = mastery;
     }
 }

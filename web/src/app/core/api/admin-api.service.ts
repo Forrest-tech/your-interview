@@ -61,6 +61,18 @@ export class AdminApiService {
     return this.api.post<{ id: string }>(`${AdminApiService.BASE}/roles`, form);
   }
 
+  /** S09:管理员以只读身份查看用户内容(理由 10–500 字;返回 30 分钟授权令牌)。 */
+  issueContentAccess(id: string, reason: string): Observable<{
+    grantId: string; targetUserId: string; token: string; expiresAt: string
+  }> {
+    return this.api.post(`${AdminApiService.BASE}/users/${id}/content-access`, { reason });
+  }
+
+  /** S09:撤销内容查看授权(立即生效)。 */
+  revokeContentAccess(grantId: string): Observable<void> {
+    return this.api.delete<void>(`${AdminApiService.BASE}/content-access/${grantId}`);
+  }
+
   updateRole(id: string, form: Record<string, unknown>): Observable<void> {
     return this.api.put<void>(`${AdminApiService.BASE}/roles/${id}`, form);
   }

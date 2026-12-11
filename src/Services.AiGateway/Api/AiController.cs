@@ -7,6 +7,8 @@ using YourInterview.Services.AiGateway.Application;
 using YourInterview.Services.AiGateway.Infrastructure.Speech;
 using YourInterview.SharedContracts.Security;
 
+using Msg = YourInterview.Services.AiGateway.Localization.AiGatewayMessages;
+
 namespace YourInterview.Services.AiGateway.Api;
 
 /// <summary>
@@ -136,8 +138,8 @@ public sealed class AiController(ISender sender, ICurrentUser currentUser) : Con
         if (code is SpeechCredentialRules.RejectedCode or SpeechCredentialRules.ProbeUnexpectedCode)
         {
             return Microsoft.AspNetCore.Http.Results.Problem(
-                title: "密钥或区域无效",
-                detail: r.Error?.Description ?? "凭据验证失败,未保存。",
+                title: Msg.Get("aiGateway.speech.invalidCredentialTitle"),
+                detail: r.Error?.Description ?? Msg.Get("aiGateway.speech.verifyFailedNotSaved"),
                 statusCode: StatusCodes.Status502BadGateway,
                 extensions: new Dictionary<string, object?> { ["code"] = code });
         }

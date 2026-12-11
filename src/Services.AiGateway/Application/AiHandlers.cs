@@ -12,6 +12,8 @@ using YourInterview.Services.AiGateway.Infrastructure.Persistence;
 using YourInterview.Services.AiGateway.Infrastructure.Storage;
 using YourInterview.SharedContracts.Ai;
 
+using Msg = YourInterview.Services.AiGateway.Localization.AiGatewayMessages;
+
 namespace YourInterview.Services.AiGateway.Application;
 
 // ============================================================================
@@ -106,19 +108,19 @@ public sealed class SaveAiSettingCommandValidator : AbstractValidator<SaveAiSett
         // 此前只有 NotEmpty,超限穿透到 DB 抛错回 500;补 MaximumLength 后走
         // 统一管道回 400 + errors{}。ApiKey 在 EF 是 text(有意不限长),不设。
         // 文案按票107 定版:必填归 NotEmpty、长度归「…长度不能超过 {MaxLength} 个字符」。
-        RuleFor(x => x.Model).NotEmpty().WithMessage("模型名不能为空。")
-            .MaximumLength(200).WithMessage("模型名长度不能超过 {MaxLength} 个字符");
-        RuleFor(x => x.Protocol).NotEmpty().WithMessage("协议类型不能为空。")
-            .MaximumLength(50).WithMessage("协议类型长度不能超过 {MaxLength} 个字符");
-        RuleFor(x => x.ApiKey).NotEmpty().WithMessage("API Key 不能为空。");
+        RuleFor(x => x.Model).NotEmpty().WithMessage(_ => Msg.Get("aiGateway.settings.modelRequired"))
+            .MaximumLength(200).WithMessage(_ => Msg.Get("aiGateway.settings.modelTooLong"));
+        RuleFor(x => x.Protocol).NotEmpty().WithMessage(_ => Msg.Get("aiGateway.settings.protocolRequired"))
+            .MaximumLength(50).WithMessage(_ => Msg.Get("aiGateway.settings.protocolTooLong"));
+        RuleFor(x => x.ApiKey).NotEmpty().WithMessage(_ => Msg.Get("aiGateway.settings.apiKeyRequired"));
         RuleFor(x => x.BaseUrl)
-            .MaximumLength(1024).WithMessage("端点地址长度不能超过 {MaxLength} 个字符");
+            .MaximumLength(1024).WithMessage(_ => Msg.Get("aiGateway.settings.baseUrlTooLong"));
         RuleFor(x => x.Endpoint)
-            .MaximumLength(1024).WithMessage("Azure 资源端点长度不能超过 {MaxLength} 个字符");
+            .MaximumLength(1024).WithMessage(_ => Msg.Get("aiGateway.settings.endpointTooLong"));
         RuleFor(x => x.ApiVersion)
-            .MaximumLength(50).WithMessage("API 版本长度不能超过 {MaxLength} 个字符");
+            .MaximumLength(50).WithMessage(_ => Msg.Get("aiGateway.settings.apiVersionTooLong"));
         RuleFor(x => x.DisplayName)
-            .MaximumLength(200).WithMessage("显示名称长度不能超过 {MaxLength} 个字符");
+            .MaximumLength(200).WithMessage(_ => Msg.Get("aiGateway.settings.displayNameTooLong"));
     }
 }
 
@@ -133,7 +135,7 @@ public sealed class SaveAiSettingCommandHandler(
     {
         if (request.Protocol == LlmProviders.AzureOpenAi && string.IsNullOrWhiteSpace(request.Endpoint))
             return Result.Failure<AiSettingStatusDto>(
-                Error.Validation("Ai.EndpointEmpty", "Azure OpenAI 需要填写资源端点(Endpoint)。"));
+                Msg.Validation("Ai.EndpointEmpty", "aiGateway.llm.endpointRequired"));
 
         var conn = new LlmConnection(request.Protocol, request.ApiKey, request.BaseUrl, request.Model,
             request.Endpoint, request.ApiVersion);
@@ -154,7 +156,7 @@ public sealed class SaveAiSettingCommandHandler(
         catch (Exception ex)
         {
             return Result.Failure<AiSettingStatusDto>(
-                new Error("Ai.ProbeUnexpected", $"保存前验证失败:{ex.Message}", ErrorType.Failure));
+                Msg.Failure("Ai.ProbeUnexpected", ErrorType.Failure, "aiGateway.llm.probeFailedBeforeSave", ex.Message));
         }
 
         // S03:落库只存 v1: 密文;明文不进数据库、不进日志。
@@ -208,7 +210,7 @@ public sealed class TestAiCredentialCommandHandler(ILlmClientFactory clientFacto
     {
         if (request.Protocol == LlmProviders.AzureOpenAi && string.IsNullOrWhiteSpace(request.Endpoint))
             return Result.Failure<AiProbeResultDto>(
-                Error.Validation("Ai.EndpointEmpty", "Azure OpenAI 需要填写资源端点(Endpoint)。"));
+                Msg.Validation("Ai.EndpointEmpty", "aiGateway.llm.endpointRequired"));
 
         var conn = new LlmConnection(request.Protocol, request.ApiKey, request.BaseUrl, request.Model,
             request.Endpoint, request.ApiVersion);
@@ -222,7 +224,7 @@ public sealed class TestAiCredentialCommandHandler(ILlmClientFactory clientFacto
 
             var sample = resp.Text.Trim();
             if (sample.Length > 120) sample = sample[..120] + "…";
-            return Result.Success(new AiProbeResultDto(true, $"连接正常,模型可用({resp.Model})。", sample));
+            return Result.Success(new AiProbeResultDto(true, Msg.Get("aiGateway.llm.probeOk", resp.Model), sample));
         }
         catch (LlmCallException ex)
         {
@@ -232,7 +234,7 @@ public sealed class TestAiCredentialCommandHandler(ILlmClientFactory clientFacto
         catch (Exception ex)
         {
             return Result.Failure<AiProbeResultDto>(
-                new Error("Ai.ProbeUnexpected", $"连通性验证失败:{ex.Message}", ErrorType.Failure));
+                Msg.Failure("Ai.ProbeUnexpected", ErrorType.Failure, "aiGateway.llm.probeFailed", ex.Message));
         }
     }
 }
@@ -261,8 +263,8 @@ public sealed class CompleteCommandValidator : AbstractValidator<CompleteCommand
 {
     public CompleteCommandValidator()
     {
-        RuleFor(x => x.Prompt).NotEmpty().WithMessage("prompt 不能为空。");
-        RuleFor(x => x.Purpose).NotEmpty().WithMessage("用途标签不能为空。");
+        RuleFor(x => x.Prompt).NotEmpty().WithMessage(_ => Msg.Get("aiGateway.complete.promptRequired"));
+        RuleFor(x => x.Purpose).NotEmpty().WithMessage(_ => Msg.Get("aiGateway.complete.purposeRequired"));
     }
 }
 
@@ -279,8 +281,7 @@ public sealed class CompleteCommandHandler(
         {
             // 未配置 key —— 明确报错,绝不静默返回空文本让上层以为成功。
             return Result.Failure<AiCompletionResultDto>(
-                new Error("Ai.NotConfigured",
-                    "尚未配置 LLM 凭据。请先在设置里填写 API Key。", ErrorType.Failure));
+                Msg.Failure("Ai.NotConfigured", ErrorType.Failure, "aiGateway.llm.notConfigured"));
         }
 
         var conn = await holder.Provider.ResolveAsync(request.UserId, ct);
@@ -403,7 +404,7 @@ public sealed class SavePrepSourceSettingsCommandValidator : AbstractValidator<S
         // 不加 NotEmpty:SearchProvider 为 null/空 = 未配置,是既有可选语义。
         // SearchApiKey 在 EF 是 text(有意不限长),不设。
         RuleFor(x => x.SearchProvider)
-            .MaximumLength(50).WithMessage("搜索服务商长度不能超过 {MaxLength} 个字符");
+            .MaximumLength(50).WithMessage(_ => Msg.Get("aiGateway.prep.providerTooLong"));
     }
 }
 
@@ -416,7 +417,7 @@ public sealed class SavePrepSourceSettingsCommandHandler(AiGatewayDbContext db, 
             ? null : request.SearchProvider.Trim().ToLowerInvariant();
         if (provider is not null && provider is not "tavily" and not "serper")
             return Result.Failure<PrepSourceSettingsDto>(
-                Error.Validation("PrepSources.Provider", "搜索服务商只支持 tavily / serper。"));
+                Msg.Validation("PrepSources.Provider", "aiGateway.prep.providerUnsupported"));
 
         // 掩码串(含 •)是回显值,不是凭据 —— 当作"不改"处理,防把掩码写进库覆盖真 key。
         var key = string.IsNullOrWhiteSpace(request.SearchApiKey) || request.SearchApiKey.Contains('•')
@@ -454,7 +455,7 @@ public sealed class SearchPrepSourcesCommandHandler(
         var source = request.Source.Trim().ToLowerInvariant();
         if (source is not "web" and not "glassdoor")
             return Result.Failure<PrepSourceSearchDto>(
-                Error.Validation("PrepSources.Source", "source 只支持 web / glassdoor。"));
+                Msg.Validation("PrepSources.Source", "aiGateway.prep.sourceUnsupported"));
 
         var row = await db.PrepSourceSettings.AsNoTracking()
             .FirstOrDefaultAsync(x => x.UserId == request.UserId, ct);
@@ -486,7 +487,7 @@ public sealed class SearchPrepSourcesCommandHandler(
             // 失败如实标注,绝不用编造内容顶替(调用方据此在 Sources 行标 failed)。
             logger.LogWarning(ex, "备考数据源检索失败 source={Source} provider={Provider}", source, provider);
             return Result.Success(new PrepSourceSearchDto(source, "failed", provider, [],
-                "搜索服务暂时不可用或密钥无效。"));
+                Msg.Get("aiGateway.prep.searchFailed")));
         }
     }
 

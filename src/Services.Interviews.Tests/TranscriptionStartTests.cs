@@ -56,7 +56,7 @@ public sealed class TranscriptionStartTests
 
         var act = () => e.StartTranscription(Guid.NewGuid());
 
-        act.Should().Throw<InvalidOperationException>().WithMessage("*材料不存在*");
+        act.Should().Throw<InvalidOperationException>().WithMessage("*Material not found*");
         e.Status.Should().Be(InterviewStatus.AssetsUploaded);
         e.DomainEvents.OfType<InterviewTranscriptionStartedDomainEvent>().Should().BeEmpty();
     }
@@ -71,7 +71,7 @@ public sealed class TranscriptionStartTests
         // 但指定对象是文本材料本身 —— 不是录音,必须拒绝而不是悄悄转第一件录音。
         var act = () => e.StartTranscription(text.Id);
 
-        act.Should().Throw<InvalidOperationException>().WithMessage("*不是可转写的录音*");
+        act.Should().Throw<InvalidOperationException>().WithMessage("*not a recording that can be transcribed*");
         e.DomainEvents.OfType<InterviewTranscriptionStartedDomainEvent>().Should().BeEmpty();
     }
 
@@ -85,6 +85,6 @@ public sealed class TranscriptionStartTests
 
         var act = () => e.StartTranscription(audio.Id);
 
-        act.Should().Throw<InvalidOperationException>().WithMessage("*不是可转写的录音*");
+        act.Should().Throw<InvalidOperationException>().WithMessage("*not a recording that can be transcribed*");
     }
 }

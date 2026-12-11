@@ -4,6 +4,8 @@ using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Analytics.Domain;
 using YourInterview.Services.Analytics.Infrastructure.Persistence;
 
+using Msg = YourInterview.Services.Analytics.Localization.AnalyticsMessages;
+
 namespace YourInterview.Services.Analytics.Application;
 
 // =====================================================================================
@@ -71,8 +73,8 @@ public sealed record RebuildResultDto(
 /// <summary>对账/重建共用的纯逻辑:真源聚合、投影聚合、逐项 diff(可独立单测)。</summary>
 public static class MasteryReconciliation
 {
-    public const string PipelineNote =
-        "PipelineSnapshot 为状态流转事件逐日增量(累计到达)口径,与 Jobs 当前状态计数天然不同口径,不在本对账可比范围(见 replica/analytics-spec.md)。";
+    /// <summary>S29:对账报告里的用户可见说明,按请求语言渲染(每次读取)。</summary>
+    public static string PipelineNote => Msg.Get("analytics.reconcile.pipelineNote");
 
     /// <summary>真源条目全集 → 按主题分布(桶口径走 MasteryLevelMapping,与消费者同一映射)。</summary>
     public static IReadOnlyList<TopicMasteryCounts> AggregateTruth(
@@ -187,14 +189,14 @@ public sealed class ReconcileProjectionQueryHandler(
     {
         var items = await truthSource.GetItemsAsync(ct);
         if (items is null)
-            return Result.Failure<ReconcileReportDto>(Error.Unexpected(
-                "Knowledge 真源不可达或返回不完整,对账中止(投影未做任何改动)"));
+            return Result.Failure<ReconcileReportDto>(Msg.Failure(
+                "Server.Unexpected", ErrorType.Unexpected, "analytics.reconcile.knowledgeUnavailable"));
 
         // S22:漏斗"曾到达"的真源是 Jobs 投递历史;拿不到则整体中止,不做半截对账
         var history = await historySource.GetStatusHistoryAsync(r.UserId, ct);
         if (history is null)
-            return Result.Failure<ReconcileReportDto>(Error.Unexpected(
-                "Jobs 投递历史不可达,对账中止(投影未做任何改动)"));
+            return Result.Failure<ReconcileReportDto>(Msg.Failure(
+                "Server.Unexpected", ErrorType.Unexpected, "analytics.reconcile.jobsUnavailable"));
 
         var truthStages = StageReachedDerivation.Derive(r.UserId,
             history.Select(h => (h.ApplicationId, h.Status, h.ChangedAt)));
@@ -252,14 +254,14 @@ public sealed class RebuildProjectionCommandHandler(
     {
         var items = await truthSource.GetItemsAsync(ct);
         if (items is null)
-            return Result.Failure<RebuildResultDto>(Error.Unexpected(
-                "Knowledge 真源不可达或返回不完整,重建中止(投影未做任何改动)"));
+            return Result.Failure<RebuildResultDto>(Msg.Failure(
+                "Server.Unexpected", ErrorType.Unexpected, "analytics.rebuild.knowledgeUnavailable"));
 
         // S22:拿不到 Jobs 历史则整体中止(不写库),绝不用半截历史覆写漏斗读模型
         var history = await historySource.GetStatusHistoryAsync(r.UserId, ct);
         if (history is null)
-            return Result.Failure<RebuildResultDto>(Error.Unexpected(
-                "Jobs 投递历史不可达,重建中止(投影未做任何改动)"));
+            return Result.Failure<RebuildResultDto>(Msg.Failure(
+                "Server.Unexpected", ErrorType.Unexpected, "analytics.rebuild.jobsUnavailable"));
         var truthStages = StageReachedDerivation.Derive(r.UserId,
             history.Select(h => (h.ApplicationId, h.Status, h.ChangedAt)));
 

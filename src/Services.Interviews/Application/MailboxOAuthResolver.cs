@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Interviews.Domain;
 using YourInterview.Services.Interviews.Infrastructure.Persistence;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Application;
 
@@ -34,7 +35,7 @@ public sealed class MailboxOAuthResolver(
     {
         if (provider == MailboxProvider.Imap)
             return Result.Failure<ResolvedMailboxOAuth>(
-                Error.Validation("Mailbox.Provider", "IMAP 兜底尚未落地。"));
+                InterviewsErrors.Validation("Mailbox.Provider", "interviews.mailbox.imapNotAvailable"));
 
         var row = await db.MailboxOAuthCredentials
             .FirstOrDefaultAsync(c => c.Provider == provider, ct);
@@ -44,9 +45,9 @@ public sealed class MailboxOAuthResolver(
             try { secret = protection.UnprotectClientSecret(row.EncryptedClientSecret); }
             catch
             {
-                return Result.Failure<ResolvedMailboxOAuth>(Error.Validation(
+                return Result.Failure<ResolvedMailboxOAuth>(InterviewsErrors.Validation(
                     "Mailbox.OAuthSecretUnreadable",
-                    "已保存的 OAuth 凭据无法解密，请清除后重新保存。"));
+                    "interviews.mailbox.secretUnreadable"));
             }
             return Result.Success(new ResolvedMailboxOAuth(
                 row.ClientId, secret, row.RedirectUri, MailboxOAuthSource.Saved));

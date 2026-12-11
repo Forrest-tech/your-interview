@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -196,7 +197,7 @@ public sealed class BulkImportApplicationsCommandHandler(JobsDbContext db)
             index++;
             if (string.IsNullOrWhiteSpace(row.Company) || string.IsNullOrWhiteSpace(row.Role))
             {
-                errors.Add($"第 {index} 行:公司或岗位为空,已跳过");
+                errors.Add(JobsMessages.Get("jobs.import.rowMissingFields", index));
                 skipped++;
                 continue;
             }

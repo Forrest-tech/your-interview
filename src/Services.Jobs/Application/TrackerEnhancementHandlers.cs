@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -69,12 +70,12 @@ public sealed class CreateAnswerTemplateCommandValidator : AbstractValidator<Cre
     public CreateAnswerTemplateCommandValidator()
     {
         // 票107:必填/长度文案分挂两条规则(WithMessage 只挂紧邻的前一条规则)。
-        RuleFor(x => x.Category).NotEmpty().WithMessage("分类必填")
-            .MaximumLength(100).WithMessage("分类长度不能超过 {MaxLength} 个字符");
-        RuleFor(x => x.Question).NotEmpty().WithMessage("问题必填")
-            .MaximumLength(500).WithMessage("问题长度不能超过 {MaxLength} 个字符");
-        RuleFor(x => x.Answer).NotEmpty().WithMessage("答案必填")
-            .MaximumLength(20000).WithMessage("答案长度不能超过 {MaxLength} 个字符");
+        RuleFor(x => x.Category).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.validation.categoryRequired"))
+            .MaximumLength(100).WithMessage(_ => JobsMessages.Get("jobs.validation.categoryTooLong"));
+        RuleFor(x => x.Question).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.validation.questionRequired"))
+            .MaximumLength(500).WithMessage(_ => JobsMessages.Get("jobs.validation.questionTooLong"));
+        RuleFor(x => x.Answer).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.validation.answerRequired"))
+            .MaximumLength(20000).WithMessage(_ => JobsMessages.Get("jobs.validation.answerTooLong"));
     }
 }
 
@@ -84,9 +85,9 @@ public sealed class CreateCommunicationCommandValidator : AbstractValidator<Crea
     {
         RuleFor(x => x.Type).NotEmpty()
             .Must(t => new[] { "Email", "Call", "Interview", "Message", "Note" }.Contains(t))
-            .WithMessage("沟通类型必须是 Email / Call / Interview / Message / Note");
-        RuleFor(x => x.Content).NotEmpty().WithMessage("内容必填")
-            .MaximumLength(20000).WithMessage("内容长度不能超过 {MaxLength} 个字符");
+            .WithMessage(_ => JobsMessages.Get("jobs.validation.communicationTypeInvalid"));
+        RuleFor(x => x.Content).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.validation.contentRequired"))
+            .MaximumLength(20000).WithMessage(_ => JobsMessages.Get("jobs.validation.contentTooLong"));
         RuleFor(x => x.Subject).MaximumLength(300);
         RuleFor(x => x.ContactName).MaximumLength(300);
         RuleFor(x => x.ContactEmail).MaximumLength(300);
@@ -135,7 +136,7 @@ public sealed class UpdateAnswerTemplateCommandHandler(JobsDbContext db)
     public async Task<Result> Handle(UpdateAnswerTemplateCommand request, CancellationToken ct)
     {
         var t = await db.AnswerTemplates.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (t is null) return Result.Failure(Error.NotFound("问答模板"));
+        if (t is null) return Result.Failure(JobsMessages.NotFound("问答模板", "jobs.notFound.answerTemplate"));
         ConcurrencyPin.Pin(db, t, request.Version);
 
         t.Update(request.Category.Trim(), request.Question.Trim(), request.Answer, t.SortOrder);
@@ -150,7 +151,7 @@ public sealed class DeleteAnswerTemplateCommandHandler(JobsDbContext db)
     public async Task<Result> Handle(DeleteAnswerTemplateCommand request, CancellationToken ct)
     {
         var t = await db.AnswerTemplates.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (t is null) return Result.Failure(Error.NotFound("问答模板"));
+        if (t is null) return Result.Failure(JobsMessages.NotFound("问答模板", "jobs.notFound.answerTemplate"));
 
         t.MarkDeleted();
         await db.SaveChangesAsync(ct);
@@ -166,7 +167,7 @@ public sealed class ListCommunicationsQueryHandler(JobsDbContext db)
     public async Task<Result<IReadOnlyList<CommunicationDto>>> Handle(ListCommunicationsQuery request, CancellationToken ct)
     {
         if (!await db.Applications.AsNoTracking().AnyAsync(x => x.Id == request.ApplicationId && x.UserId == request.UserId, ct))
-            return Result.Failure<IReadOnlyList<CommunicationDto>>(Error.NotFound("投递记录"));
+            return Result.Failure<IReadOnlyList<CommunicationDto>>(JobsMessages.ApplicationNotFound());
 
         var items = await db.Communications.AsNoTracking()
             .Where(c => c.ApplicationId == request.ApplicationId && c.UserId == request.UserId)
@@ -188,7 +189,7 @@ public sealed class CreateCommunicationCommandHandler(JobsDbContext db)
         var app = await db.Applications.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == request.ApplicationId && x.UserId == request.UserId, ct);
         if (app is null)
-            return Result.Failure<Guid>(Error.NotFound("投递记录"));
+            return Result.Failure<Guid>(JobsMessages.ApplicationNotFound());
 
         // 归属从所属投递盖章(不从请求另传)—— 沟通的主人恒等于投递的主人
         var c = new ApplicationCommunication(request.ApplicationId, request.Type, request.Subject,
@@ -209,7 +210,7 @@ public sealed class SetCommunicationMetaCommandHandler(JobsDbContext db)
     {
         var c = await db.Communications.FirstOrDefaultAsync(
             x => x.Id == request.Id && x.ApplicationId == request.ApplicationId && x.UserId == request.UserId, ct);
-        if (c is null) return Result.Failure(Error.NotFound("沟通记录"));
+        if (c is null) return Result.Failure(JobsMessages.NotFound("沟通记录", "jobs.notFound.communication"));
 
         if (request.MetaJson is not null) c.SetMeta(request.MetaJson);
         if (request.HandlingStatus is not null) c.SetHandlingStatus(request.HandlingStatus);
@@ -225,7 +226,7 @@ public sealed class UpdateCommunicationCommandHandler(JobsDbContext db)
     {
         var c = await db.Communications.FirstOrDefaultAsync(
             x => x.Id == request.Id && x.ApplicationId == request.ApplicationId && x.UserId == request.UserId, ct);
-        if (c is null) return Result.Failure(Error.NotFound("沟通记录"));
+        if (c is null) return Result.Failure(JobsMessages.NotFound("沟通记录", "jobs.notFound.communication"));
         ConcurrencyPin.Pin(db, c, request.Version);
 
         c.Update(request.Type, request.Subject, request.Content, request.ContactName,
@@ -242,7 +243,7 @@ public sealed class DeleteCommunicationCommandHandler(JobsDbContext db)
     {
         var c = await db.Communications.FirstOrDefaultAsync(
             x => x.Id == request.Id && x.ApplicationId == request.ApplicationId && x.UserId == request.UserId, ct);
-        if (c is null) return Result.Failure(Error.NotFound("沟通记录"));
+        if (c is null) return Result.Failure(JobsMessages.NotFound("沟通记录", "jobs.notFound.communication"));
 
         c.MarkDeleted();
         await db.SaveChangesAsync(ct);

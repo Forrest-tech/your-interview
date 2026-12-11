@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -54,10 +55,10 @@ public sealed class PutTrackerPreferencesCommandValidator : AbstractValidator<Pu
     {
         RuleFor(x => x.StaleDays)
             .InclusiveBetween(TrackerPreference.MinStaleDays, TrackerPreference.MaxStaleDays)
-            .WithMessage($"停滞阈值须在 {TrackerPreference.MinStaleDays}–{TrackerPreference.MaxStaleDays} 天之间");
+            .WithMessage(_ => JobsMessages.Get("jobs.validation.staleDaysRange"));
         RuleFor(x => x.WeeklyGoal)
             .InclusiveBetween(TrackerPreference.MinWeeklyGoal, TrackerPreference.MaxWeeklyGoal)
-            .WithMessage($"每周目标须在 {TrackerPreference.MinWeeklyGoal}–{TrackerPreference.MaxWeeklyGoal} 之间");
+            .WithMessage(_ => JobsMessages.Get("jobs.validation.weeklyGoalRange"));
     }
 }
 
@@ -68,9 +69,9 @@ public sealed class ImportTrackerPreferencesCommandValidator : AbstractValidator
         RuleFor(x => x.WeeklyGoal!.Value)
             .InclusiveBetween(TrackerPreference.MinWeeklyGoal, TrackerPreference.MaxWeeklyGoal)
             .When(x => x.WeeklyGoal.HasValue)
-            .WithMessage($"每周目标须在 {TrackerPreference.MinWeeklyGoal}–{TrackerPreference.MaxWeeklyGoal} 之间");
+            .WithMessage(_ => JobsMessages.Get("jobs.validation.weeklyGoalRange"));
         RuleFor(x => x.GhostingDismissed).NotNull().Must(ids => ids is null || ids.Count <= 5000)
-            .WithMessage("一次导入的「不再提示」数量过多");
+            .WithMessage(_ => JobsMessages.Get("jobs.validation.tooManyDismissed"));
     }
 }
 
@@ -96,7 +97,7 @@ public sealed class GetTrackerPreferencesQueryHandler(JobsDbContext db)
         }
         dto = await TrackerPreferenceReads.ReadAsync(db, request.UserId, ct);
         return dto is null
-            ? Result.Failure<TrackerPreferencesDto>(Error.NotFound("Tracker 偏好"))
+            ? Result.Failure<TrackerPreferencesDto>(JobsMessages.NotFound("Tracker 偏好", "jobs.notFound.trackerPreferences"))
             : Result.Success(dto);
     }
 }
@@ -121,7 +122,7 @@ public sealed class PutTrackerPreferencesCommandHandler(JobsDbContext db)
 
         var dto = await TrackerPreferenceReads.ReadAsync(db, request.UserId, ct);
         return dto is null
-            ? Result.Failure<TrackerPreferencesDto>(Error.NotFound("Tracker 偏好"))
+            ? Result.Failure<TrackerPreferencesDto>(JobsMessages.NotFound("Tracker 偏好", "jobs.notFound.trackerPreferences"))
             : Result.Success(dto);
     }
 }
@@ -197,7 +198,7 @@ public sealed class AddGhostingDismissalCommandHandler(JobsDbContext db)
     {
         var owned = await db.Applications.AsNoTracking()
             .AnyAsync(a => a.Id == request.ApplicationId && a.UserId == request.UserId, ct);
-        if (!owned) return Result.Failure(Error.NotFound("投递记录"));
+        if (!owned) return Result.Failure(JobsMessages.ApplicationNotFound());
 
         var exists = await db.GhostingDismissals.AsNoTracking()
             .AnyAsync(g => g.UserId == request.UserId && g.ApplicationId == request.ApplicationId, ct);

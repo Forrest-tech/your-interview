@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Interviews.Domain;
 using YourInterview.Services.Interviews.Infrastructure.Persistence;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Application;
 
@@ -69,11 +70,11 @@ public sealed class SaveMailboxOAuthSettingsCommandHandler(
         if (!Enum.TryParse<MailboxProvider>(request.Provider, ignoreCase: true, out var provider)
             || provider == MailboxProvider.Imap)
             return Result.Failure<MailboxOAuthSettingsDto>(
-                Error.Validation("Mailbox.Provider", "邮箱类型无效"));
+                InterviewsErrors.Validation("Mailbox.Provider", "interviews.mailbox.invalidProvider"));
         if (string.IsNullOrWhiteSpace(request.ClientId)
             || string.IsNullOrWhiteSpace(request.RedirectUri))
-            return Result.Failure<MailboxOAuthSettingsDto>(Error.Validation(
-                "Mailbox.OAuthSettings", "Client ID 与 Redirect URI 均不能为空。"));
+            return Result.Failure<MailboxOAuthSettingsDto>(InterviewsErrors.Validation(
+                "Mailbox.OAuthSettings", "interviews.mailbox.oauthFieldsRequired"));
 
         var row = await db.MailboxOAuthCredentials
             .FirstOrDefaultAsync(c => c.Provider == provider, ct);
@@ -89,8 +90,8 @@ public sealed class SaveMailboxOAuthSettingsCommandHandler(
         }
         else
         {
-            return Result.Failure<MailboxOAuthSettingsDto>(Error.Validation(
-                "Mailbox.OAuthSettings", "首次保存必须填写 Client Secret。"));
+            return Result.Failure<MailboxOAuthSettingsDto>(InterviewsErrors.Validation(
+                "Mailbox.OAuthSettings", "interviews.mailbox.clientSecretRequired"));
         }
 
         if (row is null)
@@ -118,7 +119,7 @@ public sealed class ClearMailboxOAuthSettingsCommandHandler(InterviewsDbContext 
     {
         if (!Enum.TryParse<MailboxProvider>(request.Provider, ignoreCase: true, out var provider)
             || provider == MailboxProvider.Imap)
-            return Result.Failure(Error.Validation("Mailbox.Provider", "邮箱类型无效"));
+            return Result.Failure(InterviewsErrors.Validation("Mailbox.Provider", "interviews.mailbox.invalidProvider"));
         var row = await db.MailboxOAuthCredentials
             .FirstOrDefaultAsync(c => c.Provider == provider, ct);
         if (row is not null)

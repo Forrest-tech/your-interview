@@ -196,8 +196,13 @@ const DICT: Record<string, Record<Lang, string>> = {
   'tracker.ghostingIgnore': { zh: '忽略', en: 'Dismiss', fr: 'Ignorer' },
   'tracker.ghostingNever': { zh: '不再提示', en: "Don't show again", fr: 'Ne plus afficher' },
   'tracker.backupDownloaded': { zh: '备份已下载', en: 'Backup downloaded', fr: 'Sauvegarde téléchargée' },
-  'tracker.backupRestored': { zh: '已恢复 {n} 项本地数据', en: 'Restored {n} local data items', fr: '{n} éléments de données locales restaurés' },
+  'tracker.backupRestored': { zh: '已恢复 {n} 项数据', en: 'Restored {n} items', fr: '{n} éléments restaurés' },
   'tracker.backupParseFailed': { zh: '备份文件解析失败', en: 'Could not parse the backup file', fr: 'Impossible de lire le fichier de sauvegarde' },
+  /* S30:备份走后端后的失败文案。 */
+  'tracker.backupFailed': { zh: '备份失败:', en: 'Backup failed:', fr: 'Échec de la sauvegarde :' },
+  'tracker.restoreFailed': { zh: '恢复失败,未写入任何数据:', en: 'Restore failed, nothing was written:', fr: 'Échec de la restauration, rien n’a été écrit :' },
+  'tracker.backupForeignIds': { zh: '这份备份来自其他账号,已拒绝恢复(未写入任何数据)。只能恢复本账号导出的备份。', en: 'This backup belongs to another account, so it was not restored (nothing was written). You can only restore backups exported from this account.', fr: 'Cette sauvegarde appartient à un autre compte : rien n’a été restauré. Vous ne pouvez restaurer que les sauvegardes exportées depuis ce compte.' },
+  'tracker.backupUnsupportedVersion': { zh: '备份文件版本过新,请先升级应用', en: 'This backup was made by a newer version of the app', fr: 'Cette sauvegarde provient d’une version plus récente de l’application' },
   /* 票123 R-10:热力图零活动的邀请行 —— 一句话 + 一个进入既有复习流程的行动。 */
   'ts.detail.speakingPractice': { zh: '口语练习', en: 'Speaking practice', fr: 'Pratique orale' },
   'ts.detail.toFlashcard': { zh: '转为闪卡 (加入复习队列)', en: 'Make flashcard (add to review queue)', fr: 'Créer une flashcard (file de révision)' },
@@ -244,6 +249,7 @@ const DICT: Record<string, Record<Lang, string>> = {
   // S10:后端结果值 Rejected 与旧值 Failed 同一标签(展示不变)
   'outcome.Rejected': { zh: '未通过', en: 'Failed', fr: 'Échoué' },
   'tracker.dOpenInPlaybook': { zh: '在 Playbook 中打开', en: 'Open in Playbook', fr: 'Ouvrir dans Playbook' },
+  'tracker.dStartMock': { zh: '用此投递开始模拟', en: 'Start a mock with this application', fr: 'Démarrer une simulation avec cette candidature' },
 
   // ---------- AI 面试练习 ----------
   'nav.practice': { zh: 'AI 面试练习', en: 'AI Practice', fr: 'Pratique IA' },
@@ -752,6 +758,32 @@ const DICT: Record<string, Record<Lang, string>> = {
     fr: 'Rôles système : suppression et renommage interdits'
   },
   'admin.noPerm': { zh: '该角色没有任何权限', en: 'This role has no permissions', fr: 'Aucune permission' },
+  'admin.roles.systemReadOnly': {
+    zh: '系统角色由代码定义；如需自定义权限，请新建自定义角色',
+    en: 'System roles are defined in code; create a custom role to customise',
+    fr: 'Les rôles système sont définis dans le code ; créez un rôle personnalisé'
+  },
+  'admin.content.viewAction': { zh: '查看用户内容（只读）', en: 'View content (read-only)', fr: 'Voir le contenu (lecture seule)' },
+  'admin.content.reasonTitle': { zh: '查看用户内容', en: 'View user content', fr: 'Voir le contenu de l’utilisateur' },
+  'admin.content.reasonLabel': { zh: '查看理由（10–500 字）', en: 'Reason (10–500 characters)', fr: 'Motif (10 à 500 caractères)' },
+  'admin.content.reasonHint': {
+    zh: '本次查看会写入审计日志。授权 30 分钟、只读，且从不显示 API 密钥。',
+    en: 'This view is audited. Access lasts 30 minutes, is read-only, and never shows API keys.',
+    fr: 'Cette consultation est auditée. L’accès dure 30 minutes, en lecture seule, et n’affiche jamais les clés API.'
+  },
+  'admin.content.start': { zh: '开始查看', en: 'Start viewing', fr: 'Commencer' },
+  'admin.content.banner': { zh: '正在以管理员身份只读查看 {user}', en: 'Viewing {user} as admin, read-only', fr: 'Consultation de {user} en tant qu’admin, lecture seule' },
+  'admin.content.reason': { zh: '理由：{reason}', en: 'Reason: {reason}', fr: 'Motif : {reason}' },
+  'admin.content.expiresIn': { zh: '剩余 {time}', en: 'Expires in {time}', fr: 'Expire dans {time}' },
+  'admin.content.end': { zh: '结束查看', en: 'End session', fr: 'Terminer' },
+  'admin.content.ended': { zh: '查看授权已结束或已过期', en: 'The viewing grant has ended or expired', fr: 'L’autorisation a pris fin ou a expiré' },
+  'admin.content.noSession': { zh: '没有有效的查看会话，请从用户列表重新发起', en: 'No active viewing session. Start again from the user list', fr: 'Aucune session active. Relancez depuis la liste des utilisateurs' },
+  'admin.content.trackerTab': { zh: '求职跟踪', en: 'Tracker', fr: 'Suivi' },
+  'admin.content.otherModules': {
+    zh: '其他模块（实战机经、模拟、技术栈、练习、分析）尚未接入此视图。',
+    en: 'Other modules (Playbook, Mock, Tech Stack, Practice, Analytics) are not in this view yet.',
+    fr: 'Les autres modules ne sont pas encore disponibles dans cette vue.'
+  },
   'admin.selectAll': { zh: '全选', en: 'Select all', fr: 'Tout cocher' },
   'admin.clearAll': { zh: '全不选', en: 'Clear all', fr: 'Tout décocher' },
   'admin.filterAction': { zh: '按动作筛选', en: 'Filter by action', fr: 'Filtrer par action' },
@@ -2453,6 +2485,20 @@ const DICT: Record<string, Record<Lang, string>> = {
   'mock.notMeasured': { zh: '打字作答未测量此项', en: 'Not measured for typed answers', fr: 'Non mesuré pour les réponses écrites' },
   'mock.errMissingId': { zh: '缺少会话 ID,无法打开这次练习', en: 'Missing session ID — cannot open this practice', fr: 'ID de séance manquant — impossible d’ouvrir cette séance' },
   'mock.createdToast': { zh: '模拟已创建', en: 'Mock created', fr: 'Simulation créée' },
+  'mock.applicationRequired': { zh: '公司风格与完整模拟需要先选择一条投递', en: 'Company-style and full mocks need a tracked application', fr: 'Les simulations par entreprise et complètes nécessitent une candidature suivie' },
+  'mock.fieldApplication': { zh: '关联投递', en: 'Tracked application', fr: 'Candidature suivie' },
+  'mock.applicationHint': { zh: '决定出题使用的 JD、简历与公司资料', en: 'Sets the JD, resume and company material used for questions', fr: 'Définit la fiche de poste, le CV et les infos entreprise utilisés' },
+  'mock.applicationNone': { zh: '还没有投递记录', en: 'No tracked applications yet', fr: 'Aucune candidature suivie' },
+  'mock.context.title': { zh: '出题参考的资料', en: 'Material used for questions', fr: 'Éléments utilisés pour les questions' },
+  'mock.context.loading': { zh: '正在读取资料…', en: 'Loading material…', fr: 'Chargement…' },
+  'mock.context.jd': { zh: '职位描述 (JD)', en: 'Job description (JD)', fr: 'Fiche de poste' },
+  'mock.context.resume': { zh: '简历', en: 'Resume', fr: 'CV' },
+  'mock.context.links': { zh: '外部链接', en: 'Linked pages', fr: 'Pages liées' },
+  'mock.context.linksSummary': { zh: '已抓取 {ok} 个,失败 {failed} 个', en: '{ok} fetched, {failed} failed', fr: '{ok} récupérées, {failed} en échec' },
+  'mock.context.yes': { zh: '有', en: 'Yes', fr: 'Oui' },
+  'mock.context.no': { zh: '无', en: 'No', fr: 'Non' },
+  'mock.context.refresh': { zh: '重新抓取链接', en: 'Refresh links', fr: 'Actualiser les liens' },
+  'mock.basedOn': { zh: '基于', en: 'Based on', fr: 'Basé sur' },
   'mock.deletedToast': { zh: '已删除', en: 'Deleted', fr: 'Supprimé' },
   'mock.answerSubmitted': { zh: '回答已提交', en: 'Answer submitted', fr: 'Réponse envoyée' },
   'mock.completedToast': { zh: '本轮练习已完成', en: 'Session completed', fr: 'Séance terminée' },

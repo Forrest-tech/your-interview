@@ -1,3 +1,4 @@
+using YourInterview.Services.Identity.Localization;
 using System.Text.Json;
 using FluentValidation;
 using MediatR;
@@ -113,20 +114,20 @@ public sealed class VerifyEmailCommandHandler(
             .FirstOrDefaultAsync(t => t.TokenHash == hash, ct);
 
         if (token is null || token.UsedAt is not null)
-            return Result.Failure<AuthResult>(new Error(InvalidCode, "验证链接无效或已使用,请重新获取验证邮件", ErrorType.Validation));
+            return Result.Failure<AuthResult>(new Error(InvalidCode, IdentityMessages.Get("identity.verification.invalid"), ErrorType.Validation));
         if (token.IsExpired(now))
-            return Result.Failure<AuthResult>(new Error(ExpiredCode, "验证链接已过期,请重新获取验证邮件", ErrorType.Validation));
+            return Result.Failure<AuthResult>(new Error(ExpiredCode, IdentityMessages.Get("identity.verification.expired"), ErrorType.Validation));
 
         // 原子消费:只有 UsedAt 仍为空的那一次更新能成功,并发的第二次请求拿到 0 行。
         var consumed = await db.EmailVerificationTokens
             .Where(t => t.Id == token.Id && t.UsedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.UsedAt, now), ct);
         if (consumed == 0)
-            return Result.Failure<AuthResult>(new Error(InvalidCode, "验证链接无效或已使用,请重新获取验证邮件", ErrorType.Validation));
+            return Result.Failure<AuthResult>(new Error(InvalidCode, IdentityMessages.Get("identity.verification.invalid"), ErrorType.Validation));
 
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == token.UserId, ct);
         if (user is null || !user.IsActive)
-            return Result.Failure<AuthResult>(new Error(InvalidCode, "验证链接无效或账号不可用", ErrorType.Validation));
+            return Result.Failure<AuthResult>(new Error(InvalidCode, IdentityMessages.Get("identity.verification.accountUnavailable"), ErrorType.Validation));
 
         user.MarkEmailVerified(now);
         db.AuditLogs.Add(new AuditLog(user.Id, "auth.email.verified", "AppUser", user.Id.ToString(),

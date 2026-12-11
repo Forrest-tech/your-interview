@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using YourInterview.Services.Interviews.Domain;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Application;
 
@@ -154,16 +155,16 @@ public sealed class GmailMailboxProvider : IMailboxProvider, IIncrementalMailbox
             if (status == HttpStatusCode.Unauthorized)
             {
                 resp.Dispose();
-                throw new MailboxAuthException("Gmail 授权失效（401），请重新连接邮箱。");
+                throw new MailboxAuthException(InterviewsMessages.Get("interviews.mailbox.gmailAuthExpired"));
             }
             var body = await resp.Content.ReadAsStringAsync(ct);
             resp.Dispose();
             var retryable = status == (HttpStatusCode)429
                 || (status == HttpStatusCode.Forbidden && IsQuotaErrorBody(body));
             if (!retryable)
-                throw new MailboxProviderException($"Gmail API 错误 {(int)status}：{Truncate(body)}");
+                throw new MailboxProviderException(InterviewsMessages.Get("interviews.mailbox.gmailApiError", (int)status, Truncate(body)));
             if (attempt >= 3)
-                throw new MailboxRateLimitedException("Gmail 配额已耗尽，请稍后重试。", retryAfter);
+                throw new MailboxRateLimitedException(InterviewsMessages.Get("interviews.mailbox.gmailQuotaExhausted"), retryAfter);
             var wait = backoff > TimeSpan.FromSeconds(30) ? TimeSpan.FromSeconds(30) : backoff;
             wait += TimeSpan.FromMilliseconds(Random.Shared.Next(0, 500));
             await Task.Delay(wait, ct);
@@ -539,7 +540,7 @@ public sealed class GmailMailboxProvider : IMailboxProvider, IIncrementalMailbox
         using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
         var root = doc.RootElement;
         var access = root.TryGetProperty("access_token", out var a) ? a.GetString() : null;
-        if (access is null) throw new MailboxProviderException("Gmail token 响应缺 access_token。");
+        if (access is null) throw new MailboxProviderException(InterviewsMessages.Get("interviews.mailbox.gmailNoAccessToken"));
         var refresh = root.TryGetProperty("refresh_token", out var r) ? r.GetString() : null;
         var scope = root.TryGetProperty("scope", out var s) ? s.GetString() ?? string.Empty : string.Empty;
         DateTimeOffset? expires = null;
@@ -552,15 +553,15 @@ public sealed class GmailMailboxProvider : IMailboxProvider, IIncrementalMailbox
     {
         if (resp.IsSuccessStatusCode) return;
         if (resp.StatusCode == HttpStatusCode.Unauthorized)
-            throw new MailboxAuthException("Gmail 授权失效（401），请重新连接邮箱。");
+            throw new MailboxAuthException(InterviewsMessages.Get("interviews.mailbox.gmailAuthExpired"));
         if (resp.StatusCode == (HttpStatusCode)429)
         {
             var retry = resp.Headers.RetryAfter?.Delta;
-            throw new MailboxRateLimitedException("Gmail 限流（429），请稍后重试。", retry);
+            throw new MailboxRateLimitedException(InterviewsMessages.Get("interviews.mailbox.gmailRateLimited"), retry);
         }
         var body = string.Empty;
         try { body = await resp.Content.ReadAsStringAsync(ct); } catch { /* 忽略 */ }
-        throw new MailboxProviderException($"Gmail API 错误 {(int)resp.StatusCode}：{Truncate(body)}");
+        throw new MailboxProviderException(InterviewsMessages.Get("interviews.mailbox.gmailApiError", (int)resp.StatusCode, Truncate(body)));
     }
 
     internal static byte[] DecodeBase64Url(string data)

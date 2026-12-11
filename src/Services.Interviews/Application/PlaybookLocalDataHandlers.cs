@@ -7,6 +7,7 @@ using System.Text;
 using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Interviews.Domain;
 using YourInterview.Services.Interviews.Infrastructure.Persistence;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Application;
 
@@ -152,10 +153,10 @@ public sealed class UpsertStarStoryCommandValidator : AbstractValidator<UpsertSt
     {
         RuleFor(x => x.Story).NotNull();
         // 票107:必填/长度文案分挂两条规则(WithMessage 只挂紧邻的前一条规则)。
-        RuleFor(x => x.Story.ClientId).NotEmpty().WithMessage("故事 id 必填")
-            .MaximumLength(StarStoryLimits.ClientIdMax).WithMessage("故事 id 长度不能超过 {MaxLength} 个字符");
-        RuleFor(x => x.Story.Title).NotEmpty().WithMessage("故事标题必填")
-            .MaximumLength(StarStoryLimits.TitleMax).WithMessage("故事标题长度不能超过 {MaxLength} 个字符");
+        RuleFor(x => x.Story.ClientId).NotEmpty().WithMessage(_ => InterviewsMessages.Get("interviews.story.idRequired"))
+            .MaximumLength(StarStoryLimits.ClientIdMax).WithMessage(_ => InterviewsMessages.Get("interviews.story.idTooLong"));
+        RuleFor(x => x.Story.Title).NotEmpty().WithMessage(_ => InterviewsMessages.Get("interviews.story.titleRequired"))
+            .MaximumLength(StarStoryLimits.TitleMax).WithMessage(_ => InterviewsMessages.Get("interviews.story.titleTooLong"));
         RuleFor(x => x.Story.Situation).MaximumLength(StarStoryLimits.FieldMax);
         RuleFor(x => x.Story.Task).MaximumLength(StarStoryLimits.FieldMax);
         RuleFor(x => x.Story.Action).MaximumLength(StarStoryLimits.FieldMax);
@@ -178,7 +179,7 @@ public sealed class ImportStarStoriesCommandValidator : AbstractValidator<Import
     {
         RuleFor(x => x.Stories).NotNull()
             .Must(s => s is null || s.Count <= StarStoryLimits.ImportBatchMax)
-            .WithMessage("一次导入的故事数过多");
+            .WithMessage(_ => InterviewsMessages.Get("interviews.story.tooMany"));
         RuleForEach(x => x.Stories).ChildRules(s =>
         {
             s.RuleFor(x => x.ClientId).NotEmpty().MaximumLength(StarStoryLimits.ClientIdMax);
@@ -198,14 +199,14 @@ public sealed class ImportLegacyDebriefsCommandValidator : AbstractValidator<Imp
     {
         RuleFor(x => x.Items).NotNull()
             .Must(i => i is null || i.Count <= LegacyImportLimits.BatchMax)
-            .WithMessage("一次导入的复盘数过多");
+            .WithMessage(_ => InterviewsMessages.Get("interviews.debrief.tooMany"));
         RuleForEach(x => x.Items).ChildRules(i =>
         {
             // 票77:归档键 = 键后缀原文,不再限 Guid 形态;空/超长仍拒。
-            i.RuleFor(x => x.EntryId).NotEmpty().WithMessage("复盘必须带归档键")
-                .MaximumLength(LegacyImportLimits.EntryKeyMax).WithMessage("归档键长度不能超过 {MaxLength} 个字符");
+            i.RuleFor(x => x.EntryId).NotEmpty().WithMessage(_ => InterviewsMessages.Get("interviews.debrief.keyRequired"))
+                .MaximumLength(LegacyImportLimits.EntryKeyMax).WithMessage(_ => InterviewsMessages.Get("interviews.import.keyTooLong"));
             i.RuleFor(x => x.PayloadJson).NotEmpty().MaximumLength(LegacyImportLimits.PayloadMax)
-                .WithMessage("复盘内容过长");
+                .WithMessage(_ => InterviewsMessages.Get("interviews.debrief.tooLong"));
         });
     }
 }
@@ -216,14 +217,14 @@ public sealed class ImportLegacyPastedCommandValidator : AbstractValidator<Impor
     {
         RuleFor(x => x.Items).NotNull()
             .Must(i => i is null || i.Count <= LegacyImportLimits.BatchMax)
-            .WithMessage("一次导入的粘贴材料数过多");
+            .WithMessage(_ => InterviewsMessages.Get("interviews.pasted.tooMany"));
         RuleForEach(x => x.Items).ChildRules(i =>
         {
             // 票77:口径同复盘导入(归档键 = 后缀原文)。
-            i.RuleFor(x => x.EntryId).NotEmpty().WithMessage("粘贴材料必须带归档键")
-                .MaximumLength(LegacyImportLimits.EntryKeyMax).WithMessage("归档键长度不能超过 {MaxLength} 个字符");
+            i.RuleFor(x => x.EntryId).NotEmpty().WithMessage(_ => InterviewsMessages.Get("interviews.pasted.keyRequired"))
+                .MaximumLength(LegacyImportLimits.EntryKeyMax).WithMessage(_ => InterviewsMessages.Get("interviews.import.keyTooLong"));
             i.RuleFor(x => x.Content).NotEmpty().MaximumLength(LegacyImportLimits.ContentMax)
-                .WithMessage("粘贴材料过长");
+                .WithMessage(_ => InterviewsMessages.Get("interviews.pasted.tooLong"));
         });
     }
 }
@@ -339,8 +340,8 @@ public sealed class UpsertStarStoryCommandHandler(InterviewsDbContext db)
         }
         return Conflict();
 
-        static Result<Guid> Conflict() => Result.Failure<Guid>(Error.Conflict(
-            "StarStory.SaveConflict", "故事保存与并发请求冲突,请刷新后重试"));
+        static Result<Guid> Conflict() => Result.Failure<Guid>(InterviewsErrors.Conflict(
+            "StarStory.SaveConflict", "interviews.story.saveConflict"));
     }
 }
 
@@ -390,8 +391,8 @@ public sealed class ImportStarStoriesCommandHandler(InterviewsDbContext db)
             catch (Exception ex) when (ex is DbUpdateException
                 || TransientConcurrency.IsTransient(ex)) { db.ChangeTracker.Clear(); }
         }
-        return Result.Failure<PlaybookImportResultDto>(Error.Conflict(
-            "StarStory.ImportConflict", "故事导入与并发请求冲突,请重试"));
+        return Result.Failure<PlaybookImportResultDto>(InterviewsErrors.Conflict(
+            "StarStory.ImportConflict", "interviews.story.importConflict"));
     }
 
     private async Task<Result<PlaybookImportResultDto>> HandleCore(
@@ -494,8 +495,8 @@ public sealed class ImportLegacyDebriefsCommandHandler(InterviewsDbContext db)
             catch (Exception ex) when (ex is DbUpdateException
                 || TransientConcurrency.IsTransient(ex)) { db.ChangeTracker.Clear(); }
         }
-        return Result.Failure<PlaybookImportResultDto>(Error.Conflict(
-            "LegacyDebrief.ImportConflict", "复盘导入与并发请求冲突,请重试"));
+        return Result.Failure<PlaybookImportResultDto>(InterviewsErrors.Conflict(
+            "LegacyDebrief.ImportConflict", "interviews.debrief.importConflict"));
     }
 
     private async Task<Result<PlaybookImportResultDto>> HandleCore(
@@ -563,8 +564,8 @@ public sealed class ImportLegacyPastedCommandHandler(InterviewsDbContext db)
             catch (Exception ex) when (ex is DbUpdateException
                 || TransientConcurrency.IsTransient(ex)) { db.ChangeTracker.Clear(); }
         }
-        return Result.Failure<PlaybookImportResultDto>(Error.Conflict(
-            "LegacyPasted.ImportConflict", "粘贴材料导入与并发请求冲突,请重试"));
+        return Result.Failure<PlaybookImportResultDto>(InterviewsErrors.Conflict(
+            "LegacyPasted.ImportConflict", "interviews.pasted.importConflict"));
     }
 
     private async Task<Result<PlaybookImportResultDto>> HandleCore(

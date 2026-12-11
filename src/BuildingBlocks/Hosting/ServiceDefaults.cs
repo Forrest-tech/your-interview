@@ -174,6 +174,8 @@ public static class ServiceDefaults
 
         // ---------- 本地化(S29):en / zh-CN / fr,按 Accept-Language 解析 ----------
         builder.Services.AddYourInterviewLocalization();
+        // S09:授权核验默认走 Identity;Identity 在其后注册本地实现
+        builder.Services.AddContentGrantGuard(builder.Configuration, serviceName);
 
         // ---------- FluentValidation ----------
         // ⚠️ 必须显式注册 Validator 的实现类型(程序集扫描 + includeInternalTypes 都不可靠),
@@ -472,6 +474,8 @@ public static class ServiceDefaults
         if (IsCorsEnabled(app.Configuration))
             app.UseCors(CorsPolicy);
         app.UseAuthentication();
+        // S09:管理员内容查看授权(只读 + 撤销核验 + 审计),必须在认证之后
+        app.UseMiddleware<YourInterview.BuildingBlocks.Security.ContentGrantMiddleware>();
         app.UseAuthorization();
 
         app.MapHealthChecks("/health/live");

@@ -27,4 +27,24 @@
     <ProjectReference Include="..\SharedContracts\YourInterview.SharedContracts.csproj" />
   </ItemGroup>
 
+  <!--
+    S29 服务消息目录:InterviewsMessages 用 GetManifestResourceStream 读取 Messages*.resources。
+    与 BuildingBlocks 同口径:关闭文化识别并固定清单名,否则带 ICU 的 SDK(CI)会把
+    zh-CN / fr 打进卫星程序集,主程序集缺清单,运行时抛"缺少嵌入的消息资源"。
+  -->
+  <ItemGroup>
+    <EmbeddedResource Update="Localization\Messages.resx">
+      <WithCulture>false</WithCulture>
+      <LogicalName>YourInterview.Services.Interviews.Localization.Messages.resources</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Localization\Messages.zh-CN.resx">
+      <WithCulture>false</WithCulture>
+      <LogicalName>YourInterview.Services.Interviews.Localization.Messages.zh-CN.resources</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Localization\Messages.fr.resx">
+      <WithCulture>false</WithCulture>
+      <LogicalName>YourInterview.Services.Interviews.Localization.Messages.fr.resources</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
 </Project>

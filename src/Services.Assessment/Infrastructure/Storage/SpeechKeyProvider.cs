@@ -9,7 +9,7 @@ namespace YourInterview.Services.Assessment.Infrastructure.Storage;
 /// <remarks>
 /// 解析口径:
 ///   · 正常路径:经 <see cref="IAiGatewayClient.GetCredentialAsync"/> 以服务账号向 AiGateway 取该用户的 speech 凭据;
-///   · 每用户内存缓存 5 分钟(含"未配置"结果)—— AiGateway 中改动在 TTL 后生效;
+///   · 每用户内存缓存 5 分钟,只缓存"已配置"的结果;"未配置"不缓存,用户保存密钥后下一次解析立即生效;
 ///   · 不再读 AZURE_SPEECH_KEY / appsettings 作为生产兜底。仅当 Speech:AllowEnvFallback=true
 ///     且运行在 Development 时,才允许回落到环境变量 AZURE_SPEECH_KEY(本机开发用)。
 ///
@@ -73,7 +73,9 @@ public sealed class SpeechKeyProvider(
             throw;
         }
 
-        _cache[userId] = (now + CacheTtl, snapshot);
+        // 只缓存"已配置"结果:未配置不缓存,用户补存密钥后不必等 TTL
+        if (snapshot.HasKey)
+            _cache[userId] = (now + CacheTtl, snapshot);
         return snapshot;
     }
 

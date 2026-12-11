@@ -49,7 +49,7 @@ public sealed class ServiceAccountTokenProvider(IHttpClientFactory httpFactory, 
             }
 
             var http = httpFactory.CreateClient(HttpClientName);
-            using var resp = await http.PostAsJsonAsync($"{identityUrl}/api/auth/login",
+            using var resp = await http.PostAsJsonAsync($"{identityUrl}/api/internal/auth/service-login",
                 new { email, password }, ct);
 
             if (!resp.IsSuccessStatusCode)

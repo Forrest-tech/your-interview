@@ -104,6 +104,7 @@
 | 205 | S29 | Localised backend messages | P2 | S28 | PUSHED（PR #53/#64/#65/#67 合入；zh/fr 译文为草稿，待 Forrest 逐服务审阅；见清单区 OPEN-S29） |
 | 206 | S30 | Legacy import removal + backup | P3 | S16, S18, S19 | PUSHED Part A（PR #62 合入 `0ff17d27`，Tracker 备份走后端 API）；**Part B BLOCKED-EXTERNAL（P9：Forrest 在每个浏览器/设备确认 imported）** |
 | 207 | S31 | Docs and spec reconciliation | P3 | all | DOING（本 PR `docs/s31-reconcile`，仅文档） |
+| 318 | – (PLAN 外，模块复审 2026-12 跟进) | Transactional outbox for cross-service events | P1 | – | OPEN（见下 OPEN-318） |
 
 ### 模块复审 2026-12 · 对账登记（S31，2026-12-11，远端 `develop-new-features` @ `026a4177`）
 
@@ -123,6 +124,11 @@
 - **OPEN-S20-E2E**：live E2E 未跑（路由 mock 规格）；Playbook 轮次卡 toast 未实现。
 - **OPEN-S30-B**：Part B（移除旧导入代码与 8 个导入端点，并在发布窗口后丢弃 Topic 列与 TechStackCategory 表）**BLOCKED-EXTERNAL（P9）**：Forrest 须在每个用过的浏览器与设备打开应用，确认「本地数据状态」显示 imported。
 - **OPEN-PR61**：PR #61（`fix/s20-lost-lease-flaky`，S20 lost-lease 测试去抖）仍 OPEN，合入前 S20 测试不算稳定。
+- **OPEN-318（票 318 · Transactional outbox for cross-service events · OPEN）**：
+  - **证据**：仓库没有跨服务集成事件的通用发件箱。MassTransit 仅配置 `UseInMemoryOutbox`（`src/SharedContracts/Messaging/MessagingExtensions.cs:73`），只做消费端按 EventId 去重，与业务事务无关；全仓库无 `AddEntityFrameworkOutbox`。业务代码经 `IPublishEndpoint` 直接发布，未与 DbContext 共享事务，例如 `src/Services.Jobs/Infrastructure/Services/JobStatusChangedPublisher.cs:34`、`src/Services.Interviews/Infrastructure/Services/InterviewsIntegrationEventPublisher.cs:70/99/115`、`src/Services.Knowledge/Infrastructure/Services/KnowledgeItemLifecyclePublisher.cs`。现存的两个发件箱都是单用途：Email（`src/BuildingBlocks/Email/EmailOutboxMessage.cs` + `EmailOutboxDispatcher.cs`，Identity 使用）和 AnalysisJob（`src/Services.Interviews/Infrastructure/Persistence/AnalysisJobOutboxInterceptor.cs` + `AnalysisJobDispatcher.cs`），都不覆盖通用集成事件。
+  - **风险**：数据库提交成功而发布失败（进程崩溃、broker 不可用、发布抛异常）时事件丢失。下游（Jobs 状态、Analytics 回写、用户数据清理链路）随之不一致，且无法靠重放补偿。
+  - **拟修**：每个发布集成事件的服务新增 outbox 表，与业务写入同一事务落库；后台派发器轮询投递，复用 Email outbox 的模式（Pending/Failed/Sent/Dead 状态、指数退避、分批处理），消费端保持 EventId 幂等。
+  - **状态**：OPEN，未排期；本条仅登记，不含代码改动。
 - **其他未闭（记在各票行）**：S03 真库迁移与密钥复制（需 pg_dump 与 Forrest 批准）；S05 SES 真发、DNS、沙盒退出（P3）与收件箱测试（P4）；S07/S26 生产 go-live（P5）；S11 真库回填；S19 前端；S21 活体；S23 活体与 Azure webm 验证；S24 Playwright；S28 末轮 2 个失败；S18 未闭项。
 - **未在本 PR 完成**：`ARCHITECTURE.md` 重写（S31 §6）；CONF 逐条状态见 `docs/fix-program/source/specs/spec-conflicts-index.md` 的「S31 状态回填」。
 

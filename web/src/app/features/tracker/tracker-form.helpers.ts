@@ -5,6 +5,20 @@ export const STATUS_ORDER: ApplicationStatus[] = [
 ];
 
 /**
+ * 抽屉状态下拉可选的全部状态(与 Tracker 后端状态模型一致:含 Accepted/Ghosted/Paused/Withdrawn)。
+ * 注意:抽屉内的时间线仍只展示 5 个推进阶段,不受此常量影响。
+ */
+export const DRAWER_STATUS_OPTIONS: ApplicationStatus[] = [...STATUS_ORDER];
+
+/** 下拉中应被选中的项:存储状态在可选项内则返回它,否则返回 null(不选中任何项)。 */
+export function drawerSelectedOption(
+  stored: string | null | undefined,
+  options: readonly string[] = DRAWER_STATUS_OPTIONS
+): string | null {
+  return stored && options.includes(stored) ? stored : null;
+}
+
+/**
  * 新建对话框允许直接设置的初始状态(只能是从 Saved 合法流转出去的那几个;
  * 其余状态(面试中/Offer 等)需要走正式的状态流转,不能在新建时越级设置)。
  */

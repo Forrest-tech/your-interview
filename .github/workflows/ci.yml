@@ -258,6 +258,8 @@ jobs:
           # S05:验证邮件走 Log 发信器(绝不真发);E2E 需读开发态出站表端点,故网关放开 /api/auth/dev/**
           EMAIL_PROVIDER=Log
           GATEWAY_ALLOW_DEV_ROUTES=true
+          # S03:CI 无真实凭据主密钥,仅在 Development 派生固定开发密钥(生产不设此项)
+          Credentials__AllowDevKey=true
           EOF
 
       - name: 起全套后端（容器）

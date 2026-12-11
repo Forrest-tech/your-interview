@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using YourInterview.BuildingBlocks.Security;
 using YourInterview.SharedContracts.Ai;
 
 namespace YourInterview.BuildingBlocks.Ai;
@@ -31,9 +32,29 @@ namespace YourInterview.BuildingBlocks.Ai;
 public sealed class AiGatewayClient(
     HttpClient http,
     IHttpContextAccessor httpContextAccessor,
-    ILogger<AiGatewayClient> logger) : IAiGatewayClient
+    ILogger<AiGatewayClient> logger,
+    YourInterview.BuildingBlocks.Security.ServiceAccountTokenProvider? serviceTokens = null) : IAiGatewayClient
 {
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
+
+    /// <summary>
+    /// 以服务账号解析凭据(S03)。走服务令牌而非用户 JWT:用户自己没有 ai.credentials.resolve 权限,
+    /// 且 Assessment 解析的是"代为调用"的用户凭据。路径 /api/ai/internal/** 对网关不可达。
+    /// </summary>
+    public async Task<ResolvedCredentialDto> GetCredentialAsync(string kind, Guid ownerUserId, CancellationToken ct)
+    {
+        if (serviceTokens is null)
+            throw new AiGatewayException("未注册服务账号令牌提供者,无法解析凭据。", false);
+
+        var path = $"/api/ai/internal/credentials/{Uri.EscapeDataString(kind)}?ownerUserId={ownerUserId:D}";
+        using var req = new HttpRequestMessage(HttpMethod.Get, path);
+        if (!await serviceTokens.AuthorizeAsync(req, ct))
+            throw new AiGatewayException("无法获取服务账号令牌,凭据解析失败。", false);
+
+        var raw = await ExecuteAsync(req, path, ct);
+        return JsonSerializer.Deserialize<ResolvedCredentialDto>(raw, JsonOpts)
+            ?? throw new AiGatewayException("AiGateway 返回了空的凭据结果。", false);
+    }
 
     public async Task<AiCompletionResult> CompleteAsync(string purpose, string prompt, string? systemPrompt,
         double? temperature, int? maxTokens, CancellationToken ct)
@@ -117,6 +138,12 @@ public sealed class AiGatewayClient(
         if (!string.IsNullOrWhiteSpace(auth))
             req.Headers.TryAddWithoutValidation("Authorization", auth);
 
+        return await ExecuteAsync(req, path, ct);
+    }
+
+    /// <summary>发送已构造好的请求,统一错误映射(连不上 / 超时 / 非 2xx → AiGatewayException)。</summary>
+    private async Task<string> ExecuteAsync(HttpRequestMessage req, string path, CancellationToken ct)
+    {
         HttpResponseMessage resp;
         try
         {
@@ -169,6 +196,8 @@ public static class AiGatewayClientServiceCollectionExtensions
     public static IHttpClientBuilder AddAiGatewayClient(this IServiceCollection services, string? configuredBaseUrl)
     {
         var baseUrl = string.IsNullOrWhiteSpace(configuredBaseUrl) ? DefaultBaseUrl : configuredBaseUrl;
+        // S03:凭据解析需要服务账号令牌(幂等注册)
+        services.AddServiceAccountTokens();
         return services.AddHttpClient<IAiGatewayClient, AiGatewayClient>(http =>
         {
             http.BaseAddress = new Uri(baseUrl.EndsWith("/") ? baseUrl : baseUrl + "/");

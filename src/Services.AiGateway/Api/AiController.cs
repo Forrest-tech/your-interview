@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using YourInterview.BuildingBlocks.Web;
 using YourInterview.BuildingBlocks.Security;
 using YourInterview.Services.AiGateway.Application;
+using YourInterview.Services.AiGateway.Infrastructure.Speech;
 using YourInterview.SharedContracts.Security;
 
 namespace YourInterview.Services.AiGateway.Api;
@@ -72,6 +73,61 @@ public sealed class AiController(ISender sender, ICurrentUser currentUser) : Con
         var r = await sender.Send(new TestAiCredentialCommand(body.Protocol, body.ApiKey ?? string.Empty,
             body.BaseUrl, body.Model, body.Endpoint, body.ApiVersion), ct);
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    // ---------------------------- Azure Speech 凭据(S03:由 Assessment 迁入) ----------------------------
+
+    /// <summary>读当前用户的语音凭据状态(key 只回掩码)。</summary>
+    [HttpGet("speech/settings")]
+    [Authorize]
+    public async Task<IResult> GetSpeechSettings(CancellationToken ct)
+    {
+        var r = await sender.Send(new GetSpeechSettingQuery(Me), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>保存语音凭据(保存前真测 Azure 令牌端点,不通不入库)。</summary>
+    [HttpPut("speech/settings")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.SettingsWrite)]
+    public async Task<IResult> SaveSpeechSettings([FromBody] SpeechSettingsBody body, CancellationToken ct)
+    {
+        var r = await sender.Send(new SaveSpeechSettingCommand(Me, body.Key ?? string.Empty,
+            body.Region ?? string.Empty, body.Endpoint), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : ToSpeechProblem(r);
+    }
+
+    /// <summary>删除语音凭据(回到未配置)。幂等。</summary>
+    [HttpDelete("speech/settings")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.SettingsWrite)]
+    public async Task<IResult> DeleteSpeechSettings(CancellationToken ct)
+    {
+        var r = await sender.Send(new DeleteSpeechSettingCommand(Me), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.NoContent() : r.ToProblemDetails();
+    }
+
+    /// <summary>只测不存:测请求体里这把候选凭据,不落库。</summary>
+    [HttpPost("speech/test-credential")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.SettingsWrite)]
+    public async Task<IResult> TestSpeechCredential([FromBody] SpeechCredentialBody body, CancellationToken ct)
+    {
+        var r = await sender.Send(new TestSpeechCredentialCommand(body.Key ?? string.Empty,
+            body.Region ?? string.Empty), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : ToSpeechProblem(r);
+    }
+
+    /// <summary>凭据被 Azure 拒绝或上游不可达一律 502(绝不用 401/403,否则前端会当成会话失效)。</summary>
+    private static IResult ToSpeechProblem(YourInterview.BuildingBlocks.Results.Result r)
+    {
+        var code = r.Error?.Code ?? string.Empty;
+        if (code is SpeechCredentialRules.RejectedCode or SpeechCredentialRules.ProbeUnexpectedCode)
+        {
+            return Microsoft.AspNetCore.Http.Results.Problem(
+                title: "密钥或区域无效",
+                detail: r.Error?.Description ?? "凭据验证失败,未保存。",
+                statusCode: StatusCodes.Status502BadGateway,
+                extensions: new Dictionary<string, object?> { ["code"] = code });
+        }
+        return r.ToProblemDetails();
     }
 
     // ---------------------------- 备考数据源(2026-10-21) ----------------------------
@@ -143,6 +199,12 @@ public sealed class AiController(ISender sender, ICurrentUser currentUser) : Con
 /// <summary>配置提交体。ApiKey 为空表示"不改 key"(前端未重填时)。</summary>
 public sealed record AiSettingsBody(string Protocol, string? ApiKey, string? BaseUrl, string? Model,
     string? Endpoint, string? ApiVersion, string? DisplayName);
+
+/// <summary>语音凭据提交体。Key 为空/区域缺失由校验给出明确文案。</summary>
+public sealed record SpeechSettingsBody(string? Key, string? Region, string? Endpoint);
+
+/// <summary>语音凭据测试体(候选,不落库)。</summary>
+public sealed record SpeechCredentialBody(string? Key, string? Region);
 
 /// <summary>补全请求体。</summary>
 public sealed record CompleteBody(string Purpose, string Prompt, string? SystemPrompt = null,

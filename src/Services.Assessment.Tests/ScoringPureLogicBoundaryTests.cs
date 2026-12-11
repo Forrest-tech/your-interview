@@ -27,14 +27,13 @@ public sealed class ScoringPureLogicBoundaryTests
         s.Relevance.Should().Be(0);
     }
 
-    [Theory] // Overall 权重逐维:单维 100 其余 0 → 总分恰为权重×100(取整)
-    [InlineData(100, 0, 0, 0, 0, 0, 8)]    // 发音 0.08
-    [InlineData(0, 100, 0, 0, 0, 0, 14)]   // 流利 0.14
-    [InlineData(0, 0, 100, 0, 0, 0, 10)]   // 语句 0.10
-    [InlineData(0, 0, 0, 100, 0, 0, 22)]   // 结构 0.22
-    [InlineData(0, 0, 0, 0, 100, 0, 28)]   // 技术深度 0.28
-    [InlineData(0, 0, 0, 0, 0, 100, 18)]   // 相关性 0.18
-    public void DimensionScores_OverallWeights(int p, int f, int si, int st, int td, int r,
+    // S23 §4(module-review 2026-12):总分 = 非空维度的算术平均(与 Worker 同口径),不再按旧权重。
+    // 冲突登记见 S23 报告 Blocked/conflicts:旧权重锁测试据此改写。
+    [Theory]
+    [InlineData(100, 0, 0, 0, 0, 0, 17)]   // 单维 100 其余 0:100/6 ≈ 17
+    [InlineData(60, 60, 60, 60, 60, 60, 60)]
+    [InlineData(0, 0, 0, 100, 100, 100, 50)]
+    public void DimensionScores_OverallIsPlainMeanOfAllSix(int p, int f, int si, int st, int td, int r,
         int expected)
         => new DimensionScores(p, f, si, st, td, r).Overall.Should().Be(expected);
 
@@ -87,20 +86,21 @@ public sealed class ScoringPureLogicBoundaryTests
     [Fact] // FillerWords 字符串 → 原文;非字符串(数组)→ RawText;显式 null → null
     public void ParseScore_FillerWords_ThreeForms()
     {
-        MockAiParsing.ParseScore("{\"fluency\":70,\"fillerWords\":\"um, uh\"}")
+        MockAiParsing.ParseScore("{\"structure\":70,\"fillerWords\":\"um, uh\"}")
             !.FillerWordsJson.Should().Be("um, uh");
-        MockAiParsing.ParseScore("{\"fluency\":70,\"fillerWords\":[\"um\",\"uh\"]}")
+        MockAiParsing.ParseScore("{\"structure\":70,\"fillerWords\":[\"um\",\"uh\"]}")
             !.FillerWordsJson.Should().Be("[\"um\",\"uh\"]");
-        MockAiParsing.ParseScore("{\"fluency\":70,\"fillerWords\":42}")
+        MockAiParsing.ParseScore("{\"structure\":70,\"fillerWords\":42}")
             !.FillerWordsJson.Should().Be("42");
-        MockAiParsing.ParseScore("{\"fluency\":70,\"fillerWords\":null}")
+        MockAiParsing.ParseScore("{\"structure\":70,\"fillerWords\":null}")
             !.FillerWordsJson.Should().BeNull();
     }
 
     [Fact] // 缺维补齐的均值取整:given 80/61 → 均值 70.5 → Round 70(银行家舍入,现状锁定)
     public void ParseScore_FillMean_RoundsBankers()
     {
-        var s = MockAiParsing.ParseScore("{\"pronunciation\":80,\"fluency\":61}");
-        s!.Structure.Should().Be(70);
+        // S23:只对内容三维补齐。given 80, 61 → 缺的 relevance 为 70.5 → 银行家舍入 70
+        var s = MockAiParsing.ParseScore("{\"structure\":80,\"technicalDepth\":61}");
+        s!.Relevance.Should().Be(70);
     }
 }

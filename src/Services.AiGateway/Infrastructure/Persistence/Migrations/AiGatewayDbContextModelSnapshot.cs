@@ -106,6 +106,33 @@ namespace YourInterview.Services.AiGateway.Infrastructure.Persistence.Migrations
                     b.ToTable("prep_source_settings", "aigateway");
                 });
 
+            modelBuilder.Entity("YourInterview.Services.AiGateway.Domain.SpeechSetting", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Endpoint")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<string>("KeyCipher")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Region")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("speech_settings", "aigateway");
+                });
+
             modelBuilder.Entity("YourInterview.Services.AiGateway.Infrastructure.Persistence.AiCallLog", b =>
                 {
                     b.Property<Guid>("Id")

@@ -36,8 +36,25 @@ public sealed record PrepSourceSearchDto(
     string Source, string Status, string? Provider,
     IReadOnlyList<PrepSourceResultDto> Results, string? Message);
 
+/// <summary>
+/// 内部凭据解析结果(module-review 2026-12 · S03)。含**明文密钥**,只允许服务间调用取得
+/// (AiGateway 的 /api/ai/internal/** 需 ai.credentials.resolve 权限,网关对外返回 404)。
+/// </summary>
+public sealed record ResolvedCredentialDto(
+    string Kind, bool HasKey, string? ApiKey,
+    string? Protocol, string? Model, string? BaseUrl, string? Endpoint, string? ApiVersion,
+    string? Region, string? Provider);
+
 public interface IAiGatewayClient
 {
+    /// <summary>
+    /// 以服务账号身份解析某用户的凭据(kind: llm | speech | search)。
+    /// 默认实现抛 NotSupportedException,便于既有测试替身无需改动;
+    /// 真实实现(AiGatewayClient)走服务令牌,不转发用户 JWT。
+    /// </summary>
+    Task<ResolvedCredentialDto> GetCredentialAsync(string kind, Guid ownerUserId, CancellationToken ct)
+        => throw new NotSupportedException("当前 IAiGatewayClient 实现不支持凭据解析。");
+
     /// <summary>
     /// 通用补全。purpose 是用途标签(写入网关的 call_logs,便于按功能统计用量)。
     /// 未配置凭据时抛 AiGatewayException(isConfigurationError: true)。

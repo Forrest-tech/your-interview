@@ -69,6 +69,18 @@ export interface ApplicationQuestionDto {
   updatedAt: string | null;
 }
 
+/** S24:模拟面试的投递上下文(GET applications/{id}/interview-context)。 */
+export interface InterviewContext {
+  company: { name: string; profile: string | null };
+  role: string;
+  jdText: string | null;
+  jdSourceUrl: string | null;
+  resumeText: string | null;
+  resumeKind: string;
+  links: { url: string; title: string | null; text: string | null; status: string; fetchedAt: string }[];
+  linksFetchedAt: string | null;
+}
+
 /** 一次性导入(localStorage → 后端)的对账结果。 */
 export interface ImportResultDto {
   imported: number;
@@ -168,6 +180,14 @@ export class JobsApiService {
 
   getApplications<T = unknown>(params?: Record<string, unknown>): Observable<Paged<T>> {
     return this.api.get<Paged<T>>(`${JobsApiService.BASE}/applications`, params);
+  }
+
+  /** S24:投递上下文。refresh=true 绕过 24 小时外链缓存;links=false 不抓外链。 */
+  getInterviewContext(id: string, opts: { refresh?: boolean; links?: boolean } = {}): Observable<InterviewContext> {
+    const params: Record<string, unknown> = {};
+    if (opts.refresh) params['refresh'] = true;
+    if (opts.links === false) params['links'] = false;
+    return this.api.get<InterviewContext>(`${JobsApiService.BASE}/applications/${id}/interview-context`, params);
   }
 
   getApplication(id: string): Observable<Application> {

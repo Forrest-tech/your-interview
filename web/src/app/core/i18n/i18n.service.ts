@@ -244,6 +244,7 @@ const DICT: Record<string, Record<Lang, string>> = {
   // S10:后端结果值 Rejected 与旧值 Failed 同一标签(展示不变)
   'outcome.Rejected': { zh: '未通过', en: 'Failed', fr: 'Échoué' },
   'tracker.dOpenInPlaybook': { zh: '在 Playbook 中打开', en: 'Open in Playbook', fr: 'Ouvrir dans Playbook' },
+  'tracker.dStartMock': { zh: '用此投递开始模拟', en: 'Start a mock with this application', fr: 'Démarrer une simulation avec cette candidature' },
 
   // ---------- AI 面试练习 ----------
   'nav.practice': { zh: 'AI 面试练习', en: 'AI Practice', fr: 'Pratique IA' },
@@ -2392,6 +2393,20 @@ const DICT: Record<string, Record<Lang, string>> = {
   'mock.notMeasured': { zh: '打字作答未测量此项', en: 'Not measured for typed answers', fr: 'Non mesuré pour les réponses écrites' },
   'mock.errMissingId': { zh: '缺少会话 ID,无法打开这次练习', en: 'Missing session ID — cannot open this practice', fr: 'ID de séance manquant — impossible d’ouvrir cette séance' },
   'mock.createdToast': { zh: '模拟已创建', en: 'Mock created', fr: 'Simulation créée' },
+  'mock.applicationRequired': { zh: '公司风格与完整模拟需要先选择一条投递', en: 'Company-style and full mocks need a tracked application', fr: 'Les simulations par entreprise et complètes nécessitent une candidature suivie' },
+  'mock.fieldApplication': { zh: '关联投递', en: 'Tracked application', fr: 'Candidature suivie' },
+  'mock.applicationHint': { zh: '决定出题使用的 JD、简历与公司资料', en: 'Sets the JD, resume and company material used for questions', fr: 'Définit la fiche de poste, le CV et les infos entreprise utilisés' },
+  'mock.applicationNone': { zh: '还没有投递记录', en: 'No tracked applications yet', fr: 'Aucune candidature suivie' },
+  'mock.context.title': { zh: '出题参考的资料', en: 'Material used for questions', fr: 'Éléments utilisés pour les questions' },
+  'mock.context.loading': { zh: '正在读取资料…', en: 'Loading material…', fr: 'Chargement…' },
+  'mock.context.jd': { zh: '职位描述 (JD)', en: 'Job description (JD)', fr: 'Fiche de poste' },
+  'mock.context.resume': { zh: '简历', en: 'Resume', fr: 'CV' },
+  'mock.context.links': { zh: '外部链接', en: 'Linked pages', fr: 'Pages liées' },
+  'mock.context.linksSummary': { zh: '已抓取 {ok} 个,失败 {failed} 个', en: '{ok} fetched, {failed} failed', fr: '{ok} récupérées, {failed} en échec' },
+  'mock.context.yes': { zh: '有', en: 'Yes', fr: 'Oui' },
+  'mock.context.no': { zh: '无', en: 'No', fr: 'Non' },
+  'mock.context.refresh': { zh: '重新抓取链接', en: 'Refresh links', fr: 'Actualiser les liens' },
+  'mock.basedOn': { zh: '基于', en: 'Based on', fr: 'Basé sur' },
   'mock.deletedToast': { zh: '已删除', en: 'Deleted', fr: 'Supprimé' },
   'mock.answerSubmitted': { zh: '回答已提交', en: 'Answer submitted', fr: 'Réponse envoyée' },
   'mock.completedToast': { zh: '本轮练习已完成', en: 'Session completed', fr: 'Séance terminée' },

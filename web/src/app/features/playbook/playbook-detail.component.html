@@ -67,6 +67,12 @@
   <a mat-button class="back" routerLink="/playbook">
     <mat-icon>arrow_back</mat-icon> {{ t('pb.v2.d.back') }}
   </a>
+  @if (entry()?.jobApplicationId; as appId) {
+    <a mat-stroked-button class="start-mock" [routerLink]="['/mock']"
+       [queryParams]="{ applicationId: appId, mode: 'CompanyStyle' }">
+      <mat-icon>record_voice_over</mat-icon>{{ t('tracker.dStartMock') }}
+    </a>
+  }
   </div>
 
   @if (loading() && !entry()) {

@@ -54,7 +54,7 @@ public sealed class SessionHandlerBehaviorTests : IAsyncLifetime
     {
         await using var db = NewDb();
         var r = await new CreateSessionCommandHandler(db).Handle(
-            new CreateSessionCommand(user, title, SessionMode.FullLoop, null, null, target, "en"), default);
+            new CreateSessionCommand(user, title, SessionMode.FullLoop, null, null, target, "en", Guid.NewGuid()), default);
         r.IsSuccess.Should().BeTrue(r.Error.Description);
         return r.Value;
     }
@@ -111,7 +111,7 @@ public sealed class SessionHandlerBehaviorTests : IAsyncLifetime
         var user = NewUser();
         await using var db = NewDb();
         var act = () => new CreateSessionCommandHandler(db).Handle(
-            new CreateSessionCommand(user, "   ", SessionMode.FullLoop, null, null, 5, "en"), default);
+            new CreateSessionCommand(user, "   ", SessionMode.FullLoop, null, null, 5, "en", Guid.NewGuid()), default);
         await act.Should().ThrowAsync<ArgumentException>();
     }
 

@@ -14,7 +14,7 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { MatDividerModule } from '@angular/material/divider';
 import { catchError, of } from 'rxjs';
-import { AssessmentApiService, AssessmentIssue, AssessmentQuestion, AssessmentSessionDetail } from '../../core/api/assessment-api.service';
+import { AssessmentApiService, AssessmentIssue, AssessmentQuestion, AssessmentSessionDetail, MockSessionContext } from '../../core/api/assessment-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { AiApiService } from '../../core/api/ai-api.service';
@@ -61,6 +61,9 @@ export class MockSessionComponent implements OnInit, OnDestroy {
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
   readonly session = signal<AssessmentSessionDetail | null>(null);
+  /** S24:出题上下文快照("Based on" 芯片与上下文查看)。失败静默,不挡练习页。 */
+  readonly sessionContext = signal<MockSessionContext | null>(null);
+  readonly contextSnapshotOpen = signal(false);
   readonly busy = signal<string | null>(null);
 
   /** 当前正在答的题。答完不自动跳 —— 用户要先看完评分再决定。 */
@@ -150,6 +153,10 @@ export class MockSessionComponent implements OnInit, OnDestroy {
   load(showSpinner = true): void {
     if (showSpinner) this.loading.set(true);
     this.error.set(null);
+
+    this.assessmentApi.getSessionContext(this.id())
+      .pipe(catchError(() => of(null)))
+      .subscribe((c) => this.sessionContext.set(c));
 
     this.assessmentApi.getSession(this.id())
       .pipe(catchError((e: Error) => {

@@ -42,6 +42,8 @@ public sealed class JobsDbContext(
     public DbSet<TrackerPreference> TrackerPreferences => Set<TrackerPreference>();
     public DbSet<GhostingDismissal> GhostingDismissals => Set<GhostingDismissal>();
     public DbSet<ApplicationQuestion> ApplicationQuestions => Set<ApplicationQuestion>();
+    /// <summary>S24:面试上下文链接抓取缓存(每投递一行)。</summary>
+    public DbSet<ApplicationContextCache> ApplicationContextCaches => Set<ApplicationContextCache>();
 
     /// <summary>
     /// 修正「新增子实体被 EF 误判为 Modified」。共享实现见 NewChildEntityFixer ——
@@ -277,6 +279,16 @@ public sealed class JobsDbContext(
 
         // 票73 / S16:幽灵横幅「不再提示」(按投递)。(UserId, ApplicationId) 复合主键;
         // 投递硬删时级联清除。
+        b.Entity<ApplicationContextCache>(e =>
+        {
+            e.ToTable("application_context_cache");
+            e.HasKey(x => x.ApplicationId);
+            e.HasIndex(x => x.UserId);
+            e.Property(x => x.LinksJson).HasColumnType("text").IsRequired();
+            e.Property(x => x.FetchedAt).IsRequired();
+            e.HasOne<JobApplication>().WithMany().HasForeignKey(x => x.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         b.Entity<GhostingDismissal>(e =>
         {
             e.ToTable("ghosting_dismissals");

@@ -652,6 +652,19 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
     }
 
     /// <summary>
+    /// S24:模拟面试的投递上下文(公司 + 岗位 + JD + 简历 + 外链抓取结果)。owner-only:他人投递返回 404。
+    /// refresh=true 绕过 24 小时缓存重抓外链。
+    /// </summary>
+    [HttpGet("applications/{id:guid}/interview-context")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsRead)]
+    public async Task<IResult> GetInterviewContext(Guid id, [FromQuery] bool refresh = false,
+        [FromQuery] bool links = true, CancellationToken ct = default)
+    {
+        var r = await sender.Send(new GetInterviewContextQuery(Me, id, refresh, links), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>
     /// 下载某条投递的有效简历 PDF —— 有 tailored 下 tailored,没有回落基础(去重:不复制)。
     /// </summary>
     [HttpGet("applications/{applicationId:guid}/resume-file")]

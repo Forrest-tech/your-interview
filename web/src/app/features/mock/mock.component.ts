@@ -12,6 +12,8 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { AssessmentApiService, MockSession, MockSuggestion } from '../../core/api/assessment-api.service';
+import { InterviewContext, JobsApiService } from '../../core/api/jobs-api.service';
+import { Application } from '../../core/models/api.models';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -26,7 +28,12 @@ interface NewSessionForm {
   mode: string;
   topic: string;
   difficulty: number;
+  /** S24:CompanyStyle / FullLoop 必填的 Tracker 投递 id。 */
+  applicationId: string;
 }
+
+/** S24:需要投递上下文的模式。 */
+const APPLICATION_MODES = ['CompanyStyle', 'FullLoop'];
 
 /**
  * AI 模拟列表。
@@ -48,6 +55,7 @@ interface NewSessionForm {
 })
 export class MockComponent implements OnInit {
   private readonly assessmentApi = inject(AssessmentApiService);
+  private readonly jobsApi = inject(JobsApiService);
   /** ★ 2026-09-23:页面 tooltip 接入全站语言设置。 */
   private readonly i18n = inject(I18nService);
   t = (key: string): string => this.i18n.t(key);
@@ -77,6 +85,18 @@ export class MockComponent implements OnInit {
   readonly TOPIC_MAX = 200;
   readonly fieldErrors = signal<Partial<Record<'title' | 'mode' | 'topic', string>>>({});
   form: NewSessionForm = this.emptyForm();
+
+  /** S24:可选投递(Tracker),按 Interview 阶段优先排序。 */
+  readonly applications = signal<Application[]>([]);
+  readonly applicationsLoaded = signal(false);
+  readonly sortedApplications = computed(() =>
+    [...this.applications()].sort((a, b) =>
+      (a.status === 'Interview' ? 0 : 1) - (b.status === 'Interview' ? 0 : 1)));
+  /** S24:出题上下文预览(JD / 简历 / 外链抓取结果)。 */
+  readonly contextOpen = signal(false);
+  readonly contextLoading = signal(false);
+  readonly contextError = signal<string | null>(null);
+  readonly contextPreview = signal<InterviewContext | null>(null);
 
   private tooLongText(max: number): string {
     return this.i18n.tf('validation.tooLong', { max });
@@ -128,6 +148,20 @@ export class MockComponent implements OnInit {
     this.load();
     this.loadSuggestion();
     // 从 Playbook 带上下文跳过来(?company=&role=):预填标题并自动打开新建对话框。
+    // S24:从 Tracker 抽屉 / Playbook 带 applicationId 进来:预填投递并打开对话框。
+    const appId = this.route.snapshot.queryParamMap.get('applicationId')?.trim();
+    if (appId) {
+      const modeParam = this.route.snapshot.queryParamMap.get('mode')?.trim();
+      this.form = this.emptyForm();
+      this.form.applicationId = appId;
+      this.form.mode = modeParam && APPLICATION_MODES.includes(modeParam) ? modeParam : 'CompanyStyle';
+      this.formError.set(null);
+      this.fieldErrors.set({});
+      this.dialogOpen.set(true);
+      this.loadApplications();
+      this.loadContextPreview(false);
+      return;
+    }
     const company = this.route.snapshot.queryParamMap.get('company')?.trim();
     const role = this.route.snapshot.queryParamMap.get('role')?.trim();
     if (company || role) {
@@ -203,11 +237,50 @@ export class MockComponent implements OnInit {
     this.form = this.emptyForm();
     this.formError.set(null);
     this.fieldErrors.set({});
+    this.contextPreview.set(null);
+    this.contextError.set(null);
     this.dialogOpen.set(true);
+    if (!this.applicationsLoaded()) this.loadApplications();
   }
 
   closeDialog(): void {
     this.dialogOpen.set(false);
+  }
+
+  /** S24:公司风格 / 完整模拟必须关联投递。 */
+  get needsApplication(): boolean {
+    return APPLICATION_MODES.includes(this.form.mode);
+  }
+
+  /** S24:拉投递列表供选择(失败静默,选择器显示空态)。 */
+  loadApplications(): void {
+    this.jobsApi.getApplications<Application>({ page: 1, pageSize: 100 }).subscribe({
+      next: (p) => { this.applications.set(p.items ?? []); this.applicationsLoaded.set(true); },
+      error: () => this.applicationsLoaded.set(true)
+    });
+  }
+
+  onApplicationChange(): void {
+    this.contextPreview.set(null);
+    this.contextError.set(null);
+    if (this.form.applicationId) this.loadContextPreview(false);
+  }
+
+  /** S24:读取出题上下文预览;refresh=true 重新抓取外链(绕过 24 小时缓存)。 */
+  loadContextPreview(refresh: boolean): void {
+    if (!this.form.applicationId) return;
+    this.contextLoading.set(true);
+    this.contextError.set(null);
+    this.jobsApi.getInterviewContext(this.form.applicationId, { refresh }).subscribe({
+      next: (c) => { this.contextPreview.set(c); this.contextLoading.set(false); },
+      error: (e: Error) => { this.contextError.set(e.message); this.contextLoading.set(false); }
+    });
+  }
+
+  /** S24:预览文案 —— 外链抓取成功 / 失败数。 */
+  linksSummary(c: InterviewContext): string {
+    const ok = c.links.filter((l) => l.status === 'ok').length;
+    return this.i18n.tf('mock.context.linksSummary', { ok, failed: c.links.length - ok });
   }
 
   /** 选中「公司风格」时必须给主题 —— 提前提示,别等后端 400。 */
@@ -230,6 +303,11 @@ export class MockComponent implements OnInit {
       this.formError.set(this.t('mock.errTopicRequiredCompany'));
       return;
     }
+    // S24:公司风格 / 完整模拟必须先选投递(后端同口径返回 400 mock.applicationRequired)。
+    if (this.needsApplication && !this.form.applicationId) {
+      this.formError.set(this.t('mock.applicationRequired'));
+      return;
+    }
 
     // 票106(C3):长度拦截(必填检查之后、原顺序不变)——超限字段下亮含上限提示,不走表单级 formError
     const sentTitle = this.form.title.trim();
@@ -243,10 +321,13 @@ export class MockComponent implements OnInit {
     this.saving.set(true);
     this.formError.set(null);
 
+    const pickedCompany = this.applications().find((a) => a.id === this.form.applicationId)?.companyName ?? null;
     this.assessmentApi.createSession({
       title: sentTitle,
       mode: this.form.mode,
       topic: sentTopic || null,
+      companyStyle: this.form.mode === 'CompanyStyle' ? pickedCompany ?? sentTopic : null,
+      applicationId: this.needsApplication ? this.form.applicationId : null,
       difficulty: this.form.difficulty || 3
     }).subscribe({
       next: (r) => {
@@ -367,6 +448,6 @@ export class MockComponent implements OnInit {
   }
 
   private emptyForm(): NewSessionForm {
-    return { title: '', mode: 'TopicDrill', topic: '', difficulty: 3 };
+    return { title: '', mode: 'TopicDrill', topic: '', difficulty: 3, applicationId: '' };
   }
 }

@@ -131,25 +131,9 @@ public static class MockAiParsing
     private static JsonSerializerOptions LlmJsonOpts() => new()
     { PropertyNameCaseInsensitive = true };
 
+    /// <summary>出题提示词(无上下文版本)。S24 起基础文本由 MockPromptBuilder 统一渲染。</summary>
     public static string BuildGenerationPrompt(MockSession s, int count)
-    {
-        var modeHint = s.Mode switch
-        {
-            SessionMode.TopicDrill => $"Focus on the topic: {s.Topic}",
-            SessionMode.CompanyStyle => $"Mimic the interview style of: {s.CompanyStyle}",
-            SessionMode.WeaknessFocus => $"Focus on the weak area: {s.Topic}",
-            _ => "Mix technical, system design and behavioral questions like a real interview loop."
-        };
-        return $$"""
-            You are an interviewer. Generate exactly {{count}} interview questions for a mock practice session.
-            Session title: {{s.Title}}
-            Mode: {{s.Mode}}
-            {{modeHint}}
-            Language for questions: {{s.Language}}
-            Respond with ONLY a JSON array, no prose. Each item:
-            {"questionText":"...","type":"Technical|SystemDesign|Behavioral|Coding|ProjectDeepDive|ReverseQuestion","difficulty":1-5,"expectedPoints":["point1","point2"]}
-            """;
-    }
+        => MockPromptBuilder.Render(s, count, new MockContext());
 
     public static string BuildScoringPrompt(MockQuestion q)
     {
@@ -172,7 +156,7 @@ public sealed record GenerateQuestionsCommand(Guid SessionId, Guid UserId)
     : IRequest<Result<int>>;
 
 public sealed class GenerateQuestionsCommandHandler(AssessmentDbContext db,
-    IAiGatewayClient ai, ISender sender)
+    IAiGatewayClient ai, ISender sender, IMockContextGatherer contextGatherer)
     : IRequestHandler<GenerateQuestionsCommand, Result<int>>
 {
     public async Task<Result<int>> Handle(GenerateQuestionsCommand r, CancellationToken ct)
@@ -186,8 +170,11 @@ public sealed class GenerateQuestionsCommandHandler(AssessmentDbContext db,
         var missing = s.TargetQuestionCount - s.Questions.Count;
         if (missing <= 0) return Result.Success(s.Questions.Count);
 
-        var completion = await ai.CompleteAsync("mock-generate",
-            MockAiParsing.BuildGenerationPrompt(s, missing),
+        // S24:按模式取用户自己的上下文,按预算渲染提示词;实际使用的上下文落快照。
+        var context = await contextGatherer.GatherAsync(s, ct);
+        var built = MockPromptBuilder.Build(s, missing, context);
+
+        var completion = await ai.CompleteAsync("mock-generate", built.Prompt,
             "You generate interview questions and reply with JSON only.", 0.7, null, ct);
 
         var drafts = MockAiParsing.ParseQuestions(completion.Text, missing);
@@ -197,6 +184,13 @@ public sealed class GenerateQuestionsCommandHandler(AssessmentDbContext db,
 
         var added = await sender.Send(new AddQuestionsCommand(r.SessionId, r.UserId, drafts), ct);
         if (added.IsFailure) return Result.Failure<int>(added.Error);
+
+        var tracked = await db.Sessions.FirstOrDefaultAsync(x => x.Id == r.SessionId && x.UserId == r.UserId, ct);
+        if (tracked is not null)
+        {
+            tracked.RecordContextSnapshot(MockPromptBuilder.SnapshotJson(s, built));
+            await db.SaveChangesAsync(ct);
+        }
         return Result.Success(s.Questions.Count + added.Value.Count);
     }
 }

@@ -27,6 +27,25 @@
           <div class="head-meta">
             <span class="mode">{{ modeLabel(s.mode) }}</span>
             @if (s.topic) { <span class="topic">{{ s.topic }}</span> }
+            @if (sessionContext(); as ctx) {
+              @if (ctx.applicationId && ctx.snapshot) {
+                <span class="based-on">
+                  {{ t('mock.basedOn') }}: {{ ctx.snapshot.company }}@if (ctx.snapshot.role) { · {{ ctx.snapshot.role }} }
+                  <button mat-button type="button" class="ctx-snapshot-toggle" (click)="contextSnapshotOpen.set(!contextSnapshotOpen())"
+                          [attr.aria-expanded]="contextSnapshotOpen()">{{ t('mock.context.title') }}</button>
+                </span>
+                @if (contextSnapshotOpen()) {
+                  <ul class="ctx-list">
+                    @for (src of ctx.snapshot.sources ?? []; track src.name) {
+                      <li>{{ src.name }}: {{ src.status }}</li>
+                    }
+                    @for (name of ctx.snapshot.truncated ?? []; track name) {
+                      <li>{{ name }}: truncated</li>
+                    }
+                  </ul>
+                }
+              }
+            }
             <span class="chip" [class.busy]="!isCompleted()" [class.ok]="isCompleted()">
               {{ statusLabel(s.status) }}
             </span>

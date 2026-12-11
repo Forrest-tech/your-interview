@@ -4,6 +4,7 @@ using YourInterview.BuildingBlocks.Ai;
 using YourInterview.BuildingBlocks.Hosting;
 using YourInterview.BuildingBlocks.Persistence;
 using YourInterview.BuildingBlocks.Security;
+using YourInterview.BuildingBlocks.ServiceClients;
 using YourInterview.Services.Assessment.Infrastructure.Persistence;
 using YourInterview.SharedContracts;   // AddMassTransitWithRabbitMq 扩展所在命名空间
 
@@ -57,6 +58,10 @@ builder.Services.AddSingleton<YourInterview.Services.Assessment.Application.Spee
 // M2.3:LLM 凭据仍只存 AiGateway;票95 起 Assessment 经票38 单一 AiGatewayClient
 // 编排 Mock 出题/评分(凭据不落本服务,JWT 透传由客户端处理)。
 builder.Services.AddHttpContextAccessor();
+// S24:模拟出题上下文(JD/简历/历史题/雷达/知识卡)经用户 JWT 转发的只读服务间客户端取数。
+builder.Services.AddUserBearerServiceClients();
+builder.Services.AddScoped<YourInterview.Services.Assessment.Application.IMockContextGatherer,
+    YourInterview.Services.Assessment.Application.MockContextGatherer>();
 builder.Services.AddAiGatewayClient(builder.Configuration["AiGateway:BaseUrl"]);
 builder.Services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
 {

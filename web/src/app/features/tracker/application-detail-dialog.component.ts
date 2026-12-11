@@ -15,11 +15,13 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDividerModule } from '@angular/material/divider';
 import { type Observable } from 'rxjs';
 import { JobsApiService } from '../../core/api/jobs-api.service';
-import { TrackerApi, ApplicationQuestionDto } from '../../core/api/tracker-api.service';
+import { InterviewsApiService } from '../../core/api/interviews-api.service';
+import { Router } from '@angular/router';
+import { ApplicationQuestionDto } from '../../core/api/jobs-api.service';
 import { TrackerPreferencesService } from '../../core/api/tracker-preferences.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { coverLetterMissingKey } from '../../core/i18n/localized-messages.helpers';
-import { Application, ApplicationStatus, Communication, CommunicationType, Company } from '../../core/models/api.models';
+import { Application, ApplicationStatus, Communication, CommunicationType, Company, PlaybookEntrySummary } from '../../core/models/api.models';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { PdfContentViewerComponent } from '../../shared/pdf-viewer/pdf-content-viewer.component';
 import { extractPdfText } from '../../core/utils/pdf-text';
@@ -390,26 +392,34 @@ import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWi
       }
 
 
-      @if ((detail.rounds?.length ?? 0) > 0) {
+      @if (playbook(); as pb) {
         <mat-divider></mat-divider>
         <section>
           <div class="sec-head"><span>{{ t('tracker.dRounds') }}</span></div>
-          <ul class="rounds">
-            @for (r of detail.rounds ?? []; track r.id) {
-              <li>
-                <strong>{{ tn('tracker.dRoundN', r.order) }}</strong>
-                @if (r.stage) { <span class="tag">{{ r.stage }}</span> }
-                @if (r.scheduledDate) { <span>{{ r.scheduledDate | date: 'yyyy-MM-dd' }}</span> }
-                @if (r.format) { <span class="tag">{{ r.format }}</span> }
-                @if (r.interviewers) { <span class="tag">{{ r.interviewers }}</span> }
-                @if (r.outcome && r.outcome !== 'Pending') {
-                  <span class="tag" [class.outcome-pass]="r.outcome === 'Passed'"
-                        [class.outcome-fail]="r.outcome === 'Failed'">{{ outcomeLabel(r.outcome) }}</span>
-                }
-                @if (r.notes) { <p class="pre">{{ r.notes }}</p> }
-              </li>
-            }
-          </ul>
+          @if (pb.rounds.length > 0) {
+            <ul class="rounds">
+              @for (r of pb.rounds; track r.id) {
+                <li>
+                  <strong>{{ tn('tracker.dRoundN', r.order) }}</strong>
+                  @if (r.scheduledDate) {
+                    <span>{{ r.scheduledDate | date: 'yyyy-MM-dd' }}</span>
+                  } @else {
+                    <span class="missing">{{ t('pb.v2.d.dateTbd') }}</span>
+                  }
+                  @if (r.stage) { <span class="tag">{{ r.stage }}</span> }
+                  @if (r.format) { <span class="tag">{{ r.format }}</span> }
+                  @if (r.interviewers) { <span class="tag">{{ r.interviewers }}</span> }
+                  @if (r.outcome && r.outcome !== 'Pending') {
+                    <span class="tag" [class.outcome-pass]="r.outcome === 'Passed'"
+                          [class.outcome-fail]="r.outcome === 'Rejected' || r.outcome === 'Failed'">{{ outcomeLabel(r.outcome) }}</span>
+                  }
+                </li>
+              }
+            </ul>
+          }
+          <button mat-stroked-button type="button" class="open-playbook" (click)="openInPlaybook(pb.entryId)">
+            <mat-icon>open_in_new</mat-icon>{{ t('tracker.dOpenInPlaybook') }}
+          </button>
         </section>
       }
 
@@ -1367,7 +1377,10 @@ import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWi
 export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
   readonly app = inject<Application>(MAT_DIALOG_DATA);
   private readonly jobsApi = inject(JobsApiService);
-  private readonly trackerApi = inject(TrackerApi);
+  private readonly interviewsApi = inject(InterviewsApiService);
+  private readonly router = inject(Router);
+  /** S10:Playbook 条目与轮次摘要(只读)。无条目(404)时为 null,不显示轮次区。 */
+  readonly playbook = signal<PlaybookEntrySummary | null>(null);
   private readonly prefs = inject(TrackerPreferencesService);
   private readonly i18n = inject(I18nService);
   private readonly dialog = inject(MatDialog);
@@ -1803,6 +1816,20 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.applyDrawerNarrowState();
+    this.loadPlaybookEntry();
+  }
+
+  private loadPlaybookEntry(): void {
+    this.interviewsApi.getByApplication(this.app.id).subscribe({
+      next: (pb) => this.playbook.set(pb),
+      error: () => this.playbook.set(null),
+    });
+  }
+
+  /** S10:轮次只在 Playbook 编辑,抽屉仅读;跳转前关闭抽屉。 */
+  openInPlaybook(entryId: string): void {
+    this.dialog.closeAll();
+    void this.router.navigate(['/playbook', entryId]);
   }
 
   ngOnDestroy(): void {
@@ -2264,7 +2291,7 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
       return;
     }
     this.reparsing.set(true);
-    this.trackerApi.parseJd(raw, false).subscribe({
+    this.jobsApi.parseJd(raw, false).subscribe({
       next: (p: any) => {
         const upd: any = { version: this.detail.version ?? null };
         if (p.company) upd.company = p.company;
@@ -2785,7 +2812,7 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
 
   private loadCommunications(): void {
     this.commsLoading.set(true);
-    this.trackerApi.listCommunications(this.app.id).subscribe({
+    this.jobsApi.listCommunications(this.app.id).subscribe({
       next: (list) => { this.comms.set(list); this.commsLoading.set(false); },
       error: () => { this.commsLoading.set(false); }
     });
@@ -2853,9 +2880,9 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
     this.commFieldErrors.set({});
     const editing = this.commEditingId();
     const req: Observable<unknown> = commSaveChannel(editing) === 'update' && editing
-      ? this.trackerApi.updateCommunication(this.app.id, editing,
+      ? this.jobsApi.updateCommunication(this.app.id, editing,
           { ...body, version: this.comms().find(c => c.id === editing)?.version ?? null })
-      : this.trackerApi.createCommunication(this.app.id, body);
+      : this.jobsApi.createCommunication(this.app.id, body);
     req.subscribe({
       next: () => {
         this.commEditingId.set(null);
@@ -2880,7 +2907,7 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
   deleteComm(c: Communication): void {
     void this.confirmDlg(this.t('tracker.commsConfirmDelete'), true).then((ok) => {
       if (!ok) return;
-      this.trackerApi.deleteCommunication(this.app.id, c.id).subscribe({
+      this.jobsApi.deleteCommunication(this.app.id, c.id).subscribe({
         next: () => {
           this.commEditingId.set(null);
           this.commAdding.set(false);

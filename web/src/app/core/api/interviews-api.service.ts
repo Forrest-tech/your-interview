@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { ApiClient } from './api-client';
-import { Application, InterviewDetail, InterviewEntry, Paged, RoundReminderDto, UpcomingRound } from '../models/api.models';
+import { Application, InterviewAsset, InterviewDetail, InterviewEntry, PlaybookEntrySummary, Paged, RoundReminderDto, UpcomingRound } from '../models/api.models';
 import { CompanySummary, CoverageRow, InterviewStats } from './jobs-api.service';
 
 /** 后端 PrepPlanDto。 */
@@ -20,6 +20,17 @@ export class InterviewsApiService {
   private readonly api = inject(ApiClient);
 
   private static readonly BASE = '/api/interviews';
+
+  /** S10:按 Tracker 投递反查 Playbook 条目与轮次摘要;无条目返回 404。 */
+  getByApplication(applicationId: string): Observable<PlaybookEntrySummary> {
+    return this.api.get<PlaybookEntrySummary>(`${InterviewsApiService.BASE}/by-application/${applicationId}`);
+  }
+
+  /** S11:批量反查投递 → Playbook 条目(Tracker chip);每批不超过 200 个 id,由调用方分批。 */
+  getEntryLinksByApplications(applicationIds: readonly string[]): Observable<{ applicationId: string; entryId: string }[]> {
+    return this.api.get<{ applicationId: string; entryId: string }[]>(
+      `${InterviewsApiService.BASE}/by-applications`, { ids: applicationIds.join(',') });
+  }
 
   getEntries(params?: Record<string, unknown>): Observable<Paged<InterviewEntry>> {
     return this.api.get<Paged<InterviewEntry>>(`${InterviewsApiService.BASE}`, params);
@@ -64,6 +75,16 @@ export class InterviewsApiService {
 
   getUpcomingRounds(days = 30): Observable<UpcomingRound[]> {
     return this.api.get<UpcomingRound[]>(`${InterviewsApiService.BASE}/rounds/upcoming`, { days });
+  }
+
+  /** S14 日历按月:[from, to](yyyy-MM-dd,闭区间)内带日期的轮次,含过去与结果;跨度上限 62 天。 */
+  getRoundsInRange(from: string, to: string): Observable<UpcomingRound[]> {
+    return this.api.get<UpcomingRound[]>(`${InterviewsApiService.BASE}/rounds`, { from, to });
+  }
+
+  /** S14 日历「无日期轮次」侧栏:全部未设日期的轮次。 */
+  getUndatedRounds(): Observable<UpcomingRound[]> {
+    return this.api.get<UpcomingRound[]>(`${InterviewsApiService.BASE}/rounds/undated`);
   }
 
   /** CONF-CAL-2:我的全部待触发轮次提醒(后端查询时对账生成,按触发时刻升序)。 */
@@ -173,6 +194,149 @@ export class InterviewsApiService {
   /** OAuth 凭据卡清除（删 DB 行，恢复环境变量兜底）。 */
   clearMailboxOAuthSettings(provider: string): Observable<void> {
     return this.api.delete<void>(`${InterviewsApiService.BASE}/mailbox/oauth-settings/${provider}`);
+  }
+
+  // ---------- 条目内:材料 / 轮次 / 复盘 / 备考(原 PlaybookV2Api,S28 迁入) ----------
+
+  attachAsset(entryId: string, body: {
+    kind: string;
+    fileName: string;
+    transcriptText?: string | null;
+    transcriptSegmentsJson?: string | null;
+    roundId?: string | null;
+    phase?: string | null;
+    metaJson?: string | null;
+  }): Observable<{ id: string }> {
+    return this.api.post<{ id: string }>(`${this.entryBase(entryId)}/assets`, body);
+  }
+
+  /** 后端只有 POST {id}/assets 一个文件端点(multipart)。空字符串字段不发:缺席即 null。 */
+  uploadFile(entryId: string, file: File, extra: Record<string, string>): Observable<InterviewAsset> {
+    const clean: Record<string, string> = {};
+    for (const [k, v] of Object.entries(extra)) if (v) clean[k] = v;
+    return this.api.upload<InterviewAsset>(`${this.entryBase(entryId)}/assets`, file, clean);
+  }
+
+  reassignAsset(entryId: string, assetId: string, roundId: string | null): Observable<unknown> {
+    return this.api.put(`${this.entryBase(entryId)}/assets/${assetId}/assignment`, { roundId });
+  }
+
+  /** meta 为 AssetMeta(Playbook 侧类型),这里只序列化为 metaJson,不依赖前端 feature 层。 */
+  updateAssetMeta(entryId: string, assetId: string, meta: unknown): Observable<unknown> {
+    return this.api.put(`${this.entryBase(entryId)}/assets/${assetId}/meta`,
+      { metaJson: JSON.stringify(meta) });
+  }
+
+  deleteAsset(entryId: string, assetId: string): Observable<unknown> {
+    return this.api.delete(`${this.entryBase(entryId)}/assets/${assetId}`);
+  }
+
+  /**
+   * 后端契约是 { fullText, segmentsJson };在这里统一映射为 transcriptText,
+   * 消费方不感知后端字段名(COD-06)。
+   */
+  getTranscript(entryId: string, assetId: string):
+    Observable<{ transcriptText: string | null; segmentsJson: string | null }> {
+    return this.api.get<{ fullText: string | null; segmentsJson: string | null }>(
+      `${this.entryBase(entryId)}/assets/${assetId}/transcript`)
+      .pipe(map(r => ({
+        transcriptText: r.fullText ?? null,
+        segmentsJson: r.segmentsJson ?? null
+      })));
+  }
+
+  audioBlob(entryId: string, assetId: string): Observable<Blob> {
+    return this.api.getBlob(`${this.entryBase(entryId)}/assets/${assetId}/audio`);
+  }
+
+  /** 资产级转写(COD-07):精确转写某一件录音,多轮条目不会转错轮次。 */
+  startTranscription(entryId: string, assetId: string): Observable<unknown> {
+    return this.api.post(`${this.entryBase(entryId)}/assets/${assetId}/transcribe`, {});
+  }
+
+  addRound(entryId: string, body: {
+    stage: string;
+    scheduledDate?: string | null;
+    scheduledTime?: string | null;
+    interviewers?: string | null;
+    format?: string | null;
+    location?: string | null;
+    meetingLink?: string | null;
+  }): Observable<{ id: string }> {
+    return this.api.post<{ id: string }>(`${this.entryBase(entryId)}/rounds`, body);
+  }
+
+  updateRound(entryId: string, roundId: string, body: Record<string, unknown>): Observable<unknown> {
+    return this.api.put(`${this.entryBase(entryId)}/rounds/${roundId}`, body);
+  }
+
+  deleteRound(entryId: string, roundId: string): Observable<unknown> {
+    return this.api.delete(`${this.entryBase(entryId)}/rounds/${roundId}`);
+  }
+
+  setQuestionReview(entryId: string, questionId: string, reviewJson: string, version?: number | null): Observable<unknown> {
+    return this.api.put(`${this.entryBase(entryId)}/questions/${questionId}/review`, { reviewJson, version: version ?? null });
+  }
+
+  setRoundReview(entryId: string, roundId: string, reviewJson: string, version?: number | null): Observable<unknown> {
+    return this.api.put(`${this.entryBase(entryId)}/rounds/${roundId}/review`, { reviewJson, version: version ?? null });
+  }
+
+  generateRoundReview(entryId: string, roundId: string): Observable<{ reviewJson: string }> {
+    return this.api.post<{ reviewJson: string }>(
+      `${this.entryBase(entryId)}/rounds/${roundId}/review/generate`, {});
+  }
+
+  extractQuestions(entryId: string, roundId: string): Observable<{ created: number }> {
+    return this.api.post<{ created: number }>(
+      `${this.entryBase(entryId)}/rounds/${roundId}/questions/extract`, {});
+  }
+
+  setPrepReport(entryId: string, roundId: string, prepReportJson: string): Observable<unknown> {
+    return this.api.put(`${this.entryBase(entryId)}/rounds/${roundId}/prep-report`, { prepReportJson });
+  }
+
+  generatePrepReport(entryId: string, roundId: string, body: {
+    jdText?: string | null; resumeText?: string | null; experiences?: string | null;
+    language?: string | null;
+    /** 票207：本条目沟通邮件结构化摘录（前端按 thread 分组摘录，原文截断）。 */
+    communications?: string | null;
+    /** 票207：沟通摘录读取状态 ok / failed / none（未关联投递）。 */
+    communicationsStatus?: string | null;
+    communicationsCount?: number | null;
+    /** 票207：沟通邮件接入开关（默认开；false = 不用沟通邮件生成）。 */
+    includeCommunications?: boolean | null;
+  }): Observable<{ prepReportJson: string }> {
+    return this.api.post<{ prepReportJson: string }>(
+      `${this.entryBase(entryId)}/rounds/${roundId}/prep-report/generate`, body);
+  }
+
+  /** 票207：恢复上一版（后端弹出最近一条 Generate 前快照）。 */
+  restorePrepReport(entryId: string, roundId: string): Observable<{ prepReportJson: string }> {
+    return this.api.post<{ prepReportJson: string }>(
+      `${this.entryBase(entryId)}/rounds/${roundId}/prep-report/restore`, {});
+  }
+
+  renameSpeaker(entryId: string, roundId: string, from: string, to: string):
+    Observable<{ changed: number }> {
+    return this.api.post<{ changed: number }>(
+      `${this.entryBase(entryId)}/rounds/${roundId}/speakers/rename`, { from, to });
+  }
+
+  addQuestion(entryId: string, body: {
+    questionText: string;
+    myAnswerText?: string | null;
+    recommendedAnswer?: string | null;
+    category?: string | null;
+    askedAtSeconds?: number | null;
+    roundId?: string | null;
+    askedBy?: string | null;
+  }): Observable<{ id: string }> {
+    return this.api.post<{ id: string }>(`${this.entryBase(entryId)}/questions`, body);
+  }
+
+  private entryBase(entryId: string): string {
+    return `${InterviewsApiService.BASE}/${entryId}`;
   }
 }
 

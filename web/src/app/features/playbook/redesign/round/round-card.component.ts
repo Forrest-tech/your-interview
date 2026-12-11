@@ -10,7 +10,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import {
   InterviewDetail, InterviewRound
 } from '../../../../core/models/api.models';
-import { PlaybookV2Api } from '../playbook-v2.api';
+import { InterviewsApiService } from '../../../../core/api/interviews-api.service';
 import { RoundRemindersService } from './round-reminders.service';
 import { formatRemindAt, reminderStateForRound } from './reminders.helpers';
 import { AssetMeta, TranscriptSegment, parseQuestionReview, safeJson } from '../v2.models';
@@ -23,10 +23,19 @@ import { CommLogComponent } from './comm-log.component';
 import { ExportDialogComponent, ExportDialogData } from '../export/export-dialog.component';
 import { ExportBlock, ExportDoc } from '../export/export-doc';
 import { I18nService } from '../../../../core/i18n/i18n.service';
-import { derivePhase, formatLabel, makeV2Fmt, makeV2T } from '../v2.helpers';
+import { derivePhase, formatLabel, makeV2Fmt, makeV2T, roundDisplayState, todayInTimeZone } from '../v2.helpers';
+import { AuthService } from '../../../../core/auth/auth.service';
 import { fieldErrorFromServer, textLengthError } from '../../../../core/api/validation-errors.helpers';
 
 type RoundTab = 'prep' | 'record' | 'qa' | 'materials' | 'comm';
+
+/**
+ * 回读的轮次结果 → 编辑下拉框的值。下拉框选项 value 与入库值对齐
+ * （Rejected 的展示标签为 "Failed"），因此 Rejected 原样回填，否则下拉框为空。
+ */
+export function editableRoundOutcome(stored: string): string {
+  return stored;
+}
 
 /** 轮次阶段口径:与 rounds-timeline / Tracker smart-add / Tech Stack 共用的同一套取值。 */
 const ROUND_STAGE_OPTIONS = ['Screen', 'Technical', 'SystemDesign', 'Behavioral', 'Final'];
@@ -58,6 +67,31 @@ const ROUND_STAGE_OPTIONS = ['Screen', 'Technical', 'SystemDesign', 'Behavioral'
         <!-- 票206：record 三功能已移至下方 record 页签内容区顶部的 .rec-head 行（与 Prep 页头同一落点），此处不再渲染，避免与 Prep 页头位置不一致。 -->
         <!-- 票188:铅笔按钮已上移至父级页签行最右侧（viewChild 接线），此处不再渲染，避免重复。 -->
       </div>
+      <!-- S12:过去日期无结果 → 待填结果条(通过 / 未通过 / 还没有结果);无日期 → 设置日期。结果走既有 PUT,Interviews 发事件回写 Tracker。 -->
+      @if (awaitingBarVisible()) {
+        <div class="rr-bar" data-testid="round-awaiting-bar">
+          <span class="rr-q">{{ fmt('pb.v2.recordResult.bar', { date: round().scheduledDate ?? '' }) }}</span>
+          <span class="spacer"></span>
+          <button type="button" class="mini-btn" data-testid="round-record-passed" [disabled]="savingOutcome()" (click)="recordOutcome('Passed')">{{ t('pb.v2.recordResult.passed') }}</button>
+          <button type="button" class="mini-btn" data-testid="round-record-rejected" [disabled]="savingOutcome()" (click)="recordOutcome('Rejected')">{{ t('pb.v2.recordResult.rejected') }}</button>
+          <button type="button" class="mini-btn" data-testid="round-record-waiting" (click)="dismissAwaiting()">{{ t('pb.v2.recordResult.waiting') }}</button>
+        </div>
+      }
+      @if (roundState() === 'dateTbd') {
+        <div class="rr-bar" data-testid="round-tbd-bar">
+          @if (!settingDate()) {
+            <span class="rr-q">{{ t('pb.v2.d.dateTbd') }}</span>
+            <span class="spacer"></span>
+            <button type="button" class="mini-btn" data-testid="round-set-date" (click)="openSetDate()">{{ t('pb.v2.setDate.button') }}</button>
+          } @else {
+            <label>{{ t('pb.v2.setDate.label') }} <input class="fld" type="date" data-testid="round-set-date-input" [ngModel]="dDate()" (ngModelChange)="dDate.set($event)"></label>
+            <label>{{ t('pb.v2.setDate.time') }} <input class="fld" type="time" [ngModel]="dTime()" (ngModelChange)="dTime.set($event)"></label>
+            <span class="spacer"></span>
+            <button mat-raised-button color="primary" data-testid="round-set-date-save" [disabled]="!dDate() || savingOutcome()" (click)="saveSetDate()">{{ t('pb.v2.setDate.save') }}</button>
+            <button mat-button type="button" (click)="settingDate.set(false)">{{ t('common.cancel') }}</button>
+          }
+        </div>
+      }
       <div class="rc-outcome">
         @if (roundScore() != null) {
           <span class="rc-fact"><span class="rc-fact-label">{{ t('pb.v2.r.overall') }}</span><b>{{ roundScore() }}</b></span>
@@ -114,7 +148,7 @@ const ROUND_STAGE_OPTIONS = ['Screen', 'Technical', 'SystemDesign', 'Behavioral'
             <select class="fld" [ngModel]="eOutcome()" (ngModelChange)="eOutcome.set($event)">
               <option value="Pending">{{ t('pb.v2.r.ocPending') }}</option>
               <option value="Passed">{{ t('outcome.Passed') }}</option>
-              <option value="Failed">{{ t('outcome.Failed') }}</option>
+              <option value="Rejected">{{ t('outcome.Failed') }}</option>
               <option value="Cancelled">{{ t('pb.v2.r.ocCancelled') }}</option>
             </select>
           </label>
@@ -138,7 +172,7 @@ const ROUND_STAGE_OPTIONS = ['Screen', 'Technical', 'SystemDesign', 'Behavioral'
 
       @switch (tab()) {
         @case ('prep') {
-          <app-prep-report [entry]="entry()" [round]="round()"
+          <app-prep-report [entry]="entry()" [round]="round()" [displayNo]="shownNo()"
                            [guidanceAssets]="guidanceAssets()"
                            [roundAssets]="roundAssets()"
                            [generateRequest]="prepGenToken()"
@@ -164,7 +198,7 @@ const ROUND_STAGE_OPTIONS = ['Screen', 'Technical', 'SystemDesign', 'Behavioral'
           <app-round-record [entry]="entry()" [round]="round()" (changed)="changed.emit()" />
         }
         @case ('qa') {
-          <app-qa-import [entry]="entry()" [round]="round()" (changed)="changed.emit()" />
+          <app-qa-import [entry]="entry()" [round]="round()" [displayNo]="shownNo()" (changed)="changed.emit()" />
         }
         @case ('materials') {
           <div class="mat-head-row">
@@ -220,6 +254,10 @@ const ROUND_STAGE_OPTIONS = ['Screen', 'Technical', 'SystemDesign', 'Behavioral'
     .cal-bar .cal-due { color: #dc2626; font-weight: 600; }
     .cal-bar .cal-next { color: var(--yi-text-muted, #475569); }
     .rc-outcome a { color: var(--yi-accent, #2563eb); }
+    .rr-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0 4px;
+              border: 1px dashed var(--yi-border, #e2e8f0); border-radius: 10px; padding: 8px 12px; }
+    .rr-bar label { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
+    .rr-q { font-size: 14px; font-weight: 500; }
     .mini-btn { border: 1px solid var(--yi-border, #e2e8f0); background: transparent; color: inherit;
                 border-radius: 999px; padding: 5px 12px; font-size: 14px; font-weight: 500; cursor: pointer; }
     .edit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
@@ -259,7 +297,7 @@ export class RoundCardComponent implements OnInit {
   /** 票231重启：卡片内 Communications 页签的 comm-log 待处理计数上抛（父级接 onCommPending，供横幅与下一步建议用）。 */
   @Output() readonly pendingCount = new EventEmitter<number>();
 
-  private readonly api = inject(PlaybookV2Api);
+  private readonly interviewsApi = inject(InterviewsApiService);
   private readonly remindersSvc = inject(RoundRemindersService);
   private readonly snack = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
@@ -400,6 +438,76 @@ export class RoundCardComponent implements OnInit {
   /** 票159：转发给备考报告的生成 token（0 = 无请求）。 */
   readonly prepGenToken = signal(0);
 
+  // ── S12:待填结果 / 设置日期 / 来源展示编号 ──────────────────────
+  private readonly auth = inject(AuthService);
+  /** 账号时区的今天(YYYY-MM-DD);无时区回落 America/Toronto,与详情页同口径。 */
+  readonly today = computed(() => todayInTimeZone(this.auth.user()?.timeZone ?? 'America/Toronto'));
+  readonly roundState = computed(() => roundDisplayState(this.round(), this.today()));
+  /** 展示编号:详情页传入的日期序位置;缺省回落存储 order。 */
+  readonly shownNo = computed(() => this.displayNo() ?? this.round().order);
+  readonly savingOutcome = signal(false);
+  /** 「还没有结果」只在本视图内收起,结果未变,下次进入仍会问。 */
+  readonly dismissedAwaitingId = signal<string | null>(null);
+  readonly awaitingBarVisible = computed(() =>
+    this.roundState() === 'awaitingResult' && this.dismissedAwaitingId() !== this.round().id);
+  readonly settingDate = signal(false);
+  readonly dDate = signal('');
+  readonly dTime = signal('');
+
+  recordOutcome(outcome: 'Passed' | 'Rejected'): void {
+    void this.persistRound({ outcome }, 'pb.v2.recordResult.saved');
+  }
+
+  dismissAwaiting(): void {
+    this.dismissedAwaitingId.set(this.round().id);
+  }
+
+  openSetDate(): void {
+    this.dDate.set('');
+    this.dTime.set(this.round().scheduledTime ?? '');
+    this.settingDate.set(true);
+  }
+
+  async saveSetDate(): Promise<void> {
+    if (!this.dDate()) return;
+    const ok = await this.persistRound({ scheduledDate: this.dDate(), scheduledTime: this.dTime() }, 'pb.v2.setDate.saved');
+    if (ok) this.settingDate.set(false);
+  }
+
+  /**
+   * 只改结果或日期的快捷保存。PUT 是整行覆盖(缺省 Outcome 会被后端置 Pending),
+   * 所以这里把当前轮次的全部字段原样回传,只替换 patch 里的字段。
+   */
+  private async persistRound(
+    patch: { outcome?: string; scheduledDate?: string; scheduledTime?: string }, okKey: string
+  ): Promise<boolean> {
+    const r = this.round();
+    this.savingOutcome.set(true);
+    try {
+      await this.interviewsApi.updateRound(this.entry().id, r.id, {
+        stage: r.stage,
+        scheduledDate: patch.scheduledDate ?? (r.scheduledDate || null),
+        scheduledTime: patch.scheduledTime ?? (r.scheduledTime ?? ''),
+        interviewers: r.interviewers || null,
+        format: r.format || null,
+        location: r.location || null,
+        meetingLink: r.meetingLink ?? '',
+        outcome: patch.outcome ?? (r.outcome || 'Pending'),
+        feedback: r.feedback || null,
+        version: r.version ?? null
+      }).toPromise();
+      this.snack.open(this.t(okKey), this.t('common.close'), { duration: 2500 });
+      this.remindersSvc.refresh();
+      this.changed.emit();
+      return true;
+    } catch {
+      this.snack.open(this.t('pb.v2.d.saveFailed'), this.t('common.close'), { duration: 3000 });
+      return false;
+    } finally {
+      this.savingOutcome.set(false);
+    }
+  }
+
   toggleEdit(): void {
     const r = this.round();
     this.eStage.set(r.stage);
@@ -409,9 +517,8 @@ export class RoundCardComponent implements OnInit {
     this.eFormat.set(r.format ?? '');
     this.eLocation.set(r.location ?? '');
     this.eLink.set(r.meetingLink ?? '');
-    // 票216:回读的 Rejected 映射为下拉框的 Failed 值，只映射初始显示；
-    // 保存仍发 Failed，走后端别名入库 Rejected。
-    this.eOutcome.set(r.outcome === 'Rejected' ? 'Failed' : r.outcome);
+    // 下拉框 value 与入库值一致(Rejected)，回读原样回填；保存发 Rejected，后端两者皆收。
+    this.eOutcome.set(editableRoundOutcome(r.outcome));
     this.eFeedback.set(r.feedback ?? '');
     this.fieldErrors.set({});
     this.editing.set(!this.editing());
@@ -426,7 +533,7 @@ export class RoundCardComponent implements OnInit {
     if (Object.keys(preErrors).length > 0) { this.fieldErrors.set(preErrors); return; }
     this.fieldErrors.set({});
     try {
-      await this.api.updateRound(this.entry().id, this.round().id, {
+      await this.interviewsApi.updateRound(this.entry().id, this.round().id, {
         stage: this.eStage(),
         scheduledDate: this.eDate() || null,
         // COD-04 部分更新协议:扩展字段传空串 = 清空、缺省/null = 保持。
@@ -459,7 +566,7 @@ export class RoundCardComponent implements OnInit {
   }
 
   deleteRound(): void {
-    this.api.deleteRound(this.entry().id, this.round().id).subscribe({
+    this.interviewsApi.deleteRound(this.entry().id, this.round().id).subscribe({
       next: () => { this.snack.open(this.t('pb.v2.r.roundDeleted'), this.t('common.close'), { duration: 2000 }); this.remindersSvc.refresh(); this.changed.emit(); },
       error: () => this.snack.open(this.t('pb.v2.d.deleteFailed'), this.t('common.close'), { duration: 3000 })
     });
@@ -471,7 +578,7 @@ export class RoundCardComponent implements OnInit {
     if (!f) return;
     // phase 落值与展示推导同一规则:按上传日(即材料日期)vs 本轮日期 derivePhase。
     const phase = derivePhase(false, new Date().toISOString().slice(0, 10), this.round().scheduledDate);
-    this.api.uploadFile(this.entry().id, f, { roundId: this.round().id, phase }).subscribe({
+    this.interviewsApi.uploadFile(this.entry().id, f, { roundId: this.round().id, phase }).subscribe({
       next: () => {
         this.snack.open(this.t('pb.v2.r.uploaded'), this.t('common.close'), { duration: 2200 });
         input.value = '';
@@ -492,7 +599,7 @@ export class RoundCardComponent implements OnInit {
     const segs: TranscriptSegment[] = [];
     for (const a of this.roundAssets().filter(x => x.kind === 'Transcript' || x.kind === 'Text')) {
       try {
-        const t = await this.api.getTranscript(e.id, a.id).toPromise();
+        const t = await this.interviewsApi.getTranscript(e.id, a.id).toPromise();
         const parsed = safeJson<TranscriptSegment[]>(t?.segmentsJson ?? null);
         if (parsed?.length) segs.push(...parsed);
       } catch { /* 单件失败不阻塞导出 */ }
@@ -501,8 +608,8 @@ export class RoundCardComponent implements OnInit {
     const date = new Date().toISOString().slice(0, 10);
     const data: ExportDialogData = {
       title: this.t('pb.v2.r.exportTitle'),
-      subtitle: `${e.companyName} — Round ${r.order} ${r.stage}`,
-      fileBase: `${e.companyName}-Round${r.order}-${this.t('pb.v2.r.fileSuffix')}-${date}`,
+      subtitle: `${e.companyName} — Round ${this.shownNo()} ${r.stage}`,
+      fileBase: `${e.companyName}-Round${this.shownNo()}-${this.t('pb.v2.r.fileSuffix')}-${date}`,
       storageKey: 'record',
       toggles: [
         { key: 'transcript', label: this.t('pb.v2.r.tgTranscript'), locked: true, defaultOn: true },
@@ -585,8 +692,8 @@ export class RoundCardComponent implements OnInit {
       }
     }
     return {
-      title: this.fmt('pb.v2.r.docTitle', { company: e.companyName, n: r.order, stage: r.stage }),
-      subtitle: `${e.role}${r.scheduledDate ? ' · ' + r.scheduledDate : ''}${r.interviewers ? ' · ' + r.interviewers : ''}`,
+      title: this.fmt('pb.v2.r.docTitle', { company: e.companyName, n: this.shownNo(), stage: r.stage }),
+      subtitle: [e.role, r.scheduledDate, r.interviewers].filter(Boolean).join(' · '),
       blocks
     };
   }

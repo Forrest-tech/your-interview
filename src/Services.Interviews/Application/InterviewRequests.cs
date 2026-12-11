@@ -23,6 +23,14 @@ public sealed record ListEntriesQuery(
 
 public sealed record GetEntryQuery(Guid UserId, Guid Id, Guid? OwnerUserId = null) : IRequest<Result<InterviewEntryDto>>;
 
+/// <summary>S10:按 Tracker 投递反查 Playbook 条目(Tracker 抽屉只读轮次区)。</summary>
+public sealed record GetEntryByApplicationQuery(Guid UserId, Guid JobApplicationId)
+    : IRequest<Result<EntryByApplicationDto>>;
+
+/// <summary>S11:批量按投递反查 Playbook 条目 id(Tracker 投递列表/看板的 Playbook chip)。最多 200 个 id。</summary>
+public sealed record GetEntryIdsByApplicationsQuery(Guid UserId, IReadOnlyList<Guid> JobApplicationIds)
+    : IRequest<Result<IReadOnlyList<ApplicationEntryLinkDto>>>;
+
 public sealed record GetCompanySummariesQuery(Guid UserId) : IRequest<Result<IReadOnlyList<CompanySummaryDto>>>;
 
 /// <summary>某公司的全部轮次(跨该公司的所有面试条目,按时间排序)。供 Tech Stack 来源选择用。</summary>

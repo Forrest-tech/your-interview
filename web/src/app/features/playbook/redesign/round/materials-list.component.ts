@@ -19,10 +19,9 @@ import { formatSenderLine } from './email-sender.helpers';
 import {
   InterviewAsset, InterviewRound
 } from '../../../../core/models/api.models';
-import { PlaybookV2Api } from '../playbook-v2.api';
 import { AssetMeta, TranscriptSegment, safeJson } from '../v2.models';
 import { I18nService } from '../../../../core/i18n/i18n.service';
-import { derivePhase, extractMeetingLink, formatInterviewHeadTime, formatLabel, isAudioAsset, isPrepInputPurpose, joinNames, makeV2Fmt, makeV2T, normalizeThreadSubject, roundDisplayNo, shortEmailTitle } from '../v2.helpers';
+import { derivePhase, extractMeetingLink, formatInterviewHeadTime, formatLabel, formatSourceTag, isAudioAsset, isPrepInputPurpose, joinNames, makeV2Fmt, makeV2T, normalizeThreadSubject, roundDisplayNo, shortEmailTitle } from '../v2.helpers';
 import { normalizeEmailBodyText, segmentEmailBody, EmailBodySegmentation } from '../email-body-segments';
 
 /** 票165：邮件卡挂载即取的全文状态（仅邮件 kind；id → 取数状态）。 */
@@ -285,7 +284,7 @@ interface EmailBodyState { loading: boolean; error: boolean; text: string; seg: 
                 <select class="fld sm" [ngModel]="a.roundId ?? ''" (ngModelChange)="reassign(a, $event)">
                   <option value="">{{ t('pb.v2.m.commOption') }}</option>
                   @for (r of rounds(); track r.id) {
-                    <option [value]="r.id">Round {{ roundNo(r) }} · {{ r.stage }}</option>
+                    <option [value]="r.id">{{ roundOptionLabel(r) }}</option>
                   }
                 </select>
               </label>
@@ -503,9 +502,13 @@ export class MaterialsListComponent implements OnDestroy, OnInit {
   roundNo(r: InterviewRound): number {
     return roundDisplayNo(this.rounds(), r);
   }
+
+  /** S12:轮次选项文案(Round N · 阶段),只拼非空片段,不留尾随 " · "。 */
+  roundOptionLabel(r: InterviewRound): string {
+    return formatSourceTag({ roundNo: this.roundNo(r), stage: r.stage });
+  }
   @Output() readonly changed = new EventEmitter<void>();
 
-  private readonly api = inject(PlaybookV2Api);
   private readonly interviewsApi = inject(InterviewsApiService);
   private readonly snack = inject(MatSnackBar);
   private readonly router = inject(Router);
@@ -752,12 +755,12 @@ export class MaterialsListComponent implements OnDestroy, OnInit {
     const shotId = this.metaOf(a)?.screenshotAssetId;
     const fallback = (primaryFailed: boolean) => {
       if (!shotId) { primaryFailed ? fail() : done(''); return; }
-      this.api.getTranscript(this.entryId(), shotId).subscribe({
+      this.interviewsApi.getTranscript(this.entryId(), shotId).subscribe({
         next: t => { done(normalizeEmailBodyText(t.transcriptText)); },
         error: () => { primaryFailed ? fail() : done(''); },
       });
     };
-    this.api.getTranscript(this.entryId(), a.id).subscribe({
+    this.interviewsApi.getTranscript(this.entryId(), a.id).subscribe({
       next: t => {
         const text = normalizeEmailBodyText(t.transcriptText);
         if (text) done(text);
@@ -1018,7 +1021,7 @@ export class MaterialsListComponent implements OnDestroy, OnInit {
 
   loadFile(a: InterviewAsset): void {
     if (this.fileUrls().has(a.id)) return;
-    this.api.audioBlob(this.entryId(), a.id).subscribe({
+    this.interviewsApi.audioBlob(this.entryId(), a.id).subscribe({
       next: blob => {
         const next = new Map(this.fileUrls());
         next.set(a.id, URL.createObjectURL(blob));
@@ -1032,7 +1035,7 @@ export class MaterialsListComponent implements OnDestroy, OnInit {
     const shotId = this.metaOf(a)?.screenshotAssetId;
     if (!shotId) return;
     if (this.shotFor() === a.id && this.shotUrl()) { this.shotUrl.set(null); return; }
-    this.api.audioBlob(this.entryId(), shotId).subscribe({
+    this.interviewsApi.audioBlob(this.entryId(), shotId).subscribe({
       next: blob => { this.shotUrl.set(URL.createObjectURL(blob)); this.shotFor.set(a.id); },
       error: () => this.snack.open(this.t('pb.v2.m.shotLoadFailed'), this.t('common.close'), { duration: 3000 })
     });
@@ -1044,7 +1047,7 @@ export class MaterialsListComponent implements OnDestroy, OnInit {
   openShotDialog(a: InterviewAsset): void {
     const shotId = this.metaOf(a)?.screenshotAssetId;
     if (!shotId) return;
-    this.api.audioBlob(this.entryId(), shotId).subscribe({
+    this.interviewsApi.audioBlob(this.entryId(), shotId).subscribe({
       next: blob => {
         const url = URL.createObjectURL(blob);
         const ref = this.dialog.open(EmailShotDialogComponent, {
@@ -1064,7 +1067,7 @@ export class MaterialsListComponent implements OnDestroy, OnInit {
     this.expandedId.set(a.id);
     this.bodyText.set(this.t('pb.v2.d.loading'));
     this.bodySegs.set([]);
-    this.api.getTranscript(this.entryId(), a.id).subscribe({
+    this.interviewsApi.getTranscript(this.entryId(), a.id).subscribe({
       next: t => {
         const segs = safeJson<TranscriptSegment[]>(t.segmentsJson);
         if (segs?.length) this.bodySegs.set(segs);
@@ -1077,7 +1080,7 @@ export class MaterialsListComponent implements OnDestroy, OnInit {
   reassign(a: InterviewAsset, roundId: string): void {
     const target = roundId || null;
     if ((a.roundId ?? null) === target) return;
-    this.api.reassignAsset(this.entryId(), a.id, target).subscribe({
+    this.interviewsApi.reassignAsset(this.entryId(), a.id, target).subscribe({
       next: () => {
         this.snack.open(target ? this.t('pb.v2.m.movedToRound') : this.t('pb.v2.m.movedToComm'), this.t('common.close'), { duration: 2200 });
         this.changed.emit();
@@ -1087,7 +1090,7 @@ export class MaterialsListComponent implements OnDestroy, OnInit {
   }
 
   remove(a: InterviewAsset): void {
-    this.api.deleteAsset(this.entryId(), a.id).subscribe({
+    this.interviewsApi.deleteAsset(this.entryId(), a.id).subscribe({
       next: () => { this.snack.open(this.t('pb.v2.m.deleted'), this.t('common.close'), { duration: 2000 }); this.changed.emit(); },
       error: () => this.snack.open(this.t('pb.v2.d.deleteFailed'), this.t('common.close'), { duration: 3000 })
     });

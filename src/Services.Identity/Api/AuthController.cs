@@ -176,6 +176,22 @@ public sealed class AuthController(
         return result.IsSuccess ? Microsoft.AspNetCore.Http.Results.NoContent() : result.ToProblemDetails();
     }
 
+    /// <summary>
+    /// 匿名公开配置:Turnstile 站点密钥(环境变量 Turnstile__SiteKey)与 Google 登录开关。
+    /// 前端登录/注册页启动时读取,不在构建期写死密钥。
+    /// </summary>
+    [HttpGet("client-config")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public IResult ClientConfig(
+        [FromServices] Microsoft.Extensions.Options.IOptions<YourInterview.BuildingBlocks.Security.TurnstileOptions> turnstile,
+        [FromServices] YourInterview.Services.Identity.Infrastructure.Services.GoogleOAuthService google) =>
+        Microsoft.AspNetCore.Http.Results.Ok(new
+        {
+            turnstileSiteKey = turnstile.Value.SiteKey,
+            googleEnabled = google.IsConfigured
+        });
+
     /// <summary>获取当前登录用户(含角色与权限点,前端据此渲染菜单)。</summary>
     [HttpGet("me")]
     [Authorize]

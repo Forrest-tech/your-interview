@@ -100,6 +100,9 @@ builder.AddServiceDefaults(ServiceName, services =>
         x.AddConsumer<UserDataPurgedConsumer>();
     });
 
+    // ---------- Cloudflare Turnstile(S07):register / login 服务端校验;Enabled=false 仅 Development ----------
+    services.AddTurnstileVerification(builder.Configuration, builder.Environment);
+
     // ---------- JWT 认证 ----------
     // 校验参数唯一定义在 ServiceDefaults(ARC-09/票18):其 Issuer/Audience 兜底串与 JwtOptions
     // 类默认值逐字相同,校验结果与旧 JwtOptions 绑定等价;签发侧(上方 Configure<JwtOptions>)不动。

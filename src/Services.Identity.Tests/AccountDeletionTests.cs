@@ -108,11 +108,17 @@ public sealed class AccountDeletionTests : IAsyncLifetime
         return await handler.Handle(new RequestAccountDeletionCommand(id, password, confirmEmail), default);
     }
 
+    /// <summary>人机验证桩:本测试不关心 Turnstile,恒通过(S07 的拒绝路径在 S07TurnstileAuthTests 覆盖)。</summary>
+    private sealed class PassTurnstile : YourInterview.BuildingBlocks.Security.ITurnstileVerifier
+    {
+        public Task<bool> VerifyAsync(string? token, string? remoteIp, CancellationToken ct = default) => Task.FromResult(true);
+    }
+
     private async Task<Result<AuthResult>> LoginAsync(string email, string password)
     {
         await using var db = NewDb();
         var handler = new LoginCommandHandler(db, _hasher, AuthBuilder(db), new StubCurrentUser(null),
-            NullLogger<LoginCommandHandler>.Instance);
+            new PassTurnstile(), NullLogger<LoginCommandHandler>.Instance);
         return await handler.Handle(new LoginCommand(email, password), default);
     }
 
@@ -266,7 +272,8 @@ public sealed class AccountDeletionTests : IAsyncLifetime
         {
             var reg = new RegisterUserCommandHandler(db, _hasher, new VerificationMailer(db,
                 Options.Create(new AppPublicOptions()), Options.Create(new EmailVerificationOptions())),
-                TimeProvider.System, NullLogger<RegisterUserCommandHandler>.Instance);
+                TimeProvider.System, new StubCurrentUser(null), new PassTurnstile(),
+                NullLogger<RegisterUserCommandHandler>.Instance);
             var r = await reg.Handle(new RegisterUserCommand(email, "Again", Password), default);
             r.IsSuccess.Should().BeTrue(r.Error.Description);
             await using var check = NewDb();

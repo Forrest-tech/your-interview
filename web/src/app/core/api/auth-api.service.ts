@@ -16,9 +16,20 @@ export interface RegistrationAccepted {
   email: string;
 }
 
+/** 匿名公开配置(后端 GET /api/auth/client-config):Turnstile 站点密钥与 Google 登录开关。 */
+export interface AuthClientConfig {
+  turnstileSiteKey: string;
+  googleEnabled: boolean;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AuthApiService {
   private readonly api = inject(ApiClient);
+
+  /** 站点密钥从后端环境变量读取,前端不在构建期写死。 */
+  getClientConfig(): Observable<AuthClientConfig> {
+    return this.api.get<AuthClientConfig>('/api/auth/client-config');
+  }
 
   getMe(): Observable<AuthUser> {
     return this.api.get<AuthUser>('/api/auth/me');
@@ -41,6 +52,11 @@ export class AuthApiService {
   /** S08:申请删除自己的账号(202 + 到期日)。密码用户传 password;Google 用户传 confirmEmail。 */
   requestAccountDeletion(body: { password?: string; confirmEmail?: string }): Observable<AccountDeletionScheduled> {
     return this.api.deleteWithBody<AccountDeletionScheduled>('/api/auth/me', body);
+  }
+
+  /** S08:宽限期内用密码恢复账号(成功即签发会话,由调用方落库)。 */
+  restoreAccount(email: string, password: string): Observable<AuthResult> {
+    return this.api.post<AuthResult>('/api/auth/restore', { email, password });
   }
 
   /** S08:宽限期内的 Google 账号恢复入口(重新走一次 Google 授权,带 restore 标记)。 */

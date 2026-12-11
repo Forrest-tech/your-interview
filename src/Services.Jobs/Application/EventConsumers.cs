@@ -41,7 +41,7 @@ return;
 
 // COD-01:消费者无 HTTP 上下文,全局过滤器 fail-closed —— 必须 IgnoreQueryFilters
 // 按 Id 取,再以事件自带的 UserId 显式校验归属,不一致记日志跳过(不进死信)。
-var app = await db.Applications.IgnoreQueryFilters().Include(x => x.Rounds)
+var app = await db.Applications.IgnoreQueryFilters().Include(x => x.History)
 .FirstOrDefaultAsync(x => x.Id == e.ApplicationId &&!x.IsDeleted, ct);
 if (app is null)
 {
@@ -101,7 +101,7 @@ public Task Consume(ConsumeContext<InterviewRoundScheduled> context)
 /// <summary>消费者核心处理(与 MassTransit 上下文解耦,便于测试与直调验证)。</summary>
 public async Task HandleAsync(InterviewRoundScheduled e, CancellationToken ct)
 {
-var app = await db.Applications.IgnoreQueryFilters().Include(x => x.Rounds)
+var app = await db.Applications.IgnoreQueryFilters().Include(x => x.History)
 .FirstOrDefaultAsync(x => x.Id == e.ApplicationId &&!x.IsDeleted, ct);
 if (app is null)
 {

@@ -12,8 +12,9 @@ import { AuthService } from '../../core/auth/auth.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { AuthApiService } from '../../core/api/auth-api.service';
 import { LogtoService } from '../../core/auth/logto.service';
-import { HumanCheckComponent } from './human-check.component';
 import { ResendVerificationComponent } from './resend-verification.component';
+import { TurnstileWidgetComponent } from '../../shared/turnstile/turnstile-widget.component';
+import { isBotCheckFailure } from '../../shared/turnstile/turnstile.helpers';
 
 /** Google 登录状态(是否配置了凭据)。 */
 interface GoogleLoginStatus {
@@ -33,7 +34,7 @@ function scheduledForOf(e: unknown): string | null {
   imports: [
     CommonModule, FormsModule, RouterLink, MatCardModule, MatFormFieldModule,
     MatInputModule, MatButtonModule, MatIconModule, MatProgressBarModule,
-    HumanCheckComponent, ResendVerificationComponent
+    ResendVerificationComponent, TurnstileWidgetComponent
   ],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss'
@@ -71,9 +72,9 @@ export class LoginComponent implements OnInit {
   /** Google 回程进来的待删除账号只能经 Google 恢复(无密码可用)。 */
   readonly pendingViaGoogle = signal(false);
   readonly restoreBusy = signal(false);
-  /** "I'm not a robot" 验证状态 —— 通过后才允许提交。 */
-  humanOk = false;
-  private readonly humanCheck = viewChild(HumanCheckComponent);
+  /** Cloudflare Turnstile 令牌 —— 有效时才允许提交;服务端校验后即失效。 */
+  turnstileToken: string | null = null;
+  private readonly botCheck = viewChild(TurnstileWidgetComponent);
 
   /** Google 登录按钮是否展示(后端配置了凭据才展示)。 */
   readonly googleEnabled = signal(false);
@@ -120,23 +121,23 @@ export class LoginComponent implements OnInit {
   }
 
   submit(): void {
-    if (!this.email || !this.password || !this.humanOk || this.busy()) return;
+    const token = this.turnstileToken;
+    if (!this.email || !this.password || !token || this.busy()) return;
 
     this.busy.set(true);
     this.error.set(null);
     this.unverifiedEmail.set(null);
     const address = this.email.trim();
 
-    this.auth.login(address, this.password).subscribe({
+    this.auth.login(address, this.password, token).subscribe({
       next: () => {
         this.busy.set(false);
         this.router.navigateByUrl(this.returnUrl);
       },
       error: (e: Error & { code?: string }) => {
         this.busy.set(false);
-        // 验证重置:登录失败后要求重新过人机验证,防止暴力破解。
-        this.humanOk = false;
-        this.humanCheck()?.reset();
+        // 令牌一次性:失败后必须重新过人机验证,防止暴力破解。
+        this.resetBotCheck();
         if (e?.code === 'auth.emailNotVerified') {
           this.unverifiedEmail.set(address);
           this.error.set(this.t('auth.verify.notVerified'));
@@ -188,11 +189,18 @@ export class LoginComponent implements OnInit {
     return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString();
   }
 
+  /** 清空令牌并让 Turnstile 重新挑战。 */
+  private resetBotCheck(): void {
+    this.turnstileToken = null;
+    this.botCheck()?.reset();
+  }
+
   /**
    * 把后端/网络的原始错误翻译成用户能看懂的话。
    * 之前直接显示 "Cannot POST /api/auth/login" 的 HTML,用户完全看不懂。
    */
   private friendlyError(e: Error): string {
+    if (isBotCheckFailure(e)) return this.t('auth.botCheckFailed');
     const msg = (e?.message ?? '').toLowerCase();
     // 后端没起 / 网络不通:fetch 失败或返回 HTML 错误页
     if (!msg || msg.includes('cannot post') || msg.includes('<!doctype') ||

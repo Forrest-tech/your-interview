@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, tap, map, catchError, throwError, of, shareReplay, finalize } from 'rxjs';
 import { ApiClient } from '../api/api-client';
-import type { RegistrationAccepted } from '../api/auth-api.service';
+import { AuthApiService, RegistrationAccepted } from '../api/auth-api.service';
 import { I18nService, Lang } from '../i18n/i18n.service';
 import { AuthResult, AuthUser, Tokens } from '../models/api.models';
 import { LogtoService } from './logto.service';
@@ -32,6 +32,7 @@ const ISSUER_KEY = 'yi.tokenIssuer';
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly api = inject(ApiClient);
+  private readonly authApi = inject(AuthApiService);
   private readonly router = inject(Router);
   private readonly i18n = inject(I18nService);
   private readonly logto = inject(LogtoService);
@@ -72,8 +73,9 @@ export class AuthService {
     return this._user()?.roles?.includes(role) ?? false;
   }
 
-  login(email: string, password: string): Observable<AuthResult> {
-    return this.api.post<AuthResult>('/api/auth/login', { email, password }).pipe(
+  /** turnstileToken 由登录页 Turnstile 组件签发;后端服务端校验,缺失/无效回 400 auth.botCheckFailed。 */
+  login(email: string, password: string, turnstileToken: string): Observable<AuthResult> {
+    return this.api.post<AuthResult>('/api/auth/login', { email, password, turnstileToken }).pipe(
       tap((r) => this.persist(r)),
       catchError((e) => throwError(() => e))
     );
@@ -81,7 +83,7 @@ export class AuthService {
 
   /** S08:宽限期内恢复账号。成功即签发会话(与登录同款落库)。 */
   restoreAccount(email: string, password: string): Observable<AuthResult> {
-    return this.api.post<AuthResult>('/api/auth/restore', { email, password }).pipe(
+    return this.authApi.restoreAccount(email, password).pipe(
       tap((r) => this.persist(r)),
       catchError((e) => throwError(() => e))
     );
@@ -173,10 +175,11 @@ export class AuthService {
   /**
    * S05:注册只建号并发验证邮件,后端回 202 回执、不签发令牌 —— 因此这里不落会话。
    * 用户须点击邮件链接(/verify-email)后才会被登录。
+   * turnstileToken 由注册页 Turnstile 组件签发(S07),服务端先于查重校验。
    */
-  register(email: string, displayName: string, password: string, preferredLanguage?: string): Observable<RegistrationAccepted> {
+  register(email: string, displayName: string, password: string, preferredLanguage: string | undefined, turnstileToken: string): Observable<RegistrationAccepted> {
     return this.api.post<RegistrationAccepted>('/api/auth/register', {
-      email, displayName, password, preferredLanguage
+      email, displayName, password, preferredLanguage, turnstileToken
     });
   }
 

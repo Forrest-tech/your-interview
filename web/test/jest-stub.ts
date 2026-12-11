@@ -3,7 +3,7 @@
  * moduleNameMapper 引用,产品构建（ng build / tsc app 口径）不引用本文件。
  *
  * 用途:intake-panel.component.ts 是真组件文件,值导入 @angular/* 与
- * PlaybookV2Api / PracticeApi / OcrApiService / I18nService。首批 spec 只测
+ * PracticeApiService / OcrApiService / I18nService。首批 spec 只测
  * 同文件里的纯函数（extractInterviewWhen / adaptLocalOcrEmailText）,不实例化
  * 组件、不走 TestBed,故把这些模块级依赖映射到此处的最小替身,使被测文件
  * 能在 Node 环境加载。替身只保证「类定义期」求值不炸（装饰器、imports 数组
@@ -118,8 +118,7 @@ export class MatSnackBar {
 }
 
 // ---- 被 intake 值导入的服务（类名占位,spec 不实例化） ----
-export class PlaybookV2Api {}
-export class PracticeApi {}
+export class PracticeApiService {}
 export class OcrApiService {}
 export class I18nService {
   lang(): string { return 'en'; }

@@ -16,9 +16,8 @@ module.exports = {
   },
   moduleNameMapper: {
     '^@angular/(.*)$': '<rootDir>/test/jest-stub.ts',
-    'playbook-v2\\.api$': '<rootDir>/test/jest-stub.ts',
     // ★ 票124:practice-api.service 的替身**只对 intake-panel 一处生效**。
-    //   原因:票124 的 F1 要测**真实** PracticeApi(URL/方法逐字、treeVersion 采纳、
+    //   原因:票124 的 F1 要测**真实** PracticeApiService(URL/方法逐字、treeVersion 采纳、
     //   错误原样上抛),若全局映射到替身就测不到真身。
     //   键按**请求串**匹配 —— 这里只命中 intake-panel.component.ts 的那一条相对路径,
     //   其余引用(含 F1 spec 自己的)仍解析到真实源文件。
@@ -34,7 +33,6 @@ module.exports = {
     // 票255 TQ-1 前端覆盖率基线 v1：收官七票（123/124/125/130/131/132/133）并集 37 文件。
     // 其中 intake-panel.component.ts 已在上方票64四条目中，36 条为新增，40 条唯一路径覆盖全部 37 并集文件。
     // 123（18 并集首批，intake-panel 已在上）：
-    'src/app/features/auth/human-check.component.ts',
     'src/app/features/dashboard/dashboard.component.html',
     'src/app/features/playbook/playbook-calendar.component.html',
     'src/app/features/playbook/playbook-calendar.component.scss',

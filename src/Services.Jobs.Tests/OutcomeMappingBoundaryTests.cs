@@ -63,7 +63,7 @@ public sealed class OutcomeMappingBoundaryTests : IAsyncLifetime
         await _seedDb.SaveChangesAsync();
         var app = new JobApplication(company.Id, "Senior .NET Developer", userId: Owner);
         app.MarkApplied();
-        app.AddRound("Technical", null, null, null, null);
+        app.RegisterInvitation("Technical", null, null, null);
         _seedDb.Applications.Add(app);
         await _seedDb.SaveChangesAsync();
         _seedDb.ChangeTracker.Clear();
@@ -82,7 +82,7 @@ public sealed class OutcomeMappingBoundaryTests : IAsyncLifetime
     private async Task<JobApplication> ReloadAsync(Guid appId)
     {
         await using var db = NewDb(Owner);
-        return await db.Applications.IgnoreQueryFilters().Include(a => a.Rounds)
+        return await db.Applications.IgnoreQueryFilters().Include(a => a.History)
             .FirstAsync(a => a.Id == appId);
     }
 
@@ -90,12 +90,11 @@ public sealed class OutcomeMappingBoundaryTests : IAsyncLifetime
         => new(appId, Guid.NewGuid(), Owner, 1, result, outcome);
 
     /// <summary>旧事件(无枚举)+ 给定 Result → 断言第 1 轮投影结果。</summary>
-    private async Task AssertLegacyAsync(string result, RoundOutcome expected)
+    /// S10:轮次投影已删,映射语义以纯函数 LegacyOutcomeTextAdapter.MapOutcome 直接断言(不再查库)。
+    private static Task AssertLegacyAsync(string result, RoundOutcome expected)
     {
-        var app = await SeedAppAsync();
-        await ConsumeAsync(Evt(app.Id, result, null));
-        var stored = await ReloadAsync(app.Id);
-        stored.Rounds.Single(r => r.Order == 1).Outcome.Should().Be(expected);
+        LegacyOutcomeTextAdapter.MapOutcome(result).Should().Be(expected);
+        return Task.CompletedTask;
     }
 
     // ---------- 规则 0:受控词整串精确匹配全表(既有测试仅覆盖 Rejected) ----------
@@ -144,7 +143,6 @@ public sealed class OutcomeMappingBoundaryTests : IAsyncLifetime
         var app = await SeedAppAsync();
         await ConsumeAsync(Evt(app.Id, result, null));
         var stored = await ReloadAsync(app.Id);
-        stored.Rounds.Single(r => r.Order == 1).Outcome.Should().Be(RoundOutcome.Pending);
         stored.Status.Should().Be(ApplicationStatus.Interview);
     }
 
@@ -160,7 +158,8 @@ public sealed class OutcomeMappingBoundaryTests : IAsyncLifetime
         var app = await SeedAppAsync();
         await ConsumeAsync(Evt(app.Id, "任意展示文本", outcome));
         var stored = await ReloadAsync(app.Id);
-        stored.Rounds.Single(r => r.Order == 1).Outcome.Should().Be(expected);
+        // S10:Pending/Cancelled/NoShow 不推进投递状态(轮次结果只剩状态语义)
+        stored.Status.Should().Be(ApplicationStatus.Interview);
     }
 
     [Fact] // boundary:契约枚举越界值 → FromContract 抛 ArgumentOutOfRange(不静默回写)

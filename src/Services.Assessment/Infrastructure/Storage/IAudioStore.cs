@@ -38,6 +38,14 @@ public interface IAudioStore
     /// <summary>删除音频文件。文件已不在也视为成功(幂等)。</summary>
     Task<bool> DeleteAsync(Guid userId, string relativePath, CancellationToken ct);
 
+    /// <summary>
+    /// S08 账号清理:删除给定存库相对路径的文件,并删除各候选根下的用户目录 {userId:N}。
+    /// 候选根 = 当前生效 + 默认 + 用户自选(若有)。越界路径被跳过(见 UserFilePurge)。幂等。
+    /// </summary>
+    /// <remarks>默认实现不删除任何文件(测试替身沿用);真实实现见 LocalAudioStore。</remarks>
+    Task<int> PurgeUserFilesAsync(Guid userId, IEnumerable<string> relativePaths, CancellationToken ct)
+        => Task.FromResult(0);
+
     /// <summary>是否已配置存储根目录。</summary>
     bool IsConfigured { get; }
 
@@ -159,7 +167,8 @@ public sealed class LocalAudioStore(IConfiguration config, IServiceScopeFactory 
                 roots.DesiredRoot, roots.Reason, roots.ActiveRoot);
 
         var now = DateTimeOffset.UtcNow;
-        var userPart = userId.ToString("N")[..8];
+        // S08:新录音用完整 GUID 作用户目录(8 位前缀可能与他人碰撞)。既有文件留在原处,删除按存库路径。
+        var userPart = userId.ToString("N");
         var relDir = Path.Combine(userPart, now.Year.ToString("D4"), now.Month.ToString("D2"));
         var relative = Path.Combine(relDir, fileName);
 
@@ -193,6 +202,26 @@ public sealed class LocalAudioStore(IConfiguration config, IServiceScopeFactory 
             return s;
         }
         return null;
+    }
+
+    public async Task<int> PurgeUserFilesAsync(Guid userId, IEnumerable<string> relativePaths, CancellationToken ct)
+    {
+        var roots = await ResolveRootsAsync(userId, ct);
+        var candidates = new[] { roots.ActiveRoot, roots.DefaultRoot, roots.DesiredRoot }
+            .Where(r => !string.IsNullOrWhiteSpace(r))
+            .Select(r => LocalStorageRules.Normalize(r!))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        var paths = relativePaths.Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+        var deleted = 0;
+        foreach (var root in candidates)
+        {
+            ct.ThrowIfCancellationRequested();
+            deleted += UserFilePurge.DeleteFiles(root, paths).FilesDeleted;
+            deleted += UserFilePurge.DeleteDirectory(root, userId.ToString("N"));
+        }
+        logger.LogInformation("账号清理:用户 {UserId} 录音/缓存文件删除 {Count} 个", userId, deleted);
+        return deleted;
     }
 
     public async Task<bool> DeleteAsync(Guid userId, string relativePath, CancellationToken ct)

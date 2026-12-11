@@ -58,7 +58,11 @@ builder.Services.AddSingleton<YourInterview.Services.Assessment.Application.Spee
 // 编排 Mock 出题/评分(凭据不落本服务,JWT 透传由客户端处理)。
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddAiGatewayClient(builder.Configuration["AiGateway:BaseUrl"]);
-builder.Services.AddMassTransitWithRabbitMq(builder.Configuration);
+builder.Services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
+{
+    // S08:账号删除的跨服务清理(录音/缓存文件 + 练习数据)
+    x.AddConsumer<YourInterview.Services.Assessment.Application.AssessmentUserDataPurgeConsumer>();
+});
 
 // ---------- 鉴权 ----------
 // ---------- JWT 认证(校验参数唯一定义在 ServiceDefaults,ARC-09/票18) ----------

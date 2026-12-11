@@ -1,0 +1,7 @@
+Subject: 你的 YourInterview 账号已删除
+
+你好 {{DisplayName}},
+
+你的 YourInterview 账号及其数据(包括为该账号保存的文件)现已永久删除。你可以随时使用这个邮箱重新注册。
+
+— YourInterview 团队

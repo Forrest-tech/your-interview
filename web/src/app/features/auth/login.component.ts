@@ -21,6 +21,13 @@ interface GoogleLoginStatus {
   enabled: boolean;
 }
 
+/** S08:从登录 409 的 ProblemDetails 读取到期时间(后端扩展字段 scheduledFor,ISO)。 */
+function scheduledForOf(e: unknown): string | null {
+  const original = (e as { original?: { error?: { scheduledFor?: unknown } } } | null)?.original;
+  const v = original?.error?.scheduledFor;
+  return typeof v === 'string' ? v : null;
+}
+
 @Component({
   selector: 'app-login',
   standalone: true,
@@ -53,6 +60,15 @@ export class LoginComponent implements OnInit {
   /** 中性提示(区别于红色报错):如改密成功后"请重新登录"。 */
   readonly notice = signal<string | null>(null);
   readonly hidePassword = signal(true);
+  /**
+   * S08:账号处于删除宽限期(auth.pendingDeletion / Google 回程 pendingDeletion 参数)。
+   * 记下到期时间(ISO)与邮箱,页面显示"待删除 + 恢复账号"。
+   */
+  readonly pendingDeletionAt = signal<string | null>(null);
+  readonly pendingEmail = signal<string | null>(null);
+  /** Google 回程进来的待删除账号只能经 Google 恢复(无密码可用)。 */
+  readonly pendingViaGoogle = signal(false);
+  readonly restoreBusy = signal(false);
   /** Cloudflare Turnstile 令牌 —— 有效时才允许提交;服务端校验后即失效。 */
   turnstileToken: string | null = null;
   private readonly botCheck = viewChild(TurnstileWidgetComponent);
@@ -77,6 +93,19 @@ export class LoginComponent implements OnInit {
     // 中性提示(如修改密码成功后被引导回来:"密码已修改,请重新登录")
     const n = q.get('notice');
     if (n) this.notice.set(n);
+
+    // S08:删除申请已提交 → 登出后回到登录页,显示确认与到期日
+    const scheduled = q.get('accountDeletionScheduled');
+    if (scheduled) {
+      this.notice.set(this.t('account.delete.scheduledNotice').replace('{date}', this.formatDate(scheduled)));
+    }
+
+    // S08:Google 回程发现账号处于宽限期 → 显示恢复入口(经 Google 重新授权)
+    const pendingAt = q.get('pendingDeletion');
+    if (pendingAt) {
+      this.pendingDeletionAt.set(pendingAt);
+      this.pendingViaGoogle.set(q.get('restoreVia') === 'google');
+    }
 
     // Google 回调把 token 放在 URL fragment(#access_token=…)带回来
     this.consumeGoogleHash();
@@ -111,9 +140,50 @@ export class LoginComponent implements OnInit {
           this.error.set(this.t('auth.verify.notVerified'));
           return;
         }
+        if (e?.code === 'auth.pendingDeletion') {
+          // S08:宽限期内 → 不报错,显示到期日与恢复入口(密码已验证,可直接恢复)
+          this.pendingEmail.set(address);
+          this.pendingViaGoogle.set(false);
+          this.pendingDeletionAt.set(scheduledForOf(e));
+          this.error.set(null);
+          return;
+        }
         this.error.set(this.friendlyError(e));
       }
     });
+  }
+
+  /** S08:用密码恢复待删除账号(宽限期内)。 */
+  restoreAccount(): void {
+    const email = this.pendingEmail();
+    if (!email || !this.password || this.restoreBusy()) return;
+    this.restoreBusy.set(true);
+    this.error.set(null);
+    this.auth.restoreAccount(email, this.password).subscribe({
+      next: () => {
+        this.restoreBusy.set(false);
+        this.pendingDeletionAt.set(null);
+        this.router.navigateByUrl(this.returnUrl);
+      },
+      error: (e: Error & { code?: string }) => {
+        this.restoreBusy.set(false);
+        if (e?.code === 'auth.deletionExpired' || e?.code === 'auth.notPendingDeletion') {
+          this.pendingDeletionAt.set(null);
+        }
+        this.error.set(e?.message || this.t('auth.loginFailed'));
+      }
+    });
+  }
+
+  /** S08:Google 账号恢复 —— 重新走一次授权,回程带 restore 标记。 */
+  restoreWithGoogle(): void {
+    window.location.href = this.authApi.getGoogleRestoreUrl(this.returnUrl);
+  }
+
+  /** 把 ISO 时间格式化为本地日期(仅日期部分,展示用)。 */
+  formatDate(iso: string): string {
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString();
   }
 
   /** 清空令牌并让 Turnstile 重新挑战。 */

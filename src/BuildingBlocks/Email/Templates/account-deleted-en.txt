@@ -1,0 +1,7 @@
+Subject: Your YourInterview account has been deleted
+
+Hello {{DisplayName}},
+
+Your YourInterview account and its data have now been permanently deleted, including files stored for your account. You can register again with this email address at any time.
+
+— The YourInterview team

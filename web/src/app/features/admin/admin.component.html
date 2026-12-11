@@ -137,6 +137,9 @@
                 <span class="status-pill" [class.on]="u.isActive" [class.off]="!u.isActive">
                   {{ u.isActive ? t('admin.activate') : t('admin.deactivate') }}
                 </span>
+                @if (u.accountStatus === 'PendingDeletion') {
+                  <span class="status-pill off" data-testid="pending-deletion-badge">{{ t('admin.pendingDeletionBadge') }}</span>
+                }
                 @if (u.mustChangePassword) {
                   <span class="flag-pill warn">{{ t('admin.badgePwd') }}</span>
                 }
@@ -174,6 +177,12 @@
                     <button mat-icon-button [matTooltip]="t('admin.unlock')" class="ok"
                             (click)="unlock(u, $event)">
                       <mat-icon>lock_open</mat-icon>
+                    </button>
+                  }
+                  @if (u.accountStatus === 'PendingDeletion') {
+                    <button mat-icon-button [matTooltip]="t('admin.undoDeletion')" data-testid="undo-deletion"
+                            (click)="cancelDeletion(u, $event)">
+                      <mat-icon>restore</mat-icon>
                     </button>
                   }
                   <button mat-icon-button [matTooltip]="t('common.delete')" class="danger"

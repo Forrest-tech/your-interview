@@ -25,7 +25,11 @@ builder.Services.AddHealthChecks().AddDbContextCheck<KnowledgeDbContext>("postgr
 
 
 // ---------- 消息总线(掌握度变化 → Analytics) ----------
-builder.Services.AddMassTransitWithRabbitMq(builder.Configuration);
+builder.Services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
+{
+    // S08:账号删除的跨服务清理
+    x.AddConsumer<YourInterview.Services.Knowledge.Application.KnowledgeUserDataPurgeConsumer>();
+});
 builder.Services.AddScoped<KnowledgeMasteryChangedPublisher>();
 builder.Services.AddScoped<KnowledgeItemLifecyclePublisher>();
 

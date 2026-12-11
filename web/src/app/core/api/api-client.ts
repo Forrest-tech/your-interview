@@ -44,6 +44,12 @@ export class ApiClient {
       .pipe(catchError(this.rethrow));
   }
 
+  /** S08:DELETE 带 JSON 请求体(账号删除需要密码或邮箱确认)。 */
+  deleteWithBody<T>(path: string, body: unknown): Observable<T> {
+    return this.http.request<T>('DELETE', this.url(path), { body })
+      .pipe(catchError(this.rethrow));
+  }
+
   /** ★ 票111 段3:可选 headers 通道(向后兼容 —— 既有调用不传 headers,行为零变化)。 */
   delete<T>(path: string, headers?: Record<string, string>): Observable<T> {
     return this.http.delete<T>(this.url(path), { headers })

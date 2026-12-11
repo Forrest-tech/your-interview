@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, tap, map, catchError, throwError, of, shareReplay, finalize } from 'rxjs';
 import { ApiClient } from '../api/api-client';
-import type { RegistrationAccepted } from '../api/auth-api.service';
+import { AuthApiService, RegistrationAccepted } from '../api/auth-api.service';
 import { I18nService, Lang } from '../i18n/i18n.service';
 import { AuthResult, AuthUser, Tokens } from '../models/api.models';
 import { LogtoService } from './logto.service';
@@ -32,6 +32,7 @@ const ISSUER_KEY = 'yi.tokenIssuer';
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly api = inject(ApiClient);
+  private readonly authApi = inject(AuthApiService);
   private readonly router = inject(Router);
   private readonly i18n = inject(I18nService);
   private readonly logto = inject(LogtoService);
@@ -75,6 +76,14 @@ export class AuthService {
   /** turnstileToken 由登录页 Turnstile 组件签发;后端服务端校验,缺失/无效回 400 auth.botCheckFailed。 */
   login(email: string, password: string, turnstileToken: string): Observable<AuthResult> {
     return this.api.post<AuthResult>('/api/auth/login', { email, password, turnstileToken }).pipe(
+      tap((r) => this.persist(r)),
+      catchError((e) => throwError(() => e))
+    );
+  }
+
+  /** S08:宽限期内恢复账号。成功即签发会话(与登录同款落库)。 */
+  restoreAccount(email: string, password: string): Observable<AuthResult> {
+    return this.authApi.restoreAccount(email, password).pipe(
       tap((r) => this.persist(r)),
       catchError((e) => throwError(() => e))
     );

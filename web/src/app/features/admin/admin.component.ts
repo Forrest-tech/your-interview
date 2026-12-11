@@ -342,9 +342,22 @@ export class AdminComponent implements OnInit {
     });
   }
 
+  /** S08:撤销删除申请(宽限期内)。 */
+  cancelDeletion(u: AdminUser, ev?: Event): void {
+    ev?.stopPropagation();
+    this.adminApi.cancelUserDeletion(u.id).subscribe({
+      next: () => {
+        this.notify(this.t('admin.deletionUndone'));
+        this.loadUsers();
+        this.loadStats();
+      },
+      error: (e: Error) => this.notify(e.message, true)
+    });
+  }
+
   deleteUser(u: AdminUser, ev?: Event): void {
     ev?.stopPropagation();
-    void this.confirmDlg(this.tn('admin.confirmDelete', u.email), true).then((ok) => {
+    void this.confirmDlg(this.tn('admin.confirmDeleteScheduled', u.email), true).then((ok) => {
       if (!ok) return;
 
       this.adminApi.deleteUser(u.id, u.version ?? null).subscribe({

@@ -16,6 +16,9 @@
   <data name="knowledge.item.mergeNotFound" xml:space="preserve">
     <value>要合并的知识点不存在</value>
   </data>
+  <data name="knowledge.card.categoryInvalid" xml:space="preserve">
+    <value>所选分类不存在</value>
+  </data>
   <data name="knowledge.category.notFound" xml:space="preserve">
     <value>分类不存在</value>
   </data>

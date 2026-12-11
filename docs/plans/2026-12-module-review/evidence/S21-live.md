@@ -37,3 +37,12 @@ Status: **PARTIAL.** The API-level live flows ran against an isolated compose st
 
 - `web`: `npx tsc --noEmit`, `npx jest`, `node tools/check-templates.mjs`, `npx ng build` (run for the S20 change on the same branch).
 - Backend: no C# code changed. The only backend-adjacent change is `docker-compose.yml`.
+
+## 2026-12-11 补充:面试来源事件与模拟提供方
+
+分支 `feature/s23-s21-mock-speech-llm`。
+
+- **已用模拟提供方覆盖**:模拟口述作答路径(`Speech:Provider=Fake` 与 `Llm:Provider=Fake`,见 evidence/S23-live.md 的同日补充)。`S23FakeProvidersTests` 验证假语音 → 假 LLM 评分 → 发布 `MockAnswerScored`(AnswerMode=voice,发音为 null,内容三维为夹具值)。打字作答的事件中口述三维为 null。
+- **未覆盖(面试来源)**:`InterviewAnalysisCompleted` 由 Interviews 在 Worker 回写分析结果后发布。Worker 的分析路径直接依赖 `AzureSpeechClient`(转写、逐词发音),未提供模拟实现;因此面试来源的事件**没有**用模拟提供方端到端验证。已有的 `S21InterviewAnalysisPublishTests`(Interviews.Tests)只覆盖"分析应用后发布事件"这一步。
+- **需 verify 阶段真实密钥**:面试音频分析需要真实 Azure Speech(转写与发音评估);Worker 不调用 LLM,因此面试来源无需 LLM 密钥。
+- **后续建议**:为 Worker 增加语音识别接口与假实现(Worker 的 TranscribeStage / MeasureStage 共用),再用真实 WAV 输入做 Worker 管线测试,并补一条 Interviews 端的事件发布测试。

@@ -34,3 +34,30 @@ The page-load and Playwright results above were taken on the S28 commit before m
 
 ## Teardown
 `docker compose -p s28live down` (without `-v`), run after this file was written.
+
+---
+
+## 2026-12-11 re-run: s11-auto-entry and s22-funnel-mastery (branch `fix/s28-s11-live`)
+
+### Root cause
+Both failures were a stale live stack, not missing code.
+- **s11-auto-entry.** The S11 code is on `develop-new-features` (commit `bc1b140c`, an ancestor of `origin/develop-new-features`). The Jobs raise for status → Interview with `RoundNo=0` is present (`JobAggregates.cs:338`). The Interviews consumer `InterviewInviteRecordedConsumer` (`Services.Interviews/Application/EventConsumers.cs`) creates the entry, and `GET /api/interviews/by-applications` exists (`InterviewsController.cs:73`). The S28 stack predates S11.
+- **s22-funnel-mastery.** `[HttpGet("funnel")]` is at `Services.Analytics/Api/AnalyticsController.cs:63`. The 404 came from an image built before S22. The route answers 401 without a token and 200 with one on a fresh build.
+
+### Isolated stack
+- Compose project `yi-s28live`, built from this branch (`fix/s28-s11-live`, based on `origin/develop-new-features` at `cc8ebc4c`). Overrides in a scratchpad copy of `docker-compose.yml`, outside the repo: container names prefixed `yi-s28live-`, all `ConnectionStrings__*` pointed at the in-network `postgres` host (not the host's 5432), Postgres and RabbitMQ not published on the owner's ports, gateway on `127.0.0.1:5390`.
+- Frontend: `ng serve` on `127.0.0.1:4390`, proxying `/api` and `/hubs` to `127.0.0.1:5390` through a scratchpad proxy file.
+- Env: `GATEWAY_ALLOW_DEV_ROUTES=true`, `GATEWAY_AUTH_PERMIT_PER_MINUTE=1000`.
+- Not started: logto, ocr-service, analysis-worker (not needed for these flows).
+- Owner stack (`yourinterview-postgres`, `yourinterview-gateway`, `yourinterview-rabbit`, `yourinterview-postgres-test`) was not touched. Teardown: `docker compose -p yi-s28live down -v`, which removed only the project's volumes and network.
+
+### Results
+- `npx playwright test e2e/s11-auto-entry.spec.ts e2e/s22-funnel-mastery.spec.ts`: **2 passed, 0 failed** (the full suite was not rerun in this pass).
+- curl on the same stack: `GET /api/analytics/funnel` → 200 with auth (stages Applied, Screen, Interview, Offer, Accepted). A new application moved to Interview → `204`. `GET /api/interviews/by-application/{id}` → 200 with a new entry id. `GET /api/interviews/by-applications?ids=` → `[{applicationId, entryId}]`, the same entry.
+
+### Code change
+None. Nothing in the source needed fixing. The fix is to rebuild the live stack from the current branch before running the S28 suite.
+
+### Not verified
+- The S28 full-suite run (23 passed, 1 skipped, 2 failed) was not repeated. Its page-load evidence still reflects the earlier stack.
+- The S11 backfill (`POST /api/jobs/maintenance/republish-interview-invites`) and the real database were not checked. This was an isolated, empty database.

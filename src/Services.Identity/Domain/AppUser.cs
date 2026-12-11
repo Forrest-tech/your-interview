@@ -104,6 +104,19 @@ public sealed class AppUser : AuditableAggregateRoot
         RaiseDomainEvent(new UserPasswordChanged(Id, Email));
     }
 
+    /// <summary>
+    /// 忘记密码重置成功(S06):设置新哈希(轮换 SecurityStamp、清除强制改密),
+    /// 同时清空登录失败计数与锁定;收到重置链接即证明邮箱归属,故顺带标记邮箱已验证。
+    /// 刷新令牌的撤销由调用方在同一事务内完成。
+    /// </summary>
+    public void CompletePasswordReset(string newHash, DateTimeOffset now)
+    {
+        ChangePassword(newHash);
+        FailedLoginAttempts = 0;
+        LockedUntil = null;
+        MarkEmailVerified(now);
+    }
+
     public void Rename(string displayName)
     {
         DisplayName = displayName;

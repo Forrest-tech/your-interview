@@ -27,6 +27,18 @@ export const routes: Routes = [
       import('./features/auth/verify-email.component').then((m) => m.VerifyEmailComponent)
   },
   {
+    // S06:忘记密码(壳外,公开):输入邮箱 + Turnstile,回执文案与邮箱是否注册无关。
+    path: 'forgot-password',
+    loadComponent: () =>
+      import('./features/auth/forgot-password.component').then((m) => m.ForgotPasswordComponent)
+  },
+  {
+    // S06:重置密码(壳外,公开):凭邮件链接中的 token 设新密码,成功后回 /login?reset=1。
+    path: 'reset-password',
+    loadComponent: () =>
+      import('./features/auth/reset-password.component').then((m) => m.ResetPasswordComponent)
+  },
+  {
     // 票241：Logto 授权回调（壳外，与登录页同级；回调页内建会话或回登录页）。
     path: 'auth/logto/callback',
     loadComponent: () =>

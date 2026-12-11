@@ -90,6 +90,9 @@ export class LoginComponent implements OnInit {
     const gErr = q.get('googleError');
     if (gErr) this.error.set(gErr);
 
+    // S06:重置密码成功后回到登录页(/login?reset=1)
+    if (q.get('reset') === '1') this.notice.set(this.t('auth.reset.successToast'));
+
     // 中性提示(如修改密码成功后被引导回来:"密码已修改,请重新登录")
     const n = q.get('notice');
     if (n) this.notice.set(n);

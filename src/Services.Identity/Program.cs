@@ -86,6 +86,9 @@ builder.AddServiceDefaults(ServiceName, services =>
     services.Configure<EmailVerificationOptions>(builder.Configuration.GetSection(EmailVerificationOptions.SectionName));
     services.Configure<AppPublicOptions>(builder.Configuration.GetSection(AppPublicOptions.SectionName));
     services.AddScoped<VerificationMailer>();
+    // S06:忘记密码(重置令牌 30 分钟、每用户每小时 3 封)
+    services.Configure<PasswordResetOptions>(builder.Configuration.GetSection(PasswordResetOptions.SectionName));
+    services.AddScoped<PasswordResetMailer>();
 
     // ---------- S08:账号删除(宽限期 30 天 / 恢复)+ 跨服务清理 ----------
     services.Configure<AccountDeletionOptions>(builder.Configuration.GetSection(AccountDeletionOptions.SectionName));

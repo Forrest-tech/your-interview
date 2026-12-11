@@ -90,6 +90,43 @@ public sealed class AuthController(
     }
 
     /// <summary>
+    /// S06 忘记密码:发送重置链接。Turnstile 失败回 400;其余一律 202(不泄露邮箱是否注册)。
+    /// 每用户每小时最多 3 封(超出静默不发)。
+    /// </summary>
+    [HttpPost("forgot-password")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IResult> ForgotPassword([FromBody] ForgotPasswordCommand command, CancellationToken ct)
+    {
+        var result = await sender.Send(command, ct);
+        return result.IsSuccess
+            ? Microsoft.AspNetCore.Http.Results.Json(new { status = "accepted" }, statusCode: StatusCodes.Status202Accepted)
+            : result.ToProblemDetails();
+    }
+
+    /// <summary>
+    /// S06 重置密码:凭重置链接中的令牌设新密码。成功 204 并撤销全部会话(用户随后正常登录);
+    /// 过期 410(auth.resetExpired);无效或已用 400(auth.resetInvalid)。
+    /// </summary>
+    [HttpPost("reset-password")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status410Gone)]
+    public async Task<IResult> ResetPassword([FromBody] ResetPasswordCommand command, CancellationToken ct)
+    {
+        var result = await sender.Send(command, ct);
+        if (result.IsSuccess) return Microsoft.AspNetCore.Http.Results.NoContent();
+        if (result.Error.Code == ResetPasswordCommandHandler.ExpiredCode)
+            return Microsoft.AspNetCore.Http.Results.Problem(
+                statusCode: StatusCodes.Status410Gone, title: "Reset link expired",
+                detail: result.Error.Description,
+                extensions: new Dictionary<string, object?> { ["code"] = result.Error.Code });
+        return result.ToProblemDetails();
+    }
+
+    /// <summary>
     /// 登录,返回 access token + refresh token。
     /// 票241 收敛日:IssuanceEnabled=false 时回 410,用户下次刷新时被迫走
     /// Logto 重登录(不是全量踢下线);回滚时翻回 true + Identity 重启即恢复签发。

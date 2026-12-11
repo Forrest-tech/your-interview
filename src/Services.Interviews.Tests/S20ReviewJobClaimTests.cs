@@ -30,7 +30,7 @@ public sealed class QuestionReviewJobClaimTests : IAsyncLifetime
         try
         {
             _available = await db.Database.CanConnectAsync(); TestDbGate.Check(_available);
-            if (_available) await db.Database.MigrateAsync();
+            if (_available) await TestDbMigrator.MigrateOnceAsync(db);
         }
         catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
     }

@@ -1,22 +1,23 @@
-# S21 live verification
+# S21 活体证据:Analysis.Worker 语音识别模拟(2026-12-11)
 
-Status: **PARTIAL.** The API-level live flows ran against an isolated compose stack and passed for the mock and practice sources. The browser flows (Analytics radar screenshots) did not run. The interview source did not run. Playwright cannot run locally, so `web/e2e/s21-radar-sources.spec.ts` was not run.
+## 已模拟(本地,无需任何外部账号)
 
-## Environment
+- 配置开关:`Speech:Provider=Fake`(环境变量 `Speech__Provider=Fake`)。未配置或其它值一律走 Azure,生产行为不变。
+- 语音识别:`FakeSpeechRecognizer` 替代 `AzureSpeechClient`。固定转写文本、固定逐词时间轴(词距 0.35s、词长 0.30s)、固定准确度 90;`FluencyScore` 为 null(与 Free F0 层一致,不编造)。
+- 用户 Speech 密钥:假模式下 Worker 不调用 AiGateway 的凭据端点,使用占位凭据,不发往任何上游。
+- 管线其余部分不变:音频规整(标准 WAV 直通,无需 ffmpeg)、分段、说话人标注、指标、诊断、回写 Interviews。
 
-- Compose project `yi-s21live` with an overlay that is kept outside the repo. Every container is named `s21live-*`. Nothing is published except the gateway on `127.0.0.1:5210`. Postgres and RabbitMQ publish no host ports.
-- Every service's `ConnectionStrings__*` points at the project's own `postgres` (internal network). The owner's 5432 database and the 5434 test database were not touched.
-- The gateway's `/api/...` was reached from the host on port 5210. Login used the test admin from the environment file, through `/api/auth/login`. Logto was not started.
-- Images were built from this branch. Platform: linux/arm64 on Docker 29.
-- Teardown: `docker compose -p yi-s21live down` (no `-v`). The project containers and network were removed. Named volumes `yi-s21live_*` remain on disk, and can be removed with `docker volume rm` if the owner wants them gone.
+## 测试结果(本机 Docker SDK 容器,测试库 5434 串行锁)
 
-## Defect found and fixed during the live check
+- `src/Analysis.Worker.Tests` 全量:134 通过,0 失败。
+- 其中 S21 新增 `FakeSpeechProviderTests`:9 通过,0 失败。覆盖假识别形状、开关默认值、端到端回写(不访问 Azure、不解析用户密钥)、默认模式仍要求用户密钥。
 
-- **Assessment published nothing in the compose stack.** `src/Services.Assessment/appsettings.json` sets `Messaging:Enabled=false` (a default for bare-host runs without RabbitMQ). Compose did not override it. The shared extension then registers a no-op `IPublishEndpoint`, so `MockAnswerScored` and `PracticeTakeScored` were silently dropped. Evidence before the fix: the Assessment container had no RabbitMQ connection, `analytics.processed_events` stayed at 0, and the mock radar stayed empty after a scored question.
-- **Fix:** `docker-compose.yml`, assessment service: `Messaging__Enabled: "true"`, with a comment. Verified in the merged config and in the running container after recreate.
-- Interviews and Knowledge already set `Messaging:Enabled=true` in their appsettings. AiGateway also sets it to false, but it does not publish any S21 event, so it was left alone.
+## 仍需真实 Azure 密钥才能验证
 
-## Live results (API, isolated stack)
+- 真实 Azure Speech 是否接受 Worker 发出的音频(webm/wav 上传、分片、Pronunciation-Assessment 头)。
+- 真实 F0 层返回的 `DisplayText` / `Duration` 字段格式与逐词评估输出。
+- 真实识别质量与指标数值(语速、停顿、填充词)。
+- 真实密钥经 AiGateway 下发到用户凭据后的端到端分析(`speech.notConfigured` 路径在真实配置下的行为)。
 
 | Flow | Request | Result |
 |---|---|---|
@@ -105,3 +106,4 @@ Status after this section: **PARTIAL, with the interview source marked EXTERNAL.
 - **未覆盖(面试来源)**:`InterviewAnalysisCompleted` 由 Interviews 在 Worker 回写分析结果后发布。Worker 的分析路径直接依赖 `AzureSpeechClient`(转写、逐词发音),未提供模拟实现;因此面试来源的事件**没有**用模拟提供方端到端验证。已有的 `S21InterviewAnalysisPublishTests`(Interviews.Tests)只覆盖"分析应用后发布事件"这一步。
 - **需 verify 阶段真实密钥**:面试音频分析需要真实 Azure Speech(转写与发音评估);Worker 不调用 LLM,因此面试来源无需 LLM 密钥。
 - **后续建议**:为 Worker 增加语音识别接口与假实现(Worker 的 TranscribeStage / MeasureStage 共用),再用真实 WAV 输入做 Worker 管线测试,并补一条 Interviews 端的事件发布测试。
+注意:`InterviewAnalysisCompleted` 由 Interviews 服务在收到 Worker 回写后发布,本轮验证的是 Worker 回写的 payload。

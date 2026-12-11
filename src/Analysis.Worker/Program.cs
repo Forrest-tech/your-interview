@@ -33,7 +33,12 @@ builder.Services.AddSerilog((sp, cfg) => cfg
 
 // ---------- 管线阶段(顺序由 AnalysisPipeline 显式决定,不依赖注册顺序) ----------
 // Azure Speech:无全局密钥(S04)。每次调用由 SpeechCredentialResolver 解析录音所属用户的凭据。
-builder.Services.AddSingleton<AzureSpeechClient>();
+// S21 模拟模式:Speech:Provider=Fake 时用假识别(无需密钥);默认走 Azure,生产行为不变。
+var speechFake = YourInterview.Analysis.Worker.Analysis.SpeechProviderSelection.IsFake(builder.Configuration);
+if (speechFake)
+    builder.Services.AddSingleton<ISpeechRecognizer, FakeSpeechRecognizer>();
+else
+    builder.Services.AddSingleton<ISpeechRecognizer, AzureSpeechClient>();
 builder.Services.AddSingleton<SpeechCredentialResolver>();
 builder.Services.AddSingleton<IPipelineStage, AudioPrepareStage>();
 builder.Services.AddSingleton<IPipelineStage, TranscribeStage>();
@@ -92,5 +97,7 @@ var host = builder.Build();
 
 var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("startup");
 logger.LogInformation("Analysis.Worker 已启动,等待分析任务…");
+if (speechFake)
+    logger.LogWarning("Speech:Provider=Fake:音频分析使用假语音识别(模拟模式),不会调用 Azure。");
 
 await host.RunAsync();

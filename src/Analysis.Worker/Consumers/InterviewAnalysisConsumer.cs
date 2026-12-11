@@ -70,7 +70,12 @@ public sealed class InterviewAnalysisRequestedConsumer(
         // 文本模式(seedSegments 有值)不需要 Speech 密钥,直接跳过此步。
         // 无密钥:上报 speech.notConfigured 并结束,不重试 —— 重试不会凭空出现密钥。
         SpeechCredential? speech = null;
-        if (seedSegments is null)
+        if (seedSegments is null && SpeechProviderSelection.IsFake(config))
+        {
+            // S21 模拟模式:假识别不访问上游,不需要用户密钥,占位凭据仅用于满足管线签名。
+            speech = FakeSpeechRecognizer.LocalCredential;
+        }
+        else if (seedSegments is null)
         {
             speech = await speechCredentials.ResolveAsync(m.UserId, ct);
             if (speech is null)

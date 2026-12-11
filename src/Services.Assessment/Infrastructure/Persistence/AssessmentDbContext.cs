@@ -77,6 +77,9 @@ public sealed class AssessmentDbContext(DbContextOptions<AssessmentDbContext> op
             e.Property(x => x.AnswerText).HasColumnType("text");
             e.Property(x => x.AnswerTranscriptJson).HasColumnType("jsonb");
             e.Property(x => x.AnswerAudioPath).HasMaxLength(1000);
+            // S23:作答方式(text | voice);口述作答时的规则评分 JSON
+            e.Property(x => x.AnswerMode).HasMaxLength(10).HasDefaultValue("text").IsRequired();
+            e.Property(x => x.SpeechScoresJson).HasColumnType("jsonb");
             e.Property(x => x.Comment).HasColumnType("text");
             e.Property(x => x.RecommendedAnswer).HasColumnType("text");
             e.Property(x => x.BetterStructure).HasColumnType("text");

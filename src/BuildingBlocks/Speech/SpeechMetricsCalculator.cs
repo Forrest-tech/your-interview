@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using YourInterview.SharedContracts.Analysis;
 
-namespace YourInterview.Analysis.Worker.Analysis;
+namespace YourInterview.BuildingBlocks.Speech;
 
 /// <summary>
 /// 客观声学与语言指标计算 —— 不依赖任何外部服务,纯本地可复现。
@@ -188,7 +188,7 @@ public static class SpeechMetricsCalculator
     /// 结构骨架标记检测。返回 标记 → 出现次数(只返回出现过的)。
     /// 词表与 DiagnoseStage.ScoreStructure 一致,另加开场/收尾常用句式。
     /// </summary>
-    internal static Dictionary<string, int> DetectStructureMarkers(string text)
+    public static Dictionary<string, int> DetectStructureMarkers(string text)
     {
         var markers = new[]
         {
@@ -212,19 +212,19 @@ public static class SpeechMetricsCalculator
         return result;
     }
 
-    internal static List<string> TokenizeWords(string text) =>
+    public static List<string> TokenizeWords(string text) =>
         Regex.Matches(text, @"[A-Za-z0-9#\.\+']+")
             .Select(m => m.Value)
             .Where(w => w.Length > 0)
             .ToList();
 
-    internal static IEnumerable<string> SplitSentences(string text) =>
+    public static IEnumerable<string> SplitSentences(string text) =>
         Regex.Split(text, @"(?<=[.!?])\s+|\n+")
             .Select(s => s.Trim())
             .Where(s => s.Length > 0);
 
     /// <summary>词集合的 Jaccard 相似度 —— 用于检测"换汤不换药"的重复表述。</summary>
-    internal static double Similarity(string a, string b)
+    public static double Similarity(string a, string b)
     {
         var wa = TokenizeWords(a.ToLowerInvariant()).ToHashSet();
         var wb = TokenizeWords(b.ToLowerInvariant()).ToHashSet();

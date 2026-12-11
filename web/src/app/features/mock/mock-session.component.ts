@@ -17,6 +17,8 @@ import { catchError, of } from 'rxjs';
 import { AssessmentApiService, AssessmentIssue, AssessmentQuestion, AssessmentSessionDetail } from '../../core/api/assessment-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { AuthService } from '../../core/auth/auth.service';
+import { AiApiService } from '../../core/api/ai-api.service';
+import { RecorderService } from '../../core/recorder/recorder.service';
 
 /**
  * AI 模拟答题页 —— 交互核心。
@@ -71,6 +73,13 @@ export class MockSessionComponent implements OnInit, OnDestroy {
   readonly nextHint = signal<string | null>(null);
 
   readonly answerText = signal('');
+  /** S23:作答方式。默认口述(仅当已保存语音密钥);否则打字并给出提示。 */
+  readonly answerMode = signal<'speak' | 'type'>('type');
+  /** null = 尚未查询;true/false = 是否已保存语音密钥。 */
+  readonly speechKeyReady = signal<boolean | null>(null);
+  readonly recording = signal(false);
+  private readonly aiApi = inject(AiApiService);
+  private readonly recorder = inject(RecorderService);
 
   /** 票95:AI 出题状态机 —— 空态卡据此呈现真实状态,不再是无出路文案。 */
   readonly genState = signal<'idle' | 'generating' | 'failed' | 'notConfigured'>('idle');
@@ -115,6 +124,12 @@ export class MockSessionComponent implements OnInit, OnDestroy {
       ?.find((q) => q.id === this.current()?.id)?.issues ?? []);
 
   ngOnInit(): void {
+    // S23:有语音密钥则默认口述,否则默认打字(界面给出提示)。查询失败按无密钥处理。
+    this.aiApi.getSpeechSettings().pipe(catchError(() => of(null))).subscribe((s) => {
+      const ready = !!s?.hasKey;
+      this.speechKeyReady.set(ready);
+      this.answerMode.set(ready ? 'speak' : 'type');
+    });
     const id = this.route.snapshot.paramMap.get('id') ?? '';
     this.id.set(id);
     if (!id) {
@@ -226,6 +241,50 @@ export class MockSessionComponent implements OnInit, OnDestroy {
   }
 
   // ---------------------------------------------------------------- 提交回答
+
+  /** S23:切换作答方式。录音中不允许切换。 */
+  setAnswerMode(mode: 'speak' | 'type'): void {
+    if (this.recording()) return;
+    this.answerMode.set(mode);
+  }
+
+  /** S23:开始口述录音(复用共享的 shadow 录音通道;与练习录音互斥)。 */
+  async startSpeaking(): Promise<void> {
+    if (this.busy() !== null || this.recording()) return;
+    const started = await this.recorder.startShadowRecording();
+    if (started.status !== 'started') {
+      this.snack.open(this.t('mock.answerMode.needKey'), this.t('common.close'), { duration: 4000 });
+      return;
+    }
+    this.recording.set(true);
+    const take = await started.done;
+    this.recording.set(false);
+    if (take) this.uploadVoiceAnswer(take.blob, take.durationMs / 1000);
+  }
+
+  /** S23:停止录音(结果经 startSpeaking 的 done 回到上传)。 */
+  stopSpeaking(): void {
+    this.recorder.stopShadowRecording();
+  }
+
+  /** S23:口述作答上传:服务端转写 + 规则评分,随后调用 AI 内容评分。 */
+  private uploadVoiceAnswer(blob: Blob, durationSeconds: number): void {
+    const q = this.current();
+    if (!q) return;
+    this.busy.set('answer');
+    this.assessmentApi.answerVoice(this.id(), q.id, blob, durationSeconds, q.version ?? null).subscribe({
+      next: () => {
+        this.busy.set(null);
+        this.answerText.set('');
+        this.snack.open(this.t('mock.answerSubmitted'), this.t('common.close'), { duration: 2500 });
+        this.scoreWithAi(q.id);
+      },
+      error: (e: Error) => {
+        this.busy.set(null);
+        this.snack.open(e.message, this.t('common.close'), { duration: 5000 });
+      }
+    });
+  }
 
   submitAnswer(): void {
     const q = this.current();
@@ -366,7 +425,7 @@ export class MockSessionComponent implements OnInit, OnDestroy {
     return map[s] ?? s;
   }
 
-  scoreClass(score: number | undefined): string {
+  scoreClass(score: number | null | undefined): string {
     if (score === undefined || score === null) return 'none';
     if (score >= 75) return 'good';
     if (score >= 55) return 'mid';

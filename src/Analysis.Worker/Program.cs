@@ -4,7 +4,6 @@ using Polly.Extensions.Http;
 using Serilog;
 using YourInterview.Analysis.Worker.Analysis;
 using YourInterview.Analysis.Worker.Consumers;
-using YourInterview.BuildingBlocks.Security;
 using YourInterview.SharedContracts;
 
 var builder = Host.CreateApplicationBuilder(args);
@@ -40,7 +39,7 @@ builder.Services.AddSingleton<IPipelineStage, DiagnoseStage>();
 builder.Services.AddSingleton<AnalysisPipeline>();
 
 // 服务间调用的令牌(Worker 用服务账号正常登录,不绕过权限模型)
-builder.Services.AddServiceAccountTokens();
+builder.Services.AddSingleton<ServiceTokenProvider>();
 
 // ---------- 回写用的 HTTP 客户端(带重试 + 熔断) ----------
 // 为什么要重试:分析跑了 5 分钟,回写时对方正好重启 —— 不能因此丢掉整场分析。

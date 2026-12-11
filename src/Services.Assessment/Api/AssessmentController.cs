@@ -6,6 +6,7 @@ using YourInterview.BuildingBlocks.Security;
 using YourInterview.BuildingBlocks.Web;
 using YourInterview.Services.Assessment.Application;
 using YourInterview.Services.Assessment.Domain;
+using YourInterview.Services.Assessment.Infrastructure.Speech;
 using YourInterview.SharedContracts.Ai;
 using YourInterview.SharedContracts.Security;
 
@@ -156,6 +157,7 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
 
     /// <summary>作答:提交文本或音频。</summary>
     [HttpPost("sessions/{id:guid}/questions/{questionId:guid}/answer")]
+    [Consumes("application/json")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockAnswer)]
     public async Task<IResult> Answer(Guid id, Guid questionId, [FromBody] AnswerBody body,
         CancellationToken ct)
@@ -163,6 +165,56 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
         var r = await sender.Send(new AnswerQuestionCommand(id, questionId, Me, body.AnswerText,
             body.AudioPath, body.DurationSeconds, body.TranscriptJson, body.Version), ct);
         return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
+    }
+
+    /// <summary>
+    /// 口述作答(S23):multipart/form-data 上传录音 + durationSeconds + version。
+    /// 转写与规则评分在服务端用用户自己的 Speech key 完成;无密钥 409 speech.notConfigured。
+    /// </summary>
+    [HttpPost("sessions/{id:guid}/questions/{questionId:guid}/answer")]
+    [Consumes("multipart/form-data")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockAnswer)]
+    public async Task<IResult> AnswerVoice(Guid id, Guid questionId, IFormFile audio,
+        [FromForm] double durationSeconds, [FromForm] uint? version, CancellationToken ct)
+    {
+        if (audio is null || audio.Length == 0)
+            return AiProblem(400, "speech.audioMissing", "缺少录音", "请上传非空的 audio 文件。");
+        if (audio.Length > VoiceAnswerLimits.MaxAudioBytes)
+            return AiProblem(413, "speech.tooLarge", "录音过大", "录音不能超过 25 MB。");
+        var contentType = VoiceAnswerLimits.NormalizeContentType(audio.ContentType);
+        if (contentType is null)
+            return AiProblem(415, "speech.unsupportedFormat", "录音格式不支持", "请使用 webm 或 ogg 录音。");
+        if (!(durationSeconds > 0) || durationSeconds > VoiceAnswerLimits.MaxDurationSeconds)
+            return AiProblem(422, "speech.tooLong", "录音过长",
+                $"单次口述作答不能超过 {VoiceAnswerLimits.MaxDurationSeconds:0} 秒。");
+
+        byte[] bytes;
+        await using (var ms = new MemoryStream())
+        {
+            await audio.CopyToAsync(ms, ct);
+            bytes = ms.ToArray();
+        }
+
+        try
+        {
+            var r = await sender.Send(new AnswerVoiceQuestionCommand(id, questionId, Me, bytes,
+                contentType, durationSeconds, version), ct);
+            if (r.IsSuccess) return Results.NoContent();
+            return r.Error.Code switch
+            {
+                AnswerVoiceQuestionCommandHandler.NotConfiguredCode =>
+                    AiProblem(409, AnswerVoiceQuestionCommandHandler.NotConfiguredCode, "尚未配置语音密钥", r.Error.Description),
+                AnswerVoiceQuestionCommandHandler.NoSpeechCode =>
+                    AiProblem(422, AnswerVoiceQuestionCommandHandler.NoSpeechCode, "没有识别到语音", r.Error.Description),
+                _ => r.ToProblemDetails()
+            };
+        }
+        catch (SpeechUpstreamException ex)
+        {
+            logger.LogWarning(ex, "口述作答转写/评估上游失败");
+            return AiProblem(502, "speech.upstreamFailed", "语音服务暂不可用", "Azure 语音服务调用失败,请稍后重试。");
+        }
+        catch (AiGatewayException ex) { return MapAiError(ex, scoring: false); }
     }
 
     /// <summary>评分:写回六维分数 + 明细问题 + 推荐答案。</summary>
@@ -924,7 +976,7 @@ public sealed record AnswerBody(string? AnswerText, string? AudioPath, double? D
     // ★ 票108 A09:题目行读时 xmin 回传钉版(不传 = 不钉,兼容旧调用方)。
     uint? Version = null);
 
-public sealed record ScoreBody(int Pronunciation, int Fluency, int SentenceIntegrity, int Structure,
+public sealed record ScoreBody(int? Pronunciation, int? Fluency, int? SentenceIntegrity, int Structure,
     int TechnicalDepth, int Relevance, string? Comment, string? RecommendedAnswer,
     string? BetterStructure, string? FillerWordsJson, IReadOnlyList<IssueDraftIn>? Issues,
     // ★ 票108 A09:同 AnswerBody。

@@ -21,14 +21,15 @@ export interface AssessmentIssue {
 
 /** 后端 ScoresDto(六维 + 综合 + 最弱维度)。 */
 export interface AssessmentScores {
-  pronunciation: number;
-  fluency: number;
-  sentenceIntegrity: number;
+  /** S23:口述三维在打字作答时为 null(未测量),界面显示"—",绝不当 0 处理。 */
+  pronunciation: number | null;
+  fluency: number | null;
+  sentenceIntegrity: number | null;
   structure: number;
   technicalDepth: number;
   relevance: number;
-  overall: number;
-  weakestDimension: string;
+  overall: number | null;
+  weakestDimension: string | null;
 }
 
 /** 后端 QuestionDto。 */
@@ -150,6 +151,17 @@ export class AssessmentApiService {
   answerQuestion<T = void>(sessionId: string, questionId: string, body: unknown): Observable<T> {
     return this.api.post<T>(
       `${AssessmentApiService.BASE}/${sessionId}/questions/${questionId}/answer`, body);
+  }
+
+  /** S23:口述作答(语音文件 multipart,服务端转写 + 规则评分)。 */
+  answerVoice(sessionId: string, questionId: string, audio: Blob, durationSeconds: number,
+    version?: number | null): Observable<void> {
+    const fd = new FormData();
+    fd.append('audio', audio, 'answer.webm');
+    fd.append('durationSeconds', String(durationSeconds));
+    if (version != null) fd.append('version', String(version));
+    return this.api.postForm<void>(
+      `${AssessmentApiService.BASE}/${sessionId}/questions/${questionId}/answer`, fd);
   }
 
   /** 票95:后端编排 AI 出题(幂等补差额)。 */

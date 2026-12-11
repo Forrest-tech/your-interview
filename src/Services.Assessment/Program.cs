@@ -39,7 +39,18 @@ builder.Services.AddHttpClient("azure-speech", c =>
 });
 builder.Services.AddSingleton<YourInterview.Services.Assessment.Application.PronunciationAssessor>();
 // 口述作答的语音转写(S23):用户自己的 Speech key,经 ISpeechKeyProvider 每次解析
-builder.Services.AddSingleton<YourInterview.Services.Assessment.Infrastructure.Speech.AzureSttClient>();
+// module-review S23:Speech:Provider=Fake 时使用假转写(本地验证,无需密钥);默认走 Azure(生产行为不变)。
+if (string.Equals(builder.Configuration["Speech:Provider"], "Fake", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddSingleton<YourInterview.Services.Assessment.Infrastructure.Speech.ISttClient,
+        YourInterview.Services.Assessment.Infrastructure.Speech.FakeSttClient>();
+}
+else
+{
+    builder.Services.AddSingleton<YourInterview.Services.Assessment.Infrastructure.Speech.AzureSttClient>();
+    builder.Services.AddSingleton<YourInterview.Services.Assessment.Infrastructure.Speech.ISttClient>(sp =>
+        sp.GetRequiredService<YourInterview.Services.Assessment.Infrastructure.Speech.AzureSttClient>());
+}
 
 // ---------- 录音存储(2026-09-15 第十七轮) ----------
 // 音频落文件系统,元数据落库 —— 见 IAudioStore 注释里的取舍说明。

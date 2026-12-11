@@ -21,13 +21,15 @@ public sealed record SttResult(string Text, IReadOnlyList<SttWord> Words, string
 /// 使用用户自己的 Speech key(经 ISpeechKeyProvider → AiGateway),调用 Azure 短音频 REST(format=detailed)。
 /// 短音频接口单次上限 60 秒,超出由调用方在入口拒绝(见 VoiceAnswerLimits)。
 /// </summary>
-public sealed class AzureSttClient(IHttpClientFactory httpFactory, ILogger<AzureSttClient> logger)
+public sealed class AzureSttClient(IHttpClientFactory httpFactory, ILogger<AzureSttClient> logger) : ISttClient
 {
     /// <summary>Azure 官方:短音频 REST 单次请求最多 60 秒。</summary>
     public const double MaxShortAudioSeconds = 60.0;
 
     // Azure 接入层会拒收不带 User-Agent 的请求(见 PronunciationAssessor 的踩坑记录)。
     private const string UserAgent = "YourInterview/1.0 (assessment-service)";
+
+    public bool RequiresUserKey => true;
 
     public async Task<SttResult> TranscribeAsync(byte[] audio, string contentType,
         SpeechKeySnapshot creds, CancellationToken ct)

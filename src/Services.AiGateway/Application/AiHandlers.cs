@@ -271,11 +271,27 @@ public sealed class CompleteCommandValidator : AbstractValidator<CompleteCommand
 public sealed class CompleteCommandHandler(
     AiKeyProviderHolder holder,
     AiGatewayDbContext db,
-    ILogger<CompleteCommandHandler> logger)
+    ILogger<CompleteCommandHandler> logger,
+    Microsoft.Extensions.Configuration.IConfiguration config)
     : IRequestHandler<CompleteCommand, Result<AiCompletionResultDto>>
 {
     public async Task<Result<AiCompletionResultDto>> Handle(CompleteCommand request, CancellationToken ct)
     {
+        // module-review S23/S21:Llm:Provider=Fake(opt-in,本地验证)时不取用户密钥、不出站,返回固定夹具。
+        // 默认(未配置)走下面的真实路径,行为不变。
+        if (YourInterview.BuildingBlocks.Ai.FakeLlmClient.IsEnabled(config))
+        {
+            var fake = await new YourInterview.BuildingBlocks.Ai.FakeLlmClient().CompleteAsync(new LlmRequest(
+                request.Prompt, request.SystemPrompt, request.Temperature, request.MaxTokens,
+                request.PreferJson), ct);
+            db.CallLogs.Add(AiCallLog.Success(request.UserId, request.Purpose, fake.Model,
+                fake.PromptTokens, fake.CompletionTokens, fake.Latency));
+            await db.SaveChangesAsync(ct);
+            return Result.Success(new AiCompletionResultDto(fake.Text, fake.Model,
+                fake.PromptTokens, fake.CompletionTokens,
+                fake.Latency is null ? null : (int)fake.Latency.Value.TotalMilliseconds));
+        }
+
         var client = await holder.Provider.CreateClientAsync(request.UserId, ct);
         if (client is null)
         {

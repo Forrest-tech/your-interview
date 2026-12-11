@@ -1,15 +1,17 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 
 import { I18nService } from '../../core/i18n/i18n.service';
 import { KnowledgeApiService } from '../../core/api/knowledge-api.service';
+import { KnowledgeCategoryOption } from '../../core/models/api.models';
 import { OcrApiService } from '../../core/api/ocr-api.service';
 import { PracticeApiService } from '../../core/api/practice-api.service';
 import { AiApiService } from '../../core/api/ai-api.service';
@@ -53,7 +55,7 @@ const ROUND_STAGES = ['Screen', 'Technical', 'SystemDesign', 'Behavioral', 'Fina
   standalone: true,
   imports: [
     CommonModule, FormsModule, MatDialogModule, MatFormFieldModule,
-    MatInputModule, MatSelectModule, MatButtonModule, MatIconModule
+    MatInputModule, MatSelectModule, MatButtonModule, MatIconModule, MatAutocompleteModule
   ],
   template: `
     <h2 mat-dialog-title>{{ t('techstack.newEntry') }}</h2>
@@ -71,9 +73,21 @@ const ROUND_STAGES = ['Screen', 'Technical', 'SystemDesign', 'Behavioral', 'Fina
 
       <mat-form-field appearance="outline" class="full">
         <mat-label>{{ t('ts.dialog.topicLabel') }}</mat-label>
-        <input matInput name="topic" [(ngModel)]="form.topic" required
+        <input matInput name="topic" data-testid="card-topic-input" [(ngModel)]="form.topic" required
+               [matAutocomplete]="topicAuto"
                (ngModelChange)="clearFieldError('topic')"
                [placeholder]="t('ts.dialog.topicPh')">
+        <mat-autocomplete #topicAuto="matAutocomplete">
+          @for (c of filteredCategories(); track c.id) {
+            <mat-option [value]="c.name" data-testid="card-topic-option">
+              {{ c.name }} <span class="cat-opt-count">({{ c.count }})</span>
+            </mat-option>
+          }
+          @if (newTopicCandidate(); as n) {
+            <mat-option [value]="n" data-testid="card-topic-new">{{ t('ts.category.createNew').replace('{name}', n) }}</mat-option>
+          }
+        </mat-autocomplete>
+        <mat-hint>{{ t('ts.category.topicHint') }}</mat-hint>
       </mat-form-field>
       @if (fieldErrors.topic) {
         <div class="field-error" role="alert">{{ fieldErrors.topic }}</div>
@@ -235,6 +249,28 @@ export class KnowledgeDialogComponent {
   private readonly ocrApi = inject(OcrApiService);
   private readonly practiceApi = inject(PracticeApiService);
   private readonly aiApi = inject(AiApiService);
+
+  /** S19:分类实体列表(卡片分类下拉用);输入不在列表里 = 保存时由后端按名解析并新建。 */
+  readonly categories = signal<KnowledgeCategoryOption[]>([]);
+  /** form.topic 是 ngModel 普通字段而非信号,故用方法而非 computed,保证每次渲染都取最新输入。 */
+  filteredCategories(): KnowledgeCategoryOption[] {
+    const q = this.form.topic.trim().toLowerCase();
+    return this.categories().filter(c => !q || c.name.toLowerCase().includes(q));
+  }
+  /** 输入名与任何已有分类都不同时,给出「新建」选项(仅展示,选中即按该名保存)。 */
+  newTopicCandidate(): string | null {
+    const n = this.form.topic.trim();
+    if (!n) return null;
+    const exists = this.categories().some(c => c.name.toLowerCase() === n.toLowerCase());
+    return exists ? null : n;
+  }
+
+  constructor() {
+    this.knowledgeApi.getCategories().subscribe({
+      next: (list) => this.categories.set(list ?? []),
+      error: () => this.categories.set([]),
+    });
+  }
 
   readonly stages = ROUND_STAGES;
   /** 轮次类型 → 本地化标签(找不到键时回退英文枚举)。 */

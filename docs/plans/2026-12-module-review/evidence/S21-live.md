@@ -1,26 +1,39 @@
 # S21 live verification
 
-Status: **NOT RUN.** No end-to-end check was performed against a running stack. Nothing below is a claim of live behaviour.
+Status: **PARTIAL.** The API-level live flows ran against an isolated compose stack and passed for the mock and practice sources. The browser flows (Analytics radar screenshots) did not run. The interview source did not run. Playwright cannot run locally, so `web/e2e/s21-radar-sources.spec.ts` was not run.
 
-## Why not run
+## Environment
 
-- The only stack currently running on this machine (`yourinterview-gateway`, `yourinterview-analytics`, `yourinterview-assessment`, and the rest) connects to the **real** database on port 5432. It was not used, because submitting scores through it would write to real user data.
-- The test-stack overlay (`docker-compose.test.yml`, S00 / PREREQUISITES P1) is on `develop-new-features`, not on this branch's base (`main` @ `87e9dfe`). Bringing up a test stack from this branch would mean porting that overlay first.
-- The test Postgres container `yourinterview-postgres-test` (port 5434) is running and has the service schemas. Only the Assessment publisher harness tests were run against it (see below).
+- Compose project `yi-s21live` with an overlay that is kept outside the repo. Every container is named `s21live-*`. Nothing is published except the gateway on `127.0.0.1:5210`. Postgres and RabbitMQ publish no host ports.
+- Every service's `ConnectionStrings__*` points at the project's own `postgres` (internal network). The owner's 5432 database and the 5434 test database were not touched.
+- The gateway's `/api/...` was reached from the host on port 5210. Login used the test admin from the environment file, through `/api/auth/login`. Logto was not started.
+- Images were built from this branch. Platform: linux/arm64 on Docker 29.
+- Teardown: `docker compose -p yi-s21live down` (no `-v`). The project containers and network were removed. Named volumes `yi-s21live_*` remain on disk, and can be removed with `docker volume rm` if the owner wants them gone.
 
-## Substitute evidence (unit and harness level)
+## Defect found and fixed during the live check
 
-| Check | Result |
-|---|---|
-| Assessment publishes `MockAnswerScored` on scoring; `PracticeTakeScored` on saving a practice score (MassTransit test harness, test DB 5434) | `S21ScorePublisherTests` 3/3 passed |
-| Interviews publishes `InterviewAnalysisCompleted` with six dimensions from the analysis-applied event | `S21InterviewAnalysisPublishTests` 2/2 passed |
-| Analytics consumers write the right source, skip nulls, skip speaking dimensions for text answers, are idempotent on redelivery, and the radar takes the latest value per source | `S21AbilityEventsTests` (16 test cases) inside Analytics 98/98 |
+- **Assessment published nothing in the compose stack.** `src/Services.Assessment/appsettings.json` sets `Messaging:Enabled=false` (a default for bare-host runs without RabbitMQ). Compose did not override it. The shared extension then registers a no-op `IPublishEndpoint`, so `MockAnswerScored` and `PracticeTakeScored` were silently dropped. Evidence before the fix: the Assessment container had no RabbitMQ connection, `analytics.processed_events` stayed at 0, and the mock radar stayed empty after a scored question.
+- **Fix:** `docker-compose.yml`, assessment service: `Messaging__Enabled: "true"`, with a comment. Verified in the merged config and in the running container after recreate.
+- Interviews and Knowledge already set `Messaging:Enabled=true` in their appsettings. AiGateway also sets it to false, but it does not publish any S21 event, so it was left alone.
 
-## Still to do for a live check
+## Live results (API, isolated stack)
 
-1. Bring up a test stack with `docker compose -p yi-test -f docker-compose.yml -f docker-compose.test.yml up -d --build --wait` on this branch, once the S00 overlay is available here.
-2. Create a mock session and question for a test user, then score the question with `POST /api/assessment/sessions/{id}/questions/{qid}/score`. Expect `GET /api/analytics/radar?source=mock` to show the six dimensions with `hasData=true`, and expect `pronunciation` and `fluency` to be `hasData=false` (text answer).
-3. Save a practice score with `POST /api/assessment/recordings/{id}/score`. Expect `GET /api/analytics/radar?source=practice` to show pronunciation and fluency.
-4. Screenshot the Analytics page radar with agent-browser.
+| Flow | Request | Result |
+|---|---|---|
+| Mock score | `POST /api/assessment/sessions` (TopicDrill), `POST .../questions`, `POST .../answer` (text), `POST .../score` (sentenceIntegrity 70, structure 80, technicalDepth 60, relevance 75) | 201 / 200 / 204 / 204 |
+| Mock radar | `GET /api/analytics/radar?source=mock` after the event | sentenceIntegrity 70, structure 80, technicalDepth 60, relevance 75, all `hasData=true`. pronunciation and fluency `hasData=false` (text answer, as specified) |
+| Practice score | `PUT /api/assessment/materials` (one material), `POST /api/assessment/materials/{id}/recordings` (1 s WAV), `POST /api/assessment/recordings/{id}/score` (pron 82, fluency 74) | 200 / 201 / 200 |
+| Practice radar | `GET /api/analytics/radar?source=practice` | pronunciation 82 and fluency 74 `hasData=true`. Other dimensions `hasData=false` |
+| Source separation | `GET /api/analytics/radar` (all sources) | mock and practice values are kept apart. Interview and knowledge are empty |
 
-The Playwright spec `web/e2e/s21-radar-sources.spec.ts` is written but was **not run**. It mocks the analytics responses and still logs in through the gateway at `E2E_API` (default `127.0.0.1:5200`), so it must not be pointed at the real stack.
+## Not run, with substitutes
+
+- **Interview source.** `InterviewAnalysisCompleted` needs a real audio analysis, which needs Azure Speech and an LLM key. Neither is available here. The substitute is the earlier harness test (`S21InterviewAnalysisPublishTests`, 2/2) and the Analytics consumer tests. The live path was not exercised.
+- **Browser flows and screenshots.** The Analytics page (source chips, "no data" labels, radar overlay) was not checked live. The test admin password could not be supplied to the built-in browser, so no UI login was done and no `evidence/S21-live-*.png` was captured. The Angular dev server ran on `127.0.0.1:4310` with a proxy to 5210 and was stopped at teardown.
+- **Playwright** `web/e2e/s21-radar-sources.spec.ts` was not run. Playwright cannot run locally.
+- **Mock question generation** (`/generate`) uses the LLM and was not run. Manual question creation was used instead.
+
+## Checks on the branch
+
+- `web`: `npx tsc --noEmit`, `npx jest`, `node tools/check-templates.mjs`, `npx ng build` (run for the S20 change on the same branch).
+- Backend: no C# code changed. The only backend-adjacent change is `docker-compose.yml`.

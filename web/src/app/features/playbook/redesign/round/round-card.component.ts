@@ -8,10 +8,16 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { Router } from '@angular/router';
 import {
   InterviewDetail, InterviewRound
 } from '../../../../core/models/api.models';
 import { InterviewsApiService } from '../../../../core/api/interviews-api.service';
+import { KnowledgeApiService } from '../../../../core/api/knowledge-api.service';
+import {
+  appendSeenSuggestionIds, parseSeenSuggestionIds, SUGGESTION_TOAST_SEEN_KEY,
+  suggestionToastKey, unseenSuggestionIdsForRound
+} from './suggestion-toast.helpers';
 import { RoundRemindersService } from './round-reminders.service';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { formatRemindAt, reminderStateForRound } from './reminders.helpers';
@@ -222,7 +228,7 @@ const ROUND_STAGE_OPTIONS = ['Screen', 'Technical', 'SystemDesign', 'Behavioral'
               }
             </div>
           </div>
-          <app-round-record [entry]="entry()" [round]="round()" (changed)="changed.emit()" />
+          <app-round-record [entry]="entry()" [round]="round()" (changed)="onChildChanged()" />
         }
         @case ('qa') {
           <app-qa-import [entry]="entry()" [round]="round()" [displayNo]="shownNo()" (changed)="changed.emit()" />
@@ -330,6 +336,8 @@ export class RoundCardComponent implements OnInit {
   private readonly snack = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
   private readonly i18n = inject(I18nService);
+  private readonly knowledgeApi = inject(KnowledgeApiService);
+  private readonly router = inject(Router);
   readonly t = makeV2T(this.i18n);
   readonly fmt = makeV2Fmt(this.i18n);
 
@@ -343,6 +351,41 @@ export class RoundCardComponent implements OnInit {
 
   ngOnInit(): void {
     this.remindersSvc.ensureLoaded();
+    this.announceNewSuggestions();
+  }
+
+  /** 子组件内容变更:上抛给父级,并重新检查本轮是否有新的 Tech Stack 建议(S20)。 */
+  onChildChanged(): void {
+    this.changed.emit();
+    this.announceNewSuggestions();
+  }
+
+  /**
+   * S20:本轮若有新的弱项建议(自动复盘写入),弹一次提示并给出跳转 Tech Stack 的链接。
+   * 投递方式:卡片加载与子组件变更时检查(没有实时推送通道);已弹过的 id 记在 localStorage,不重复打扰。
+   * 失败静默:提示是锦上添花,不影响轮次页。
+   */
+  private announceNewSuggestions(): void {
+    this.knowledgeApi.getSuggestions('pending').subscribe({
+      next: list => {
+        const seen = parseSeenSuggestionIds(this.readSeenStorage());
+        const fresh = unseenSuggestionIdsForRound(list.items, this.round().id, seen);
+        if (!fresh.length) return;
+        this.writeSeenStorage(appendSeenSuggestionIds(seen, fresh));
+        const msg = this.fmt(suggestionToastKey(fresh.length), { n: fresh.length });
+        this.snack.open(msg, this.t('pb.v2.sugg.toastLink'), { duration: 8000 })
+          .onAction().subscribe(() => { void this.router.navigateByUrl('/tech-stack'); });
+      },
+      error: () => { /* 静默:见方法注释 */ }
+    });
+  }
+
+  private readSeenStorage(): string | null {
+    try { return globalThis.localStorage?.getItem(SUGGESTION_TOAST_SEEN_KEY) ?? null; } catch { return null; }
+  }
+
+  private writeSeenStorage(ids: string[]): void {
+    try { globalThis.localStorage?.setItem(SUGGESTION_TOAST_SEEN_KEY, JSON.stringify(ids)); } catch { /* 存储不可用时只是可能重复提示 */ }
   }
 
   readonly tab = signal<RoundTab>('prep');

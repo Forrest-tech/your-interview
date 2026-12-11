@@ -17,7 +17,7 @@
         <mat-icon>{{ editing() ? 'done' : 'edit' }}</mat-icon>
         {{ t(editing() ? 'common.done' : 'common.edit') }}
       </button>
-      <button mat-icon-button (click)="openCategoryManager()"
+      <button mat-icon-button data-testid="open-category-manager" (click)="openCategoryManager()"
               [matTooltip]="t('ts.cat.manage')"
       [attr.aria-label]="t('ts.cat.manage')">
         <mat-icon>category</mat-icon>

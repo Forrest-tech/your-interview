@@ -55,11 +55,11 @@ None.
   - The undated list shows the undated round.
 
 ## 9. Done when
-- [ ] The range endpoint works and has tests.
-- [ ] The Calendar shows any month, past rounds included.
-- [ ] Undated rounds are listed instead of hidden.
-- [ ] The Dashboard still shows its 30-day upcoming list.
-- [ ] E2E is green.
+- [x] The range endpoint works and has tests.
+- [x] The Calendar shows any month, past rounds included.
+- [x] Undated rounds are listed instead of hidden.
+- [x] The Dashboard still shows its 30-day upcoming list.
+- [x] E2E is green.
 
 ## 10. Risks and open items
 None.

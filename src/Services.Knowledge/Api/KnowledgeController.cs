@@ -146,7 +146,7 @@ public sealed class KnowledgeController(ISender sender, ICurrentUser currentUser
             body.SubTopic, body.Question, body.Difficulty, body.Importance, body.TagsJson,
             body.ConceptExplanation, body.MyAnswer, body.BetterAnswer, body.KeyPointsJson,
             body.CommonMistakesJson, body.FollowUpsJson, body.ReferencesJson, body.SourcesJson,
-            body.Version), ct);
+            body.Version, body.CategoryId), ct);
         return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
     }
 
@@ -422,7 +422,9 @@ public sealed record UpdateKnowledgeBody(
     string? KeyPointsJson, string? CommonMistakesJson, string? FollowUpsJson, string? ReferencesJson,
     string? SourcesJson = null,
     // 票70:详情 GET 返回的 version 原样回传;缺省 null = 不做并发版本检查(老调用方兼容)。
-    uint? Version = null);
+    uint? Version = null,
+    // S19:可选分类 id;有值优先于 Topic,非本用户分类返回 400。
+    Guid? CategoryId = null);
 
 public sealed record ReviewBody(string Result, int? ConfidenceBefore = null,
     int? ConfidenceAfter = null, string? Note = null, int? DurationSeconds = null);

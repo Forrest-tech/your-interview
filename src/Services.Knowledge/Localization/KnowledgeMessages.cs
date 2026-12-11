@@ -79,6 +79,9 @@ public static class KnowledgeErrors
 
     public static Error ItemNotFound() => NotFound("知识点", "knowledge.item.notFound");
     public static Error CategoryNotFound() => NotFound("分类", "knowledge.category.notFound");
+    /// <summary>S19:卡片指定的 categoryId 不存在或不属于当前用户(400,不泄露存在性)。</summary>
+    public static Error CategoryInvalid() =>
+        new("Category.Invalid", KnowledgeMessages.Get("knowledge.card.categoryInvalid"), ErrorType.Validation);
 
     public static Error Validation(string code, string key, params object?[] args) =>
         new(code, KnowledgeMessages.Get(key, args), ErrorType.Validation);

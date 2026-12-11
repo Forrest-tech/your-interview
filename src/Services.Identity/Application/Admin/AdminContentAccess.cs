@@ -1,3 +1,4 @@
+using YourInterview.Services.Identity.Localization;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Results;
@@ -34,14 +35,15 @@ public sealed class IssueContentGrantCommandHandler(
         var reason = (request.Reason ?? string.Empty).Trim();
         if (reason.Length < AdminContentGrant.MinReasonLength || reason.Length > AdminContentGrant.MaxReasonLength)
             return Result.Failure<ContentGrantIssued>(Error.Validation("admin.content.reasonLength",
-                $"查看理由需为 {AdminContentGrant.MinReasonLength}–{AdminContentGrant.MaxReasonLength} 个字符"));
+                IdentityMessages.Get("identity.contentAccess.reasonLength",
+                    AdminContentGrant.MinReasonLength, AdminContentGrant.MaxReasonLength)));
 
         if (request.TargetUserId == adminId)
             return Result.Failure<ContentGrantIssued>(Error.Validation("admin.content.selfView",
-                "不能以管理员身份查看自己的内容"));
+                IdentityMessages.Get("identity.contentAccess.selfView")));
 
         var targetExists = await db.Users.AsNoTracking().AnyAsync(u => u.Id == request.TargetUserId, ct);
-        if (!targetExists) return Result.Failure<ContentGrantIssued>(Error.NotFound("用户"));
+        if (!targetExists) return Result.Failure<ContentGrantIssued>(IdentityMessages.UserNotFound());
 
         var now = clock.GetUtcNow();
         var grant = new AdminContentGrant(adminId, request.TargetUserId, reason, now);
@@ -68,7 +70,7 @@ public sealed class RevokeContentGrantCommandHandler(IdentityDbContext db, ICurr
     public async Task<Result> Handle(RevokeContentGrantCommand request, CancellationToken ct)
     {
         var grant = await db.AdminContentGrants.FirstOrDefaultAsync(g => g.Id == request.GrantId, ct);
-        if (grant is null) return Result.Failure(Error.NotFound("内容查看授权"));
+        if (grant is null) return Result.Failure(IdentityMessages.Failure("内容查看授权.NotFound", ErrorType.NotFound, "identity.notFound.contentGrant"));
 
         // 幂等:已撤销或已过期的授权再次撤销不产生新审计
         if (grant.RevokedAt is null && grant.IsActive(clock.GetUtcNow()))

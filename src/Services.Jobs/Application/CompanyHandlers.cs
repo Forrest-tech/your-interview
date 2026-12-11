@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -42,7 +43,7 @@ public sealed class GetCompanyQueryHandler(JobsDbContext db)
     public async Task<Result<CompanyDto>> Handle(GetCompanyQuery request, CancellationToken ct)
     {
         var c = await db.Companies.AsNoTracking().FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (c is null) return Result.Failure<CompanyDto>(Error.NotFound("公司"));
+        if (c is null) return Result.Failure<CompanyDto>(JobsMessages.CompanyNotFound());
         var count = await db.Applications.CountAsync(a => a.CompanyId == c.Id && a.UserId == request.UserId, ct);
         // 票101:读时 xmin 随 DTO 带出(投影直查,AsNoTracking 实体不带影子值)。
         var version = await db.Companies.AsNoTracking().Where(x => x.Id == c.Id)
@@ -86,7 +87,7 @@ public sealed class UpdateCompanyCommandHandler(JobsDbContext db)
     public async Task<Result> Handle(UpdateCompanyCommand request, CancellationToken ct)
     {
         var c = await db.Companies.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (c is null) return Result.Failure(Error.NotFound("公司"));
+        if (c is null) return Result.Failure(JobsMessages.CompanyNotFound());
         ConcurrencyPin.Pin(db, c, request.Version);
 
         // Logo 自动解析:用户没显式给 Logo 且填了官网时,按官网 host 推导 favicon 地址。
@@ -108,14 +109,14 @@ public sealed class DeleteCompanyCommandHandler(JobsDbContext db)
     public async Task<Result> Handle(DeleteCompanyCommand request, CancellationToken ct)
     {
         var c = await db.Companies.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (c is null) return Result.Failure(Error.NotFound("公司"));
+        if (c is null) return Result.Failure(JobsMessages.CompanyNotFound());
 
         ConcurrencyPin.Pin(db, c, request.Version);
 
         var count = await db.Applications.CountAsync(a => a.CompanyId == c.Id, ct);
         if (count > 0)
             return Result.Failure(Error.Conflict("Company.HasApplications",
-                $"该公司下还有 {count} 条投递记录,请先处理"));
+                JobsMessages.Get("jobs.company.hasApplications", count)));
 
         c.MarkDeleted();
         await db.SaveChangesAsync(ct);

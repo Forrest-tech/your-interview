@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -51,7 +52,7 @@ public sealed class SaveResumeCommandHandler(JobsDbContext db)
     public async Task<Result<ResumeDto>> Handle(SaveResumeCommand request, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Content))
-            return Result.Failure<ResumeDto>(Error.Validation("Resume.Empty", "简历内容不能为空"));
+            return Result.Failure<ResumeDto>(Error.Validation("Resume.Empty", JobsMessages.Get("jobs.resume.empty")));
 
         var existing = await db.Resumes.FirstOrDefaultAsync(x => x.UserId == request.UserId, ct);
 

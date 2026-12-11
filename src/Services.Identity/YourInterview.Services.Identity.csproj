@@ -28,4 +28,24 @@
     <ProjectReference Include="..\SharedContracts\YourInterview.SharedContracts.csproj" />
   </ItemGroup>
 
+  <!--
+    S29:服务专属消息目录(Localization/Messages*.resx)。与 BuildingBlocks 同一口径:
+    关闭文化识别并固定清单名,否则带 ICU 的 SDK 会把 zh-CN / fr 打进卫星程序集,
+    IdentityMessages 用 GetManifestResourceStream 就找不到它们。
+  -->
+  <ItemGroup>
+    <EmbeddedResource Update="Localization\Messages.resx">
+      <WithCulture>false</WithCulture>
+      <LogicalName>YourInterview.Services.Identity.Localization.Messages.resources</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Localization\Messages.zh-CN.resx">
+      <WithCulture>false</WithCulture>
+      <LogicalName>YourInterview.Services.Identity.Localization.Messages.zh-CN.resources</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Localization\Messages.fr.resx">
+      <WithCulture>false</WithCulture>
+      <LogicalName>YourInterview.Services.Identity.Localization.Messages.fr.resources</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
 </Project>

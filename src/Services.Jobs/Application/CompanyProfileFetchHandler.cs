@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Results;
@@ -18,7 +19,7 @@ public sealed class FetchCompanyProfileQueryHandler(JobsDbContext db, ICompanyPr
     {
         var c = await db.Companies.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (c is null) return Result.Failure<FetchCompanyProfileResult>(Error.NotFound("公司"));
+        if (c is null) return Result.Failure<FetchCompanyProfileResult>(JobsMessages.CompanyNotFound());
 
         var r = await fetcher.FetchAsync(c.Name, c.Website, ct);
         return Result.Success(new FetchCompanyProfileResult(

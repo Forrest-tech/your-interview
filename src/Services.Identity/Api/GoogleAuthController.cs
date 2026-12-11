@@ -1,3 +1,4 @@
+using YourInterview.Services.Identity.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -50,7 +51,7 @@ public sealed class GoogleAuthController(
     public IActionResult Authorize([FromQuery] string? returnUrl, [FromQuery] bool restore = false)
     {
         if (!google.IsConfigured)
-            return FailToLogin("Google 登录尚未配置,请使用邮箱登录");
+            return FailToLogin(IdentityMessages.Get("identity.google.notConfigured"));
 
         // returnUrl 只允许站内路径(防开放重定向);为空/非法就回首页
         if (string.IsNullOrWhiteSpace(returnUrl) || !returnUrl.StartsWith('/') || returnUrl.StartsWith("//"))
@@ -94,31 +95,31 @@ public sealed class GoogleAuthController(
         if (!string.IsNullOrEmpty(error))
         {
             logger.LogWarning("Google 登录被用户取消或出错:{Error}", error);
-            return FailToLogin("Google 登录未完成", returnTo);
+            return FailToLogin(IdentityMessages.Get("identity.google.notCompleted"), returnTo);
         }
 
         if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(state))
-            return FailToLogin("Google 登录参数缺失", returnTo);
+            return FailToLogin(IdentityMessages.Get("identity.google.missingParameters"), returnTo);
 
         // state 核对(防 CSRF:发起时种的随机数必须一致)
         if (string.IsNullOrEmpty(rawState) || rawState.Split('|')[0] != state)
-            return FailToLogin("登录会话已过期,请重试", returnTo);
+            return FailToLogin(IdentityMessages.Get("identity.google.sessionExpired"), returnTo);
 
         var info = await google.ExchangeAndGetUserAsync(code, ct);
         if (info is null)
         {
             logger.LogWarning("Google 授权码换取失败(code 无效/过期/复用)");
-            return FailToLogin("Google 登录失败,请重试", returnTo);
+            return FailToLogin(IdentityMessages.Get("identity.google.failed"), returnTo);
         }
 
         if (!info.EmailVerified)
-            return FailToLogin("该 Google 账号的邮箱未通过验证,无法登录", returnTo);
+            return FailToLogin(IdentityMessages.Get("identity.google.emailNotVerified"), returnTo);
 
         var email = AppUser.Normalize(info.Email);
         var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
 
         if (user is not null && !user.IsActive)
-            return FailToLogin("账号已停用,请联系管理员", returnTo);
+            return FailToLogin(IdentityMessages.Get("identity.account.disabled"), returnTo);
 
         // S08:宽限期内的账号。普通登录 → 带 pendingDeletion 参数回登录页(前端提供"恢复账号");
         // 恢复请求(state 带 r 标记)→ 撤销删除后正常签发。
@@ -131,7 +132,7 @@ public sealed class GoogleAuthController(
                                 + $"&restoreVia=google&returnUrl={Uri.EscapeDataString(returnTo)}");
             }
             if (user.DeletionScheduledFor is not null && user.DeletionScheduledFor <= DateTimeOffset.UtcNow)
-                return FailToLogin("宽限期已结束,账号无法恢复", returnTo);
+                return FailToLogin(IdentityMessages.Get("identity.account.gracePeriodEnded"), returnTo);
             user.CancelDeletion();
             db.AuditLogs.Add(new AuditLog(user.Id, "auth.account.deletion_restored", "AppUser", user.Id.ToString(),
                 "via google", currentUser.IpAddress, currentUser.UserAgent, true));
@@ -143,7 +144,7 @@ public sealed class GoogleAuthController(
             // (无审批直接发自家 JWT)。新 Google 身份走 Logto Google 连接器 +
             // 审批流;已有账号不受影响(上方的 IsActive 检查之后直接登录)。
             if (!legacyAuth.Value.LegacyRegistrationEnabled)
-                return FailToLogin("新用户请使用 Logto 注册(含 Google 登录与管理员审批)", returnTo);
+                return FailToLogin(IdentityMessages.Get("identity.google.registerViaLogto"), returnTo);
 
             // Google 账号首次登录:自动注册。密码置为不可登录的随机哈希
             // —— 密码哈希列非空,但随机盐值永远校验不过,密码登录对这类账号天然关闭。

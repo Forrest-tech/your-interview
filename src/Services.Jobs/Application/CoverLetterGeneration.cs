@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -65,14 +66,14 @@ public sealed class GenerateCoverLetterCommandHandler(
         var app = await db.Applications.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == request.ApplicationId && x.UserId == request.UserId, ct);
         if (app is null)
-            return Result.Failure<CoverLetterDto>(Error.NotFound("投递记录"));
+            return Result.Failure<CoverLetterDto>(JobsMessages.ApplicationNotFound());
 
         var resume = await db.Resumes.AsNoTracking()
             .FirstOrDefaultAsync(x => x.UserId == request.UserId, ct);
         if (resume is null || string.IsNullOrWhiteSpace(resume.Content))
             return Result.Failure<CoverLetterDto>(Error.Validation(
                 "CoverLetter.ResumeMissing",
-                "尚未录入简历 —— 求职信必须基于你的真实经历撰写,请先录入简历。"));
+                JobsMessages.Get("jobs.coverLetter.resumeMissing")));
 
         var company = await db.Companies.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == app.CompanyId && x.UserId == request.UserId, ct);
@@ -83,7 +84,7 @@ public sealed class GenerateCoverLetterCommandHandler(
         if (existing is not null && !string.IsNullOrWhiteSpace(existing.Content) && !request.Overwrite)
             return Result.Failure<CoverLetterDto>(Error.Validation(
                 "CoverLetter.AlreadyExists",
-                "该投递已有求职信内容。如需重新生成,请勾选\"覆盖现有内容\"。"));
+                JobsMessages.Get("jobs.coverLetter.alreadyExists")));
 
         // ---------- 2. 拼 prompt ----------
         var prompt = BuildPrompt(app, company, resume.Content, request.ExtraInstructions);
@@ -117,7 +118,7 @@ public sealed class GenerateCoverLetterCommandHandler(
         var text = resp.Text.Trim();
         if (string.IsNullOrWhiteSpace(text))
             return Result.Failure<CoverLetterDto>(
-                new Error("CoverLetter.EmptyGeneration", "AI 返回了空内容,请重试。", ErrorType.Failure));
+                new Error("CoverLetter.EmptyGeneration", JobsMessages.Get("jobs.coverLetter.emptyGeneration"), ErrorType.Failure));
 
         // ---------- 4. 落库 ----------
         if (existing is null)

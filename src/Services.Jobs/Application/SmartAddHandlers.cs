@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -106,10 +107,10 @@ public sealed class ParseJdCommandHandler(
     {
         var raw = request.Raw ?? string.Empty;
         if (raw.Trim().Length == 0)
-            return Result.Failure<ParsedJdDto>(Error.Validation("Parse.Empty", "粘贴内容为空"));
+            return Result.Failure<ParsedJdDto>(Error.Validation("Parse.Empty", JobsMessages.Get("jobs.parse.empty")));
 
         if (raw.Length > 200_000)
-            return Result.Failure<ParsedJdDto>(Error.Validation("Parse.TooLong", "内容过长,请先截取 JD 正文"));
+            return Result.Failure<ParsedJdDto>(Error.Validation("Parse.TooLong", JobsMessages.Get("jobs.parse.jdTooLong")));
 
         var kind = JdPasteParser.DetectKind(raw);
 
@@ -258,9 +259,9 @@ public sealed class SmartAddApplicationCommandHandler(JobsDbContext db)
         var role = (request.Role ?? string.Empty).Trim();
 
         if (companyName.Length == 0)
-            return Result.Failure<SmartAddResultDto>(Error.Validation("SmartAdd.NoCompany", "公司名不能为空"));
+            return Result.Failure<SmartAddResultDto>(Error.Validation("SmartAdd.NoCompany", JobsMessages.Get("jobs.smartAdd.companyRequired")));
         if (role.Length == 0)
-            return Result.Failure<SmartAddResultDto>(Error.Validation("SmartAdd.NoRole", "职位不能为空"));
+            return Result.Failure<SmartAddResultDto>(Error.Validation("SmartAdd.NoRole", JobsMessages.Get("jobs.smartAdd.roleRequired")));
 
         // 公司按名大小写不敏感匹配 —— "Shopify" 与 "shopify" 是同一家,
         // 不这样做会在看板上出现两条同名的公司列。
@@ -324,7 +325,7 @@ public sealed class SmartAddApplicationCommandHandler(JobsDbContext db)
         if (request.SectionsJson is not null)
         {
             if (!JdSectionJson.IsValid(request.SectionsJson))
-                return Result.Failure<SmartAddResultDto>(Error.Validation("SmartAdd.SectionsInvalid", "小节列表格式无效"));
+                return Result.Failure<SmartAddResultDto>(Error.Validation("SmartAdd.SectionsInvalid", JobsMessages.Get("jobs.application.sectionsInvalid")));
             var canonical = JdSectionJson.Canonicalize(request.SectionsJson);
             var sections = canonical is null
                 ? new List<JdSection>()
@@ -379,9 +380,9 @@ public sealed class ParseInviteCommandHandler(IAiGatewayClient ai)
     {
         var raw = request.Raw ?? string.Empty;
         if (raw.Trim().Length == 0)
-            return Result.Failure<ParsedInviteDto>(Error.Validation("Parse.Empty", "粘贴内容为空"));
+            return Result.Failure<ParsedInviteDto>(Error.Validation("Parse.Empty", JobsMessages.Get("jobs.parse.empty")));
         if (raw.Length > 100_000)
-            return Result.Failure<ParsedInviteDto>(Error.Validation("Parse.TooLong", "邮件内容过长"));
+            return Result.Failure<ParsedInviteDto>(Error.Validation("Parse.TooLong", JobsMessages.Get("jobs.parse.inviteTooLong")));
 
         var draft = InvitePasteParser.Parse(raw);
         var usedAi = false;
@@ -437,7 +438,7 @@ public sealed class LinkInviteCommandHandler(JobsDbContext db)
     {
         var app = await db.Applications.Include(x => x.History)
             .FirstOrDefaultAsync(x => x.Id == request.ApplicationId && x.UserId == request.UserId, ct);
-        if (app is null) return Result.Failure<LinkInviteResultDto>(Error.NotFound("投递记录"));
+        if (app is null) return Result.Failure<LinkInviteResultDto>(JobsMessages.ApplicationNotFound());
 
         var stage = string.IsNullOrWhiteSpace(request.Stage) ? "面试" : request.Stage.Trim();
 

@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -138,7 +139,7 @@ public sealed class SetJdContentCommandHandler(JobsDbContext db)
     public async Task<Result> Handle(SetJdContentCommand request, CancellationToken ct)
     {
         var a = await db.Applications.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (a is null) return Result.Failure(Error.NotFound("投递记录"));
+        if (a is null) return Result.Failure(JobsMessages.ApplicationNotFound());
         ConcurrencyPin.Pin(db, a, request.Version);
 
         a.SetJdContent(request.JdText, request.JdSourceUrl);
@@ -154,7 +155,7 @@ public sealed class SetCompanyProfileCommandHandler(JobsDbContext db)
     public async Task<Result> Handle(SetCompanyProfileCommand request, CancellationToken ct)
     {
         var c = await db.Companies.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (c is null) return Result.Failure(Error.NotFound("公司"));
+        if (c is null) return Result.Failure(JobsMessages.CompanyNotFound());
         ConcurrencyPin.Pin(db, c, request.Version);
 
         c.UpdateProfile(request.Profile, request.ProfileSourcesJson);
@@ -173,7 +174,7 @@ public sealed class GetApplicationQueryHandler(JobsDbContext db)
         var a = await db.Applications.AsNoTracking()
             .Include(x => x.History)
             .FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (a is null) return Result.Failure<ApplicationDto>(Error.NotFound("投递记录"));
+        if (a is null) return Result.Failure<ApplicationDto>(JobsMessages.ApplicationNotFound());
 
         var company = await db.Companies.AsNoTracking().Where(c => c.Id == a.CompanyId)
             .Select(c => new { c.Name, c.LogoUrl }).FirstOrDefaultAsync(ct);
@@ -190,7 +191,7 @@ public sealed class CreateApplicationCommandHandler(JobsDbContext db)
     public async Task<Result<Guid>> Handle(CreateApplicationCommand request, CancellationToken ct)
     {
         if (!await db.Companies.AnyAsync(c => c.Id == request.CompanyId && c.UserId == request.UserId, ct))
-            return Result.Failure<Guid>(Error.Validation("Company.NotFound", "指定的公司不存在"));
+            return Result.Failure<Guid>(Error.Validation("Company.NotFound", JobsMessages.Get("jobs.company.notFoundForApplication")));
 
         var app = new JobApplication(request.CompanyId, request.Role, request.Location, request.Link,
             request.Salary, request.WorkMode, request.Source, request.JdSummary, userId: request.UserId);
@@ -246,7 +247,7 @@ public sealed class UpdateApplicationCommandHandler(JobsDbContext db)
     public async Task<Result> Handle(UpdateApplicationCommand request, CancellationToken ct)
     {
         var a = await db.Applications.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (a is null) return Result.Failure(Error.NotFound("投递记录"));
+        if (a is null) return Result.Failure(JobsMessages.ApplicationNotFound());
         ConcurrencyPin.Pin(db, a, request.Version);
 
         a.UpdateDetails(request.Role, request.Location, request.Link, request.Salary,
@@ -263,7 +264,7 @@ public sealed class UpdateApplicationCommandHandler(JobsDbContext db)
         if (request.SectionsJson is not null)
         {
             if (!JdSectionJson.IsValid(request.SectionsJson))
-                return Result.Failure(Error.Validation("Update.SectionsInvalid", "小节列表格式无效"));
+                return Result.Failure(Error.Validation("Update.SectionsInvalid", JobsMessages.Get("jobs.application.sectionsInvalid")));
             var canonical = JdSectionJson.Canonicalize(request.SectionsJson);
             var sections = canonical is null
                 ? new List<JdSection>()
@@ -293,10 +294,10 @@ public sealed class ChangeApplicationStatusCommandHandler(JobsDbContext db)
         // 不带 History 进来会永远算成第 1 轮
         var a = await db.Applications.Include(x => x.History)
             .FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (a is null) return Result.Failure(Error.NotFound("投递记录"));
+        if (a is null) return Result.Failure(JobsMessages.ApplicationNotFound());
 
         if (!Enum.TryParse<ApplicationStatus>(request.Status, true, out var target))
-            return Result.Failure(Error.Validation("Status.Invalid", $"无效状态:{request.Status}"));
+            return Result.Failure(Error.Validation("Status.Invalid", JobsMessages.Get("jobs.application.statusInvalid", request.Status)));
 
         if (target == ApplicationStatus.Applied && a.AppliedDate is null)
         {
@@ -304,13 +305,16 @@ public sealed class ChangeApplicationStatusCommandHandler(JobsDbContext db)
         }
         else
         {
+            var from = a.Status;
             try
             {
                 a.ChangeStatus(target, request.Note, request.RejectionReason);
             }
-            catch (InvalidOperationException ex)
+            catch (InvalidOperationException)
             {
-                return Result.Failure(Error.Conflict("Status.InvalidTransition", ex.Message));
+                // S29:领域异常文案是中文内部描述,不直接透出;按请求语言给出同义文案,code 不变
+                return Result.Failure(Error.Conflict("Status.InvalidTransition",
+                    JobsMessages.Get("jobs.application.invalidTransition", from, target)));
             }
         }
 
@@ -325,7 +329,7 @@ public sealed class DeleteApplicationCommandHandler(JobsDbContext db)
     public async Task<Result> Handle(DeleteApplicationCommand request, CancellationToken ct)
     {
         var a = await db.Applications.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (a is null) return Result.Failure(Error.NotFound("投递记录"));
+        if (a is null) return Result.Failure(JobsMessages.ApplicationNotFound());
         ConcurrencyPin.Pin(db, a, request.Version);
         a.MarkDeleted();
         await db.SaveChangesAsync(ct);
@@ -339,7 +343,7 @@ public sealed class ArchiveApplicationCommandHandler(JobsDbContext db)
     public async Task<Result> Handle(ArchiveApplicationCommand request, CancellationToken ct)
     {
         var a = await db.Applications.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (a is null) return Result.Failure(Error.NotFound("投递记录"));
+        if (a is null) return Result.Failure(JobsMessages.ApplicationNotFound());
         a.Archive();
         await db.SaveChangesAsync(ct);
         return Result.Success();
@@ -354,7 +358,7 @@ public sealed class UnarchiveApplicationCommandHandler(JobsDbContext db)
         // IgnoreQueryFilters 绕过全局过滤器(含归属过滤)—— 必须自带 UserId 谓词(COD-01 双保险缺口点)
         var a = await db.Applications.IgnoreQueryFilters()
             .FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId && !x.IsDeleted, ct);
-        if (a is null) return Result.Failure(Error.NotFound("投递记录"));
+        if (a is null) return Result.Failure(JobsMessages.ApplicationNotFound());
         a.Unarchive();
         await db.SaveChangesAsync(ct);
         return Result.Success();
@@ -367,7 +371,7 @@ public sealed class SetApplicationAnalysisCommandHandler(JobsDbContext db)
     public async Task<Result> Handle(SetApplicationAnalysisCommand request, CancellationToken ct)
     {
         var a = await db.Applications.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (a is null) return Result.Failure(Error.NotFound("投递记录"));
+        if (a is null) return Result.Failure(JobsMessages.ApplicationNotFound());
         ConcurrencyPin.Pin(db, a, request.Version);
         a.SetAnalysis(request.ResumeScore, request.PassRateEstimate, request.MatchKeywords);
         await db.SaveChangesAsync(ct);
@@ -381,7 +385,7 @@ public sealed class SetOutreachCommandHandler(JobsDbContext db)
     public async Task<Result> Handle(SetOutreachCommand request, CancellationToken ct)
     {
         var a = await db.Applications.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (a is null) return Result.Failure(Error.NotFound("投递记录"));
+        if (a is null) return Result.Failure(JobsMessages.ApplicationNotFound());
         ConcurrencyPin.Pin(db, a, request.Version);
         a.SetOutreach(request.PosterName, request.NeedsConnectFirst, request.Message);
         await db.SaveChangesAsync(ct);
@@ -395,7 +399,7 @@ public sealed class MarkOutreachSentCommandHandler(JobsDbContext db)
     public async Task<Result> Handle(MarkOutreachSentCommand request, CancellationToken ct)
     {
         var a = await db.Applications.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (a is null) return Result.Failure(Error.NotFound("投递记录"));
+        if (a is null) return Result.Failure(JobsMessages.ApplicationNotFound());
         a.MarkOutreachSent();
         await db.SaveChangesAsync(ct);
         return Result.Success();
@@ -408,7 +412,7 @@ public sealed class ScheduleFollowUpCommandHandler(JobsDbContext db)
     public async Task<Result> Handle(ScheduleFollowUpCommand request, CancellationToken ct)
     {
         var a = await db.Applications.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (a is null) return Result.Failure(Error.NotFound("投递记录"));
+        if (a is null) return Result.Failure(JobsMessages.ApplicationNotFound());
         ConcurrencyPin.Pin(db, a, request.Version);
         a.ScheduleFollowUp(request.At);
         await db.SaveChangesAsync(ct);

@@ -13,6 +13,7 @@ import { LogtoService } from '../../core/auth/logto.service';
 import { TurnstileWidgetComponent } from '../../shared/turnstile/turnstile-widget.component';
 import { isBotCheckFailure } from '../../shared/turnstile/turnstile.helpers';
 import { ResendVerificationComponent } from './resend-verification.component';
+import { LegalLinksComponent } from '../legal/legal-links.component';
 
 /**
  * ★ ML-FIX-UI(W-UI-5):注册页 —— 后端 /api/auth/register 早已是
@@ -26,7 +27,7 @@ import { ResendVerificationComponent } from './resend-verification.component';
   imports: [
     CommonModule, FormsModule, RouterLink, MatFormFieldModule,
     MatInputModule, MatButtonModule, MatIconModule, MatProgressBarModule,
-    TurnstileWidgetComponent, ResendVerificationComponent
+    TurnstileWidgetComponent, ResendVerificationComponent, LegalLinksComponent
   ],
   templateUrl: './register.component.html',
   styleUrl: './register.component.scss'

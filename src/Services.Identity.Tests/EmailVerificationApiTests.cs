@@ -56,6 +56,11 @@ public sealed class EmailVerificationApiTests : IAsyncLifetime
                 b.UseEnvironment("Development");
                 b.ConfigureTestServices(services =>
                 {
+                    // S08:宿主自带的账号清理后台扫描会在启动时立刻扫共享测试库,
+                    // 抢走并发测试类(AccountDeletionTests 等)播种的到期用户,造成不确定性;测试宿主不跑它。
+                    foreach (var d in services.Where(d => d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService)
+                                                          && d.ImplementationType == typeof(YourInterview.Services.Identity.Application.Account.AccountPurgeService)).ToList())
+                        services.Remove(d);
                     // ServiceDefaults 按入口程序集扫描 MediatR 处理器;测试宿主的入口是测试进程,
                     // 故须补注册 Identity 程序集的处理器(与 Interviews 测试同口径)。
                     services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(RegisterUserCommand).Assembly));

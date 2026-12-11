@@ -19,7 +19,10 @@ public sealed class SaveAiSettingValidatorTests
         "stub-model", null, null, null);
 
     private static List<FluentValidation.Results.ValidationFailure> Errors(SaveAiSettingCommand cmd)
-        => new SaveAiSettingCommandValidator().Validate(cmd).Errors.ToList();
+    {
+        using var _ = new LanguageScope("zh-CN"); // S29:锁 zh 定稿文案(无请求上下文默认 en)
+        return new SaveAiSettingCommandValidator().Validate(cmd).Errors.ToList();
+    }
 
     private static void AssertLengthError(SaveAiSettingCommand cmd, string property, string message)
     {

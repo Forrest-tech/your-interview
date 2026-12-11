@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"></xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="aiGateway.settings.modelRequired" xml:space="preserve">
+    <value>Model name cannot be empty.</value>
+  </data>
+  <data name="aiGateway.settings.modelTooLong" xml:space="preserve">
+    <value>Model names cannot exceed {MaxLength} characters.</value>
+  </data>
+  <data name="aiGateway.settings.protocolRequired" xml:space="preserve">
+    <value>Protocol cannot be empty.</value>
+  </data>
+  <data name="aiGateway.settings.protocolTooLong" xml:space="preserve">
+    <value>Protocol cannot exceed {MaxLength} characters.</value>
+  </data>
+  <data name="aiGateway.settings.apiKeyRequired" xml:space="preserve">
+    <value>API key cannot be empty.</value>
+  </data>
+  <data name="aiGateway.settings.baseUrlTooLong" xml:space="preserve">
+    <value>Endpoint URL cannot exceed {MaxLength} characters.</value>
+  </data>
+  <data name="aiGateway.settings.endpointTooLong" xml:space="preserve">
+    <value>Azure resource endpoint cannot exceed {MaxLength} characters.</value>
+  </data>
+  <data name="aiGateway.settings.apiVersionTooLong" xml:space="preserve">
+    <value>API version cannot exceed {MaxLength} characters.</value>
+  </data>
+  <data name="aiGateway.settings.displayNameTooLong" xml:space="preserve">
+    <value>Display name cannot exceed {MaxLength} characters.</value>
+  </data>
+  <data name="aiGateway.llm.endpointRequired" xml:space="preserve">
+    <value>Azure OpenAI requires the resource endpoint (Endpoint).</value>
+  </data>
+  <data name="aiGateway.llm.probeFailedBeforeSave" xml:space="preserve">
+    <value>Verification before saving failed: {0}</value>
+  </data>
+  <data name="aiGateway.llm.probeOk" xml:space="preserve">
+    <value>Connection OK, the model is available ({0}).</value>
+  </data>
+  <data name="aiGateway.llm.probeFailed" xml:space="preserve">
+    <value>Connectivity check failed: {0}</value>
+  </data>
+  <data name="aiGateway.complete.promptRequired" xml:space="preserve">
+    <value>prompt cannot be empty.</value>
+  </data>
+  <data name="aiGateway.complete.purposeRequired" xml:space="preserve">
+    <value>Purpose tag cannot be empty.</value>
+  </data>
+  <data name="aiGateway.llm.notConfigured" xml:space="preserve">
+    <value>No LLM credentials are configured yet. Add an API key in Settings first.</value>
+  </data>
+  <data name="aiGateway.prep.providerTooLong" xml:space="preserve">
+    <value>Search provider cannot exceed {MaxLength} characters.</value>
+  </data>
+  <data name="aiGateway.prep.providerUnsupported" xml:space="preserve">
+    <value>The search provider must be tavily or serper.</value>
+  </data>
+  <data name="aiGateway.prep.sourceUnsupported" xml:space="preserve">
+    <value>source must be web or glassdoor.</value>
+  </data>
+  <data name="aiGateway.prep.searchFailed" xml:space="preserve">
+    <value>The search service is temporarily unavailable or the key is invalid.</value>
+  </data>
+  <data name="aiGateway.speech.rejected" xml:space="preserve">
+    <value>Invalid key or region; the credentials were not saved. Check the key and region in the Azure portal.</value>
+  </data>
+  <data name="aiGateway.speech.keyRequired" xml:space="preserve">
+    <value>The key cannot be empty.</value>
+  </data>
+  <data name="aiGateway.speech.keyTooShort" xml:space="preserve">
+    <value>The key is clearly too short. Check the key in the Azure portal.</value>
+  </data>
+  <data name="aiGateway.speech.regionRequired" xml:space="preserve">
+    <value>The region cannot be empty.</value>
+  </data>
+  <data name="aiGateway.speech.regionInvalid" xml:space="preserve">
+    <value>Invalid region format (for example canadacentral).</value>
+  </data>
+  <data name="aiGateway.speech.saveUnexpected" xml:space="preserve">
+    <value>Azure did not respond as expected, so the credentials were not saved. Try again later or check the key and region.</value>
+  </data>
+  <data name="aiGateway.speech.testOk" xml:space="preserve">
+    <value>Connection OK, the key works.</value>
+  </data>
+  <data name="aiGateway.speech.testUnexpected" xml:space="preserve">
+    <value>Azure did not respond as expected. Please try again later.</value>
+  </data>
+  <data name="aiGateway.speech.invalidCredentialTitle" xml:space="preserve">
+    <value>Invalid key or region</value>
+  </data>
+  <data name="aiGateway.speech.verifyFailedNotSaved" xml:space="preserve">
+    <value>Credential verification failed; nothing was saved.</value>
+  </data>
+  <data name="aiGateway.credential.unknownKind" xml:space="preserve">
+    <value>kind must be llm, speech or search.</value>
+  </data>
+</root>

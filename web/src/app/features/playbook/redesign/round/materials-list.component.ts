@@ -288,11 +288,6 @@ interface EmailBodyState { loading: boolean; error: boolean; text: string; seg: 
                   }
                 </select>
               </label>
-              @if (!hideMatDelete) {
-              <button type="button" class="icon-btn danger" (click)="remove(a)" [title]="t('common.delete')">
-                <mat-icon>delete_outline</mat-icon>
-              </button>
-              }
             </div>
 
             @if (metaOf(a); as m) {
@@ -490,8 +485,6 @@ interface EmailBodyState { loading: boolean; error: boolean; text: string; seg: 
 })
 export class MaterialsListComponent implements OnDestroy, OnInit {
   readonly entryId = input.required<string>();
-  // 票189：用户令去掉材料卡红色删除图标（先隐藏不删除：remove() 逻辑、后端 deleteAsset、i18n 键保留；恢复只改开关）。
-  readonly hideMatDelete = true;
   readonly assets = input.required<InterviewAsset[]>();
   readonly rounds = input<InterviewRound[]>([]);
   /** 票 306：全部轮次的邮件（调用方算好：本条目 channel=email 且不在主列表轮次内的资产；

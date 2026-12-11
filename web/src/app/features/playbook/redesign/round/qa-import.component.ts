@@ -46,10 +46,6 @@ const BEHAVIORAL_HINTS = [
           <div class="qi-title">{{ t('pb.v2.q.title') }}</div>
         </div>
         <span class="spacer"></span>
-        <!-- 票191：Extract Q&A 直接去掉（先隐藏不删除：开关 + @if，extract() 与 i18n 键保留；解析完成自动进候选，不再需要手动按钮）。 -->
-        @if (!hideExtractQa) {
-          <button mat-stroked-button (click)="extract()" [disabled]="busy()">{{ t('pb.v2.rec.extractQa') }}</button>
-        }
         <!-- 票212：Import selected 改 36×36 图标方框（196/205 基准），不再是蓝色文字按钮；计数以角标 + tooltip（含计数文案）保留，禁用态不变。 -->
         <span class="qi-import-wrap">
           <button type="button" class="qi-icon-btn" (click)="importSelected()"
@@ -141,8 +137,6 @@ export class QaImportComponent {
   readonly fmt = makeV2Fmt(this.i18n);
 
   readonly busy = signal(false);
-  /** 票191：Extract Q&A 按钮先隐藏不删除（恢复时改回 false 即一处恢复）。 */
-  readonly hideExtractQa = true;
   readonly notice = signal<string | null>(null);
   readonly knowledgeItems = signal<KnowledgeItem[]>([]);
 

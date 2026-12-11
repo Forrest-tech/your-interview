@@ -25,6 +25,9 @@ import {
   AdminPermission, AdminRole, AdminStats, AdminUser, AuditLog, Paged
 } from '../../core/models/api.models';
 import { AdminResetPasswordDialogComponent } from './admin-reset-password-dialog.component';
+import { AdminContentReasonDialogComponent, AdminContentReasonDialogData } from './admin-content-reason-dialog.component';
+import { ContentViewerSessionService } from '../../core/auth/content-viewer-session.service';
+import { Router } from '@angular/router';
 import {
   AdminRoleDialogComponent, AdminRoleForm
 } from './admin-role-dialog.component';
@@ -59,6 +62,8 @@ export class AdminComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly i18n = inject(I18nService);
   private readonly dialog = inject(MatDialog);
+  private readonly contentSessions = inject(ContentViewerSessionService);
+  private readonly router = inject(Router);
   private readonly snack = inject(MatSnackBar);
 
   t = (key: string): string => this.i18n.t(key);
@@ -68,6 +73,8 @@ export class AdminComponent implements OnInit {
   // -------- 权限:按钮级显隐,与后端 perm 策略同源 --------
   readonly canWriteUsers = computed(() => this.auth.can('admin.users.write'));
   readonly canWriteRoles = computed(() => this.auth.can('admin.roles.write'));
+  /** S09:查看用户内容(只读)需要 admin.content.moderate。 */
+  readonly canModerateContent = computed(() => this.auth.can('admin.content.moderate') && !this.logtoCutover);
 
   // -------- 票241 割接期只读 --------
   /** true 时旧 /admin 只读：新建/编辑/删除/启用停用动作全部隐藏，写操作走 Logto Console。 */
@@ -419,6 +426,32 @@ export class AdminComponent implements OnInit {
           this.notify(this.t('admin.roleSaved'));
           this.loadRoles();
           this.loadStats();
+        },
+        error: (e: Error) => this.notify(e.message, true)
+      });
+    });
+  }
+
+  /** S09:先填理由(审计),再以只读授权进入内容查看页。 */
+  openContentView(u: AdminUser, ev?: Event): void {
+    ev?.stopPropagation();
+    const ref = this.dialog.open(AdminContentReasonDialogComponent, {
+      data: { targetLabel: u.displayName || u.email } as AdminContentReasonDialogData,
+      autoFocus: 'first-tabbable'
+    });
+    ref.afterClosed().subscribe((reason?: string | null) => {
+      if (!reason) return;
+      this.adminApi.issueContentAccess(u.id, reason).subscribe({
+        next: (grant) => {
+          this.contentSessions.start({
+            grantId: grant.grantId,
+            targetUserId: u.id,
+            targetLabel: u.displayName || u.email,
+            token: grant.token,
+            reason,
+            expiresAt: new Date(grant.expiresAt).getTime()
+          });
+          void this.router.navigate(['/admin/users', u.id, 'content']);
         },
         error: (e: Error) => this.notify(e.message, true)
       });

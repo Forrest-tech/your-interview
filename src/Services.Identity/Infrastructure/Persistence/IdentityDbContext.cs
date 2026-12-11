@@ -11,6 +11,7 @@ namespace YourInterview.Services.Identity.Infrastructure.Persistence;
 public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> options) : DbContext(options)
 {
     public const string Schema = "identity";
+    private const int MaxReasonLength = AdminContentGrant.MaxReasonLength;
 
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<AppRole> Roles => Set<AppRole>();
@@ -22,6 +23,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();
     public DbSet<EmailOutboxMessage> EmailOutbox => Set<EmailOutboxMessage>();
     public DbSet<UserPurgeStatus> UserPurgeStatuses => Set<UserPurgeStatus>();
+    public DbSet<AdminContentGrant> AdminContentGrants => Set<AdminContentGrant>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -38,6 +40,15 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             e.Property(x => x.TokenHash).HasMaxLength(128).IsRequired();
             e.HasIndex(x => x.TokenHash).IsUnique();
             e.HasIndex(x => new { x.UserId, x.CreatedAt });
+        });
+
+        // S09:管理员内容查看授权(只存理由与时间,不存任何用户内容)
+        b.Entity<AdminContentGrant>(e =>
+        {
+            e.ToTable("admin_content_grants");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Reason).HasMaxLength(MaxReasonLength).IsRequired();
+            e.HasIndex(x => new { x.TargetUserId, x.IssuedAt });
         });
 
         b.Entity<AppUser>(e =>

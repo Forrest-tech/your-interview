@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using YourInterview.Services.Identity.Domain;
+using YourInterview.BuildingBlocks.Security;
 using YourInterview.SharedContracts.Security;
 
 namespace YourInterview.Services.Identity.Infrastructure.Security;
@@ -23,6 +24,9 @@ public interface IJwtTokenService
 {
     (string Token, DateTimeOffset ExpiresAt) CreateAccessToken(AppUser user, IEnumerable<string> roles, IEnumerable<string> permissions);
     string CreateRawRefreshToken();
+    /// <summary>管理员内容查看授权令牌(S09):sub=目标用户,act=管理员,view_grant=授权 ID,只带只读权限点。</summary>
+    string CreateContentGrantToken(Guid targetUserId, Guid adminUserId, Guid grantId,
+        IEnumerable<string> readPermissions, DateTimeOffset expiresAt);
 }
 
 public sealed class JwtTokenService(IOptions<JwtOptions> options, TimeProvider clock) : IJwtTokenService
@@ -67,4 +71,29 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options, TimeProvider c
     }
 
     public string CreateRawRefreshToken() => TokenHasher.CreateRaw();
+
+    public string CreateContentGrantToken(Guid targetUserId, Guid adminUserId, Guid grantId,
+        IEnumerable<string> readPermissions, DateTimeOffset expiresAt)
+    {
+        var now = clock.GetUtcNow();
+        var claims = new List<Claim>
+        {
+            new(JwtRegisteredClaimNames.Sub, targetUserId.ToString()),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
+            new(ClaimTypes.NameIdentifier, targetUserId.ToString()),
+            new("act", adminUserId.ToString()),
+            new(ContentGrantClaims.ViewGrant, grantId.ToString())
+        };
+        foreach (var perm in readPermissions.Distinct()) claims.Add(new Claim(CustomClaims.Permission, perm));
+
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_o.SigningKey));
+        var token = new JwtSecurityToken(
+            issuer: _o.Issuer,
+            audience: _o.Audience,
+            claims: claims,
+            notBefore: now.UtcDateTime,
+            expires: expiresAt.UtcDateTime,
+            signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
+        return new JwtSecurityTokenHandler().WriteToken(token);
+    }
 }

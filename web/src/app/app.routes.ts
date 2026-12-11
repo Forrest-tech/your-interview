@@ -95,6 +95,13 @@ export const routes: Routes = [
           import('./features/admin/admin.component').then((m) => m.AdminComponent)
       },
       {
+        // S09:管理员只读查看用户内容(授权令牌仅在内存中)
+        path: 'admin/users/:id/content',
+        canActivate: [permissionGuard('admin.content.moderate')],
+        loadComponent: () =>
+          import('./features/admin/admin-content-viewer.component').then((m) => m.AdminContentViewerComponent)
+      },
+      {
         // 票 146：GitHub 式设置中心 —— /settings 父路由 + 子路由。
         // 票 244：旧 /settings/ai 拆为 voice / llm 两页；旧 URL 全部重定向，不 404。
         // 票 247：My Account 移出设置中心（profile 为顶级路由）；旧 /settings/profile 重定向到 /profile，不 404。

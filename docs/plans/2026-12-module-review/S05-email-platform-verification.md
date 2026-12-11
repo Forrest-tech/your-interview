@@ -103,3 +103,12 @@ Priority **P0**. Depends on S01. Unblocks S06, S08 and S15.
 ## 10. Risks and open items
 - **External:** Forrest must own the domain and the AWS account. Until SES production access is granted, mail goes only to verified addresses. Mark that **BLOCKED-EXTERNAL** if it is still pending.
 - **QQ and 163 deliverability:** these filter heavily. Check inbox placement in the runbook test and consider a dedicated IP later.
+
+## 11. Deviations recorded at merge (2026-12-11)
+
+Recorded at merge (PR #42, `9e3c18a1`, 2026-12-11).
+- The backfill is off unless a cutoff is configured. It must run before any real-DB start.
+- Existing, Google and admin-created accounts count as verified.
+- Verification tokens are hashed, single-use, valid for 24h. Resend is limited to 4 mails per hour.
+- Automated tests use the Log sender. The live SES send, DNS and sandbox exit stay BLOCKED-EXTERNAL (P3). Inbox checks are open (P4).
+- Evidence: `evidence/S05-live.md`.

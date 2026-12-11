@@ -1,5 +1,7 @@
 # Analytics 现状规格
 
+> **2026-12-11 更新（S31 对账）**：能力事件与按来源分层的雷达由 S21（PR #38）实现，活体未跑（`evidence/S21-live.md`）。漏斗的「已到达 / 当前」与掌握度「每类取最新」由 S22（PR #44）实现，活体见 `evidence/S22-live.md`。
+
 > 现状规格（2026-10-22 按代码实查落档）— 票 33 / AUDIT REQ-16、REQ-18
 > 代码基线：`origin/develop-new-features` tip `f99cfdd`（只读 worktree 实查）
 > 性质：描述现状行为，不是目标设计。冲突见文末，汇总见 `replica/spec-conflicts-index.md`。

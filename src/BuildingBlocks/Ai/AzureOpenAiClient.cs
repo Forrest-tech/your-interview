@@ -1,3 +1,4 @@
+using YourInterview.BuildingBlocks.Localization;
 // 票40(ARC-15):本实现原在 SharedContracts/Ai,契约模块只留契约;实现迁 BuildingBlocks/Ai(与票38 AiGatewayClient 同构归属),方法体逐字不变。
 using System.Net.Http.Headers;
 using System.Text;
@@ -22,11 +23,11 @@ public sealed class AzureOpenAiClient(HttpClient http, LlmConnection conn) : ILl
     public async Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken ct)
     {
         if (!conn.HasKey)
-            throw new LlmCallException("未配置 Azure OpenAI Key。", isConfigurationError: true);
+            throw new LlmCallException("未配置 Azure OpenAI Key。", isConfigurationError: true, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiLlmAzureKeyMissing));
         if (string.IsNullOrWhiteSpace(conn.Endpoint))
-            throw new LlmCallException("未配置 Azure OpenAI Endpoint。", isConfigurationError: true);
+            throw new LlmCallException("未配置 Azure OpenAI Endpoint。", isConfigurationError: true, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiLlmAzureEndpointMissing));
         if (!conn.HasModel)
-            throw new LlmCallException("未配置部署名(deployment)。", isConfigurationError: true);
+            throw new LlmCallException("未配置部署名(deployment)。", isConfigurationError: true, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiLlmAzureDeploymentMissing));
 
         var version = string.IsNullOrWhiteSpace(conn.ApiVersion) ? "2024-10-21" : conn.ApiVersion.Trim();
         var ep = conn.Endpoint.TrimEnd('/');
@@ -55,11 +56,11 @@ public sealed class AzureOpenAiClient(HttpClient http, LlmConnection conn) : ILl
         try { resp = await http.SendAsync(req, ct); }
         catch (HttpRequestException ex)
         {
-            throw new LlmCallException($"无法连接 Azure OpenAI({ep}):{ex.Message}", false, ex);
+            throw new LlmCallException($"无法连接 Azure OpenAI({ep}):{ex.Message}", false, ex, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiLlmAzureUnreachable, ep, ex.Message));
         }
         catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
         {
-            throw new LlmCallException("Azure OpenAI 请求超时。", false, ex);
+            throw new LlmCallException("Azure OpenAI 请求超时。", false, ex, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiLlmAzureTimeout));
         }
         sw.Stop();
 
@@ -67,7 +68,7 @@ public sealed class AzureOpenAiClient(HttpClient http, LlmConnection conn) : ILl
         if (!resp.IsSuccessStatusCode)
         {
             var snippet = raw.Length > 500 ? raw[..500] : raw;
-            throw new LlmCallException($"Azure OpenAI 返回 {(int)resp.StatusCode}:{snippet}");
+            throw new LlmCallException($"Azure OpenAI 返回 {(int)resp.StatusCode}:{snippet}", userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiLlmAzureUpstreamRejected, (int)resp.StatusCode, snippet));
         }
 
         using var doc = JsonDocument.Parse(raw);
@@ -80,7 +81,7 @@ public sealed class AzureOpenAiClient(HttpClient http, LlmConnection conn) : ILl
             text = content.GetString() ?? string.Empty;
         }
         if (string.IsNullOrWhiteSpace(text))
-            throw new LlmCallException("Azure OpenAI 返回了空内容。");
+            throw new LlmCallException("Azure OpenAI 返回了空内容。", userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiLlmAzureEmptyResponse));
 
         int? pt = null, ctok = null;
         if (root.TryGetProperty("usage", out var usage))

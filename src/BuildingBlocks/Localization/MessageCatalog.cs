@@ -29,6 +29,9 @@ public static class MessageCatalog
         return args.Length == 0 ? text : string.Format(CultureInfo.InvariantCulture, text, args);
     }
 
+    /// <summary>按当前请求语言(<see cref="RequestLanguage"/>)解析,供无 DI 的代码(如 AI 客户端)生成面向用户的文案。</summary>
+    public static string ForCurrentRequest(string key, params object?[] args) => Resolve(key, RequestLanguage.Value, args);
+
     /// <summary>取某语言的原始模板(不做占位符格式化),供 FluentValidation 等自带格式化的调用方使用。</summary>
     public static string? Lookup(string key, string language)
     {

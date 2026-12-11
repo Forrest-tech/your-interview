@@ -1,5 +1,7 @@
 # Dashboard 现状规格
 
+> **2026-12-11 更新（S31 对账）**：漏斗「当前」口径由 S22（PR #44）标注。弱项区优先取真实面试数据由 S21（PR #38）实现，未做活体核对。
+
 > 现状规格（2026-10-22 按代码实查落档）— 票 33 / AUDIT REQ-16
 > 代码基线：`origin/develop-new-features` tip `f99cfdd`（只读 worktree `fix-program/wt-33` 实查；任务指定基线 68bc118 已被后续提交推进，见 evidence-33/STATUS.md）
 > 性质：描述现状行为，不是目标设计。与既定规则不一致处见文末「现状与规则冲突」，汇总见 `replica/spec-conflicts-index.md`。

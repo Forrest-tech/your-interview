@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using YourInterview.BuildingBlocks.Ai;
+using YourInterview.BuildingBlocks.Localization;
 using YourInterview.SharedContracts.Ai;
 using Xunit;
 
@@ -320,5 +321,118 @@ public sealed class AiGatewayClientTests
         var act = () => client.GetSpeechConfiguredAsync(default);
 
         await act.Should().ThrowAsync<AiGatewayException>();
+    }
+
+    // ---------------- S29 跟进:Accept-Language 转发 + 面向用户文案本地化 ----------------
+
+    private static AiGatewayClient NewClientWithLanguageHeader(HttpMessageHandler handler, string acceptLanguage)
+    {
+        var http = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1:5268/") };
+        var accessor = new HttpContextAccessor();
+        var ctx = new DefaultHttpContext();
+        ctx.Request.Headers.Authorization = "Bearer test-jwt";
+        ctx.Request.Headers.AcceptLanguage = acceptLanguage;
+        accessor.HttpContext = ctx;
+        return new AiGatewayClient(http, accessor, NullLogger<AiGatewayClient>.Instance);
+    }
+
+    // HttpHeaders 会把含逗号的值拆开并规范化空格,这里还原为单个串再比较
+    private static string LanguageHeaderOf(StubHandler stub) =>
+        stub.LastRequest!.Headers.TryGetValues("Accept-Language", out var v)
+            ? string.Join(",", v).Replace(" ", "")
+            : "";
+
+    [Fact] // 出站 AiGateway 调用携带调用者的 Accept-Language(与 Authorization 并列)
+    public async Task Complete_ForwardsAcceptLanguageFromRequest()
+    {
+        var stub = new StubHandler((_, _) => Json(HttpStatusCode.OK,
+            """{"text":"t","model":"m","promptTokens":null,"completionTokens":null,"latencyMs":null}"""));
+
+        await NewClientWithLanguageHeader(stub, "fr-CA,fr;q=0.9").CompleteAsync("p", "x", null, null, null, default);
+
+        Assert.Equal("fr-CA,fr;q=0.9", LanguageHeaderOf(stub));
+        Assert.Equal("Bearer test-jwt", stub.LastAuth);
+    }
+
+    [Fact] // 无 HttpContext(后台任务)→ 取请求语言 RequestLanguage,而非丢弃头
+    public async Task Complete_WithoutHttpContext_ForwardsRequestLanguage()
+    {
+        var previous = RequestLanguage.Value;
+        RequestLanguage.Value = MessageCatalog.French;
+        try
+        {
+            var stub = new StubHandler((_, _) => Json(HttpStatusCode.OK,
+                """{"text":"t","model":"m","promptTokens":null,"completionTokens":null,"latencyMs":null}"""));
+
+            await NewClient(stub, withAuth: false).CompleteAsync("p", "x", null, null, null, default);
+
+            Assert.Equal(MessageCatalog.French, LanguageHeaderOf(stub));
+        }
+        finally
+        {
+            RequestLanguage.Value = previous;
+        }
+    }
+
+    [Fact] // Accept-Language: fr → 面向用户文案为法语;Message(日志/内部)保持原中文;错误语义不变
+    public async Task Complete_EmptyText_UserMessageFollowsAcceptLanguage()
+    {
+        var previous = RequestLanguage.Value;
+        // 生产中由 UseYourInterviewLocalization 中间件按 Accept-Language 写入;单测里手动模拟同一步
+        RequestLanguage.Value = RequestLanguage.Resolve("fr");
+        try
+        {
+            var stub = new StubHandler((_, _) => Json(HttpStatusCode.OK,
+                """{"text":"  ","model":"m","promptTokens":null,"completionTokens":null,"latencyMs":null}"""));
+
+            var ex = await Assert.ThrowsAsync<AiGatewayException>(() =>
+                NewClientWithLanguageHeader(stub, "fr").CompleteAsync("p", "x", null, null, null, default));
+
+            Assert.Equal("AI 返回了空内容。请重试,或检查所选模型是否可用。", ex.Message);
+            Assert.Equal("L’IA a renvoyé un contenu vide. Réessayez, ou vérifiez que le modèle choisi est disponible.", ex.UserMessage);
+            Assert.False(ex.IsConfigurationError);
+        }
+        finally
+        {
+            RequestLanguage.Value = previous;
+        }
+    }
+
+    [Fact] // 错误码不随语言变化:fr 下 Ai.NotConfigured 仍判为配置错误,Message 原样透传
+    public async Task Complete_NotConfiguredCode_StillConfigurationErrorUnderFrench()
+    {
+        var stub = new StubHandler((_, _) => Json(HttpStatusCode.BadRequest,
+            """{"detail":"Aucune identification LLM n’est encore configurée.","code":"Ai.NotConfigured"}"""));
+
+        var ex = await Assert.ThrowsAsync<AiGatewayException>(() =>
+            NewClientWithLanguageHeader(stub, "fr").CompleteAsync("p", "x", null, null, null, default));
+
+        Assert.True(ex.IsConfigurationError);
+        Assert.Equal("Aucune identification LLM n’est encore configurée.", ex.Message);
+        // 网关已用请求语言回报时,面向用户文案即网关原文(不二次翻译)
+        Assert.Equal("Aucune identification LLM n’est encore configurée.", ex.UserMessage);
+    }
+
+    [Fact] // LLM 客户端:缺少 key 的配置错误,面向用户文案随请求语言(fr),Message 仍为中文
+    public async Task LlmClient_MissingKey_UserMessageFollowsRequestLanguage()
+    {
+        var previous = RequestLanguage.Value;
+        RequestLanguage.Value = MessageCatalog.French;
+        try
+        {
+            var conn = new LlmConnection(LlmProviders.OpenAiCompatible, "", "https://example.test/v1", "m", null, null);
+            var client = new OpenAiCompatibleClient(new HttpClient(), conn, NullLogger.Instance);
+
+            var ex = await Assert.ThrowsAsync<LlmCallException>(() =>
+                client.CompleteAsync(new LlmRequest("x", null, null, null), default));
+
+            Assert.Equal("未配置 API Key。", ex.Message);
+            Assert.Equal("La clé API n’est pas configurée.", ex.UserMessage);
+            Assert.True(ex.IsConfigurationError);
+        }
+        finally
+        {
+            RequestLanguage.Value = previous;
+        }
     }
 }

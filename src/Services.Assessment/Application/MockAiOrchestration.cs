@@ -172,7 +172,7 @@ public sealed class GenerateQuestionsCommandHandler(AssessmentDbContext db,
         var missing = s.TargetQuestionCount - s.Questions.Count;
         if (missing <= 0) return Result.Success(s.Questions.Count);
 
-        // S24:按模式取用户自己的上下文,按预算渲染提示词;实际使用的上下文落快照。
+        // S24:按模式取用户自己的上下文,按预算渲染提示词。快照在建会话时已落库,此处只出题。
         var context = await contextGatherer.GatherAsync(s, ct);
         var built = MockPromptBuilder.Build(s, missing, context);
 
@@ -187,12 +187,6 @@ public sealed class GenerateQuestionsCommandHandler(AssessmentDbContext db,
         var added = await sender.Send(new AddQuestionsCommand(r.SessionId, r.UserId, drafts), ct);
         if (added.IsFailure) return Result.Failure<int>(added.Error);
 
-        var tracked = await db.Sessions.FirstOrDefaultAsync(x => x.Id == r.SessionId && x.UserId == r.UserId, ct);
-        if (tracked is not null)
-        {
-            tracked.RecordContextSnapshot(MockPromptBuilder.SnapshotJson(s, built));
-            await db.SaveChangesAsync(ct);
-        }
         return Result.Success(s.Questions.Count + added.Value.Count);
     }
 }

@@ -87,3 +87,12 @@ Priority **P0**. Depends on S02. Unblocks S04, S20 and S23.
 ## 10. Risks and open items
 - Cross-schema copy SQL runs only on databases where both schemas exist. Guard it with `IF EXISTS`.
 - Practice pronunciation now depends on AiGateway being available. Add a health check and a clear error.
+
+## 11. Deviations recorded at merge (2026-12-11)
+
+Recorded at merge (PR #41, `e96e65cd`, 2026-12-11). These record what was built. The intent above is unchanged.
+- The Gateway returns 404 for `/api/ai/internal/**`.
+- The one-time re-encryption job and the S03 structure migration are behind default-off flags (`Credentials:ReencryptOnStartup`, `Migrations:S03SpeechEnabled`). Runbook: `runbooks/credential-master-key.md`.
+- `Credentials__MasterKey` is a plain passthrough from `.env`. AiGateway fails at startup if it is missing.
+- Not done here: the real-DB (5432) migration, the speech copy and re-encryption (need Forrest's pg_dump and approval). Dropping the Assessment speech table is deferred to the next release.
+- Live evidence: `evidence/S03-live.md`. Real Azure Speech and LLM keys were not used.

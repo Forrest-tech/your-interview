@@ -66,3 +66,10 @@ None.
 
 ## 10. Risks and open items
 - **Time zone IDs on Windows.** These are only an issue if containers run on Windows. Linux containers use IANA IDs.
+
+## 11. Deviations recorded at merge (2026-12-11)
+
+Recorded at merge (PR #52, `e96e1b38`, stacked on #42, 2026-12-11).
+- Reminders are computed in the round's IANA time zone (`rounds.TimeZone`). An unknown or missing zone falls back to UTC, not server-local time.
+- `ReminderDueDispatcher` (every minute) publishes `RoundReminderDue` once per reminder. The email goes through the S05 outbox with idempotency key `reminder:{ReminderId}`.
+- The Profile toggle is `reminderEmailEnabled` (default on). The browser walkthrough of the toggle is not done (`evidence/S15-live.md`).

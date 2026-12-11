@@ -39,3 +39,33 @@
 
 ## 已对齐（审计条目 → 已修复，不计冲突，规格内留痕备查）
 - REQ-01 迁移守卫 → 票 02；COD-01 用户隔离 → 票 03；REQ-02/ARC-07 结果回写结构化 → 票 04/05/58（残留见 CONF-DASH-1/TR-1）；COD-10 localStorage 孤岛 → 票 14/15/16；ARC-04 简历副本删除 → 票 17；REQ-05 文本简历回落 → 票 26；REQ-08 弱项守卫 → 票 27；COD-15 写端点权限 → 票 25/86；FUN-05/FUN-06/REQ-09/REQ-10 口径 → 票 12/13/29/30/61/63。
+
+## S31 状态回填（2026-12-11，模块复审 S31）
+
+状态口径：**resolved** = 对应切片已合入（PR 号见表），以合入为准；**open** = 未被任何已合入切片覆盖；**not verified** = 切片可能相关但本轮未核对，不算已解决。未经活体核对的 resolved 不等于 VERIFIED。
+
+| CONF 标签 | 状态 | 依据（切片 / PR） |
+|---|---|---|
+| CONF-DASH-1 | open (partial) | S22（PR #44）漏斗标注「当前」；面试与排期双口径未复核 |
+| CONF-DASH-2 | open | 无已合入切片覆盖 |
+| CONF-TS-1 | open | 无已合入切片覆盖（原生 confirm 未复核） |
+| CONF-TS-2 | open (partial) | 热力图已移除（S18，PR #23）；口语练习按钮文案未复核 |
+| CONF-AP-1 | resolved | 转入为 live 链接（`practice-material-tree.ts:793-861`），PLAN §3，无切片 |
+| CONF-AP-2 | open | 无已合入切片覆盖 |
+| CONF-MOCK-1 | not verified | S23/S24 涉及 Mock，投机调用端点未复核 |
+| CONF-AN-1 | not verified | S21（PR #38）雷达；趋势路由未复核 |
+| CONF-AN-2 | resolved | S22（PR #44）已到达读模型与重建；活体 `evidence/S22-live.md` |
+| CONF-AN-3 | resolved | S22（PR #44）掌握度每类取最新行 |
+| CONF-RS-1 | resolved | S27（PR #40） |
+| CONF-RS-2 | resolved | S17（PR #21） |
+| CONF-RS-3 | resolved | S17（PR #21），草稿仅用于恢复 |
+| CONF-ADM-1 | open | 无已合入切片覆盖（S09 只涉及权限页） |
+| CONF-TR-1 | resolved | S10（PR #37） |
+| CONF-TR-2 | open | 无已合入切片覆盖 |
+| CONF-TR-3 | open | 无已合入切片覆盖 |
+| CONF-CAL-1 | resolved | S14（PR #48），活体 `evidence/S14-live.md` |
+| CONF-CAL-2 | resolved | S15（PR #52），活体 `evidence/S15-live.md` |
+| CONF-CAL-3 | not verified | .ics 端点未复核 |
+| CONF-CAL-4 | not verified | S14 涉及日历，星期头未复核 |
+
+观察项（不计冲突，状态不变）：CONF-TS-3、CONF-ADM-2、CONF-MOCK-2、CONF-TR-4。

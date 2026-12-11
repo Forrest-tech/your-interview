@@ -50,6 +50,31 @@ public sealed class Company : AuditableAggregateRoot
     /// <summary>公司情报的来源 URL(JSON 数组字符串),便于追溯与复核。</summary>
     public string? ProfileSourcesJson { get; private set; }
 
+    /// <summary>S30 备份恢复:按备份 Id 建一个空壳(归属 = 当前用户),随后 ApplyBackup 整卡写入。</summary>
+    internal static Company Rehydrate(Guid id, Guid userId) => new() { Id = id, UserId = userId };
+
+    /// <summary>
+    /// S30 备份恢复:整卡写入快照值(含审计时间),软删的行一并恢复。
+    /// 不发领域事件、不改 UserId —— 恢复是把数据放回原样,不是一次业务操作。
+    /// </summary>
+    internal void ApplyBackup(CompanyBackup b)
+    {
+        Name = b.Name;
+        Website = b.Website;
+        Industry = b.Industry;
+        Location = b.Location;
+        LogoUrl = b.LogoUrl;
+        Notes = b.Notes;
+        IsBlacklisted = b.IsBlacklisted;
+        EmployeeCount = b.EmployeeCount;
+        CompanyType = string.IsNullOrWhiteSpace(b.CompanyType) ? "Unknown" : b.CompanyType;
+        Profile = b.Profile;
+        ProfileSourcesJson = b.ProfileSourcesJson;
+        if (b.CreatedAt is { } c) CreatedAt = c;
+        UpdatedAt = b.UpdatedAt;
+        IsDeleted = false;
+    }
+
     public void Update(string name, string? website, string? industry, string? location,
         string? logoUrl, string? notes, string companyType, int? employeeCount)
     {
@@ -323,6 +348,56 @@ public sealed class JobApplication : AuditableAggregateRoot
     /// </summary>
     public int InvitationRoundCount { get; private set; }
 
+    /// <summary>
+    /// S30 备份恢复:按备份 Id 建空壳。不走公开构造函数 —— 那条路会自动记一条
+    /// 「创建记录」流转历史;恢复的历史全部来自备份本身。
+    /// </summary>
+    internal static JobApplication Rehydrate(Guid id, Guid userId) => new() { Id = id, UserId = userId };
+
+    /// <summary>
+    /// S30 备份恢复:整卡写入快照值(状态直接落位,不沿状态机逐级流转、不发
+    /// 领域事件 —— 否则恢复会重放邀请事件让 Interviews 再建草稿、让漏斗重复计数)。
+    /// 软删的行一并恢复。流转历史由调用方按 Id 单独补齐。
+    /// </summary>
+    internal void ApplyBackup(ApplicationBackup b, Guid companyId, ApplicationStatus status, Priority priority)
+    {
+        CompanyId = companyId;
+        Role = b.Role;
+        IsArchived = b.IsArchived;
+        Location = b.Location;
+        Link = b.Link;
+        Salary = b.Salary;
+        WorkMode = b.WorkMode;
+        Source = b.Source;
+        JdSummary = b.JdSummary;
+        JdText = b.JdText;
+        JdSourceUrl = b.JdSourceUrl;
+        CompanyDescription = b.CompanyDescription;
+        WorkAuthorization = b.WorkAuthorization;
+        JobType = b.JobType;
+        Requirements = b.Requirements;
+        Benefits = b.Benefits;
+        SectionsJson = b.SectionsJson;
+        Status = status;
+        Priority = priority;
+        AppliedDate = b.AppliedDate;
+        Deadline = b.Deadline;
+        NextFollowUpAt = b.NextFollowUpAt;
+        ResumeScore = b.ResumeScore;
+        PassRateEstimate = b.PassRateEstimate;
+        MatchKeywords = b.MatchKeywords;
+        Notes = b.Notes;
+        PosterName = b.PosterName;
+        NeedsConnectFirst = b.NeedsConnectFirst;
+        OutreachMessage = b.OutreachMessage;
+        OutreachSentAt = b.OutreachSentAt;
+        RejectionReason = b.RejectionReason;
+        InvitationRoundCount = Math.Max(0, b.InvitationRoundCount);
+        if (b.CreatedAt is { } c) CreatedAt = c;
+        UpdatedAt = b.UpdatedAt;
+        IsDeleted = false;
+    }
+
     // ---------- 其它行为 ----------
 
     public void MarkApplied(DateOnly? date = null, string? note = null)
@@ -589,6 +664,11 @@ public sealed class ApplicationStatusChange : Entity
     public ApplicationStatus Status { get; private set; }
     public string? Note { get; private set; }
     public DateTimeOffset ChangedAt { get; private set; }
+
+    /// <summary>S30 备份恢复:按备份 Id 原样重建一条流转历史(时间取备份值)。</summary>
+    internal static ApplicationStatusChange Rehydrate(Guid id, Guid applicationId,
+        ApplicationStatus status, string? note, DateTimeOffset changedAt)
+        => new() { Id = id, ApplicationId = applicationId, Status = status, Note = note, ChangedAt = changedAt };
 }
 
 public enum ApplicationStatus
@@ -720,6 +800,21 @@ public sealed class ApplicationAnswerTemplate : AuditableAggregateRoot
         SortOrder = sortOrder;
         Touch();
     }
+
+    /// <summary>S30 备份恢复:按备份 Id 建空壳(归属 = 当前用户)。</summary>
+    internal static ApplicationAnswerTemplate Rehydrate(Guid id, Guid userId) => new() { Id = id, UserId = userId };
+
+    /// <summary>S30 备份恢复:整卡写入快照值(含审计时间),软删的行一并恢复。</summary>
+    internal void ApplyBackup(AnswerTemplateBackup b)
+    {
+        Category = b.Category;
+        Question = b.Question;
+        Answer = b.Answer;
+        SortOrder = b.SortOrder;
+        if (b.CreatedAt is { } c) CreatedAt = c;
+        UpdatedAt = b.UpdatedAt;
+        IsDeleted = false;
+    }
 }
 
 /// <summary>
@@ -786,5 +881,25 @@ public sealed class ApplicationCommunication : AuditableAggregateRoot
         ContactEmail = contactEmail;
         OccurredAt = occurredAt;
         Touch();
+    }
+
+    /// <summary>S30 备份恢复:按备份 Id 建空壳(归属 = 当前用户)。</summary>
+    internal static ApplicationCommunication Rehydrate(Guid id, Guid userId) => new() { Id = id, UserId = userId };
+
+    /// <summary>S30 备份恢复:整卡写入快照值(含审计时间),软删的行一并恢复。</summary>
+    internal void ApplyBackup(CommunicationBackup b, Guid applicationId)
+    {
+        ApplicationId = applicationId;
+        Type = b.Type;
+        Subject = b.Subject;
+        Content = b.Content;
+        ContactName = b.ContactName;
+        ContactEmail = b.ContactEmail;
+        OccurredAt = b.OccurredAt;
+        MetaJson = b.MetaJson;
+        HandlingStatus = b.HandlingStatus;
+        if (b.CreatedAt is { } c) CreatedAt = c;
+        UpdatedAt = b.UpdatedAt;
+        IsDeleted = false;
     }
 }

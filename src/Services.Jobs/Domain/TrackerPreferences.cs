@@ -25,6 +25,20 @@ public sealed class ApplicationFavorite : AuditableAggregateRoot
 
     public Guid UserId { get; private set; }
     public Guid ApplicationId { get; private set; }
+
+    /// <summary>S30 备份恢复:按备份 Id 重建收藏(归属 = 当前用户)。</summary>
+    internal static ApplicationFavorite Rehydrate(Guid id, Guid userId, Guid applicationId, DateTimeOffset? createdAt)
+    {
+        var f = new ApplicationFavorite(userId, applicationId) { Id = id };
+        if (createdAt is { } c) f.CreatedAt = c;
+        return f;
+    }
+
+    /// <summary>S30 备份恢复:软删的收藏恢复(收藏没有可编辑内容)。</summary>
+    internal void ApplyBackup()
+    {
+        if (IsDeleted) Restore();
+    }
 }
 
 /// <summary>
@@ -58,6 +72,20 @@ public sealed class ApplicationQuestion : AuditableAggregateRoot
 
     /// <summary>同一投递内的展示顺序(追加时取当前 max+1)。</summary>
     public int SortOrder { get; private set; }
+
+    /// <summary>S30 备份恢复:按备份 Id 建空壳(归属 = 当前用户)。</summary>
+    internal static ApplicationQuestion Rehydrate(Guid id, Guid userId) => new() { Id = id, UserId = userId };
+
+    /// <summary>S30 备份恢复:整卡写入快照值(含审计时间),软删的行一并恢复。</summary>
+    internal void ApplyBackup(QuestionBackup b, Guid applicationId)
+    {
+        ApplicationId = applicationId;
+        Text = b.Text;
+        SortOrder = b.SortOrder;
+        if (b.CreatedAt is { } c) CreatedAt = c;
+        UpdatedAt = b.UpdatedAt;
+        IsDeleted = false;
+    }
 }
 
 /// <summary>
@@ -100,6 +128,19 @@ public sealed class TrackerPreference
         StaleDays = staleDays;
         WeeklyGoal = weeklyGoal;
         WeeklyGoalSet = true;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    /// <summary>
+    /// S30 备份恢复:整体写入备份里的偏好(备份即用户此前的显式选择,覆盖当前值)。
+    /// 值不变时不改 UpdatedAt —— 重复恢复不产生写入(幂等)。
+    /// </summary>
+    public void ApplyBackup(int staleDays, int weeklyGoal, bool weeklyGoalSet)
+    {
+        if (StaleDays == staleDays && WeeklyGoal == weeklyGoal && WeeklyGoalSet == weeklyGoalSet) return;
+        StaleDays = staleDays;
+        WeeklyGoal = weeklyGoal;
+        WeeklyGoalSet = weeklyGoalSet;
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 

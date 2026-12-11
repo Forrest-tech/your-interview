@@ -196,8 +196,13 @@ const DICT: Record<string, Record<Lang, string>> = {
   'tracker.ghostingIgnore': { zh: '忽略', en: 'Dismiss', fr: 'Ignorer' },
   'tracker.ghostingNever': { zh: '不再提示', en: "Don't show again", fr: 'Ne plus afficher' },
   'tracker.backupDownloaded': { zh: '备份已下载', en: 'Backup downloaded', fr: 'Sauvegarde téléchargée' },
-  'tracker.backupRestored': { zh: '已恢复 {n} 项本地数据', en: 'Restored {n} local data items', fr: '{n} éléments de données locales restaurés' },
+  'tracker.backupRestored': { zh: '已恢复 {n} 项数据', en: 'Restored {n} items', fr: '{n} éléments restaurés' },
   'tracker.backupParseFailed': { zh: '备份文件解析失败', en: 'Could not parse the backup file', fr: 'Impossible de lire le fichier de sauvegarde' },
+  /* S30:备份走后端后的失败文案。 */
+  'tracker.backupFailed': { zh: '备份失败:', en: 'Backup failed:', fr: 'Échec de la sauvegarde :' },
+  'tracker.restoreFailed': { zh: '恢复失败,未写入任何数据:', en: 'Restore failed, nothing was written:', fr: 'Échec de la restauration, rien n’a été écrit :' },
+  'tracker.backupForeignIds': { zh: '这份备份来自其他账号,已拒绝恢复(未写入任何数据)。只能恢复本账号导出的备份。', en: 'This backup belongs to another account, so it was not restored (nothing was written). You can only restore backups exported from this account.', fr: 'Cette sauvegarde appartient à un autre compte : rien n’a été restauré. Vous ne pouvez restaurer que les sauvegardes exportées depuis ce compte.' },
+  'tracker.backupUnsupportedVersion': { zh: '备份文件版本过新,请先升级应用', en: 'This backup was made by a newer version of the app', fr: 'Cette sauvegarde provient d’une version plus récente de l’application' },
   /* 票123 R-10:热力图零活动的邀请行 —— 一句话 + 一个进入既有复习流程的行动。 */
   'ts.detail.speakingPractice': { zh: '口语练习', en: 'Speaking practice', fr: 'Pratique orale' },
   'ts.detail.toFlashcard': { zh: '转为闪卡 (加入复习队列)', en: 'Make flashcard (add to review queue)', fr: 'Créer une flashcard (file de révision)' },

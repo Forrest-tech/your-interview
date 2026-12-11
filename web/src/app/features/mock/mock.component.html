@@ -135,10 +135,6 @@
             </div>
           </div>
 
-          @if (s.summary) {
-            <p class="s-summary">{{ s.summary }}</p>
-          }
-
           <div class="s-actions">
             <a mat-button color="primary" [routerLink]="['/mock', s.id]">
               <mat-icon>open_in_new</mat-icon> {{ t('mock.viewDetail') }}

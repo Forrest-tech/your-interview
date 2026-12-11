@@ -17,7 +17,7 @@ import { type Observable } from 'rxjs';
 import { JobsApiService } from '../../core/api/jobs-api.service';
 import { InterviewsApiService } from '../../core/api/interviews-api.service';
 import { Router } from '@angular/router';
-import { TrackerApi, ApplicationQuestionDto } from '../../core/api/tracker-api.service';
+import { ApplicationQuestionDto } from '../../core/api/jobs-api.service';
 import { TrackerPreferencesService } from '../../core/api/tracker-preferences.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { coverLetterMissingKey } from '../../core/i18n/localized-messages.helpers';
@@ -1377,7 +1377,6 @@ import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWi
 export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
   readonly app = inject<Application>(MAT_DIALOG_DATA);
   private readonly jobsApi = inject(JobsApiService);
-  private readonly trackerApi = inject(TrackerApi);
   private readonly interviewsApi = inject(InterviewsApiService);
   private readonly router = inject(Router);
   /** S10:Playbook 条目与轮次摘要(只读)。无条目(404)时为 null,不显示轮次区。 */
@@ -2292,7 +2291,7 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
       return;
     }
     this.reparsing.set(true);
-    this.trackerApi.parseJd(raw, false).subscribe({
+    this.jobsApi.parseJd(raw, false).subscribe({
       next: (p: any) => {
         const upd: any = { version: this.detail.version ?? null };
         if (p.company) upd.company = p.company;
@@ -2813,7 +2812,7 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
 
   private loadCommunications(): void {
     this.commsLoading.set(true);
-    this.trackerApi.listCommunications(this.app.id).subscribe({
+    this.jobsApi.listCommunications(this.app.id).subscribe({
       next: (list) => { this.comms.set(list); this.commsLoading.set(false); },
       error: () => { this.commsLoading.set(false); }
     });
@@ -2881,9 +2880,9 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
     this.commFieldErrors.set({});
     const editing = this.commEditingId();
     const req: Observable<unknown> = commSaveChannel(editing) === 'update' && editing
-      ? this.trackerApi.updateCommunication(this.app.id, editing,
+      ? this.jobsApi.updateCommunication(this.app.id, editing,
           { ...body, version: this.comms().find(c => c.id === editing)?.version ?? null })
-      : this.trackerApi.createCommunication(this.app.id, body);
+      : this.jobsApi.createCommunication(this.app.id, body);
     req.subscribe({
       next: () => {
         this.commEditingId.set(null);
@@ -2908,7 +2907,7 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
   deleteComm(c: Communication): void {
     void this.confirmDlg(this.t('tracker.commsConfirmDelete'), true).then((ok) => {
       if (!ok) return;
-      this.trackerApi.deleteCommunication(this.app.id, c.id).subscribe({
+      this.jobsApi.deleteCommunication(this.app.id, c.id).subscribe({
         next: () => {
           this.commEditingId.set(null);
           this.commAdding.set(false);

@@ -4,7 +4,7 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { MatButtonModule } from '@angular/material/button';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { JobsApiService } from '../../../../core/api/jobs-api.service';
-import { TrackerApi } from '../../../../core/api/tracker-api.service';
+
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { makeV2T } from '../v2.helpers';
 import { catchError, of, switchMap } from 'rxjs';
@@ -74,7 +74,6 @@ export class PasteJdDialogComponent {
   readonly ref = inject(MatDialogRef<PasteJdDialogComponent, PasteJdDialogResult>);
   readonly data = inject<PasteJdDialogData>(MAT_DIALOG_DATA);
   private readonly jobsApi = inject(JobsApiService);
-  private readonly trackerApi = inject(TrackerApi);
   private readonly snack = inject(MatSnackBar);
   private readonly i18n = inject(I18nService);
   readonly t = makeV2T(this.i18n);
@@ -89,7 +88,7 @@ export class PasteJdDialogComponent {
     const url = this.url().trim();
     if (!url) return;
     this.fetching.set(true);
-    this.trackerApi.parseJd(url, false).subscribe({
+    this.jobsApi.parseJd(url, false).subscribe({
       next: (p) => {
         this.fetching.set(false);
         const jd = (p?.jdText ?? '').trim();
@@ -120,7 +119,7 @@ export class PasteJdDialogComponent {
     // 1) 写全文(jdText,Playbook 与 Tracker 同一字段);2) 同 Tracker 重解析只回写 jdSummary,
     //    使 Tracker 抽屉的「Job Description」卡片显示粘贴的 JD。第 2 步失败不影响第 1 步的保存。
     this.jobsApi.saveApplicationJd(appId, { jdText: jd, jdSourceUrl: src || null }).pipe(
-      switchMap(() => this.trackerApi.parseJd(jd, false).pipe(
+      switchMap(() => this.jobsApi.parseJd(jd, false).pipe(
         switchMap(p => p?.jdSummary
           // 后端 UpdateApplicationBody 的 Role 为必填,故带上现有岗位名;其余未给出的字段保持原值。
           ? this.jobsApi.getApplication(appId).pipe(

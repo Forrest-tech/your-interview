@@ -12,7 +12,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { JobsApiService } from '../../core/api/jobs-api.service';
 import { extractPdfPageTexts, renderPdfPagesToPng } from '../../core/utils/pdf-text';
 import { OcrApiService } from '../../core/api/ocr-api.service';
-import { PracticeApi } from '../../core/api/practice-api.service';
+import { PracticeApiService } from '../../core/api/practice-api.service';
 import { OcrEngine, OCR_PDF_RENDER_SCALE, ocrImages, pdfNeedsOcr } from '../../core/utils/ocr-image';
 import { buildOcrDeps } from '../../core/utils/ocr-runner';
 import { PdfContentViewerComponent } from '../../shared/pdf-viewer/pdf-content-viewer.component';
@@ -46,7 +46,7 @@ export class ResumeComponent implements OnInit {
   private readonly snack = inject(MatSnackBar);
   private readonly jobsApi = inject(JobsApiService);
   private readonly ocrApi = inject(OcrApiService);
-  private readonly practiceApi = inject(PracticeApi);
+  private readonly practiceApi = inject(PracticeApiService);
 
   readonly t = (key: string): string => this.i18n.t(key);
   readonly tf = (key: string, params: Record<string, string | number>): string => this.i18n.tf(key, params);

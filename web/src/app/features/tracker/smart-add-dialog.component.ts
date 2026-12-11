@@ -14,13 +14,13 @@ import { MatChipsModule } from '@angular/material/chips';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatExpansionModule } from '@angular/material/expansion';
 
-import { TrackerApi, ParsedJd, ParsedInvite } from '../../core/api/tracker-api.service';
+import { ParsedJd, ParsedInvite, JobsApiService } from '../../core/api/jobs-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { parseMessageText } from '../../core/i18n/localized-messages.helpers';
 import { Application } from '../../core/models/api.models';
 import { normalizeSectionKey } from './jd-sections.helpers';
 import { OcrApiService } from '../../core/api/ocr-api.service';
-import { PracticeApi } from '../../core/api/practice-api.service';
+import { PracticeApiService } from '../../core/api/practice-api.service';
 import { OcrEngine, ocrImages } from '../../core/utils/ocr-image';
 import { buildOcrDeps } from '../../core/utils/ocr-runner';
 
@@ -390,7 +390,7 @@ export class SmartAddDialogComponent {
   readonly dialogRef =
     inject(MatDialogRef<SmartAddDialogComponent, SmartAddDialogResult | null>);
   readonly data = inject<SmartAddDialogData>(MAT_DIALOG_DATA);
-  private readonly trackerApi = inject(TrackerApi);
+  private readonly jobsApi = inject(JobsApiService);
   private readonly i18n = inject(I18nService);
   t = (key: string): string => this.i18n.t(key);
   tf = (key: string, params: Record<string, string | number | null | undefined>): string => this.i18n.tf(key, params);
@@ -409,7 +409,7 @@ export class SmartAddDialogComponent {
   readonly ocrBusy = signal(false);
   readonly ocrNotice = signal<OcrEngine | null>(null);
   private readonly ocrApi = inject(OcrApiService);
-  private readonly practiceApi = inject(PracticeApi);
+  private readonly practiceApi = inject(PracticeApiService);
 
   raw = '';
   useAi = true;
@@ -432,7 +432,7 @@ export class SmartAddDialogComponent {
     this.lastFetchedUrl = url;
     this.fetching.set(true);
     this.msg.set(null);
-    this.trackerApi.fetchLinkedIn(url).subscribe({
+    this.jobsApi.fetchLinkedIn(url).subscribe({
       next: (r: any) => {
         this.fetching.set(false);
         // 票47(COD-20):失败已改为非 200 ProblemDetails,不再走 next 的 ok:false 分支;
@@ -641,7 +641,7 @@ export class SmartAddDialogComponent {
     });
 
     if (this.mode() === 'jd') {
-      this.trackerApi.parseJd(this.raw, this.useAi).subscribe(done<ParsedJd>((r) => {
+      this.jobsApi.parseJd(this.raw, this.useAi).subscribe(done<ParsedJd>((r) => {
         this.parsed.set(r);
         this.status.set(r.status);
         this.msg.set(parseMessageText(r.messageCodes, (k) => this.i18n.t(k), this.mode() === 'jd' ? ' ' : ''));
@@ -662,7 +662,7 @@ export class SmartAddDialogComponent {
         this.initSections(r);
       }));
     } else {
-      this.trackerApi.parseInvite(this.raw, this.useAi).subscribe(done<ParsedInvite>((r) => {
+      this.jobsApi.parseInvite(this.raw, this.useAi).subscribe(done<ParsedInvite>((r) => {
         this.invite.set(r);
         this.status.set(r.status);
         this.msg.set(parseMessageText(r.messageCodes, (k) => this.i18n.t(k), this.mode() === 'jd' ? ' ' : ''));
@@ -707,7 +707,7 @@ export class SmartAddDialogComponent {
         && (s.title.trim() !== s.parsedTitle || s.body.trim() !== s.parsedBody),
     }))) : null;
     this.busy.set(true);
-    this.trackerApi.smartAdd({
+    this.jobsApi.smartAdd({
       company: this.jd.company.trim(),
       role: this.jd.role.trim(),
       location: this.jd.location || null,
@@ -744,7 +744,7 @@ export class SmartAddDialogComponent {
   linkInvite(): void {
     if (!this.inviteApplicationId) return;
     this.busy.set(true);
-    this.trackerApi.linkInvite(this.inviteApplicationId, {
+    this.jobsApi.linkInvite(this.inviteApplicationId, {
       stage: this.inv.stage,
       scheduledDate: this.inv.date,
       interviewer: this.inv.interviewer || null,

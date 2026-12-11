@@ -12,7 +12,7 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { Observable } from 'rxjs';
 
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog/confirm-dialog.component';
-import { TrackerApi } from '../../core/api/tracker-api.service';
+import { JobsApiService } from '../../core/api/jobs-api.service';
 import { fieldErrorFromServer, textLengthError } from '../../core/api/validation-errors.helpers';
 import { AnswerTemplate } from '../../core/models/api.models';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -162,7 +162,7 @@ interface DialogData {
 export class AnswerLibraryDialogComponent {
   readonly data = inject<DialogData>(MAT_DIALOG_DATA);
   private readonly dialogRef = inject(MatDialogRef<AnswerLibraryDialogComponent, AnswerTemplate | null>);
-  private readonly trackerApi = inject(TrackerApi);
+  private readonly jobsApi = inject(JobsApiService);
   private readonly dialog = inject(MatDialog);
   private readonly snack = inject(MatSnackBar);
   private readonly i18n = inject(I18nService);
@@ -201,7 +201,7 @@ export class AnswerLibraryDialogComponent {
 
   private load(): void {
     this.loading.set(true);
-    this.trackerApi.listAnswerTemplates().subscribe({
+    this.jobsApi.listAnswerTemplates().subscribe({
       next: (r) => { this.list.set(r); this.loading.set(false); },
       error: () => this.loading.set(false)
     });
@@ -256,9 +256,9 @@ export class AnswerLibraryDialogComponent {
     this.fieldErrors.set({});
     const editing = this.editingId();
     const req: Observable<unknown> = editing
-      ? this.trackerApi.updateAnswerTemplate(editing,
+      ? this.jobsApi.updateAnswerTemplate(editing,
           { ...body, version: this.list().find(t => t.id === editing)?.version ?? null })
-      : this.trackerApi.createAnswerTemplate(body);
+      : this.jobsApi.createAnswerTemplate(body);
     req.subscribe({
       next: () => {
         this.showForm.set(false);
@@ -294,7 +294,7 @@ export class AnswerLibraryDialogComponent {
     });
     ref.afterClosed().subscribe((v) => {
       if (v !== true) return;
-      this.trackerApi.deleteAnswerTemplate(item.id).subscribe({
+      this.jobsApi.deleteAnswerTemplate(item.id).subscribe({
         next: () => {
           this.load();
           this.snack.open(this.t('tracker.alDeleted'), this.t('common.close'), { duration: 2200 });

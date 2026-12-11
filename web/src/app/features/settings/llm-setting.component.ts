@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
-import { PracticeApi, AiProviderPresetDto, PrepSourceSettingsDto } from '../../core/api/practice-api.service';
+import { PracticeApiService, AiProviderPresetDto, PrepSourceSettingsDto } from '../../core/api/practice-api.service';
 import { serverFieldErrorSummary } from '../../core/api/validation-errors.helpers';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { MatIconModule } from '@angular/material/icon';
@@ -44,7 +44,7 @@ export class LlmSettingComponent {
   t(key: string): string {
     return this.i18n.t(key);
   }
-  private readonly practiceApi = inject(PracticeApi);
+  private readonly practiceApi = inject(PracticeApiService);
 
   constructor() {
     // 拉一次 LLM 配置状态与预设列表

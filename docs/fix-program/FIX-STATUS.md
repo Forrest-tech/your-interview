@@ -88,7 +88,7 @@
 | 189 | S13 | Playbook in-place JD/resume | P1 | S10 | PUSHED（PR #47 合入 `3db7f86a`；活体 `evidence/S13-live.md` PASS 隔离栈） |
 | 190 | S14 | Calendar by month | P2 | S12 | PUSHED（PR #48 合入 `2752d972`；活体 `evidence/S14-live.md` PASSED 隔离栈） |
 | 191 | S15 | Email reminders | P2 | S05, S14 | PUSHED（PR #52 合入 `e96e1b38`；活体 `evidence/S15-live.md`；资料页开关浏览器走查未做） |
-| 192 | S16 | Tracker prefs, stale, favorites (73) | P2 | S00 | VERIFIED（S16；PR #43 合入 `bcfa5a2f`，实现 `9f112f8`；活体 `docs/plans/2026-12-module-review/evidence/S16-live.md`） |
+| 192 | S16 | Tracker prefs, stale, favorites (73) | P2 | S00 | PARTIAL（EXTERNAL：mockup 审批；PR #43 合入 `bcfa5a2f`，实现 `9f112f8`；活体 `docs/plans/2026-12-module-review/evidence/S16-live.md`；2026-12-11 审计由 VERIFIED 降为 PARTIAL） |
 | 193 | S17 | Resume server-first | P1 | – | PUSHED（PR #21 合入 `829bf7f8`；无活体文件） |
 | 194 | S18 | Remove hidden/dead parts | P3 | – | PUSHED（PR #22–#32 合入；独立验收 PR #33 `f2801ecd`，`evidence/S18-verification.md` 结论 PASS；其他隐藏旗标、行数基线、i18n 见 PLAN §5 未闭项） |
 | 195 | S19 | Tech Stack category entity | P2 | S18 | PUSHED（仅后端：PR #34 合入 `8a8b0260`，验收 PR #35 `e8dc07a7`，`evidence/S19-backend-verification.md`；**前端分类管理与卡片编辑器未开工**；Forrest 库合并报告未留证） |
@@ -103,13 +103,13 @@
 | 204 | S28 | One API client per area | P3 | S18 | PUSHED（PR #49 合入 `ef853891`；活体 `evidence/S28-live.md` 末轮 23 passed / 2 failed，见该文件） |
 | 205 | S29 | Localised backend messages | P2 | S28 | PUSHED（PR #53/#64/#65/#67 合入；zh/fr 译文为草稿，待 Forrest 逐服务审阅；见清单区 OPEN-S29） |
 | 206 | S30 | Legacy import removal + backup | P3 | S16, S18, S19 | PUSHED Part A（PR #62 合入 `0ff17d27`，Tracker 备份走后端 API）；**Part B BLOCKED-EXTERNAL（P9：Forrest 在每个浏览器/设备确认 imported）** |
-| 207 | S31 | Docs and spec reconciliation | P3 | all | DOING（本 PR `docs/s31-reconcile`，仅文档） |
+| 207 | S31 | Docs and spec reconciliation | P3 | all | PARTIAL（本 PR `docs/s31-architecture-reconcile`，仅文档：ARCHITECTURE.md 已按代码重写；拼写/链接检查与 spec 收口未完成） |
 | 318 | – (PLAN 外，模块复审 2026-12 跟进) | Transactional outbox for cross-service events | P1 | – | OPEN（见下 OPEN-318） |
 
 ### 模块复审 2026-12 · 对账登记（S31，2026-12-11，远端 `develop-new-features` @ `026a4177`）
 
 - **依据**：PR 已合入（`gh pr list --state all`，合并口径见 PLAN §5）。每票状态与证据按上表。票 207 为本 PR。
-- **只许 VERIFIED 的条件**：PROTOCOL §3 四步全满足 + 证据文件存在；本次对账仅票 192（S16）满足。其余 PUSHED 票不得写成 VERIFIED，直到 CI 绿灯、清单关闭和远端 `ls-remote` 记录补齐。
+- **只许 VERIFIED 的条件**：PROTOCOL §3 四步全满足 + 证据文件存在；2026-12-11 审计后，票 192（S16）因 mockup 审批未完成降为 PARTIAL，本次对账下无票满足 VERIFIED。其余 PUSHED 票不得写成 VERIFIED，直到 CI 绿灯、清单关闭和远端 `ls-remote` 记录补齐。
 - **合并登记（PR → 合并 sha）**：S00 #13 `ad9b6c5`、#15 `8f72b0b1`、#16 `5597c517`；S01 #20 `a929ac08`；S02 #17 `c95d682a`、#18 `e5d0707f`、#24 `6f509763`、#25 `410cf475`、#26 `852b8810`、#29 `57a30dad`；S03 #41 `e96e65cd`；S04 #56 `8926da92`；S05 #42 `9e3c18a1`；S06 #57 `db49c8b8`；S07 #39 `f9e8eab8`；S08 #50 `131f5dd0`、#66 `9add8651`；S09 #58 `f9b4314f`；S10 #37 `e587643a`；S11 #45 `4fdfc435`；S12 #46 `41fceacf`；S13 #47 `3db7f86a`；S14 #48 `2752d972`；S15 #52 `e96e1b38`；S16 #43 `bcfa5a2f`；S17 #21 `829bf7f8`；S18 #22–#32、验收 #33 `f2801ecd`；S19 #34 `8a8b0260`、#35 `e8dc07a7`；S20 #55 `cfc52383`；S21 #38 `c20bca14`；S22 #44 `9111de8b`；S23 #51 `50cbd548`；S24 #59 `c559353f`；S25 #19 `a0c3416b`；S26 #60 `2d2e67eb`；S27 #40 `499a1b88`、#54 `ea68663a`；S28 #49 `ef853891`；S29 #53 `4605d61a`、#64 `3b38f635`、#65 `13f77f72`、#67 `026a4177`；S30 Part A #62 `0ff17d27`。
 - **非模块复审的合入**：#36 计划/台账同步 `33d903bb`；#63 测试库 IPv4 `9fdad794`。
 - **偏差与事实修正**（各 S-file 末尾 §11 有记录）：S03 真库迁移与密钥复制未做；S09 查看器只覆盖 Tracker、授权核验改为同步调用；S06/S08/S15/S20/S24/S26 按 PR 说明记录的口径偏差；S29 §4 已按 §11 修订为 Accept-Language 方案。

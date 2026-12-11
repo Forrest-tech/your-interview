@@ -12,6 +12,7 @@ using YourInterview.Services.Interviews.Infrastructure.Persistence;
 using YourInterview.Services.Interviews.Infrastructure.Services;
 using YourInterview.Services.Interviews.Infrastructure.Storage;
 using YourInterview.SharedContracts.Ai;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Application;
 
@@ -58,9 +59,9 @@ public sealed class GeneratePrepPlanCommandHandler(InterviewsDbContext db, IAiGa
             .Include(x => x.Questions)
             .Include(x => x.Weaknesses)
             .FirstOrDefaultAsync(x => x.Id == request.EntryId && x.UserId == request.UserId, ct);
-        if (e is null) return Result.Failure<PrepPlanDto>(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure<PrepPlanDto>(InterviewsErrors.EntryNotFound());
         var round = e.Rounds.FirstOrDefault(r => r.Id == request.RoundId);
-        if (round is null) return Result.Failure<PrepPlanDto>(Error.NotFound("轮次"));
+        if (round is null) return Result.Failure<PrepPlanDto>(InterviewsErrors.RoundNotFound());
 
         var prompt = BuildPrompt(e, round, request);
 
@@ -74,7 +75,7 @@ public sealed class GeneratePrepPlanCommandHandler(InterviewsDbContext db, IAiGa
         catch (AiGatewayException ex) when (ex.IsConfigurationError)
         {
             return Result.Failure<PrepPlanDto>(
-                Error.Validation("PrepPlan.AiNotConfigured", "AI 未配置:请先在设置里配置模型凭据。"));
+                InterviewsErrors.Validation("PrepPlan.AiNotConfigured", "interviews.ai.notConfigured"));
         }
         catch (AiGatewayException ex)
         {
@@ -178,7 +179,7 @@ public sealed class GetPrepPlanQueryHandler(InterviewsDbContext db)
     public async Task<Result<PrepPlanDto>> Handle(GetPrepPlanQuery request, CancellationToken ct)
     {
         if (!await OwnedEntry.ExistsAsync(db, request.EntryId, request.UserId, ct))
-            return Result.Failure<PrepPlanDto>(Error.NotFound("面试条目"));
+            return Result.Failure<PrepPlanDto>(InterviewsErrors.EntryNotFound());
 
         var a = await db.Assets.AsNoTracking()
             .Where(x => x.InterviewEntryId == request.EntryId
@@ -186,7 +187,7 @@ public sealed class GetPrepPlanQueryHandler(InterviewsDbContext db)
                 && x.Kind == AssetKind.PrepDoc)
             .OrderByDescending(x => x.UploadedAt)
             .FirstOrDefaultAsync(ct);
-        if (a is null) return Result.Failure<PrepPlanDto>(Error.NotFound("备考方案"));
+        if (a is null) return Result.Failure<PrepPlanDto>(InterviewsErrors.NotFound("备考方案", "interviews.prepPlan.notFound"));
         var order = await db.Entries.AsNoTracking()
             .Where(e => e.Id == request.EntryId && e.UserId == request.UserId)
             .SelectMany(e => e.Rounds)

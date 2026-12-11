@@ -12,6 +12,7 @@ using YourInterview.Services.Interviews.Infrastructure.Persistence;
 using YourInterview.Services.Interviews.Infrastructure.Services;
 using YourInterview.Services.Interviews.Infrastructure.Storage;
 using YourInterview.SharedContracts.Ai;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Application;
 
@@ -119,7 +120,7 @@ public sealed class BeginTranscriptionCommandHandler(InterviewsDbContext db, IAi
     {
         var e = await OwnedEntry.LoadAsync(db, request.EntryId, request.UserId, request.OwnerUserId,
             q => q.Include(x => x.Assets).Include(x => x.Questions).Include(x => x.Weaknesses), ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
 
         // S04:排队录音转写前预检用户自己的 Speech 密钥(未配置 → 409 speech.notConfigured,不入队)
         if (!request.SkipSpeechCheck)

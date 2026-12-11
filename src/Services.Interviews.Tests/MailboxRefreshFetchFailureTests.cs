@@ -249,7 +249,7 @@ public sealed class MailboxRefreshFetchFailureTests : IAsyncLifetime, IDisposabl
         result.Value.Failed.Should().Be(1);
         result.Value.Pending.Should().Be(0);
         result.Value.FailedReasons.Should().HaveCount(1);
-        result.Value.FailedReasons[0].Should().Contain("取信失败");
+        result.Value.FailedReasons[0].Should().Contain("could not be fetched"); // S29:无 Accept-Language → en
         result.Value.FailedReasons[0].Should().Contain("bad");
         (await db.MailboxImportRecords.CountAsync()).Should().Be(1);
         (await db.MailboxImportRecords.FirstAsync()).ProviderMessageId.Should().Be("good");
@@ -290,7 +290,7 @@ public sealed class MailboxRefreshFetchFailureTests : IAsyncLifetime, IDisposabl
         result.Value.Added.Should().Be(1);
         result.Value.Failed.Should().Be(1);
         result.Value.FailedReasons.Should().HaveCount(1);
-        result.Value.FailedReasons[0].Should().Contain("取信失败");
+        result.Value.FailedReasons[0].Should().Contain("could not be fetched"); // S29:无 Accept-Language → en
         result.Value.FailedReasons[0].Should().Contain("Interview invitation");
         (await db.MailboxImportRecords.CountAsync()).Should().Be(1);
         (await db.MailboxImportRecords.FirstAsync()).ProviderMessageId.Should().Be("good2");

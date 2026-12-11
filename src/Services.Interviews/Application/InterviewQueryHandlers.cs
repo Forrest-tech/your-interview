@@ -12,6 +12,7 @@ using YourInterview.Services.Interviews.Infrastructure.Persistence;
 using YourInterview.Services.Interviews.Infrastructure.Services;
 using YourInterview.Services.Interviews.Infrastructure.Storage;
 using YourInterview.SharedContracts.Ai;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Application;
 
@@ -75,7 +76,7 @@ public sealed class GetEntryQueryHandler(InterviewsDbContext db)
                 .Include(x => x.Rounds), ct);
 
         if (e is null)
-            return Result.Failure<InterviewEntryDto>(Error.NotFound("面试条目"));
+            return Result.Failure<InterviewEntryDto>(InterviewsErrors.EntryNotFound());
 
         // 票101:读时 xmin(条目行 + 题目/轮次/材料子行)随 DTO 带出。
         var version = await db.Entries.AsNoTracking().Where(x => x.Id == e.Id)
@@ -104,7 +105,7 @@ public sealed class GetEntryByApplicationQueryHandler(InterviewsDbContext db)
             .Where(x => x.UserId == request.UserId && x.JobApplicationId == request.JobApplicationId && !x.IsDeleted)
             .OrderByDescending(x => x.CreatedAt)
             .FirstOrDefaultAsync(ct);
-        if (e is null) return Result.Failure<EntryByApplicationDto>(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure<EntryByApplicationDto>(InterviewsErrors.EntryNotFound());
 
         var rounds = e.Rounds.OrderBy(r => r.Order)
             .Select(r => new PlaybookRoundSummaryDto(r.Id, r.Order, r.Stage, r.ScheduledDate,
@@ -131,7 +132,7 @@ public sealed class GetEntryIdsByApplicationsQueryHandler(InterviewsDbContext db
             return Result.Success<IReadOnlyList<ApplicationEntryLinkDto>>([]);
         if (ids.Count > MaxIds)
             return Result.Failure<IReadOnlyList<ApplicationEntryLinkDto>>(
-                Error.Validation("Interviews.TooManyIds", $"一次最多查询 {MaxIds} 个投递"));
+                InterviewsErrors.Validation("Interviews.TooManyIds", "interviews.query.tooManyIds", MaxIds));
 
         var rows = await db.Entries.AsNoTracking()
             .Where(x => x.UserId == request.UserId && !x.IsDeleted
@@ -214,7 +215,7 @@ public sealed class ListWeaknessesQueryHandler(InterviewsDbContext db)
     {
         // 子表直查:先校验父条目归属,他人的条目按不存在处理(404)
         if (!await OwnedEntry.ExistsAsync(db, request.EntryId, request.UserId, ct))
-            return Result.Failure<IReadOnlyList<WeaknessDto>>(Error.NotFound("面试条目"));
+            return Result.Failure<IReadOnlyList<WeaknessDto>>(InterviewsErrors.EntryNotFound());
 
         var q = db.Weaknesses.AsNoTracking().Where(w => w.InterviewEntryId == request.EntryId);
 
@@ -236,7 +237,7 @@ public sealed class ListAnalysisJobsQueryHandler(InterviewsDbContext db)
         ListAnalysisJobsQuery request, CancellationToken ct)
     {
         if (!await OwnedEntry.ExistsAsync(db, request.EntryId, request.UserId, ct))
-            return Result.Failure<IReadOnlyList<AnalysisJobDto>>(Error.NotFound("面试条目"));
+            return Result.Failure<IReadOnlyList<AnalysisJobDto>>(InterviewsErrors.EntryNotFound());
 
         var jobs = await db.AnalysisJobs.AsNoTracking()
             .Where(j => j.InterviewEntryId == request.EntryId)

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using YourInterview.BuildingBlocks.Storage;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Infrastructure.Storage;
 
@@ -140,7 +141,7 @@ public sealed class LocalInterviewAudioStore(IConfiguration config,
         var e = ext?.ToLowerInvariant() ?? string.Empty;
         if (!AllowedExtensions.Contains(e))
             throw new InvalidOperationException(
-                $"不支持的文件格式 {e}。允许:{string.Join("/", AllowedExtensions)}");
+                InterviewsMessages.Get("interviews.asset.unsupportedFormat", e, string.Join("/", AllowedExtensions)));
         return e;
     }
 }

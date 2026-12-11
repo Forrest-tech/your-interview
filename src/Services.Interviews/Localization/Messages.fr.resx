@@ -1,0 +1,322 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"></xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="interviews.entry.notFound" xml:space="preserve">
+    <value>Entrée d’entretien introuvable.</value>
+  </data>
+  <data name="interviews.entry.badTransition" xml:space="preserve">
+    <value>Impossible de passer directement de {0} à {1}.</value>
+  </data>
+  <data name="interviews.asset.notFound" xml:space="preserve">
+    <value>Document introuvable.</value>
+  </data>
+  <data name="interviews.asset.busy" xml:space="preserve">
+    <value>Les documents ne peuvent pas être modifiés pendant l’état {0}. Attendez la fin du traitement.</value>
+  </data>
+  <data name="interviews.asset.textRequired" xml:space="preserve">
+    <value>Un document texte doit avoir un contenu.</value>
+  </data>
+  <data name="interviews.asset.invalidKind" xml:space="preserve">
+    <value>Type de document invalide.</value>
+  </data>
+  <data name="interviews.asset.invalidPhase" xml:space="preserve">
+    <value>La phase doit être Pre ou Post.</value>
+  </data>
+  <data name="interviews.asset.invalidPhaseHint" xml:space="preserve">
+    <value>La phase doit être Pre (avant l’entretien) ou Post (après l’entretien).</value>
+  </data>
+  <data name="interviews.asset.noLocalFile" xml:space="preserve">
+    <value>Ce document n’a pas de fichier local (il s’agit peut-être d’un lien externe ou de texte brut).</value>
+  </data>
+  <data name="interviews.asset.unsupportedFormat" xml:space="preserve">
+    <value>Format de fichier non pris en charge : {0}. Formats acceptés : {1}</value>
+  </data>
+  <data name="interviews.audio.empty" xml:space="preserve">
+    <value>Aucun contenu audio reçu.</value>
+  </data>
+  <data name="interviews.audio.tooLarge" xml:space="preserve">
+    <value>L’enregistrement dépasse la limite de {0} Mo.</value>
+  </data>
+  <data name="interviews.audio.fileMissing" xml:space="preserve">
+    <value>Le fichier d’enregistrement est introuvable. Vous pouvez le téléverser à nouveau ; le contrôle d’intégrité signale ce type de fichier.</value>
+  </data>
+  <data name="interviews.audio.noFileTitle" xml:space="preserve">
+    <value>Aucun fichier audio reçu</value>
+  </data>
+  <data name="interviews.audio.noFileDetail" xml:space="preserve">
+    <value>Ajoutez un champ file au formulaire.</value>
+  </data>
+  <data name="interviews.audio.fileRequired" xml:space="preserve">
+    <value>Choisissez un enregistrement à téléverser.</value>
+  </data>
+  <data name="interviews.audio.fileNameTooLong" xml:space="preserve">
+    <value>Le nom du fichier ne doit pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="interviews.audio.durationTooLong" xml:space="preserve">
+    <value>Un enregistrement ne peut pas dépasser 24 heures.</value>
+  </data>
+  <data name="interviews.transcription.noAssets" xml:space="preserve">
+    <value>Aucun document n’a encore été téléversé : la transcription ne peut pas démarrer.</value>
+  </data>
+  <data name="interviews.transcription.notAudio" xml:space="preserve">
+    <value>Le document sélectionné n’est pas un enregistrement transcriptible.</value>
+  </data>
+  <data name="interviews.analysis.noTranscript" xml:space="preserve">
+    <value>Aucune transcription à analyser. Terminez d’abord la transcription.</value>
+  </data>
+  <data name="interviews.question.notFound" xml:space="preserve">
+    <value>Question introuvable.</value>
+  </data>
+  <data name="interviews.question.invalidCategory" xml:space="preserve">
+    <value>Type de question invalide.</value>
+  </data>
+  <data name="interviews.question.masteryRange" xml:space="preserve">
+    <value>La maîtrise doit être comprise entre 0 et 3 (0 = à travailler, 1 = en cours, 2 = maîtrisé, 3 = toujours bloqué).</value>
+  </data>
+  <data name="interviews.round.notFound" xml:space="preserve">
+    <value>Tour introuvable.</value>
+  </data>
+  <data name="interviews.round.linkedNotFound" xml:space="preserve">
+    <value>Le tour associé n’existe pas.</value>
+  </data>
+  <data name="interviews.round.targetNotFound" xml:space="preserve">
+    <value>Le tour cible n’existe pas.</value>
+  </data>
+  <data name="interviews.round.invalidOutcome" xml:space="preserve">
+    <value>Résultat de tour invalide.</value>
+  </data>
+  <data name="interviews.round.invalidTimeZone" xml:space="preserve">
+    <value>Fuseau horaire du tour invalide.</value>
+  </data>
+  <data name="interviews.round.numberRange" xml:space="preserve">
+    <value>Le numéro de tour doit être compris entre 1 et 20.</value>
+  </data>
+  <data name="interviews.rounds.rangeInvalid" xml:space="preserve">
+    <value>from et to doivent être des dates au format yyyy-MM-dd.</value>
+  </data>
+  <data name="interviews.rounds.rangeReversed" xml:space="preserve">
+    <value>to ne peut pas être antérieur à from.</value>
+  </data>
+  <data name="interviews.rounds.rangeTooLong" xml:space="preserve">
+    <value>La période ne peut pas dépasser {0} jours.</value>
+  </data>
+  <data name="interviews.speaker.renameEmpty" xml:space="preserve">
+    <value>Les deux noms sont obligatoires pour renommer.</value>
+  </data>
+  <data name="interviews.action.titleRequired" xml:space="preserve">
+    <value>Le titre de la tâche ne peut pas être vide.</value>
+  </data>
+  <data name="interviews.action.notFound" xml:space="preserve">
+    <value>Tâche introuvable.</value>
+  </data>
+  <data name="interviews.entry.companyRequired" xml:space="preserve">
+    <value>Le nom de l’entreprise est obligatoire.</value>
+  </data>
+  <data name="interviews.entry.companyTooLong" xml:space="preserve">
+    <value>Le nom de l’entreprise ne doit pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="interviews.entry.roleRequired" xml:space="preserve">
+    <value>L’intitulé du poste est obligatoire.</value>
+  </data>
+  <data name="interviews.entry.roleTooLong" xml:space="preserve">
+    <value>L’intitulé du poste ne doit pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="interviews.emails.required" xml:space="preserve">
+    <value>emails ne peut pas être vide.</value>
+  </data>
+  <data name="interviews.request.invalidIds" xml:space="preserve">
+    <value>ids contient un GUID invalide</value>
+  </data>
+  <data name="interviews.request.emptyBody" xml:space="preserve">
+    <value>Le corps de la requête est vide</value>
+  </data>
+  <data name="interviews.query.tooManyIds" xml:space="preserve">
+    <value>Vous pouvez interroger au maximum {0} candidatures à la fois.</value>
+  </data>
+  <data name="interviews.prepReport.noHistory" xml:space="preserve">
+    <value>Aucune version précédente à restaurer.</value>
+  </data>
+  <data name="interviews.review.noQuestions" xml:space="preserve">
+    <value>Ce tour n’a pas encore de questions. Extrayez d’abord les questions-réponses de la transcription ou ajoutez-les manuellement.</value>
+  </data>
+  <data name="interviews.extract.noTranscript" xml:space="preserve">
+    <value>Ce tour n’a pas encore de transcription à exploiter.</value>
+  </data>
+  <data name="interviews.ai.notConfigured" xml:space="preserve">
+    <value>L’IA n’est pas configurée. Configurez d’abord les identifiants du modèle dans les paramètres.</value>
+  </data>
+  <data name="interviews.ai.badJson" xml:space="preserve">
+    <value>La réponse de l’IA n’a pas pu être lue comme du JSON. Veuillez réessayer.</value>
+  </data>
+  <data name="interviews.ai.incompleteJson" xml:space="preserve">
+    <value>Le JSON renvoyé par l’IA est incomplet. Veuillez réessayer.</value>
+  </data>
+  <data name="interviews.prepPlan.notFound" xml:space="preserve">
+    <value>Plan de préparation introuvable.</value>
+  </data>
+  <data name="interviews.guidance.notFound" xml:space="preserve">
+    <value>Document de conseils introuvable.</value>
+  </data>
+  <data name="interviews.reminder.notFound" xml:space="preserve">
+    <value>Rappel introuvable.</value>
+  </data>
+  <data name="interviews.story.idRequired" xml:space="preserve">
+    <value>L’identifiant de l’histoire est obligatoire.</value>
+  </data>
+  <data name="interviews.story.idTooLong" xml:space="preserve">
+    <value>L’identifiant de l’histoire ne doit pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="interviews.story.titleRequired" xml:space="preserve">
+    <value>Le titre de l’histoire est obligatoire.</value>
+  </data>
+  <data name="interviews.story.titleTooLong" xml:space="preserve">
+    <value>Le titre de l’histoire ne doit pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="interviews.story.tooMany" xml:space="preserve">
+    <value>Trop d’histoires dans une seule importation.</value>
+  </data>
+  <data name="interviews.debrief.tooMany" xml:space="preserve">
+    <value>Trop de bilans dans une seule importation.</value>
+  </data>
+  <data name="interviews.debrief.keyRequired" xml:space="preserve">
+    <value>Un bilan doit avoir une clé d’archivage.</value>
+  </data>
+  <data name="interviews.import.keyTooLong" xml:space="preserve">
+    <value>La clé d’archivage ne doit pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="interviews.debrief.tooLong" xml:space="preserve">
+    <value>Le bilan est trop long.</value>
+  </data>
+  <data name="interviews.pasted.tooMany" xml:space="preserve">
+    <value>Trop de documents collés dans une seule importation.</value>
+  </data>
+  <data name="interviews.pasted.keyRequired" xml:space="preserve">
+    <value>Un document collé doit avoir une clé d’archivage.</value>
+  </data>
+  <data name="interviews.pasted.tooLong" xml:space="preserve">
+    <value>Le document collé est trop long.</value>
+  </data>
+  <data name="interviews.story.saveConflict" xml:space="preserve">
+    <value>L’enregistrement de l’histoire est entré en conflit avec une requête simultanée. Actualisez puis réessayez.</value>
+  </data>
+  <data name="interviews.story.importConflict" xml:space="preserve">
+    <value>L’importation des histoires est entrée en conflit avec une requête simultanée. Veuillez réessayer.</value>
+  </data>
+  <data name="interviews.debrief.importConflict" xml:space="preserve">
+    <value>L’importation des bilans est entrée en conflit avec une requête simultanée. Veuillez réessayer.</value>
+  </data>
+  <data name="interviews.pasted.importConflict" xml:space="preserve">
+    <value>L’importation des documents collés est entrée en conflit avec une requête simultanée. Veuillez réessayer.</value>
+  </data>
+  <data name="interviews.mailbox.invalidProvider" xml:space="preserve">
+    <value>Type de boîte mail invalide.</value>
+  </data>
+  <data name="interviews.mailbox.imapNotAvailableConnect" xml:space="preserve">
+    <value>IMAP n’est pas encore pris en charge. Seuls Gmail et Outlook peuvent être connectés pour l’instant.</value>
+  </data>
+  <data name="interviews.mailbox.imapNotAvailable" xml:space="preserve">
+    <value>IMAP n’est pas encore pris en charge.</value>
+  </data>
+  <data name="interviews.mailbox.oauthNotConfigured" xml:space="preserve">
+    <value>Les identifiants OAuth pour {0} ne sont pas configurés. Renseignez-les d’abord dans la carte « Identifiants OAuth » de la page Boîte mail.</value>
+  </data>
+  <data name="interviews.mailbox.stateInvalid" xml:space="preserve">
+    <value>La session d’autorisation a expiré ou n’est pas valide. Veuillez vous reconnecter.</value>
+  </data>
+  <data name="interviews.mailbox.noRefreshToken" xml:space="preserve">
+    <value>Aucun jeton d’actualisation n’a été reçu (l’accès hors ligne n’a peut-être pas été accordé). Déconnectez-vous, reconnectez-vous et autorisez l’accès hors ligne sur la page de consentement.</value>
+  </data>
+  <data name="interviews.mailbox.noAccountEmail" xml:space="preserve">
+    <value>Impossible de lire l’adresse e-mail du compte autorisé. Veuillez vous reconnecter.</value>
+  </data>
+  <data name="interviews.mailbox.connectionNotFound" xml:space="preserve">
+    <value>Connexion à la boîte mail introuvable.</value>
+  </data>
+  <data name="interviews.mailbox.pendingNotFound" xml:space="preserve">
+    <value>E-mail en attente introuvable.</value>
+  </data>
+  <data name="interviews.mailbox.chooseEntry" xml:space="preserve">
+    <value>Choisissez d’abord l’entrée d’entretien dans laquelle le classer.</value>
+  </data>
+  <data name="interviews.mailbox.connectionExpired" xml:space="preserve">
+    <value>La connexion à la boîte mail n’est plus valide. Veuillez vous reconnecter.</value>
+  </data>
+  <data name="interviews.mailbox.originalNotFound" xml:space="preserve">
+    <value>L’e-mail d’origine est introuvable (il a peut-être été supprimé de la boîte mail).</value>
+  </data>
+  <data name="interviews.mailbox.duplicate" xml:space="preserve">
+    <value>Cet e-mail a déjà été importé.</value>
+  </data>
+  <data name="interviews.mailbox.oauthFieldsRequired" xml:space="preserve">
+    <value>Le Client ID et la Redirect URI sont tous deux obligatoires.</value>
+  </data>
+  <data name="interviews.mailbox.clientSecretRequired" xml:space="preserve">
+    <value>Un Client Secret est obligatoire lors du premier enregistrement.</value>
+  </data>
+  <data name="interviews.mailbox.secretUnreadable" xml:space="preserve">
+    <value>Les identifiants OAuth enregistrés ne peuvent pas être déchiffrés. Effacez-les puis enregistrez-les à nouveau.</value>
+  </data>
+  <data name="interviews.mailbox.providerNotSupported" xml:space="preserve">
+    <value>IMAP n’est pas encore pris en charge ; le fournisseur {0} n’est pas disponible.</value>
+  </data>
+  <data name="interviews.mailbox.rateLimitedRetryIn" xml:space="preserve">
+    <value>La boîte mail est limitée en débit. Réessayez dans {0} secondes.</value>
+  </data>
+  <data name="interviews.mailbox.rateLimited" xml:space="preserve">
+    <value>La boîte mail est limitée en débit. Veuillez réessayer plus tard.</value>
+  </data>
+  <data name="interviews.mailbox.refreshCancelled" xml:space="preserve">
+    <value>Actualisation annulée.</value>
+  </data>
+  <data name="interviews.mailbox.fetchFailed" xml:space="preserve">
+    <value>« {0} » n’a pas pu être récupéré : {1}</value>
+  </data>
+  <data name="interviews.mailbox.saveFailed" xml:space="preserve">
+    <value>« {0} » n’a pas pu être enregistré : {1}</value>
+  </data>
+  <data name="interviews.mailbox.importFailed" xml:space="preserve">
+    <value>« {0} » n’a pas pu être importé : {1}</value>
+  </data>
+  <data name="interviews.mailbox.noRawMessage" xml:space="preserve">
+    <value>La boîte mail n’a pas renvoyé le message d’origine ; rien n’a été enregistré.</value>
+  </data>
+  <data name="interviews.mailbox.rawDecodeFailed" xml:space="preserve">
+    <value>Le message d’origine n’a pas pu être décodé ; rien n’a été enregistré.</value>
+  </data>
+  <data name="interviews.mailbox.emptyBody" xml:space="preserve">
+    <value>L’e-mail n’a pas de contenu.</value>
+  </data>
+  <data name="interviews.mailbox.gmailAuthExpired" xml:space="preserve">
+    <value>L’autorisation Gmail a expiré (401). Veuillez reconnecter la boîte mail.</value>
+  </data>
+  <data name="interviews.mailbox.gmailQuotaExhausted" xml:space="preserve">
+    <value>Quota Gmail épuisé. Veuillez réessayer plus tard.</value>
+  </data>
+  <data name="interviews.mailbox.gmailRateLimited" xml:space="preserve">
+    <value>Gmail limite les requêtes (429). Veuillez réessayer plus tard.</value>
+  </data>
+  <data name="interviews.mailbox.gmailApiError" xml:space="preserve">
+    <value>Erreur de l’API Gmail {0} : {1}</value>
+  </data>
+  <data name="interviews.mailbox.gmailNoAccessToken" xml:space="preserve">
+    <value>La réponse de jeton Gmail ne contient pas d’access_token.</value>
+  </data>
+  <data name="interviews.mailbox.outlookAuthExpired" xml:space="preserve">
+    <value>L’autorisation Outlook a expiré (401). Veuillez reconnecter la boîte mail.</value>
+  </data>
+  <data name="interviews.mailbox.outlookRateLimited" xml:space="preserve">
+    <value>Outlook limite les requêtes (429). Veuillez réessayer plus tard.</value>
+  </data>
+  <data name="interviews.mailbox.graphApiError" xml:space="preserve">
+    <value>Erreur de l’API Graph {0} : {1}</value>
+  </data>
+  <data name="interviews.mailbox.graphNoAccessToken" xml:space="preserve">
+    <value>La réponse de jeton Graph ne contient pas d’access_token.</value>
+  </data>
+</root>

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Interviews.Domain;
 using YourInterview.Services.Interviews.Infrastructure.Persistence;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Application;
 
@@ -80,7 +81,7 @@ public sealed class AcknowledgeReminderCommandHandler(InterviewsDbContext db)
     {
         var row = await db.RoundReminders.IgnoreQueryFilters()
             .FirstOrDefaultAsync(x => x.Id == request.ReminderId && x.UserId == request.UserId, ct);
-        if (row is null) return Result.Failure(Error.NotFound("提醒"));
+        if (row is null) return Result.Failure(InterviewsErrors.NotFound("提醒", "interviews.reminder.notFound"));
         row.Acknowledge(DateTimeOffset.UtcNow);
         await db.SaveChangesAsync(ct);
         return Result.Success();

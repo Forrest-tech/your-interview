@@ -113,11 +113,14 @@ public sealed class StartTranscriptionApiTests : IAsyncLifetime
                     // EntryAssembly 扫描在测试宿主下扫不到 Interviews Handler,补注册本程序集。
                     services.AddMediatR(cfg =>
                         cfg.RegisterServicesFromAssembly(typeof(BeginTranscriptionCommand).Assembly));
-                    // 摘除后台巡检/派发,避免与断言竞态(派发本身非本票断言面)。
+                    // 摘除全部后台巡检/派发:它们连的是共享测试库、跨用户全表扫描,会抢走或改写其它测试类的行
+                    // (复盘任务被认领、提醒被对账),造成别处偶发失败。派发本身非本票断言面。
                     var hosted = services.Where(d =>
                         d.ServiceType == typeof(IHostedService) &&
                         (d.ImplementationType == typeof(AnalysisJobDispatcher) ||
-                         d.ImplementationType == typeof(AudioIntegritySweepService))).ToList();
+                         d.ImplementationType == typeof(AudioIntegritySweepService) ||
+                         d.ImplementationType == typeof(QuestionReviewJobDispatcher) ||
+                         d.ImplementationType == typeof(ReminderDueDispatcher))).ToList();
                     foreach (var d in hosted) services.Remove(d);
                 });
             });

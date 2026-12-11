@@ -14,6 +14,7 @@ namespace YourInterview.Services.Interviews.Tests;
 /// S15 提醒派发与时区改期(真测试库 5434,DB 门控;每例独立用户,Dispose 清理):
 /// 每条提醒只发布一次;已取消的不发布;轮次时区变更 = 重算 + 清空派发标记。
 /// </summary>
+[Collection("RoundReminderTables")]
 public sealed class ReminderDueDispatcherTests : IAsyncLifetime
 {
     private static readonly string Cs =

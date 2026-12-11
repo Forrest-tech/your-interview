@@ -24,7 +24,7 @@ import { chunkApplicationIds, toEntryIdMap } from '../../core/api/playbook-entry
 import { KnowledgeApiService } from '../../core/api/knowledge-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { SubnavService } from '../../layout/subnav.service';
-import { TrackerApi } from '../../core/api/tracker-api.service';
+
 import { TrackerPreferencesService } from '../../core/api/tracker-preferences.service';
 import { Application, ApplicationStatus, Company, TrackerStats } from '../../core/models/api.models';
 import { PIPELINE_STAGES } from '../../core/models/pipeline-stages';
@@ -75,7 +75,6 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
   readonly auth = inject(AuthService);
   private readonly interviewsApi = inject(InterviewsApiService);
   private readonly knowledgeApi = inject(KnowledgeApiService);
-  private readonly trackerApi = inject(TrackerApi);
   private readonly prefs = inject(TrackerPreferencesService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -1131,7 +1130,7 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
 
   private create(form: ApplicationForm): void {
     // 先按公司名解析/创建公司(幂等),拿到 companyId 再建投递 —— 否则后端会因缺 CompanyId 拒收。
-    this.trackerApi.resolveCompany(form.companyName.trim()).subscribe({
+    this.jobsApi.resolveCompany(form.companyName.trim()).subscribe({
       next: (c) => {
         this.jobsApi.createApplication<Application>({
           companyId: c.id,

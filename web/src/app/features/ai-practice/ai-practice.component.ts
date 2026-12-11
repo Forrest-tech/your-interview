@@ -18,7 +18,7 @@ import { MatMenuModule, MatMenuTrigger } from '@angular/material/menu';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MaterialNode, MaterialTreeComponent } from '../../shared/material-tree/material-tree.component';
-import { PracticeApi } from '../../core/api/practice-api.service';
+import { PracticeApiService } from '../../core/api/practice-api.service';
 import { KnowledgeApiService } from '../../core/api/knowledge-api.service';
 import { AiApiService } from '../../core/api/ai-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -586,7 +586,7 @@ export class AiPracticeComponent implements OnInit, OnDestroy {
   @ViewChild('engineTrigger') engineTrigger?: MatMenuTrigger;
 
   /** 后端访问层（素材树 / 录音 / 语音设置 / TTS）。 */
-  readonly practiceApi = inject(PracticeApi);
+  readonly practiceApi = inject(PracticeApiService);
   /** Knowledge API(Tech Stack 实时视图用) */
   readonly knowledgeApi = inject(KnowledgeApiService);
   /** AI complete(追问生成) */

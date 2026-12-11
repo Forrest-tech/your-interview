@@ -14,7 +14,10 @@ import {
 import { QaZoomComponent } from '../../../../core/qa-zoom/qa-zoom.component';
 import { QaZoomService } from '../../../../core/qa-zoom/qa-zoom.service';
 import { TtsPlayerService } from '../../../../core/tts/tts-player.service';
-import { PlaybookV2Api } from '../playbook-v2.api';
+import { InterviewsApiService } from '../../../../core/api/interviews-api.service';
+import { JobsApiService } from '../../../../core/api/jobs-api.service';
+import { KnowledgeApiService } from '../../../../core/api/knowledge-api.service';
+import { commFromJobs, isPending } from '../comm-items.helpers';
 import { serverFieldErrorSummary } from '../../../../core/api/validation-errors.helpers';
 import {
   PrepBlock, PrepQuestionItem, PrepReport, PrepSection, prepStdText, safeJson
@@ -309,7 +312,9 @@ export class PrepReportComponent {
   /** 票159：生成请求已被消费（父级据此清零，避免切页签回来时重复触发）。 */
   @Output() readonly generateConsumed = new EventEmitter<void>();
 
-  private readonly api = inject(PlaybookV2Api);
+  private readonly interviewsApi = inject(InterviewsApiService);
+  private readonly jobsApi = inject(JobsApiService);
+  private readonly knowledgeApi = inject(KnowledgeApiService);
   private readonly snack = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
   private readonly i18n = inject(I18nService);
@@ -360,7 +365,7 @@ export class PrepReportComponent {
     const loadedSig = isExp ? this.expLoadedFor : this.resumeLoadedFor;
     if (!asset) { textSig.set(''); loadedSig.set(null); return ''; }
     if (loadedSig() === asset.id) return textSig();
-    const text = await this.api.getTranscript(this.entry().id, asset.id).toPromise()
+    const text = await this.interviewsApi.getTranscript(this.entry().id, asset.id).toPromise()
       .then(t => t?.transcriptText ?? '').catch(() => '');
     const now = isExp ? this.expAsset() : this.resumeAsset();
     if (now?.id === asset.id) { textSig.set(text); loadedSig.set(asset.id); }
@@ -486,7 +491,7 @@ export class PrepReportComponent {
     this.notice.set(null);
     this.noticeIsError.set(false);
     try {
-      await this.api.restorePrepReport(this.entry().id, this.round().id).toPromise();
+      await this.interviewsApi.restorePrepReport(this.entry().id, this.round().id).toPromise();
       this.changed.emit();
     } catch (e) {
       this.notice.set(this.fmt('pb.v2.p.generateFailed', { msg: e instanceof Error ? e.message : this.t('pb.v2.rec.unknownError') }));
@@ -514,7 +519,7 @@ export class PrepReportComponent {
       // 拉全量 Tech Stack:分类候选 + 把备考题与已有条目按(来源条目+题面)对齐 ——
       // 对齐上的题就是同一条记录:显示「已在 Tech Stack」,答案读写都走那一份,
       // 并把 knowledgeId 回写进报告,之后不再重复匹配。
-      this.api.listKnowledge().subscribe({
+      this.knowledgeApi.listForEntry().subscribe({
         next: items => {
           const map = new Map<string, KnowledgeItem>();
           for (const it of items) map.set(it.id, it);
@@ -617,8 +622,8 @@ export class PrepReportComponent {
     const appId = this.entry().jobApplicationId;
     if (!appId) return { text: null, status: 'none', count: 0 };
     try {
-      const rows = await this.api.listCommunications(appId).toPromise();
-      const items = (rows ?? []).map(c => PlaybookV2Api.commFromJobs(c));
+      const rows = await this.jobsApi.listCommunications(appId).toPromise();
+      const items = (rows ?? []).map(c => commFromJobs(c));
       const groups = new Map<string, { subject: string; items: typeof items }>();
       for (const it of items) {
         const key = it.meta.threadKey
@@ -664,7 +669,7 @@ export class PrepReportComponent {
       // 票207：沟通邮件默认接入（开关默认开：请求级默认 true；读不到/未关联时
       // 状态如实进 sources.details，绝不静默缺失）。
       const comm = await this.loadCommExcerpts();
-      const r = await this.api.generatePrepReport(this.entry().id, this.round().id, {
+      const r = await this.interviewsApi.generatePrepReport(this.entry().id, this.round().id, {
         jdText: this.entry().jdText ?? null,
         resumeText: resumeText.trim() || null,
         experiences: experiences.trim() || null,
@@ -740,9 +745,9 @@ export class PrepReportComponent {
     if (!q.knowledgeId) return;
     this.busy.set(true);
     try {
-      await this.api.updateKnowledgeAnswer(q.knowledgeId,
+      await this.knowledgeApi.updateAnswer(q.knowledgeId,
         { betterAnswer: this.syncDraft() }).toPromise();
-      const fresh = await this.api.getKnowledge(q.knowledgeId).toPromise();
+      const fresh = await this.knowledgeApi.getItem(q.knowledgeId).toPromise();
       if (fresh) {
         const map = new Map(this.knowledge());
         map.set(fresh.id, fresh);
@@ -770,7 +775,7 @@ export class PrepReportComponent {
     this.busy.set(true);
     try {
       const std = prepJoinAnswer(q);
-      const res = await this.api.importCandidates({
+      const res = await this.knowledgeApi.importCandidates({
         entryId: this.entry().id,
         company: this.entry().companyName,
         date: this.round().scheduledDate ?? undefined,
@@ -788,7 +793,7 @@ export class PrepReportComponent {
       if (newId) {
         // 把新建条目并回本地题库映射:同步区读的是这份 map,不刷新就会把
         // 刚带答案加入的题显示成「题库里还没有答案」(2026-10-21 审计 X3)。
-        const fresh = await this.api.getKnowledge(newId).toPromise().catch(() => null);
+        const fresh = await this.knowledgeApi.getItem(newId).toPromise().catch(() => null);
         if (fresh) {
           const map = new Map(this.knowledge());
           map.set(fresh.id, fresh);
@@ -815,7 +820,7 @@ export class PrepReportComponent {
   }
 
   private async persist(next: PrepReport): Promise<void> {
-    await this.api.setPrepReport(this.entry().id, this.round().id, JSON.stringify(next)).toPromise();
+    await this.interviewsApi.setPrepReport(this.entry().id, this.round().id, JSON.stringify(next)).toPromise();
     this.changed.emit();
   }
 

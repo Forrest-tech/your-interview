@@ -11,12 +11,11 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
-import { AssessmentApiService } from '../../core/api/assessment-api.service';
-import { MockApiService } from '../../core/api/mock-api.service';
+import { AssessmentApiService, MockSession, MockSuggestion } from '../../core/api/assessment-api.service';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { MockSession, Paged } from '../../core/models/api.models';
+import { Paged } from '../../core/models/api.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { fieldErrorFromServer, textLengthError } from '../../core/api/validation-errors.helpers';
 
@@ -48,7 +47,6 @@ interface NewSessionForm {
   styleUrl: './mock.component.scss'
 })
 export class MockComponent implements OnInit {
-  private readonly mockApi = inject(MockApiService);
   private readonly assessmentApi = inject(AssessmentApiService);
   /** ★ 2026-09-23:页面 tooltip 接入全站语言设置。 */
   private readonly i18n = inject(I18nService);
@@ -69,10 +67,7 @@ export class MockComponent implements OnInit {
   readonly pageSize = signal(12);
 
   /** 票95:Suggest 推荐(最弱维度)—— 列表页推荐卡数据源;失败静默不挡列表。 */
-  readonly suggestion = signal<{
-    title: string; mode: string; topic?: string;
-    targetQuestionCount: number; rationale: string;
-  } | null>(null);
+  readonly suggestion = signal<MockSuggestion | null>(null);
 
   readonly dialogOpen = signal(false);
   readonly saving = signal(false);
@@ -183,10 +178,7 @@ export class MockComponent implements OnInit {
   /** 拉 Suggest 推荐;失败静默(推荐是增益,不是主流程)。
       ★ ML-FIX-UI(W-UI-9):传当前界面语言,英文 UI 下推荐卡不再出中文文案。 */
   loadSuggestion(): void {
-    this.mockApi.suggest<{
-      title: string; mode: string; topic?: string;
-      targetQuestionCount: number; rationale: string;
-    }>(5, this.i18n.lang()).subscribe({
+    this.assessmentApi.suggest(5, this.i18n.lang()).subscribe({
       next: (sug) => this.suggestion.set(sug),
       error: () => this.suggestion.set(null)
     });
@@ -305,7 +297,7 @@ export class MockComponent implements OnInit {
       // 票113:带列表项读时版本(If-Match 钉版);409 = 期间已被改动,提示走
       // ApiClient 全站 concurrency_conflict 统一文案,并刷新列表对齐最新版本
       // (先例 practice-material-tree 票111段2 的 409 刷新)。
-      this.mockApi.deleteSession(s.id, s.version).subscribe({
+      this.assessmentApi.deleteSession(s.id, s.version).subscribe({
         next: () => {
           this.snack.open(this.t('mock.deletedToast'), this.t('common.close'), { duration: 3000 });
           if (this.sessions().length === 1 && this.page() > 1) this.page.update((p) => p - 1);

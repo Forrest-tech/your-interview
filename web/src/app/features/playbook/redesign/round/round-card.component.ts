@@ -10,7 +10,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import {
   InterviewDetail, InterviewRound
 } from '../../../../core/models/api.models';
-import { PlaybookV2Api } from '../playbook-v2.api';
+import { InterviewsApiService } from '../../../../core/api/interviews-api.service';
 import { RoundRemindersService } from './round-reminders.service';
 import { formatRemindAt, reminderStateForRound } from './reminders.helpers';
 import { AssetMeta, TranscriptSegment, parseQuestionReview, safeJson } from '../v2.models';
@@ -297,7 +297,7 @@ export class RoundCardComponent implements OnInit {
   /** 票231重启：卡片内 Communications 页签的 comm-log 待处理计数上抛（父级接 onCommPending，供横幅与下一步建议用）。 */
   @Output() readonly pendingCount = new EventEmitter<number>();
 
-  private readonly api = inject(PlaybookV2Api);
+  private readonly interviewsApi = inject(InterviewsApiService);
   private readonly remindersSvc = inject(RoundRemindersService);
   private readonly snack = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
@@ -484,7 +484,7 @@ export class RoundCardComponent implements OnInit {
     const r = this.round();
     this.savingOutcome.set(true);
     try {
-      await this.api.updateRound(this.entry().id, r.id, {
+      await this.interviewsApi.updateRound(this.entry().id, r.id, {
         stage: r.stage,
         scheduledDate: patch.scheduledDate ?? (r.scheduledDate || null),
         scheduledTime: patch.scheduledTime ?? (r.scheduledTime ?? ''),
@@ -533,7 +533,7 @@ export class RoundCardComponent implements OnInit {
     if (Object.keys(preErrors).length > 0) { this.fieldErrors.set(preErrors); return; }
     this.fieldErrors.set({});
     try {
-      await this.api.updateRound(this.entry().id, this.round().id, {
+      await this.interviewsApi.updateRound(this.entry().id, this.round().id, {
         stage: this.eStage(),
         scheduledDate: this.eDate() || null,
         // COD-04 部分更新协议:扩展字段传空串 = 清空、缺省/null = 保持。
@@ -566,7 +566,7 @@ export class RoundCardComponent implements OnInit {
   }
 
   deleteRound(): void {
-    this.api.deleteRound(this.entry().id, this.round().id).subscribe({
+    this.interviewsApi.deleteRound(this.entry().id, this.round().id).subscribe({
       next: () => { this.snack.open(this.t('pb.v2.r.roundDeleted'), this.t('common.close'), { duration: 2000 }); this.remindersSvc.refresh(); this.changed.emit(); },
       error: () => this.snack.open(this.t('pb.v2.d.deleteFailed'), this.t('common.close'), { duration: 3000 })
     });
@@ -578,7 +578,7 @@ export class RoundCardComponent implements OnInit {
     if (!f) return;
     // phase 落值与展示推导同一规则:按上传日(即材料日期)vs 本轮日期 derivePhase。
     const phase = derivePhase(false, new Date().toISOString().slice(0, 10), this.round().scheduledDate);
-    this.api.uploadFile(this.entry().id, f, { roundId: this.round().id, phase }).subscribe({
+    this.interviewsApi.uploadFile(this.entry().id, f, { roundId: this.round().id, phase }).subscribe({
       next: () => {
         this.snack.open(this.t('pb.v2.r.uploaded'), this.t('common.close'), { duration: 2200 });
         input.value = '';
@@ -599,7 +599,7 @@ export class RoundCardComponent implements OnInit {
     const segs: TranscriptSegment[] = [];
     for (const a of this.roundAssets().filter(x => x.kind === 'Transcript' || x.kind === 'Text')) {
       try {
-        const t = await this.api.getTranscript(e.id, a.id).toPromise();
+        const t = await this.interviewsApi.getTranscript(e.id, a.id).toPromise();
         const parsed = safeJson<TranscriptSegment[]>(t?.segmentsJson ?? null);
         if (parsed?.length) segs.push(...parsed);
       } catch { /* 单件失败不阻塞导出 */ }

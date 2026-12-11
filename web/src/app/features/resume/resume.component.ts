@@ -12,7 +12,8 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { JobsApiService } from '../../core/api/jobs-api.service';
 import { extractPdfPageTexts, renderPdfPagesToPng } from '../../core/utils/pdf-text';
 import { OcrApiService } from '../../core/api/ocr-api.service';
-import { PracticeApi } from '../../core/api/practice-api.service';
+import { PracticeApiService } from '../../core/api/practice-api.service';
+import { AiApiService } from '../../core/api/ai-api.service';
 import { OcrEngine, OCR_PDF_RENDER_SCALE, ocrImages, pdfNeedsOcr } from '../../core/utils/ocr-image';
 import { buildOcrDeps } from '../../core/utils/ocr-runner';
 import { PdfContentViewerComponent } from '../../shared/pdf-viewer/pdf-content-viewer.component';
@@ -46,7 +47,8 @@ export class ResumeComponent implements OnInit {
   private readonly snack = inject(MatSnackBar);
   private readonly jobsApi = inject(JobsApiService);
   private readonly ocrApi = inject(OcrApiService);
-  private readonly practiceApi = inject(PracticeApi);
+  private readonly practiceApi = inject(PracticeApiService);
+  private readonly aiApi = inject(AiApiService);
 
   readonly t = (key: string): string => this.i18n.t(key);
   readonly tf = (key: string, params: Record<string, string | number>): string => this.i18n.tf(key, params);
@@ -332,7 +334,7 @@ export class ResumeComponent implements OnInit {
   private async ocrResumeImages(images: Blob[]): Promise<void> {
     this.ocrBusy.set(true);
     try {
-      const r = await ocrImages(images, buildOcrDeps(this.ocrApi, this.practiceApi));
+      const r = await ocrImages(images, buildOcrDeps(this.ocrApi, this.practiceApi, this.aiApi));
       if (!r.text.trim()) {
         this.snack.open(this.t('ocr.failed'), this.t('common.close'), { duration: 5000 });
         return;

@@ -1,8 +1,7 @@
 import { inject, Injectable, NgZone, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
-import { ApiClient } from '../api/api-client';
-import { PracticeApi, RecordingDto, RecordingScoreDto } from '../api/practice-api.service';
+import { PracticeApiService, RecordingDto, RecordingScoreDto } from '../api/practice-api.service';
 import { I18nService } from '../i18n/i18n.service';
 
 /** 一条录音。阶段一存内存;阶段二换成向后端提交并落库。 */
@@ -123,8 +122,7 @@ export type ShadowAssessOutcome =
  */
 @Injectable({ providedIn: 'root' })
 export class RecorderService {
-  private readonly api = inject(ApiClient);
-  private readonly practiceApi = inject(PracticeApi);
+  private readonly practiceApi = inject(PracticeApiService);
   // ★ 第四十六轮(Forrest):评分链路的错误提示改走 i18n,随系统语言显示。
   private readonly i18n = inject(I18nService);
 
@@ -604,7 +602,7 @@ export class RecorderService {
    * ⚠️ 第二十六轮:后端录音端点是 [Authorize] 保护的,直接把它喂给
    *   <audio src> 会 **401**(浏览器不带 Authorization 头)。
    *   所以这里**只返回本地 Object URL**;已上传的录音请走
-   *   PracticeApi.fetchRecordingAudio() 由 HttpClient 带 token 拉 blob。
+   *   PracticeApiService.fetchRecordingAudio() 由 HttpClient 带 token 拉 blob。
    *   (该方法保留是为了给调用方一个明确信号:没有本地 url 时应走鉴权拉流。)
    */
   audioSrc(rec: Recording): string {
@@ -790,7 +788,7 @@ export class RecorderService {
       const wavBase64 = RecorderService.encodeWavBase64(pcm16k, RecorderService.ASSESS_RATE);
 
       const res = await firstValueFrom(
-        this.api.post<{
+        this.practiceApi.assessPronunciation<{
           pronScore: number | null; accuracyScore: number | null;
           fluencyScore: number | null; completenessScore: number | null;
           prosodyScore: number | null; recognized: string;
@@ -800,7 +798,7 @@ export class RecorderService {
           //   不是 token。可能为 null(旧后端) → 界面不显示数字。
           billedSeconds?: number | null;
           billedBytes?: number | null;
-        }>('/api/assessment/pronunciation/assess', {
+        }>({
           wavBase64,
           referenceText,
           // ★ 2026-09-19:不再写死 en-US —— 法语素材被当英语评分,
@@ -1422,14 +1420,14 @@ export class RecorderService {
     const wavBase64 = RecorderService.encodeWavBase64(pcm16k, RecorderService.ASSESS_RATE);
     try {
       const res = await firstValueFrom(
-        this.api.post<{
+        this.practiceApi.assessPronunciation<{
           pronScore: number | null; accuracyScore: number | null;
           fluencyScore: number | null; completenessScore: number | null;
           prosodyScore: number | null; recognized: string;
           words: { word: string; accuracy: number; errorType: string }[];
           billedSeconds?: number | null;
           billedBytes?: number | null;
-        }>('/api/assessment/pronunciation/assess', {
+        }>({
           wavBase64,
           referenceText,
           language: 'en-US',

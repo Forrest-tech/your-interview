@@ -10,6 +10,8 @@ using YourInterview.Services.Identity.Application.Abstractions;
 using YourInterview.Services.Identity.Application.Account;
 using YourInterview.Services.Identity.Application.Auth;
 using YourInterview.Services.Identity.Application.Logto;
+using YourInterview.Services.Identity.Application.Reminders;
+using YourInterview.SharedContracts;
 using YourInterview.Services.Identity.Infrastructure.Persistence;
 using YourInterview.BuildingBlocks.Security;
 using YourInterview.SharedContracts;
@@ -94,10 +96,13 @@ builder.AddServiceDefaults(ServiceName, services =>
     services.AddScoped<AccountPurgeSweeper>();
     services.AddScoped<IUserPurgePublisher, MassTransitUserPurgePublisher>();
     services.AddHostedService<AccountPurgeService>();
-    // 消息总线:发布 UserDataPurgeRequested,消费各服务的 UserDataPurged 确认(Messaging:Enabled=false 时为空实现)
+    // ---------- 消息总线(单次注册,合并 S08 与 S15 的消费者) ----------
+    // S08:消费各服务的 UserDataPurged 确认(Messaging:Enabled=false 时为空实现)
+    // S15:轮次提醒邮件副本(消费 Interviews 的 RoundReminderDue,入出站表)
     services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
     {
         x.AddConsumer<UserDataPurgedConsumer>();
+        x.AddConsumer<RoundReminderDueConsumer>();
     });
 
     // ---------- Cloudflare Turnstile(S07):register / login 服务端校验;Enabled=false 仅 Development ----------

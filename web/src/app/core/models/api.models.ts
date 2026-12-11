@@ -43,6 +43,8 @@ export interface AuthUser {
   /** 账号偏好:界面语言(zh/en/fr)与 IANA 时区(默认 America/Toronto)。 */
   preferredLanguage?: string | null;
   timeZone?: string | null;
+  /** S15:面试前提醒邮件副本开关(默认开启;null/缺省 = 保持)。 */
+  reminderEmailEnabled?: boolean | null;
   /** 账号创建时间。 */
   createdAt?: string;
   /** 票101:读时 xmin(PUT /auth/me 回传)。 */

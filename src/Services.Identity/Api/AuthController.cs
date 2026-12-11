@@ -227,12 +227,13 @@ public sealed class AuthController(
         if (userId is null) return Microsoft.AspNetCore.Http.Results.Unauthorized();
 
         var result = await sender.Send(new UpdateProfileCommand(
-            userId.Value, body.DisplayName, body.AvatarUrl, body.PreferredLanguage, body.TimeZone, body.Version), ct);
+            userId.Value, body.DisplayName, body.AvatarUrl, body.PreferredLanguage, body.TimeZone, body.Version,
+            body.ReminderEmailEnabled), ct);
         return result.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(result.Value) : result.ToProblemDetails();
     }
 
     public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
-    public sealed record UpdateProfileRequest(string DisplayName, string? AvatarUrl, string? PreferredLanguage, string? TimeZone, uint? Version = null); // 票101 Version:读时 xmin
+    public sealed record UpdateProfileRequest(string DisplayName, string? AvatarUrl, string? PreferredLanguage, string? TimeZone, uint? Version = null, bool? ReminderEmailEnabled = null); // 票101 Version:读时 xmin
 }
 
 /// <summary>

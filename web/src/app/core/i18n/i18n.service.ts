@@ -1367,6 +1367,22 @@ const DICT: Record<string, Record<Lang, string>> = {
     en: 'Dates are shown in this zone',
     fr: 'Les dates suivent ce fuseau'
   },
+  'profile.notifications.title': { zh: '通知', en: 'Notifications', fr: 'Notifications' },
+  'profile.notifications.hint': {
+    zh: '面试前的提醒如何送达你',
+    en: 'How interview reminders reach you',
+    fr: 'Comment vous parviennent les rappels d’entretien'
+  },
+  'profile.notifications.emailBefore': {
+    zh: '面试前发邮件提醒我',
+    en: 'Email me before interviews',
+    fr: 'M’envoyer un e-mail avant les entretiens'
+  },
+  'profile.notifications.emailHint': {
+    zh: '每轮面试前 1 天和 1 小时各发一封,时间按你的时区显示。',
+    en: 'Sent 1 day and 1 hour before each round, with the time in your time zone.',
+    fr: 'Envoyé 1 jour et 1 heure avant chaque entretien, heure dans votre fuseau.'
+  },
   'profile.security': { zh: '密码', en: 'Password', fr: 'Mot de passe' },
   'profile.pwdHint': {
     zh: '至少 12 位,需含大小写字母、数字和特殊字符;修改后所有设备需重新登录',

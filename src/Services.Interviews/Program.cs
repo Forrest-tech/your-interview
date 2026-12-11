@@ -75,6 +75,10 @@ builder.Services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
     x.AddConsumer<YourInterview.Services.Interviews.Application.InterviewsUserDataPurgeConsumer>();
 });
 
+// ---------- S15:轮次提醒到期派发(每分钟;每条提醒只发布一次 RoundReminderDue,邮件副本由 Identity 入队) ----------
+builder.Services.AddScoped<IRoundReminderPublisher, MassTransitRoundReminderPublisher>();
+builder.Services.AddHostedService<ReminderDueDispatcher>();
+
 // ---------- 分析任务派发器:台账(Pending)→ RabbitMQ,至少一次投递 + 卡单补发 ----------
 builder.Services.AddHostedService<AnalysisJobDispatcher>();
 

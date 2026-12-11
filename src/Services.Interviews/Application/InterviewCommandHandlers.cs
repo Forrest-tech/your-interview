@@ -673,6 +673,10 @@ public sealed class UpdateRoundCommandHandler(InterviewsDbContext db)
         if (!RoundOutcomeParser.TryParse(request.Outcome, out var outcome))
             return Result.Failure(Error.Validation("Round.InvalidOutcome", "轮次结果无效"));
 
+        // S15:轮次时区必须是可解析的 IANA ID(空串 = 清空,null = 不改)。
+        if (!string.IsNullOrWhiteSpace(request.TimeZone) && !ReminderSchedule.IsValidTimeZone(request.TimeZone))
+            return Result.Failure(Error.Validation("Round.InvalidTimeZone", "轮次时区无效"));
+
         // 票101:钉版对象是轮次行本身。
         if (request.Version is { } rv)
         {
@@ -688,7 +692,8 @@ public sealed class UpdateRoundCommandHandler(InterviewsDbContext db)
                 request.Format, request.Location, outcome, request.Notes, request.Feedback);
             var round = e.Rounds.FirstOrDefault(r => r.Id == request.RoundId);
             round?.UpdateDetails(request.MeetingLink, request.ScheduledTime, request.PrepQuestionsJson,
-                request.EmailsJson, request.Transcript, request.RecordingUrl, request.ChecklistJson);
+                request.EmailsJson, request.Transcript, request.RecordingUrl, request.ChecklistJson,
+                request.TimeZone?.Trim());
             InterviewMappingExtensions.RefreshEnteredActiveAt(e, beforeOutcome);
             await db.SaveChangesAsync(ct);
             // CONF-CAL-2:改期 → 提醒重算;出终态 → 取消待触发提醒。

@@ -108,6 +108,27 @@ public sealed record InterviewInviteRecorded(
 ) : IntegrationEvent;
 
 /// <summary>
+/// Interviews:轮次提醒到期(S15)→ Identity 按用户偏好发提醒邮件。
+/// 由 ReminderDueDispatcher 每个提醒仅发布一次(EmailDispatchedAt 收口);
+/// 消费端以 ReminderId 作幂等键(reminder:{ReminderId}),重投不重发。
+/// StartsAtUtc 为开场时刻(UTC);TimeZone 为轮次时区(IANA,回落 UTC),
+/// 消费端按用户偏好时区展示本地时间。
+/// </summary>
+public sealed record RoundReminderDue(
+    Guid ReminderId,
+    Guid UserId,
+    Guid EntryId,
+    Guid RoundId,
+    string Kind,
+    DateTimeOffset StartsAtUtc,
+    string TimeZone,
+    string Company,
+    string Role,
+    string Stage,
+    string? MeetingLink
+) : IntegrationEvent;
+
+/// <summary>
 /// 轮次结果的结构化契约(REQ-02+ARC-07,票04)。
 /// 值域与 Interviews 的 InterviewRoundOutcome 逐值对齐(同名同序),
 /// 两侧在各自边界做显式映射:Interviews 发布端由轮次枚举直接映射填充;

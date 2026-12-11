@@ -54,6 +54,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             e.Property(x => x.SecurityStamp).HasMaxLength(64).IsRequired();
             e.Property(x => x.PreferredLanguage).HasMaxLength(16);
             e.Property(x => x.TimeZone).HasMaxLength(64);
+            e.Property(x => x.ReminderEmailEnabled).HasDefaultValue(true);
             // 乐观并发:PostgreSQL 的 xmin 系统列,零额外字段成本
             e.UseXminAsConcurrencyToken();
             // S08:清理中(Purging)的账号对常规查询不可见;清理流程显式 IgnoreQueryFilters

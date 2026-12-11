@@ -18,7 +18,7 @@ namespace YourInterview.Analysis.Worker.Analysis;
 ///   Free F0 + conversation 端点只返回 AccuracyScore。
 ///   流利度/韵律需付费层或 SDK —— 所以本项目用自研声学指标替代,而不是编造分数。
 /// </summary>
-public sealed class AzureSpeechClient
+public sealed class AzureSpeechClient : ISpeechRecognizer
 {
     private readonly IHttpClientFactory _httpFactory;
     private readonly ILogger<AzureSpeechClient> _logger;

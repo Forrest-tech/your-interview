@@ -6,6 +6,8 @@ using YourInterview.Services.Assessment.Domain;
 using YourInterview.Services.Assessment.Infrastructure.Persistence;
 using YourInterview.Services.Assessment.Infrastructure.Storage;
 
+using Msg = YourInterview.Services.Assessment.Localization.AssessmentMessages;
+
 namespace YourInterview.Services.Assessment.Application;
 
 // ============================================================
@@ -100,7 +102,7 @@ public sealed class MaterialNodeInValidator : AbstractValidator<MaterialNodeIn>
     public MaterialNodeInValidator()
     {
         RuleFor(x => x.Name)
-            .MaximumLength(300).WithMessage("素材名长度不能超过 {MaxLength} 个字符");
+            .MaximumLength(300).WithMessage(_ => Msg.Get("assessment.material.nameTooLong"));
         RuleForEach(x => x.Children).SetValidator(this);
     }
 }
@@ -121,8 +123,8 @@ public sealed class SaveMaterialTreeCommandHandler(AssessmentDbContext db)
         {
             var current = await MaterialTreeVersion.ComputeForUserAsync(db, r.UserId, ct);
             if (!string.Equals(current, r.TreeVersion, StringComparison.Ordinal))
-                return Result.Failure<SaveTreeResult>(Error.Conflict("concurrency_conflict",
-                    "素材树已被其他页签修改,本次整树保存未生效,请刷新后重试"));
+                return Result.Failure<SaveTreeResult>(Msg.Failure("concurrency_conflict", ErrorType.Conflict,
+                    "assessment.material.treeConflict"));
         }
 
         var existing = await db.Materials
@@ -229,9 +231,8 @@ public sealed class SaveMaterialTreeCommandHandler(AssessmentDbContext db)
         if (!r.Force && removed.Count >= 5 && aliveCount > 0
             && (double)removed.Count / aliveCount > 0.8)
         {
-            return Result.Failure<SaveTreeResult>(Error.Validation("materials.guard",
-                $"为防止误删,本次保存被拦下:它将删除 {removed.Count}/{aliveCount} 个素材"
-                + "(超过 80%)。如确需删除请在请求中显式带上 force=true。"));
+            return Result.Failure<SaveTreeResult>(Msg.Validation("materials.guard",
+                "assessment.material.deleteGuard", removed.Count, aliveCount));
         }
 
         if (removed.Count > 0)
@@ -276,12 +277,14 @@ public sealed class SetMaterialMarkCommandHandler(AssessmentDbContext db)
     {
         var entity = await db.Materials
             .FirstOrDefaultAsync(x => x.UserId == r.UserId && x.Id == r.MaterialId, ct);
-        if (entity is null) return Result.Failure<bool>(Error.NotFound("material"));
+        if (entity is null) return Result.Failure<bool>(Msg.NotFound("material", "assessment.notFound.material"));
 
         try { entity.SetMarkColor(r.MarkColor); }
-        catch (ArgumentException ex)
+        catch (ArgumentException)
         {
-            return Result.Failure<bool>(Error.Validation("materials.markColor", ex.Message));
+            // S29:不再透传异常原文(含参数名后缀),改按请求语言的固定文案。
+            return Result.Failure<bool>(Msg.Validation("materials.markColor",
+                "assessment.material.unknownMarkColor", r.MarkColor));
         }
 
         await db.SaveChangesAsync(ct);

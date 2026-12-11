@@ -6,6 +6,8 @@ using YourInterview.Services.Assessment.Domain;
 using YourInterview.Services.Assessment.Infrastructure.Persistence;
 using YourInterview.Services.Assessment.Infrastructure.Storage;
 
+using Msg = YourInterview.Services.Assessment.Localization.AssessmentMessages;
+
 namespace YourInterview.Services.Assessment.Application;
 
 // ============================================================
@@ -91,7 +93,7 @@ public sealed class GetStorageSettingQueryHandler(IAudioStore store, IConfigurat
         // ⚠️ 格式串里的 / 要加单引号转义:否则 .NET 会把它当"日期分隔符"，
         //    某些区域设置下会渲染成 2026.09 或 2026-09。
         var layout = $"{displayBase}/{LocalStorageRules.ServiceFolder}/{userPart}/" +
-                     $"{DateTimeOffset.UtcNow:yyyy'/'MM}/{{录音ID}}.webm";
+                     $"{DateTimeOffset.UtcNow:yyyy'/'MM}/{Msg.Get("assessment.storage.recordingIdPlaceholder")}.webm";
 
         var canMigrate = roots.DesiredActive
             && !string.Equals(roots.ActiveRoot, roots.DefaultRoot, StringComparison.Ordinal)
@@ -147,20 +149,20 @@ public sealed class SaveStorageSettingCommandHandler(AssessmentDbContext db, Med
         //    录音 Mac 上根本看不到。所以这里不猜,直接让用户二选一:配 HOST_HOME 或填绝对路径。
         if (raw.StartsWith('~') && LocalStorageRules.RunningInContainer
             && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("HOST_HOME")))
-            return Result.Failure<StorageSettingDto>(Error.Validation("Storage.HomeShortcut",
-                "容器里识别不了 ~:请在 .env 里加 HOST_HOME=/Users/你的用户名 后重建 assessment 容器,或直接填写完整绝对路径。"));
+            return Result.Failure<StorageSettingDto>(Msg.Validation("Storage.HomeShortcut",
+                "assessment.storage.homeShortcut"));
 
         var normalized = LocalStorageRules.Normalize(raw);
 
         if (!normalized.StartsWith('/'))
-            return Result.Failure<StorageSettingDto>(Error.Validation("Storage.NotAbsolute",
-                "请填写本机绝对路径,例如 /Users/你的用户名/Documents/your-interview/recordings"));
+            return Result.Failure<StorageSettingDto>(Msg.Validation("Storage.NotAbsolute",
+                "assessment.storage.notAbsolute"));
         if (normalized == "/" || normalized.Split('/', StringSplitOptions.RemoveEmptyEntries).Length < 2)
-            return Result.Failure<StorageSettingDto>(Error.Validation("Storage.TooShallow",
-                "这个路径太浅(接近系统根目录),请指定一个专门的文件夹。"));
+            return Result.Failure<StorageSettingDto>(Msg.Validation("Storage.TooShallow",
+                "assessment.storage.tooShallow"));
         if (normalized.Contains("..", StringComparison.Ordinal))
-            return Result.Failure<StorageSettingDto>(Error.Validation("Storage.HasDotDot",
-                "路径里不能包含 .. 。"));
+            return Result.Failure<StorageSettingDto>(Msg.Validation("Storage.HasDotDot",
+                "assessment.storage.hasDotDot"));
 
         var row = await db.StorageSettings.FirstOrDefaultAsync(x => x.UserId == r.UserId, ct);
         if (row is null)
@@ -198,11 +200,11 @@ public sealed class MigrateStorageCommandHandler(IAudioStore store,
     {
         var roots = await store.ResolveRootsAsync(r.UserId, ct);
         if (!roots.DesiredActive)
-            return Result.Failure<StorageMigrationDto>(Error.Validation("Storage.NotActive",
-                "新目录当前不可用,先按提示挂载好再迁移。"));
+            return Result.Failure<StorageMigrationDto>(Msg.Validation("Storage.NotActive",
+                "assessment.storage.notActive"));
         if (string.Equals(roots.ActiveRoot, roots.DefaultRoot, StringComparison.Ordinal))
-            return Result.Failure<StorageMigrationDto>(Error.Validation("Storage.SameRoot",
-                "当前生效的就是默认目录,无需迁移。"));
+            return Result.Failure<StorageMigrationDto>(Msg.Validation("Storage.SameRoot",
+                "assessment.storage.sameRoot"));
 
         // S08:只迁移本用户的完整 GUID 目录。旧的 8 位前缀目录可能属于他人,不再整目录搬动;
         // 旧录音仍在原根目录,读取时按候选根查找,照常可播。

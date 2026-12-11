@@ -1,0 +1,364 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"></xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="assessment.session.invalidMode" xml:space="preserve">
+    <value>Mode d’entraînement non pris en charge « {0} ». Valeurs valides : {1}.</value>
+  </data>
+  <data name="assessment.session.topicRequired" xml:space="preserve">
+    <value>Un entraînement thématique nécessite un sujet (Topic).</value>
+  </data>
+  <data name="assessment.session.companyStyleRequired" xml:space="preserve">
+    <value>Un entraînement de style entreprise nécessite un style d’entreprise (CompanyStyle).</value>
+  </data>
+  <data name="assessment.session.closed" xml:space="preserve">
+    <value>Cette session est terminée ; impossible d’ajouter d’autres questions.</value>
+  </data>
+  <data name="assessment.session.full" xml:space="preserve">
+    <value>Cette session compte déjà ses {0} questions.</value>
+  </data>
+  <data name="assessment.questions.required" xml:space="preserve">
+    <value>Fournissez au moins une question.</value>
+  </data>
+  <data name="assessment.answer.textOrAudioRequired" xml:space="preserve">
+    <value>Une réponse doit comporter du texte ou de l’audio.</value>
+  </data>
+  <data name="assessment.score.pronunciationRange" xml:space="preserve">
+    <value>La prononciation doit être comprise entre 0 et 100.</value>
+  </data>
+  <data name="assessment.score.fluencyRange" xml:space="preserve">
+    <value>La fluidité doit être comprise entre 0 et 100.</value>
+  </data>
+  <data name="assessment.score.sentenceIntegrityRange" xml:space="preserve">
+    <value>L’intégrité des phrases doit être comprise entre 0 et 100.</value>
+  </data>
+  <data name="assessment.question.alreadyScored" xml:space="preserve">
+    <value>Cette question a déjà été notée et ne peut plus recevoir de réponse.</value>
+  </data>
+  <data name="assessment.question.notAnswered" xml:space="preserve">
+    <value>Cette question n’a pas encore reçu de réponse et ne peut pas être notée.</value>
+  </data>
+  <data name="assessment.notFound.session" xml:space="preserve">
+    <value>Session de simulation introuvable.</value>
+  </data>
+  <data name="assessment.notFound.question" xml:space="preserve">
+    <value>Question introuvable.</value>
+  </data>
+  <data name="assessment.notFound.category" xml:space="preserve">
+    <value>Catégorie introuvable.</value>
+  </data>
+  <data name="assessment.notFound.material" xml:space="preserve">
+    <value>Support d’entraînement introuvable.</value>
+  </data>
+  <data name="assessment.notFound.recording" xml:space="preserve">
+    <value>Enregistrement introuvable.</value>
+  </data>
+  <data name="assessment.notFound.recordingFile" xml:space="preserve">
+    <value>Fichier d’enregistrement introuvable.</value>
+  </data>
+  <data name="assessment.notFound.voiceTrack" xml:space="preserve">
+    <value>Piste vocale introuvable.</value>
+  </data>
+  <data name="assessment.notFound.voiceTrackFile" xml:space="preserve">
+    <value>Fichier de piste vocale introuvable.</value>
+  </data>
+  <data name="assessment.notFound.score" xml:space="preserve">
+    <value>Évaluation introuvable.</value>
+  </data>
+  <data name="assessment.mockAi.notConfiguredTitle" xml:space="preserve">
+    <value>IA non configurée</value>
+  </data>
+  <data name="assessment.mockAi.notConfiguredDetail" xml:space="preserve">
+    <value>Le service d’IA n’a pas encore d’identifiants. Enregistrez une clé LLM dans les paramètres, puis réessayez.</value>
+  </data>
+  <data name="assessment.mockAi.generationFailedTitle" xml:space="preserve">
+    <value>Échec de la génération des questions par l’IA</value>
+  </data>
+  <data name="assessment.mockAi.generationFailedDetail" xml:space="preserve">
+    <value>Échec de la génération des questions par l’IA : impossible de générer les questions pour le moment. Veuillez réessayer plus tard.</value>
+  </data>
+  <data name="assessment.mockAi.scoringFailedTitle" xml:space="preserve">
+    <value>Échec de l’évaluation par l’IA</value>
+  </data>
+  <data name="assessment.mockAi.scoringFailedDetail" xml:space="preserve">
+    <value>Échec de l’évaluation par l’IA : impossible de noter la réponse pour le moment. Veuillez réessayer plus tard.</value>
+  </data>
+  <data name="assessment.mockAi.invalidQuestions" xml:space="preserve">
+    <value>La réponse de l’IA n’a pas pu être convertie en questions ; aucune question n’a été générée. Vous pouvez réessayer.</value>
+  </data>
+  <data name="assessment.mockAi.invalidScore" xml:space="preserve">
+    <value>La réponse de l’IA n’a pas pu être convertie en note ; rien n’a été enregistré. Vous pouvez relancer l’évaluation.</value>
+  </data>
+  <data name="assessment.voice.audioMissingTitle" xml:space="preserve">
+    <value>Enregistrement manquant</value>
+  </data>
+  <data name="assessment.voice.audioMissing" xml:space="preserve">
+    <value>Veuillez téléverser un fichier audio non vide.</value>
+  </data>
+  <data name="assessment.voice.tooLargeTitle" xml:space="preserve">
+    <value>Enregistrement trop volumineux</value>
+  </data>
+  <data name="assessment.voice.tooLarge" xml:space="preserve">
+    <value>Les enregistrements ne peuvent pas dépasser 25 Mo.</value>
+  </data>
+  <data name="assessment.voice.unsupportedFormatTitle" xml:space="preserve">
+    <value>Format d’enregistrement non pris en charge</value>
+  </data>
+  <data name="assessment.voice.unsupportedFormat" xml:space="preserve">
+    <value>Veuillez enregistrer au format webm ou ogg.</value>
+  </data>
+  <data name="assessment.voice.tooLongTitle" xml:space="preserve">
+    <value>Enregistrement trop long</value>
+  </data>
+  <data name="assessment.voice.tooLong" xml:space="preserve">
+    <value>Une réponse orale ne peut pas dépasser {0} secondes.</value>
+  </data>
+  <data name="assessment.voice.notConfiguredTitle" xml:space="preserve">
+    <value>Clé vocale non configurée</value>
+  </data>
+  <data name="assessment.voice.notConfigured" xml:space="preserve">
+    <value>Aucune clé vocale n’est configurée. Enregistrez votre clé Azure Speech dans les paramètres avant de répondre à l’oral.</value>
+  </data>
+  <data name="assessment.voice.noSpeechTitle" xml:space="preserve">
+    <value>Aucune parole détectée</value>
+  </data>
+  <data name="assessment.voice.noSpeech" xml:space="preserve">
+    <value>Aucune parole n’a été détectée. Réessayez ou saisissez votre réponse.</value>
+  </data>
+  <data name="assessment.voice.upstreamFailedTitle" xml:space="preserve">
+    <value>Service vocal indisponible</value>
+  </data>
+  <data name="assessment.voice.upstreamFailed" xml:space="preserve">
+    <value>L’appel au service vocal Azure a échoué. Veuillez réessayer plus tard.</value>
+  </data>
+  <data name="assessment.speech.notConfiguredTitle" xml:space="preserve">
+    <value>Azure Speech non configuré</value>
+  </data>
+  <data name="assessment.pronunciation.notConfigured" xml:space="preserve">
+    <value>Le serveur n’a pas de clé Azure Speech utilisable : l’évaluation de la prononciation est indisponible. Enregistrez d’abord une clé dans les paramètres vocaux de l’IA.</value>
+  </data>
+  <data name="assessment.pronunciation.audioEmptyTitle" xml:space="preserve">
+    <value>Audio vide</value>
+  </data>
+  <data name="assessment.pronunciation.audioEmpty" xml:space="preserve">
+    <value>Veuillez enregistrer avant de soumettre pour évaluation.</value>
+  </data>
+  <data name="assessment.pronunciation.audioFormatTitle" xml:space="preserve">
+    <value>Format audio non pris en charge</value>
+  </data>
+  <data name="assessment.pronunciation.audioFormat" xml:space="preserve">
+    <value>Un fichier PCM WAV est requis, ou envoyez des échantillons PCM Float32 que le serveur encapsulera.</value>
+  </data>
+  <data name="assessment.speech.invalidCredentialTitle" xml:space="preserve">
+    <value>Clé ou région invalide</value>
+  </data>
+  <data name="assessment.speech.invalidCredentialDetail" xml:space="preserve">
+    <value>Azure a refusé la clé ou la région. Vérifiez la clé et la région, puis réessayez.</value>
+  </data>
+  <data name="assessment.speech.credentialRejectedDetail" xml:space="preserve">
+    <value>Azure a refusé la clé ou la région. Les identifiants n’ont pas été enregistrés.</value>
+  </data>
+  <data name="assessment.speech.pronunciationFailedTitle" xml:space="preserve">
+    <value>Échec de l’évaluation de la prononciation</value>
+  </data>
+  <data name="assessment.speech.pronunciationFailedDetail" xml:space="preserve">
+    <value>Échec de l’évaluation de la prononciation : impossible de terminer l’évaluation pour le moment. Veuillez réessayer plus tard.</value>
+  </data>
+  <data name="assessment.speech.synthesisFailedTitle" xml:space="preserve">
+    <value>Échec de la synthèse vocale</value>
+  </data>
+  <data name="assessment.speech.synthesisFailedDetail" xml:space="preserve">
+    <value>Échec de la synthèse vocale : impossible de générer l’audio pour le moment. Veuillez réessayer plus tard.</value>
+  </data>
+  <data name="assessment.speech.movedTitle" xml:space="preserve">
+    <value>Point de terminaison déplacé</value>
+  </data>
+  <data name="assessment.speech.moved" xml:space="preserve">
+    <value>Les identifiants vocaux ont été déplacés vers la passerelle IA. Utilisez /api/ai/speech/settings et /api/ai/speech/test-credential.</value>
+  </data>
+  <data name="assessment.speech.testNotConfigured" xml:space="preserve">
+    <value>Le serveur n’a pas encore de clé utilisable. Enregistrez d’abord une clé dans les paramètres vocaux de l’IA.</value>
+  </data>
+  <data name="assessment.speech.testOk" xml:space="preserve">
+    <value>Connexion établie, la clé fonctionne.</value>
+  </data>
+  <data name="assessment.speech.connectionFailedTitle" xml:space="preserve">
+    <value>Échec de la connexion</value>
+  </data>
+  <data name="assessment.speech.unexpectedResponse" xml:space="preserve">
+    <value>Azure n’a pas répondu comme prévu.</value>
+  </data>
+  <data name="assessment.tts.textEmptyTitle" xml:space="preserve">
+    <value>Texte vide</value>
+  </data>
+  <data name="assessment.tts.textEmpty" xml:space="preserve">
+    <value>Veuillez d’abord sélectionner le texte du support à lire.</value>
+  </data>
+  <data name="assessment.tts.textTooLong" xml:space="preserve">
+    <value>Le texte compte {0} caractères, ce qui dépasse la limite de {1}.</value>
+  </data>
+  <data name="assessment.tts.notConfigured" xml:space="preserve">
+    <value>Le serveur n’a pas de clé Azure Speech utilisable : la lecture de démonstration est indisponible. Enregistrez d’abord une clé dans les paramètres vocaux de l’IA.</value>
+  </data>
+  <data name="assessment.suggest.defaultTopic" xml:space="preserve">
+    <value>Général</value>
+  </data>
+  <data name="assessment.suggest.title" xml:space="preserve">
+    <value>Renforcement des faiblesses · {0}</value>
+  </data>
+  <data name="assessment.suggest.rationaleNoHistory" xml:space="preserve">
+    <value>Aucun historique de pratique pour l’instant — commencez par une simulation générale pour établir votre score de base.</value>
+  </data>
+  <data name="assessment.suggest.rationaleTopDimension" xml:space="preserve">
+    <value>« {0} » a perdu le plus de points dans les scores passés ({1} problèmes) — concentrez-vous d’abord ici.</value>
+  </data>
+  <data name="assessment.dimension.pronunciation.what" xml:space="preserve">
+    <value>Prononciation des termes, place de l’accent et clarté. Remarque : l’historique montre que la prononciation n’est généralement **pas** le point bloquant (92,8/100).</value>
+  </data>
+  <data name="assessment.dimension.pronunciation.how" xml:space="preserve">
+    <value>Ne la travaillez spécifiquement que si les notes basses portent sur des termes techniques : dressez une liste de prononciation et corrigez C# = see-sharp, thread, algorithm, vision un par un.</value>
+  </data>
+  <data name="assessment.dimension.fluency.what" xml:space="preserve">
+    <value>Pauses, mots de remplissage (um/uh), débit et répétitions. Se répéter pour gagner du temps de réflexion sous pression est un problème typique.</value>
+  </data>
+  <data name="assessment.dimension.fluency.how" xml:space="preserve">
+    <value>Remplacez les mots de remplissage par deux secondes de silence avec « Let me think for a second » ; mieux vaut une pause qu’un um/uh.</value>
+  </data>
+  <data name="assessment.dimension.sentenceIntegrity.what" xml:space="preserve">
+    <value>Phrases complètes ou non, longueur moyenne des phrases, phrases tronquées. Une moyenne de 7,5 mots par phrase signifie que l’information est morcelée.</value>
+  </data>
+  <data name="assessment.dimension.sentenceIntegrity.how" xml:space="preserve">
+    <value>Entraînez-vous avec des blocs de trois phrases « conclusion + deux phrases d’appui » et fusionnez les phrases courtes en phrases complexes exprimant la cause ou la concession.</value>
+  </data>
+  <data name="assessment.dimension.structure.what" xml:space="preserve">
+    <value>Présence d’une ossature : conclusion d’abord + First/Second/Third + compromis. L’absence d’ossature est le principal levier de progression.</value>
+  </data>
+  <data name="assessment.dimension.structure.how" xml:space="preserve">
+    <value>Mémorisez l’ossature universelle : « The short answer is X. Three things I'd focus on. First... Second... Third... The main trade-off is... »</value>
+  </data>
+  <data name="assessment.dimension.technicalDepth.what" xml:space="preserve">
+    <value>Exactitude des connaissances et explication des principes et des compromis (pas seulement des conclusions).</value>
+  </data>
+  <data name="assessment.dimension.technicalDepth.how" xml:space="preserve">
+    <value>Révisez le module de stack technique avec SM-2 ; pour chaque question, vous devez pouvoir dire « pourquoi faire ainsi » et « quel en est le coût ».</value>
+  </data>
+  <data name="assessment.dimension.relevance.what" xml:space="preserve">
+    <value>Avez-vous répondu à la vraie question ? Répondre à côté (traiter une question de system design comme un récit de projet) a toujours été le principal écueil.</value>
+  </data>
+  <data name="assessment.dimension.relevance.how" xml:space="preserve">
+    <value>Avant de répondre, reformulez la question pour confirmer votre compréhension : « So you're asking about X, right? », puis commencez.</value>
+  </data>
+  <data name="assessment.category.nameRequired" xml:space="preserve">
+    <value>Le nom de la catégorie ne peut pas être vide.</value>
+  </data>
+  <data name="assessment.category.nameTooLong" xml:space="preserve">
+    <value>Le nom de la catégorie ne peut pas dépasser 100 caractères.</value>
+  </data>
+  <data name="assessment.category.nameLength" xml:space="preserve">
+    <value>Le nom de la catégorie doit comporter entre 1 et 100 caractères.</value>
+  </data>
+  <data name="assessment.category.duplicate" xml:space="preserve">
+    <value>La catégorie « {0} » existe déjà.</value>
+  </data>
+  <data name="assessment.category.unsupportedSource" xml:space="preserve">
+    <value>Source de données non prise en charge.</value>
+  </data>
+  <data name="assessment.material.nameTooLong" xml:space="preserve">
+    <value>Le nom du support ne peut pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="assessment.material.treeConflict" xml:space="preserve">
+    <value>L’arborescence des supports a été modifiée dans un autre onglet : cet enregistrement n’a pas été appliqué. Actualisez et réessayez.</value>
+  </data>
+  <data name="assessment.material.deleteGuard" xml:space="preserve">
+    <value>Pour éviter une suppression accidentelle, cet enregistrement a été bloqué : il supprimerait {0}/{1} supports (plus de 80 %). Si vous voulez vraiment les supprimer, ajoutez explicitement force=true à la requête.</value>
+  </data>
+  <data name="assessment.material.unknownMarkColor" xml:space="preserve">
+    <value>Couleur de marquage inconnue : {0}</value>
+  </data>
+  <data name="assessment.storage.notConfigured" xml:space="preserve">
+    <value>Le stockage audio n’est pas configuré (Storage:RootDirectory).</value>
+  </data>
+  <data name="assessment.recording.empty" xml:space="preserve">
+    <value>L’enregistrement est vide.</value>
+  </data>
+  <data name="assessment.recording.tooLarge" xml:space="preserve">
+    <value>L’enregistrement fait {0} Mo, ce qui dépasse la limite de {1} Mo.</value>
+  </data>
+  <data name="assessment.recording.noAudioTitle" xml:space="preserve">
+    <value>Aucun audio reçu</value>
+  </data>
+  <data name="assessment.recording.noAudio" xml:space="preserve">
+    <value>Veuillez enregistrer avant de téléverser.</value>
+  </data>
+  <data name="assessment.shadow.durationPositive" xml:space="preserve">
+    <value>La durée de la ligne doit être supérieure à 0.</value>
+  </data>
+  <data name="assessment.shadow.takeRateRange" xml:space="preserve">
+    <value>La vitesse de répétition doit être comprise dans l’intervalle ]0, 2].</value>
+  </data>
+  <data name="assessment.shadow.laneShiftFinite" xml:space="preserve">
+    <value>laneShift doit être un nombre fini.</value>
+  </data>
+  <data name="assessment.recording.deleteConflict" xml:space="preserve">
+    <value>L’enregistrement a été modifié dans un autre onglet : cette suppression n’a pas été appliquée. Actualisez et réessayez.</value>
+  </data>
+  <data name="assessment.recording.voiceTrackNotAudio" xml:space="preserve">
+    <value>La piste vocale doit être un fichier audio.</value>
+  </data>
+  <data name="assessment.recording.voiceTrackVerifyFailed" xml:space="preserve">
+    <value>La piste vocale n’a pas passé la vérification après écriture. Veuillez réessayer.</value>
+  </data>
+  <data name="assessment.recording.shadowNotScored" xml:space="preserve">
+    <value>Les lignes de répétition ne sont pas notées.</value>
+  </data>
+  <data name="assessment.storage.homeShortcut" xml:space="preserve">
+    <value>~ ne peut pas être résolu dans le conteneur : ajoutez HOST_HOME=/Users/&lt;votre-nom-utilisateur&gt; au fichier .env et reconstruisez le conteneur assessment, ou saisissez le chemin absolu complet.</value>
+  </data>
+  <data name="assessment.storage.notAbsolute" xml:space="preserve">
+    <value>Saisissez un chemin local absolu, par exemple /Users/&lt;votre-nom-utilisateur&gt;/Documents/your-interview/recordings</value>
+  </data>
+  <data name="assessment.storage.tooShallow" xml:space="preserve">
+    <value>Ce chemin est trop proche de la racine du système. Veuillez choisir un dossier dédié.</value>
+  </data>
+  <data name="assessment.storage.hasDotDot" xml:space="preserve">
+    <value>Le chemin ne peut pas contenir « .. ».</value>
+  </data>
+  <data name="assessment.storage.notActive" xml:space="preserve">
+    <value>Le nouveau dossier n’est pas encore disponible. Montez-le selon les instructions avant la migration.</value>
+  </data>
+  <data name="assessment.storage.sameRoot" xml:space="preserve">
+    <value>Le dossier par défaut est déjà utilisé ; aucune migration n’est nécessaire.</value>
+  </data>
+  <data name="assessment.storage.recordingIdPlaceholder" xml:space="preserve">
+    <value>{idEnregistrement}</value>
+  </data>
+  <data name="assessment.storage.pathEmpty" xml:space="preserve">
+    <value>Le chemin est vide.</value>
+  </data>
+  <data name="assessment.storage.mustBeAbsolute" xml:space="preserve">
+    <value>Saisissez un chemin absolu (commençant par /).</value>
+  </data>
+  <data name="assessment.storage.insideContainer" xml:space="preserve">
+    <value>Ce dossier se trouve dans le conteneur et n’est pas visible sur votre Mac. Montez d’abord un dossier local dans le conteneur (voir les instructions sur la page).</value>
+  </data>
+  <data name="assessment.storage.notWritable" xml:space="preserve">
+    <value>Le dossier n’est pas accessible en écriture.</value>
+  </data>
+  <data name="assessment.storage.noWritePermission" xml:space="preserve">
+    <value>Aucune autorisation d’écriture. Veuillez choisir un autre dossier.</value>
+  </data>
+  <data name="assessment.storage.createFailed" xml:space="preserve">
+    <value>Impossible de créer le dossier ou d’y écrire. Choisissez un autre dossier ou vérifiez les autorisations, puis réessayez.</value>
+  </data>
+  <data name="assessment.storage.unavailable" xml:space="preserve">
+    <value>Le dossier est indisponible. Choisissez un autre dossier ou vérifiez les autorisations, puis réessayez.</value>
+  </data>
+  <data name="assessment.storage.mountMismatch" xml:space="preserve">
+    <value>Le conteneur monte actuellement {0}, et non le dossier que vous avez choisi. Mettez à jour le fichier .env en conséquence et reconstruisez le conteneur assessment.</value>
+  </data>
+</root>

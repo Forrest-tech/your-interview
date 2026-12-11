@@ -5,6 +5,8 @@ using YourInterview.Services.Assessment.Domain;
 using YourInterview.Services.Assessment.Infrastructure.Persistence;
 using YourInterview.Services.Assessment.Infrastructure.Storage;
 
+using Msg = YourInterview.Services.Assessment.Localization.AssessmentMessages;
+
 namespace YourInterview.Services.Assessment.Application;
 
 // ============================================================
@@ -66,10 +68,10 @@ public sealed class GetOrCreateTtsCommandHandler(AssessmentDbContext db, SpeechS
     public async Task<Result<TtsAudioResult>> Handle(GetOrCreateTtsCommand r, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(r.Text))
-            return Result.Failure<TtsAudioResult>(Error.Validation("Tts.TextEmpty", "请先选择要朗读的素材内容。"));
+            return Result.Failure<TtsAudioResult>(Msg.Validation("Tts.TextEmpty", "assessment.tts.textEmpty"));
         if (r.Text.Length > MaxTextLength)
-            return Result.Failure<TtsAudioResult>(Error.Validation("Tts.TextTooLong",
-                $"文本 {r.Text.Length} 字符超过 {MaxTextLength} 上限。"));
+            return Result.Failure<TtsAudioResult>(Msg.Validation("Tts.TextTooLong",
+                "assessment.tts.textTooLong", r.Text.Length, MaxTextLength));
 
         var language = string.IsNullOrWhiteSpace(r.Language) ? "en-US" : r.Language.Trim();
         var speed = Math.Clamp(r.Speed is > 0 ? r.Speed.Value : 1.0, 0.5, 2.0);
@@ -108,9 +110,8 @@ public sealed class GetOrCreateTtsCommandHandler(AssessmentDbContext db, SpeechS
 
         // ---------- 2) 未命中 → 真调 Azure 合成 ----------
         if (!await assessor.IsAvailableAsync(r.UserId, ct))
-            return Result.Failure<TtsAudioResult>(new Error("Tts.NotConfigured",
-                "服务端缺少可用的 AzureSpeech key,示范朗读不可用。请先在 AI 语音设置里保存密钥。",
-                ErrorType.Failure));
+            return Result.Failure<TtsAudioResult>(Msg.Failure("Tts.NotConfigured", ErrorType.Failure,
+                "assessment.tts.notConfigured"));
 
         byte[] mp3;
         string voiceUsed;
@@ -127,7 +128,9 @@ public sealed class GetOrCreateTtsCommandHandler(AssessmentDbContext db, SpeechS
         }
         catch (InvalidOperationException ex) when (ex.Message.Contains("未配置"))
         {
-            return Result.Failure<TtsAudioResult>(new Error("Tts.NotConfigured", ex.Message, ErrorType.Failure));
+            // S29:异常原文是内部中文消息(仅作匹配),对外改按请求语言的固定文案。
+            return Result.Failure<TtsAudioResult>(Msg.Failure("Tts.NotConfigured", ErrorType.Failure,
+                "assessment.tts.notConfigured"));
         }
         // ⚠️ AzureAuthException / 其它异常直接向上抛,由控制器映射为 502 ——
         //    不在这里吞咽,免得把"上游凭据错"伪装成"成功但空音频"。

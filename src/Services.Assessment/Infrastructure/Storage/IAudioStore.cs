@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Storage;
 using YourInterview.Services.Assessment.Infrastructure.Persistence;
 
+using Msg = YourInterview.Services.Assessment.Localization.AssessmentMessages;
+
 namespace YourInterview.Services.Assessment.Infrastructure.Storage;
 
 /// <summary>
@@ -141,7 +143,7 @@ public sealed class LocalAudioStore(IConfiguration config, IServiceScopeFactory 
                 return new StorageRoots(_defaultRoot, desired, _defaultRoot, true, null);
 
             return new StorageRoots(_defaultRoot, desired, _defaultRoot, false,
-                $"容器当前挂载的是 {hostDirRaw},还不是你选的这个目录 —— 按 .env 配置改好后重建 assessment 容器即可。");
+                Msg.Get("assessment.storage.mountMismatch", hostDirRaw));
         }
 
         return new StorageRoots(_defaultRoot, desired, _defaultRoot, false, reason);

@@ -1,0 +1,322 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"></xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="interviews.entry.notFound" xml:space="preserve">
+    <value>面试条目不存在</value>
+  </data>
+  <data name="interviews.entry.badTransition" xml:space="preserve">
+    <value>不允许从 {0} 直接流转到 {1}</value>
+  </data>
+  <data name="interviews.asset.notFound" xml:space="preserve">
+    <value>材料不存在</value>
+  </data>
+  <data name="interviews.asset.busy" xml:space="preserve">
+    <value>当前状态 {0} 不允许变更材料,请等待流程结束</value>
+  </data>
+  <data name="interviews.asset.textRequired" xml:space="preserve">
+    <value>文本类材料必须提供内容</value>
+  </data>
+  <data name="interviews.asset.invalidKind" xml:space="preserve">
+    <value>材料类型无效</value>
+  </data>
+  <data name="interviews.asset.invalidPhase" xml:space="preserve">
+    <value>阶段只能是 Pre / Post</value>
+  </data>
+  <data name="interviews.asset.invalidPhaseHint" xml:space="preserve">
+    <value>阶段只能是 Pre(面试前) / Post(面试后)</value>
+  </data>
+  <data name="interviews.asset.noLocalFile" xml:space="preserve">
+    <value>该材料没有本地文件(可能是外部链接或纯文本)</value>
+  </data>
+  <data name="interviews.asset.unsupportedFormat" xml:space="preserve">
+    <value>不支持的文件格式 {0}。允许:{1}</value>
+  </data>
+  <data name="interviews.audio.empty" xml:space="preserve">
+    <value>没有收到音频内容</value>
+  </data>
+  <data name="interviews.audio.tooLarge" xml:space="preserve">
+    <value>录音超过上限 {0}MB</value>
+  </data>
+  <data name="interviews.audio.fileMissing" xml:space="preserve">
+    <value>录音文件已丢失,可重新上传;系统巡检会标记此类资产</value>
+  </data>
+  <data name="interviews.audio.noFileTitle" xml:space="preserve">
+    <value>没有收到音频文件</value>
+  </data>
+  <data name="interviews.audio.noFileDetail" xml:space="preserve">
+    <value>请在表单里带上 file 字段。</value>
+  </data>
+  <data name="interviews.audio.fileRequired" xml:space="preserve">
+    <value>请选择要上传的录音文件</value>
+  </data>
+  <data name="interviews.audio.fileNameTooLong" xml:space="preserve">
+    <value>文件名长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="interviews.audio.durationTooLong" xml:space="preserve">
+    <value>录音时长不能超过 24 小时</value>
+  </data>
+  <data name="interviews.transcription.noAssets" xml:space="preserve">
+    <value>还没有上传任何材料,无法开始转写</value>
+  </data>
+  <data name="interviews.transcription.notAudio" xml:space="preserve">
+    <value>指定材料不是可转写的录音文件</value>
+  </data>
+  <data name="interviews.analysis.noTranscript" xml:space="preserve">
+    <value>没有可分析的转写文本,请先完成转写</value>
+  </data>
+  <data name="interviews.question.notFound" xml:space="preserve">
+    <value>问题不存在</value>
+  </data>
+  <data name="interviews.question.invalidCategory" xml:space="preserve">
+    <value>问题类型无效</value>
+  </data>
+  <data name="interviews.question.masteryRange" xml:space="preserve">
+    <value>掌握度只能是 0-3(0=待练,1=练习中,2=已掌握,3=还卡壳)</value>
+  </data>
+  <data name="interviews.round.notFound" xml:space="preserve">
+    <value>轮次不存在</value>
+  </data>
+  <data name="interviews.round.linkedNotFound" xml:space="preserve">
+    <value>关联的轮次不存在</value>
+  </data>
+  <data name="interviews.round.targetNotFound" xml:space="preserve">
+    <value>目标轮次不存在</value>
+  </data>
+  <data name="interviews.round.invalidOutcome" xml:space="preserve">
+    <value>轮次结果无效</value>
+  </data>
+  <data name="interviews.round.invalidTimeZone" xml:space="preserve">
+    <value>轮次时区无效</value>
+  </data>
+  <data name="interviews.round.numberRange" xml:space="preserve">
+    <value>轮次应在 1-20 之间</value>
+  </data>
+  <data name="interviews.rounds.rangeInvalid" xml:space="preserve">
+    <value>from / to 须为 yyyy-MM-dd</value>
+  </data>
+  <data name="interviews.rounds.rangeReversed" xml:space="preserve">
+    <value>to 不能早于 from</value>
+  </data>
+  <data name="interviews.rounds.rangeTooLong" xml:space="preserve">
+    <value>日期范围最多 {0} 天</value>
+  </data>
+  <data name="interviews.speaker.renameEmpty" xml:space="preserve">
+    <value>改名参数不能为空</value>
+  </data>
+  <data name="interviews.action.titleRequired" xml:space="preserve">
+    <value>待办标题不能为空</value>
+  </data>
+  <data name="interviews.action.notFound" xml:space="preserve">
+    <value>待办不存在</value>
+  </data>
+  <data name="interviews.entry.companyRequired" xml:space="preserve">
+    <value>公司名不能为空</value>
+  </data>
+  <data name="interviews.entry.companyTooLong" xml:space="preserve">
+    <value>公司名长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="interviews.entry.roleRequired" xml:space="preserve">
+    <value>岗位名不能为空</value>
+  </data>
+  <data name="interviews.entry.roleTooLong" xml:space="preserve">
+    <value>岗位名长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="interviews.emails.required" xml:space="preserve">
+    <value>emails 不能为空</value>
+  </data>
+  <data name="interviews.request.invalidIds" xml:space="preserve">
+    <value>ids 含非法 Guid</value>
+  </data>
+  <data name="interviews.request.emptyBody" xml:space="preserve">
+    <value>请求体为空</value>
+  </data>
+  <data name="interviews.query.tooManyIds" xml:space="preserve">
+    <value>一次最多查询 {0} 个投递</value>
+  </data>
+  <data name="interviews.prepReport.noHistory" xml:space="preserve">
+    <value>没有可恢复的上一版</value>
+  </data>
+  <data name="interviews.review.noQuestions" xml:space="preserve">
+    <value>本轮还没有题目,请先从转写抽取问答或手工添加题目。</value>
+  </data>
+  <data name="interviews.extract.noTranscript" xml:space="preserve">
+    <value>本轮还没有转写材料可抽取。</value>
+  </data>
+  <data name="interviews.ai.notConfigured" xml:space="preserve">
+    <value>AI 未配置:请先在设置里配置模型凭据。</value>
+  </data>
+  <data name="interviews.ai.badJson" xml:space="preserve">
+    <value>AI 返回内容无法解析为 JSON,请重试。</value>
+  </data>
+  <data name="interviews.ai.incompleteJson" xml:space="preserve">
+    <value>AI 返回 JSON 结构不完整,请重试。</value>
+  </data>
+  <data name="interviews.prepPlan.notFound" xml:space="preserve">
+    <value>备考方案不存在</value>
+  </data>
+  <data name="interviews.guidance.notFound" xml:space="preserve">
+    <value>指导材料不存在</value>
+  </data>
+  <data name="interviews.reminder.notFound" xml:space="preserve">
+    <value>提醒不存在</value>
+  </data>
+  <data name="interviews.story.idRequired" xml:space="preserve">
+    <value>故事 id 必填</value>
+  </data>
+  <data name="interviews.story.idTooLong" xml:space="preserve">
+    <value>故事 id 长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="interviews.story.titleRequired" xml:space="preserve">
+    <value>故事标题必填</value>
+  </data>
+  <data name="interviews.story.titleTooLong" xml:space="preserve">
+    <value>故事标题长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="interviews.story.tooMany" xml:space="preserve">
+    <value>一次导入的故事数过多</value>
+  </data>
+  <data name="interviews.debrief.tooMany" xml:space="preserve">
+    <value>一次导入的复盘数过多</value>
+  </data>
+  <data name="interviews.debrief.keyRequired" xml:space="preserve">
+    <value>复盘必须带归档键</value>
+  </data>
+  <data name="interviews.import.keyTooLong" xml:space="preserve">
+    <value>归档键长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="interviews.debrief.tooLong" xml:space="preserve">
+    <value>复盘内容过长</value>
+  </data>
+  <data name="interviews.pasted.tooMany" xml:space="preserve">
+    <value>一次导入的粘贴材料数过多</value>
+  </data>
+  <data name="interviews.pasted.keyRequired" xml:space="preserve">
+    <value>粘贴材料必须带归档键</value>
+  </data>
+  <data name="interviews.pasted.tooLong" xml:space="preserve">
+    <value>粘贴材料过长</value>
+  </data>
+  <data name="interviews.story.saveConflict" xml:space="preserve">
+    <value>故事保存与并发请求冲突,请刷新后重试</value>
+  </data>
+  <data name="interviews.story.importConflict" xml:space="preserve">
+    <value>故事导入与并发请求冲突,请重试</value>
+  </data>
+  <data name="interviews.debrief.importConflict" xml:space="preserve">
+    <value>复盘导入与并发请求冲突,请重试</value>
+  </data>
+  <data name="interviews.pasted.importConflict" xml:space="preserve">
+    <value>粘贴材料导入与并发请求冲突,请重试</value>
+  </data>
+  <data name="interviews.mailbox.invalidProvider" xml:space="preserve">
+    <value>邮箱类型无效</value>
+  </data>
+  <data name="interviews.mailbox.imapNotAvailableConnect" xml:space="preserve">
+    <value>IMAP 兜底尚未落地（票 240 剩余项），本轮仅支持 Gmail / Outlook。</value>
+  </data>
+  <data name="interviews.mailbox.imapNotAvailable" xml:space="preserve">
+    <value>IMAP 兜底尚未落地。</value>
+  </data>
+  <data name="interviews.mailbox.oauthNotConfigured" xml:space="preserve">
+    <value>未配置 {0} 的 OAuth 凭据，请先在 Mailbox 页的 OAuth 凭据卡中填写。</value>
+  </data>
+  <data name="interviews.mailbox.stateInvalid" xml:space="preserve">
+    <value>授权会话已过期或无效，请重新连接。</value>
+  </data>
+  <data name="interviews.mailbox.noRefreshToken" xml:space="preserve">
+    <value>未拿到 refresh token（可能未勾选离线访问）。请断开后重新连接，并在授权页确认允许离线访问。</value>
+  </data>
+  <data name="interviews.mailbox.noAccountEmail" xml:space="preserve">
+    <value>无法读取授权账号邮箱，请重新连接。</value>
+  </data>
+  <data name="interviews.mailbox.connectionNotFound" xml:space="preserve">
+    <value>邮箱连接不存在</value>
+  </data>
+  <data name="interviews.mailbox.pendingNotFound" xml:space="preserve">
+    <value>待确认邮件不存在</value>
+  </data>
+  <data name="interviews.mailbox.chooseEntry" xml:space="preserve">
+    <value>请先选择要归档的面试条目。</value>
+  </data>
+  <data name="interviews.mailbox.connectionExpired" xml:space="preserve">
+    <value>邮箱连接已失效，请重新连接。</value>
+  </data>
+  <data name="interviews.mailbox.originalNotFound" xml:space="preserve">
+    <value>邮件原文不存在（可能已在邮箱中删除）</value>
+  </data>
+  <data name="interviews.mailbox.duplicate" xml:space="preserve">
+    <value>该邮件已导入过（去重键命中）。</value>
+  </data>
+  <data name="interviews.mailbox.oauthFieldsRequired" xml:space="preserve">
+    <value>Client ID 与 Redirect URI 均不能为空。</value>
+  </data>
+  <data name="interviews.mailbox.clientSecretRequired" xml:space="preserve">
+    <value>首次保存必须填写 Client Secret。</value>
+  </data>
+  <data name="interviews.mailbox.secretUnreadable" xml:space="preserve">
+    <value>已保存的 OAuth 凭据无法解密，请清除后重新保存。</value>
+  </data>
+  <data name="interviews.mailbox.providerNotSupported" xml:space="preserve">
+    <value>IMAP 兜底尚未落地（票 240 剩余项），暂不支持 provider={0}。</value>
+  </data>
+  <data name="interviews.mailbox.rateLimitedRetryIn" xml:space="preserve">
+    <value>邮箱限流，请 {0} 秒后重试。</value>
+  </data>
+  <data name="interviews.mailbox.rateLimited" xml:space="preserve">
+    <value>邮箱限流，请稍后重试。</value>
+  </data>
+  <data name="interviews.mailbox.refreshCancelled" xml:space="preserve">
+    <value>刷新已取消。</value>
+  </data>
+  <data name="interviews.mailbox.fetchFailed" xml:space="preserve">
+    <value>《{0}》取信失败：{1}</value>
+  </data>
+  <data name="interviews.mailbox.saveFailed" xml:space="preserve">
+    <value>《{0}》保存失败：{1}</value>
+  </data>
+  <data name="interviews.mailbox.importFailed" xml:space="preserve">
+    <value>《{0}》导入失败：{1}</value>
+  </data>
+  <data name="interviews.mailbox.noRawMessage" xml:space="preserve">
+    <value>邮箱未返回原文（$value/format=raw 失败），不存假原文。</value>
+  </data>
+  <data name="interviews.mailbox.rawDecodeFailed" xml:space="preserve">
+    <value>原文解码失败，不存假原文。</value>
+  </data>
+  <data name="interviews.mailbox.emptyBody" xml:space="preserve">
+    <value>邮件无正文内容。</value>
+  </data>
+  <data name="interviews.mailbox.gmailAuthExpired" xml:space="preserve">
+    <value>Gmail 授权失效（401），请重新连接邮箱。</value>
+  </data>
+  <data name="interviews.mailbox.gmailQuotaExhausted" xml:space="preserve">
+    <value>Gmail 配额已耗尽，请稍后重试。</value>
+  </data>
+  <data name="interviews.mailbox.gmailRateLimited" xml:space="preserve">
+    <value>Gmail 限流（429），请稍后重试。</value>
+  </data>
+  <data name="interviews.mailbox.gmailApiError" xml:space="preserve">
+    <value>Gmail API 错误 {0}：{1}</value>
+  </data>
+  <data name="interviews.mailbox.gmailNoAccessToken" xml:space="preserve">
+    <value>Gmail token 响应缺 access_token。</value>
+  </data>
+  <data name="interviews.mailbox.outlookAuthExpired" xml:space="preserve">
+    <value>Outlook 授权失效（401），请重新连接邮箱。</value>
+  </data>
+  <data name="interviews.mailbox.outlookRateLimited" xml:space="preserve">
+    <value>Outlook 限流（429），请稍后重试。</value>
+  </data>
+  <data name="interviews.mailbox.graphApiError" xml:space="preserve">
+    <value>Graph API 错误 {0}：{1}</value>
+  </data>
+  <data name="interviews.mailbox.graphNoAccessToken" xml:space="preserve">
+    <value>Graph token 响应缺 access_token。</value>
+  </data>
+</root>

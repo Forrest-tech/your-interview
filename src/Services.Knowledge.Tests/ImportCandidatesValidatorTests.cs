@@ -1,3 +1,4 @@
+using YourInterview.BuildingBlocks.Localization;
 using YourInterview.Services.Knowledge.Application;
 using Xunit;
 
@@ -27,7 +28,10 @@ public sealed class ImportCandidatesValidatorTests
 
     private static List<FluentValidation.Results.ValidationFailure> Errors(
         ImportInterviewCandidatesCommand cmd)
-        => new ImportInterviewCandidatesCommandValidator().Validate(cmd).Errors.ToList();
+    {
+        RequestLanguage.Value = MessageCatalog.ChineseSimplified; // S29:本组钉中文文案
+        return new ImportInterviewCandidatesCommandValidator().Validate(cmd).Errors.ToList();
+    }
 
     private static void AssertLengthError(ImportInterviewCandidatesCommand cmd,
         string property, string message)

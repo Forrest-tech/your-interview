@@ -7,6 +7,7 @@ using YourInterview.BuildingBlocks.Web;
 using YourInterview.Services.Interviews.Application;
 using YourInterview.Services.Interviews.Domain;
 using YourInterview.SharedContracts.Security;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Api;
 
@@ -77,7 +78,7 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
         foreach (var raw in (ids ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (!Guid.TryParse(raw, out var id))
-                return Results.Problem(title: "ids 含非法 Guid", statusCode: StatusCodes.Status400BadRequest);
+                return Results.Problem(title: InterviewsMessages.Get("interviews.request.invalidIds"), statusCode: StatusCodes.Status400BadRequest);
             parsed.Add(id);
         }
         var r = await sender.Send(new GetEntryIdsByApplicationsQuery(Me, parsed), ct);
@@ -178,8 +179,8 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
             var form = await Request.ReadFormAsync(ct);
             var file = form.Files.FirstOrDefault(f => f.Name == "file" || f.Name == "File");
             if (file is null || file.Length == 0)
-                return Results.Problem(title: "没有收到音频文件",
-                    detail: "请在表单里带上 file 字段。",
+                return Results.Problem(title: InterviewsMessages.Get("interviews.audio.noFileTitle"),
+                    detail: InterviewsMessages.Get("interviews.audio.noFileDetail"),
                     statusCode: StatusCodes.Status400BadRequest);
 
             double? duration = null;
@@ -203,7 +204,7 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
         // ---- 形态二:JSON(保持原有契约) ----
         var body = await Request.ReadFromJsonAsync<AttachAssetBody>(ct);
         if (body is null)
-            return Results.Problem(title: "请求体为空", statusCode: StatusCodes.Status400BadRequest);
+            return Results.Problem(title: InterviewsMessages.Get("interviews.request.emptyBody"), statusCode: StatusCodes.Status400BadRequest);
 
         // A6:纯文本资产 —— body 带 textContent 时按 Kind=Text 登记(粘贴文本按钮走这条)。
         // 文本内容直接就是转写稿,不走 STT;文件名缺省为 pasted-text.txt。
@@ -413,7 +414,7 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
     public async Task<IResult> RoundsInRange([FromQuery] string? from, [FromQuery] string? to, CancellationToken ct)
     {
         if (!TryParseDay(from, out var f) || !TryParseDay(to, out var t))
-            return Result.Failure(Error.Validation("Rounds.RangeInvalid", "from / to 须为 yyyy-MM-dd")).ToProblemDetails();
+            return Result.Failure(InterviewsErrors.Validation("Rounds.RangeInvalid", "interviews.rounds.rangeInvalid")).ToProblemDetails();
         var r = await sender.Send(new GetRoundsInRangeQuery(Me, f, t), ct);
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }

@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text;
+using System.Text.Json;
 using FluentAssertions;
 using MediatR;
 using Microsoft.AspNetCore.Hosting;
@@ -199,5 +200,61 @@ public sealed class KnowledgeDeleteAuthorizationApiTests : IAsyncLifetime
         resp.StatusCode.Should().Be(HttpStatusCode.NotFound);
         _db.ChangeTracker.Clear();
         (await _db.Items.IgnoreQueryFilters().AnyAsync(x => x.Id == entry.Id)).Should().BeTrue();
+    }
+
+    // ---------------- S29:Accept-Language 本地化 detail ----------------
+
+    private Task<HttpResponseMessage> GetWithLanguageAsync(string url, string acceptLanguage)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token(Guid.Empty, UserDefault));
+        req.Headers.AcceptLanguage.ParseAdd(acceptLanguage);
+        return _client!.SendAsync(req);
+    }
+
+    private static async Task<JsonElement> ProblemBodyAsync(HttpResponseMessage resp)
+    {
+        resp.Content.Headers.ContentType?.MediaType.Should().Be("application/problem+json");
+        return JsonDocument.Parse(await resp.Content.ReadAsStringAsync()).RootElement;
+    }
+
+    [Fact]
+    public async Task AcceptLanguageFr_NotFound_DetailIsFrench_CodeUnchanged()
+    {
+        if (!_available) return;
+
+        var resp = await GetWithLanguageAsync($"/api/knowledge/{Guid.NewGuid()}", "fr-CA,fr;q=0.9");
+
+        resp.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var body = await ProblemBodyAsync(resp);
+        body.GetProperty("detail").GetString().Should().Be("Fiche de connaissance introuvable.");
+        body.GetProperty("code").GetString().Should().Be("知识点.NotFound");
+    }
+
+    [Fact]
+    public async Task AcceptLanguageFr_ValidationFailure_DetailIsFrench_CodeUnchanged()
+    {
+        if (!_available) return;
+
+        var resp = await GetWithLanguageAsync("/api/knowledge/suggestions?status=bogus", "fr");
+
+        resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var body = await ProblemBodyAsync(resp);
+        body.GetProperty("detail").GetString().Should()
+            .Be("status doit valoir pending, accepted, dismissed ou all.");
+        body.GetProperty("code").GetString().Should().Be("Suggestion.BadStatus");
+    }
+
+    [Fact]
+    public async Task NoAcceptLanguage_NotFound_DetailIsEnglish()
+    {
+        if (!_available) return;
+        var req = new HttpRequestMessage(HttpMethod.Get, $"/api/knowledge/{Guid.NewGuid()}");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token(Guid.Empty, UserDefault));
+
+        var resp = await _client!.SendAsync(req);
+
+        resp.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ProblemBodyAsync(resp)).GetProperty("detail").GetString().Should().Be("Knowledge item not found.");
     }
 }

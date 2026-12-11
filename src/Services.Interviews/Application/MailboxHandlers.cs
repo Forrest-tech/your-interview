@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Interviews.Domain;
 using YourInterview.Services.Interviews.Infrastructure.Persistence;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Application;
 
@@ -38,17 +39,17 @@ public sealed class ConnectMailboxCommandHandler(
     public async Task<Result<string>> Handle(ConnectMailboxCommand request, CancellationToken ct)
     {
         if (!Enum.TryParse<MailboxProvider>(request.Provider, ignoreCase: true, out var kind))
-            return Result.Failure<string>(Error.Validation("Mailbox.Provider", "邮箱类型无效"));
+            return Result.Failure<string>(InterviewsErrors.Validation("Mailbox.Provider", "interviews.mailbox.invalidProvider"));
         if (kind == MailboxProvider.Imap)
-            return Result.Failure<string>(Error.Validation("Mailbox.Provider",
-                "IMAP 兜底尚未落地（票 240 剩余项），本轮仅支持 Gmail / Outlook。"));
+            return Result.Failure<string>(InterviewsErrors.Validation("Mailbox.Provider",
+                "interviews.mailbox.imapNotAvailableConnect"));
         // 票 245：凭据唯一解析口径（DB 三元组整组优先、env 兜底，绝不混用）。
         var resolved = await oauth.ResolveAsync(kind, ct);
         if (!resolved.IsSuccess) return Result.Failure<string>(resolved.Error);
         var (clientId, _, redirectUri, _) = resolved.Value;
         if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(redirectUri))
             return Result.Failure<string>(Error.Validation("Mailbox.NotConfigured",
-                $"未配置 {kind} 的 OAuth 凭据，请先在 Mailbox 页的 OAuth 凭据卡中填写。"));
+                InterviewsMessages.Get("interviews.mailbox.oauthNotConfigured", kind)));
         var state = protection.CreateState(request.UserId, kind);
         var url = providers.Get(kind).GetAuthorizationUrl(clientId, redirectUri, state);
         return Result.Success(url);
@@ -69,10 +70,10 @@ public sealed class MailboxCallbackCommandHandler(
     {
         var validated = protection.ValidateState(request.State);
         if (validated is null)
-            return Result.Failure<string>(Error.Validation("Mailbox.State", "授权会话已过期或无效，请重新连接。"));
+            return Result.Failure<string>(InterviewsErrors.Validation("Mailbox.State", "interviews.mailbox.stateInvalid"));
         var (userId, kind) = validated.Value;
         if (kind == MailboxProvider.Imap)
-            return Result.Failure<string>(Error.Validation("Mailbox.Provider", "IMAP 兜底尚未落地。"));
+            return Result.Failure<string>(InterviewsErrors.Validation("Mailbox.Provider", "interviews.mailbox.imapNotAvailable"));
         // 票 245：凭据唯一解析口径（与 Connect 同一组值换 token，绝不各自读配置）。
         var resolved = await oauth.ResolveAsync(kind, ct);
         if (!resolved.IsSuccess) return Result.Failure<string>(resolved.Error);
@@ -92,12 +93,12 @@ public sealed class MailboxCallbackCommandHandler(
             return Result.Failure<string>(Error.Unexpected(ex.Message));
         }
         if (string.IsNullOrEmpty(tokens.RefreshToken))
-            return Result.Failure<string>(Error.Validation("Mailbox.Token",
-                "未拿到 refresh token（可能未勾选离线访问）。请断开后重新连接，并在授权页确认允许离线访问。"));
+            return Result.Failure<string>(InterviewsErrors.Validation("Mailbox.Token",
+                "interviews.mailbox.noRefreshToken"));
         var accountEmail = await provider.GetAccountEmailAsync(tokens.AccessToken, ct);
         if (string.IsNullOrWhiteSpace(accountEmail))
-            return Result.Failure<string>(Error.Validation("Mailbox.Account",
-                "无法读取授权账号邮箱，请重新连接。"));
+            return Result.Failure<string>(InterviewsErrors.Validation("Mailbox.Account",
+                "interviews.mailbox.noAccountEmail"));
         var encrypted = protection.ProtectRefreshToken(tokens.RefreshToken);
         // 票 303：回调 AllowAnonymous、无 bearer，ambient 用户为 null；同理 IgnoreQueryFilters，
         // 用户隔离靠 state 派生的 userId 显式谓词，否则旧 Active 行查不到、重连越攒越多。
@@ -125,7 +126,7 @@ public sealed class DisconnectMailboxCommandHandler(
     {
         var conn = await db.MailboxConnections
             .FirstOrDefaultAsync(c => c.Id == request.ConnectionId && c.UserId == request.UserId, ct);
-        if (conn is null) return Result.Failure(Error.NotFound("邮箱连接"));
+        if (conn is null) return Result.Failure(InterviewsErrors.NotFound("邮箱连接", "interviews.mailbox.connectionNotFound"));
         try
         {
             var refresh = protection.UnprotectRefreshToken(conn.EncryptedRefreshToken);
@@ -193,7 +194,7 @@ public sealed class UpdateMailMatchRulesCommandHandler(InterviewsDbContext db)
     public async Task<Result<MailMatchRulesDto>> Handle(UpdateMailMatchRulesCommand request, CancellationToken ct)
     {
         var entry = await db.Entries.FirstOrDefaultAsync(e => e.Id == request.EntryId && e.UserId == request.UserId, ct);
-        if (entry is null) return Result.Failure<MailMatchRulesDto>(Error.NotFound("面试条目"));
+        if (entry is null) return Result.Failure<MailMatchRulesDto>(InterviewsErrors.EntryNotFound());
         var domains = request.Domains.Select(x => x.Trim().ToLowerInvariant()).Where(x => x.Length > 0).Distinct().ToList();
         var contacts = request.Contacts.Select(x => x.Trim().ToLowerInvariant()).Where(x => x.Length > 0).Distinct().ToList();
         var keywords = request.Keywords.Select(x => x.Trim().ToLowerInvariant()).Where(x => x.Length > 0).Distinct().ToList();
@@ -252,24 +253,24 @@ public sealed class ConfirmMailboxPendingCommandHandler(
         var pending = await db.MailboxPendingItems
             .FirstOrDefaultAsync(p => p.Id == request.PendingId && p.UserId == request.UserId
                 && p.Status == MailboxPendingStatus.Pending, ct);
-        if (pending is null) return Result.Failure<Guid>(Error.NotFound("待确认邮件"));
+        if (pending is null) return Result.Failure<Guid>(InterviewsErrors.NotFound("待确认邮件", "interviews.mailbox.pendingNotFound"));
         var entryId = request.EntryId ?? pending.EntryId;
         if (entryId is null)
-            return Result.Failure<Guid>(Error.Validation("Mailbox.Entry", "请先选择要归档的面试条目。"));
+            return Result.Failure<Guid>(InterviewsErrors.Validation("Mailbox.Entry", "interviews.mailbox.chooseEntry"));
         var entry = await db.Entries.Include(e => e.Assets).Include(e => e.Rounds)
             .FirstOrDefaultAsync(e => e.Id == entryId.Value && e.UserId == request.UserId, ct);
-        if (entry is null) return Result.Failure<Guid>(Error.NotFound("面试条目"));
+        if (entry is null) return Result.Failure<Guid>(InterviewsErrors.EntryNotFound());
         var (conn, provider, access) = await MailboxImportHelper.GetActiveAccessAsync(
             db, providers, protection, oauth, request.UserId, ct);
         if (conn is null || provider is null || access is null)
-            return Result.Failure<Guid>(Error.Unauthorized("邮箱连接已失效，请重新连接。"));
+            return Result.Failure<Guid>(InterviewsErrors.Unauthorized("interviews.mailbox.connectionExpired"));
         var message = await provider.GetMessageAsync(access, pending.ProviderMessageId, ct);
         if (message is null)
-            return Result.Failure<Guid>(Error.NotFound("邮件原文（可能已在邮箱中删除）"));
+            return Result.Failure<Guid>(InterviewsErrors.NotFound("邮件原文（可能已在邮箱中删除）", "interviews.mailbox.originalNotFound"));
         var result = await MailboxImportHelper.ImportMessageAsync(
             db, provider, access, options.Value, request.UserId, entry, message, "Confirmed", ct);
         if (result is null)
-            return Result.Failure<Guid>(Error.Conflict("Mailbox.Duplicate", "该邮件已导入过（去重键命中）。"));
+            return Result.Failure<Guid>(InterviewsErrors.Conflict("Mailbox.Duplicate", "interviews.mailbox.duplicate"));
         pending.MarkConfirmed();
         var senderLower = pending.FromEmail.Trim().ToLowerInvariant();
         var map = await db.MailContactMaps
@@ -294,7 +295,7 @@ public sealed class IgnoreMailboxPendingCommandHandler(InterviewsDbContext db)
         var pending = await db.MailboxPendingItems
             .FirstOrDefaultAsync(p => p.Id == request.PendingId && p.UserId == request.UserId
                 && p.Status == MailboxPendingStatus.Pending, ct);
-        if (pending is null) return Result.Failure(Error.NotFound("待确认邮件"));
+        if (pending is null) return Result.Failure(InterviewsErrors.NotFound("待确认邮件", "interviews.mailbox.pendingNotFound"));
         pending.MarkIgnored();
         if (pending.EntryId is { } entryId)
         {

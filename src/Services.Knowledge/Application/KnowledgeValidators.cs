@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Knowledge.Domain;
 using YourInterview.Services.Knowledge.Infrastructure.Persistence;
+using YourInterview.Services.Knowledge.Localization;
 
 namespace YourInterview.Services.Knowledge.Application;
 
@@ -45,9 +46,9 @@ public sealed class RenameTopicCommandValidator : AbstractValidator<RenameTopicC
         // 票83:此前改名无校验器,超长新名直达 Topic 列(HasMaxLength(100))在
         // DB 层爆异常而非明确 400 —— 与 AddCustomCategory 同口径补齐。
         // 票107:必填/长度文案分挂两条规则(WithMessage 只挂紧邻的前一条规则)。
-        RuleFor(x => x.NewName).NotEmpty().WithMessage("分类名必填")
+        RuleFor(x => x.NewName).NotEmpty().WithMessage(_ => KnowledgeMessages.Get("knowledge.category.nameRequired"))
             .MaximumLength(TechStackLocalDataRules.MaxCategoryNameLength)
-            .WithMessage("分类名长度不能超过 {MaxLength} 个字符");
+            .WithMessage(_ => KnowledgeMessages.Get("knowledge.category.nameMaxLength"));
     }
 }
 
@@ -63,9 +64,9 @@ public sealed class ImportInterviewCandidatesCommandValidator : AbstractValidato
     public ImportInterviewCandidatesCommandValidator()
     {
         RuleFor(x => x.Company)
-            .MaximumLength(300).WithMessage("公司名称长度不能超过 {MaxLength} 个字符");
+            .MaximumLength(300).WithMessage(_ => KnowledgeMessages.Get("knowledge.candidate.companyTooLong"));
         RuleFor(x => x.RoundStage)
-            .MaximumLength(60).WithMessage("轮次阶段长度不能超过 {MaxLength} 个字符");
+            .MaximumLength(60).WithMessage(_ => KnowledgeMessages.Get("knowledge.candidate.stageTooLong"));
         RuleForEach(x => x.Items).SetValidator(new InterviewCandidateRowValidator());
     }
 }
@@ -75,17 +76,17 @@ public sealed class InterviewCandidateRowValidator : AbstractValidator<Interview
     public InterviewCandidateRowValidator()
     {
         RuleFor(x => x.Title)
-            .MaximumLength(500).WithMessage("标题长度不能超过 {MaxLength} 个字符");
+            .MaximumLength(500).WithMessage(_ => KnowledgeMessages.Get("knowledge.candidate.titleTooLong"));
         RuleFor(x => x.Topic)
-            .MaximumLength(100).WithMessage("分类长度不能超过 {MaxLength} 个字符");
+            .MaximumLength(100).WithMessage(_ => KnowledgeMessages.Get("knowledge.candidate.topicTooLong"));
         RuleFor(x => x.SubTopic)
-            .MaximumLength(200).WithMessage("子分类长度不能超过 {MaxLength} 个字符");
+            .MaximumLength(200).WithMessage(_ => KnowledgeMessages.Get("knowledge.candidate.subTopicTooLong"));
         RuleFor(x => x.Question)
-            .MaximumLength(8000).WithMessage("问题长度不能超过 {MaxLength} 个字符");
+            .MaximumLength(8000).WithMessage(_ => KnowledgeMessages.Get("knowledge.candidate.questionTooLong"));
         RuleFor(x => x.TagsJson)
-            .MaximumLength(1000).WithMessage("标签长度不能超过 {MaxLength} 个字符");
+            .MaximumLength(1000).WithMessage(_ => KnowledgeMessages.Get("knowledge.candidate.tagsTooLong"));
         RuleFor(x => x.ClientKey)
-            .MaximumLength(200).WithMessage("导入键长度不能超过 {MaxLength} 个字符");
+            .MaximumLength(200).WithMessage(_ => KnowledgeMessages.Get("knowledge.candidate.clientKeyTooLong"));
     }
 }
 
@@ -97,7 +98,7 @@ public sealed class RecordReviewCommandValidator : AbstractValidator<RecordRevie
     {
         RuleFor(x => x.Id).NotEmpty();
         RuleFor(x => x.Result).Must(r => Allowed.Contains(r, StringComparer.OrdinalIgnoreCase))
-            .WithMessage("复习结果只能是 Again / Hard / Good / Easy");
+            .WithMessage(_ => KnowledgeMessages.Get("knowledge.review.resultOptions"));
     }
 }
 

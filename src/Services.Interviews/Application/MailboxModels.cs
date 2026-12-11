@@ -1,4 +1,5 @@
 using YourInterview.Services.Interviews.Domain;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Application;
 
@@ -156,7 +157,7 @@ public sealed class MailboxProviderFactory(
     {
         MailboxProvider.Gmail => gmail,
         MailboxProvider.Graph => graph,
-        _ => throw new NotSupportedException($"IMAP 兜底尚未落地（票 240 剩余项），暂不支持 provider={kind}。")
+        _ => throw new NotSupportedException(InterviewsMessages.Get("interviews.mailbox.providerNotSupported", kind))
     };
 }
 

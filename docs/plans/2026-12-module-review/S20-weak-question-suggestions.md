@@ -83,3 +83,13 @@ None.
 
 ## 10. Risks and open items
 - **LLM cost.** The user pays for one LLM call per question, using their own key. The toast and suggestions page should state that auto-review runs. Consider adding a settings toggle later.
+
+## 11. Deviations recorded at merge (2026-12-11)
+
+Recorded at merge (PR #55, `cfc52383`, 2026-12-11).
+- The auto review needs an LLM key. It runs one job per round. Technical categories are Technical, SystemDesign and HonestyBoundary. Review scores (0-10) are multiplied by 10 for the 0-100 threshold.
+- The service-side LLM call goes through a new AiGateway endpoint `POST /api/ai/internal/complete` (service token).
+- The key check uses `GetCredentialAsync("llm").HasKey`. No separate status endpoint was added.
+- The dead `InterviewKnowledgeExtractionRequested` event is retired.
+- Not done: the Playbook round-card toast. The E2E spec is route-mocked and was not run live.
+- Open: PR #61 (lost-lease test determinism) is still open.

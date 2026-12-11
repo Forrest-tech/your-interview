@@ -112,3 +112,13 @@ Priority **P0**. Depends on S05. Unblocks S09 and S26.
 ## 10. Risks and open items
 - **Shared folders:** files on `UserStorageSetting.RootPath` (a user-chosen host folder) are deleted too. State this clearly in the deletion dialog.
 - **Purge failures:** a failing service blocks the hard delete. Admin stats surface it, and there is a manual "retry purge" admin action.
+
+## 11. Deviations recorded at merge (2026-12-11)
+
+Recorded at merge (PR #50, `131f5dd0`, stacked on #42; sweeper race fix PR #66, `9add8651`, 2026-12-11).
+- Admin delete uses the same 30-day grace path. Login during the grace period returns 409 `auth.pendingDeletion`. Restore is `POST /api/auth/restore`.
+- The hourly `AccountPurgeSweeper` seeds 7 services in `user_purge_status` and broadcasts `UserDataPurgeRequested`, with retry after 24h, max 8 attempts. Identity hard-deletes only after all 7 confirm.
+- Interviews also publishes `InterviewEntriesPurged` for Worker scratch cleanup.
+- Assessment recordings use full-GUID user folders. Existing files are untouched.
+- PR #66: the sweep is safe under concurrent runs.
+- Known gap: the cross-service confirmation chain is covered by consumer tests only, not live (`evidence/S08-live.md`).

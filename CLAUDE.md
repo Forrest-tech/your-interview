@@ -28,7 +28,8 @@
 
 ## 技术栈要点
 
-- 后端：.NET 微服务（Identity / Jobs / Interviews / Knowledge / Analytics / Assessment / AiGateway / Analysis.Worker），共享契约在 `src/SharedContracts`，横切关注点在 `src/BuildingBlocks`
+- 后端：.NET 微服务（Identity / Jobs / Interviews / Knowledge / Analytics / Assessment / AiGateway / Analysis.Worker），加上 Gateway 与 Python OCR 服务（RapidOCR，PP-OCR 模型），共享契约在 `src/SharedContracts`，横切关注点在 `src/BuildingBlocks`
+- 模块复审 2026-12 计划（S00–S31，状态以 §5 为准）：`docs/plans/2026-12-module-review/PLAN.md`；台账登记见 `docs/fix-program/FIX-STATUS.md` 中「模块复审 2026-12」一节
 - 前端：Angular（`web/`，standalone components + signals + Material），API 访问经 `web/src/app/core/api/*.service.ts` typed 服务层（票 42 ARC-11 收敛成果，组件不自己拼 `/api/` 路径）
 - 测试：后端 xUnit（九个 `*.Tests` 项目，基线以台账对账为准）；前端 `ng build` + `tsc --noEmit`；E2E 黄金路径接入 CI（票 88/89）
 - 错误口径：后端 4xx/5xx 走 ProblemDetails；前端 `ApiClient.rethrow` 统一转可读文案

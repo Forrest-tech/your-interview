@@ -1,5 +1,7 @@
 # Tracker（求职跟踪）自有现状规格
 
+> **2026-12-11 更新（S31 对账）**：轮次由 Playbook 单一持有、Tracker 只读（S10，PR #37）。停滞阈值与偏好同步到账号（S16，PR #43，票 73 收藏已 VERIFIED）。备份改走后端 API（S30 Part A，PR #62）；Part B 待 P9 确认，BLOCKED-EXTERNAL。
+
 > 现状规格（2026-10-22 按代码实查落档）— 票 33 / AUDIT REQ-17
 > 代码基线：`origin/develop-new-features` tip `f99cfdd`（只读 worktree 实查）
 > 性质：本产品的自有定稿（现状行为 + 口径定义）。`recon-simplify-tracker.md` / `simplify-tracker-fresh-recon-20261018.md` 是竞品侦察，**不是**本规格依据。冲突见文末，汇总见 `replica/spec-conflicts-index.md`。

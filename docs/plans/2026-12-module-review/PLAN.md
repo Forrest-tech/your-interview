@@ -1,6 +1,6 @@
 # Module review 2026-12: overall plan
 
-> **Status:** Expand done and prerequisites agreed (2026-12-08). Access, Build and Verify have not started.
+> **Status:** Expand done and prerequisites agreed (2026-12-08). Build is merged for S00–S30 (Part A) as of 2026-12-11; verification is partial (see §5). S31 is the docs reconciliation.
 > **Owner:** Forrest. **Queue rules:** `docs/fix-program/PROTOCOL.md` (v1.2 per [S00](S00-baseline-governance.md); approved as "v1.1", renumbered because v1.1 was already used on 2026-11-11).
 > Slices S00–S31 become tickets 176–207 in `docs/fix-program/FIX-STATUS.md`.
 
@@ -112,40 +112,41 @@ Status values follow PROTOCOL: TODO / DOING / PUSHED / VERIFIED / BLOCKED-DECISI
 
 | Slice | Title | P | Depends on | Ticket | Status | Commit | Evidence |
 |---|---|---|---|---|---|---|---|
-| [S00](S00-baseline-governance.md) | Baseline and governance | P0 | – | 176 | PUSHED | ad9b6c5 | CI run 48091837446 green |
-| [S01](S01-gateway-auth-ratelimit-404.md) | Gateway auth, rate limits, 404 | P0 | S00 | 177 | PUSHED | | PR #20 (CI green) |
-| [S02](S02-own-data-permissions.md) | Own-data permissions | P0 | S00 | 178 | PUSHED | | PRs #18,#24,#25,#26,#29,#30 (E2E case still open) |
-| [S03](S03-credential-vault.md) | Encrypted credential vault | P0 | S02 | 179 | TODO | | |
-| [S04](S04-worker-user-speech-key.md) | Worker uses the user's Speech key | P0 | S03 | 180 | TODO | | |
-| [S05](S05-email-platform-verification.md) | Email platform + verification | P0 | S01 | 181 | PUSHED | `6f916e6` on `feature/s05-email-verification` (not merged) | [evidence/S05-live.md](evidence/S05-live.md) |
-| [S06](S06-forgot-reset-password.md) | Forgot / reset password | P0 | S05, S07 | 182 | TODO | | |
-| [S07](S07-turnstile-auth-hardening.md) | Turnstile + auth hardening | P0 | S01 | 183 | PUSHED | 9a986bd | [evidence/S07-live.md](evidence/S07-live.md) |
-| [S08](S08-account-deletion-purge.md) | Account deletion + purge | P0 | S05 | 184 | PUSHED | `feature/s08-account-deletion-purge` (stacked on PR #42; not merged) | [evidence/S08-live.md](evidence/S08-live.md) |
-| [S09](S09-admin-roles-content-view.md) | Admin: read-only roles + content view | P1 | S01, S08 | 185 | TODO | | |
-| [S10](S10-rounds-single-owner.md) | Rounds: single owner | P1 | S00 | 186 | TODO | | |
-| [S11](S11-auto-playbook-entry.md) | Auto Playbook entry + backfill | P1 | S10 | 187 | PUSHED | bc1b140 | [evidence/S11-live.md](evidence/S11-live.md) |
-| [S12](S12-round-state-labels.md) | Round state and labels | P1 | S10 | 188 | TODO | | |
-| [S13](S13-playbook-inplace-jd-resume.md) | Playbook in-place JD/resume | P1 | S10 | 189 | TODO | | |
-| [S14](S14-calendar-by-month.md) | Calendar by month | P2 | S12 | 190 | TODO | | |
-| [S15](S15-email-reminders.md) | Email reminders | P2 | S05, S14 | 191 | TODO | | |
-| [S16](S16-tracker-prefs-stale-favorites.md) | Tracker prefs, stale, favorites (73) | P2 | S00 | 192 | VERIFIED | 9f112f8 | [evidence/S16-live.md](evidence/S16-live.md) |
-| [S17](S17-resume-server-first.md) | Resume server-first | P1 | – | 193 | PUSHED | | PR #21 (CI green) |
-| [S18](S18-remove-hidden-dead-parts.md) | Remove hidden/dead parts | P3 | – | 194 | PUSHED | | PRs #22–#32, #30, #31, #32; verification PR #33 (open items: other hide flags, row-count baseline, i18n) |
-| [S19](S19-techstack-category-entity.md) | Tech Stack category entity | P2 | S18 | 195 | DOING | | PR #34 backend merged, verification PR #35; frontend not started |
-| [S20](S20-weak-question-suggestions.md) | Weak-question suggestions | P2 | S03, S19 | 196 | PUSHED | c8b9448 | PR #55 (Interviews 641, Knowledge 187, AiGateway 45, Worker 117; web tsc/Jest/ng build green; live E2E not run) |
-| [S21](S21-ability-events-radar.md) | Ability events + radar per source | P1 | S00 | 197 | TODO | | |
-| [S22](S22-funnel-mastery.md) | Funnel + mastery aggregation | P2 | S21 | 198 | PUSHED | (see branch) | [evidence/S22-live.md](evidence/S22-live.md) |
-| [S23](S23-mock-honest-scoring-voice.md) | Mock honest scoring + voice | P1 | S03, S21 | 199 | TODO | | |
-| [S24](S24-mock-context-per-mode.md) | Mock context per mode | P2 | S23, S16 | 200 | TODO | | |
-| [S25](S25-dictionary-attribution.md) | Dictionary audio credits | P0 | – | 201 | PUSHED | | PR #19 (CI green) |
-| [S26](S26-legal-public-privacy-cors.md) | Legal public, privacy, CORS | P0 | S08, S09, S25 | 202 | TODO | | |
-| [S27](S27-ocr-more-consumers.md) | OCR for Resume/Tracker/Tech Stack | P2 | S01 | 203 | TODO | | |
-| [S28](S28-frontend-api-clients.md) | One API client per area | P3 | S18 | 204 | TODO | | |
-| [S29](S29-backend-message-i18n.md) | Localised backend messages | P2 | S28 | 205 | TODO | | |
-| [S30](S30-legacy-import-removal.md) | Legacy import removal + backup | P3 | S16, S18, S19 | 206 | TODO | | |
-| [S31](S31-docs-spec-reconciliation.md) | Docs and spec reconciliation | P3 | all | 207 | TODO | | |
+| [S00](S00-baseline-governance.md) | Baseline and governance | P0 | – | 176 | PUSHED | ad9b6c5 (PR #13; audit fixes PRs #15, #16) | CI run 48091837446 green (baseline); no live file |
+| [S01](S01-gateway-auth-ratelimit-404.md) | Gateway auth, rate limits, 404 | P0 | S00 | 177 | PUSHED | a929ac08 (PR #20; head 835f4ed5) | none (no live file yet) |
+| [S02](S02-own-data-permissions.md) | Own-data permissions | P0 | S00 | 178 | PUSHED | PRs #17, #18, #24, #25, #26, #29 (merges e5d0707f, 6f509763, 410cf475, 852b8810, 57a30dad) | [evidence/S02-policy-sweep.md](evidence/S02-policy-sweep.md); normal-user E2E still open |
+| [S03](S03-credential-vault.md) | Encrypted credential vault | P0 | S02 | 179 | PUSHED | e96e65cd (PR #41) | [evidence/S03-live.md](evidence/S03-live.md); real-DB migration, speech copy and re-encryption not run (needs Forrest's OK); real provider keys not used |
+| [S04](S04-worker-user-speech-key.md) | Worker uses the user's Speech key | P0 | S03 | 180 | PUSHED | 8926da92 (PR #56) | none (no live file yet) |
+| [S05](S05-email-platform-verification.md) | Email platform + verification | P0 | S01 | 181 | PUSHED | 9e3c18a1 (PR #42; branch head 6f916e6) | [evidence/S05-live.md](evidence/S05-live.md); SES send, DNS, sandbox exit and inbox tests BLOCKED-EXTERNAL (P3, P4) |
+| [S06](S06-forgot-reset-password.md) | Forgot / reset password | P0 | S05, S07 | 182 | PUSHED | db49c8b8 (PR #57) | none; Playwright `s06-forgot-reset.spec.ts` written, not run |
+| [S07](S07-turnstile-auth-hardening.md) | Turnstile + auth hardening | P0 | S01 | 183 | PUSHED | f9e8eab8 (PR #39; head 9a986bd) | [evidence/S07-live.md](evidence/S07-live.md); production go-live BLOCKED-EXTERNAL (P5) |
+| [S08](S08-account-deletion-purge.md) | Account deletion + purge | P0 | S05 | 184 | PUSHED | 131f5dd0 (PR #50, stacked on #42); sweeper fix 9add8651 (PR #66) | [evidence/S08-live.md](evidence/S08-live.md); cross-service purge confirmation not live (consumer tests only) |
+| [S09](S09-admin-roles-content-view.md) | Admin: read-only roles + content view | P1 | S01, S08 | 185 | PUSHED | f9b4314f (PR #58) | none; viewer covers Tracker only; recording playback and E2E open |
+| [S10](S10-rounds-single-owner.md) | Rounds: single owner | P1 | S00 | 186 | PUSHED | e587643a (PR #37) | none; reconcile on Forrest's DB not evidenced |
+| [S11](S11-auto-playbook-entry.md) | Auto Playbook entry + backfill | P1 | S10 | 187 | PUSHED | 4fdfc435 (PR #45; head bc1b140) | [evidence/S11-live.md](evidence/S11-live.md); real-DB backfill not run |
+| [S12](S12-round-state-labels.md) | Round state and labels | P1 | S10 | 188 | PUSHED | 41fceacf (PR #46) | [evidence/S12-live.md](evidence/S12-live.md) (PASSED, isolated stack) |
+| [S13](S13-playbook-inplace-jd-resume.md) | Playbook in-place JD/resume | P1 | S10 | 189 | PUSHED | 3db7f86a (PR #47) | [evidence/S13-live.md](evidence/S13-live.md) (PASS, isolated stack) |
+| [S14](S14-calendar-by-month.md) | Calendar by month | P2 | S12 | 190 | PUSHED | 2752d972 (PR #48) | [evidence/S14-live.md](evidence/S14-live.md) (PASSED, isolated stack) |
+| [S15](S15-email-reminders.md) | Email reminders | P2 | S05, S14 | 191 | PUSHED | e96e1b38 (PR #52, stacked on #42) | [evidence/S15-live.md](evidence/S15-live.md); browser walkthrough of the Profile toggle not done |
+| [S16](S16-tracker-prefs-stale-favorites.md) | Tracker prefs, stale, favorites (73) | P2 | S00 | 192 | VERIFIED | 9f112f8 (merged via PR #43, bcfa5a2f) | [evidence/S16-live.md](evidence/S16-live.md) |
+| [S17](S17-resume-server-first.md) | Resume server-first | P1 | – | 193 | PUSHED | 829bf7f8 (PR #21) | none (no live file yet) |
+| [S18](S18-remove-hidden-dead-parts.md) | Remove hidden/dead parts | P3 | – | 194 | PUSHED | PRs #22–#32 (merged); verification PR #33 (f2801ecd) | [evidence/S18-verification.md](evidence/S18-verification.md) (independent acceptance PASS); open: other hide flags, row-count baseline, i18n |
+| [S19](S19-techstack-category-entity.md) | Tech Stack category entity | P2 | S18 | 195 | PUSHED (backend only) | 8a8b0260 (PR #34); verification PR #35 (e8dc07a7) | [evidence/S19-backend-verification.md](evidence/S19-backend-verification.md); frontend category manager and card editor not started; merge report on Forrest's DB not recorded |
+| [S20](S20-weak-question-suggestions.md) | Weak-question suggestions | P2 | S03, S19 | 196 | PUSHED | cfc52383 (PR #55); PR #61 open (lost-lease test flake) | none; live E2E not run (route-mocked spec); Playbook round-card toast not implemented |
+| [S21](S21-ability-events-radar.md) | Ability events + radar per source | P1 | S00 | 197 | PUSHED | c20bca14 (PR #38) | [evidence/S21-live.md](evidence/S21-live.md) says NOT RUN; unit tests only |
+| [S22](S22-funnel-mastery.md) | Funnel + mastery aggregation | P2 | S21 | 198 | PUSHED | 9111de8b (PR #44) | [evidence/S22-live.md](evidence/S22-live.md) (Playwright 1 passed, isolated stack) |
+| [S23](S23-mock-honest-scoring-voice.md) | Mock honest scoring + voice | P1 | S03, S21 | 199 | PUSHED | 50cbd548 (PR #51, stacked on #41) | [evidence/S23-live.md](evidence/S23-live.md) says live check incomplete; webm acceptance by Azure unverified |
+| [S24](S24-mock-context-per-mode.md) | Mock context per mode | P2 | S23, S16 | 200 | PUSHED | c559353f (PR #59) | none; Playwright spec not written; no live LLM or job-board run |
+| [S25](S25-dictionary-attribution.md) | Dictionary audio credits | P0 | – | 201 | PUSHED | a0c3416b (PR #19) | none (no live file yet) |
+| [S26](S26-legal-public-privacy-cors.md) | Legal public, privacy, CORS | P0 | S08, S09, S25 | 202 | PUSHED | 2d2e67eb (PR #60) | none; legal review BLOCKED-EXTERNAL; production go-live BLOCKED-EXTERNAL (P5) |
+| [S27](S27-ocr-more-consumers.md) | OCR for Resume/Tracker/Tech Stack | P2 | S01 | 203 | PUSHED | 499a1b88 (PR #40); E2E fix ea68663a (PR #54) | [evidence/S27-live.md](evidence/S27-live.md) (3 passed) |
+| [S28](S28-frontend-api-clients.md) | One API client per area | P3 | S18 | 204 | PUSHED | ef853891 (PR #49) | [evidence/S28-live.md](evidence/S28-live.md); final live run 23 passed, 2 failed (see file) |
+| [S29](S29-backend-message-i18n.md) | Localised backend messages | P2 | S28 | 205 | PUSHED (zh/fr drafts) | PRs #53, #64, #65, #67 (merges 4605d61a, 3b38f635, 13f77f72, 026a4177) | inventories in `evidence/S29-*-inventory.md`; zh and fr texts are drafts awaiting owner review; open follow-ups in FIX-STATUS |
+| [S30](S30-legacy-import-removal.md) | Legacy import removal + backup | P3 | S16, S18, S19 | 206 | PUSHED (Part A); Part B BLOCKED-EXTERNAL | Part A: 0ff17d27 (PR #62) | Part B waits on P9 (Forrest confirms "imported" in every browser and device); no evidence file yet |
+| [S31](S31-docs-spec-reconciliation.md) | Docs and spec reconciliation | P3 | all | 207 | DOING | this PR (docs/s31-reconcile) | docs only; ARCHITECTURE.md rewrite not done in this PR |
 
-**Progress:** 1 / 32 slices VERIFIED (S16; S00 PUSHED).
+
+**Progress:** 1 / 32 slices VERIFIED (S16). 29 PUSHED, S30 Part A PUSHED with Part B BLOCKED-EXTERNAL (P9), S31 DOING. Merged state as of 2026-12-11 (develop-new-features @ 026a4177). Status values are not VERIFIED unless the slice's evidence file says so and its checklist is closed; see FIX-STATUS.
 
 **Regression floor (S00 baseline, 2026-12-08, local, `develop-new-features` @ `0304c25` + S00 edits):**
 - .NET (Docker SDK, test DB on 5434): Identity 93/93 · AiGateway 26/26 · Analysis.Worker 116/116 · BuildingBlocks 230/230 · Analytics 83/83 · Jobs 514/514 · Knowledge 170/170 · Interviews 575/575 · Assessment 553/553 (full run) + 1/1 budget test run in isolation.

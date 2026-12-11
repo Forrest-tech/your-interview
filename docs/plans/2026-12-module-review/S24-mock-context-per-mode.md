@@ -88,3 +88,14 @@ Priority **P2**. Depends on S23 and S16 (`lastActivityAt` is not needed; S16 is 
 
 ## 10. Risks and open items
 - **Fetch quality.** Some job sites block bots. Each link's status shows in the preview, so users know what was used.
+
+## 11. Deviations recorded at merge (2026-12-11)
+
+Recorded at merge (PR #59, `c559353f`, 2026-12-11).
+- The spec table is followed: CompanyStyle does not fetch links or the company profile, and FullLoop does not read past questions.
+- WeaknessFocus (the two weakest radar dimensions and knowledge cards due in 7 days) and TopicDrill (topic only) are implemented.
+- Downstream calls forward the caller's JWT, not a service account, so reads stay scoped to the caller.
+- The link fetcher uses a pinned, non-redirecting client with per-hop SSRF checks, a 1 MB cap, a 15 s timeout and an 8000-char text cap. The cache is 24 h and is invalidated when the candidate URL set changes.
+- The prompt budget is `Mock:ContextBudgetChars` (default 24000). Truncation order: link texts, company profile, resume.
+- Not done: the Playwright spec, an HTTP-level test for the 400 response, a DB-level snapshot test, and any live run against job boards or an LLM.
+- Known gap: concurrent first-time cache inserts for the same application can hit the primary key. Not handled.

@@ -69,3 +69,15 @@ None.
 
 ## 10. Risks and open items
 None.
+
+## 11. Deviations recorded at merge (2026-12-11)
+
+Recorded at merge (PR #57, `db49c8b8`, 2026-12-11). Decisions taken where the spec was open:
+- Forgot-password mail limit: at most 3 per user per hour, counted from `password_reset_tokens`. Over the limit it returns 202 and queues nothing.
+- A new request invalidates older unused links, so only the newest one works.
+- Lifetime is 30 minutes (`PasswordReset:TokenLifetimeMinutes`), shorter than the verify token.
+- Pending-deletion, purging and disabled accounts: forgot sends nothing, and reset returns 400.
+- A reset revokes all refresh tokens, rotates the SecurityStamp and writes audit `auth.password_reset`.
+- Password rules moved into `PasswordPolicy.Apply`, shared by register and reset. Rules and messages are unchanged.
+- The new backend error codes are English.
+- Playwright `s06-forgot-reset.spec.ts` is written, not run.

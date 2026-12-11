@@ -1,5 +1,7 @@
 # Tech Stack（技术栈题库）现状规格
 
+> **2026-12-11 更新（S31 对账）**：复习热力图已移除（S18，PR #23）。知识点分类实体（S19，PR #34，**仅后端**；前端分类管理与卡片编辑器未开工）。弱题建议见 S20（PR #55）。
+
 > 现状规格（2026-10-22 按代码实查落档）— 票 33 / AUDIT REQ-16
 > 代码基线：`origin/develop-new-features` tip `f99cfdd`（只读 worktree 实查）
 > 性质：描述现状行为，不是目标设计。冲突见文末，汇总见 `replica/spec-conflicts-index.md`。

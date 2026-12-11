@@ -9,3 +9,11 @@ namespace YourInterview.Services.Interviews.Tests;
 public sealed class InterviewsWafEnvCollection
 {
 }
+
+// ReminderDueDispatcherTests 以未来时钟(2030)调用 ReminderDueBatch.DispatchOnceAsync,其"到期提醒"查询是跨用户全表的,
+// 会给 ReminderSyncTests 正在对账的提醒行打上 EmailDispatchedAt(xmin 变化),后者 SaveChanges 偶发
+// DbUpdateConcurrencyException。两类同属本集合即串行,互不重叠。
+[CollectionDefinition("RoundReminderTables")]
+public sealed class RoundReminderTablesCollection
+{
+}

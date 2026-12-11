@@ -318,7 +318,8 @@ public sealed class CreateSessionCommandValidator : AbstractValidator<CreateSess
     }
 }
 
-public sealed class CreateSessionCommandHandler(AssessmentDbContext db)
+public sealed class CreateSessionCommandHandler(AssessmentDbContext db,
+    IMockContextGatherer? contextGatherer = null)
     : IRequestHandler<CreateSessionCommand, Result<Guid>>
 {
     public async Task<Result<Guid>> Handle(CreateSessionCommand r, CancellationToken ct)
@@ -330,6 +331,16 @@ public sealed class CreateSessionCommandHandler(AssessmentDbContext db)
 
         var s = new MockSession(r.UserId, r.Title, r.Mode, r.Topic, r.CompanyStyle,
             r.TargetQuestionCount, r.Language, r.ApplicationId);
+
+        // S24:绑定投递的会话在创建时即落快照(取上下文 → 快照),与之后的出题是否成功无关。
+        if (s.ApplicationId is not null)
+        {
+            var gatherer = contextGatherer ?? new NoMockContextGatherer();
+            var context = await gatherer.GatherAsync(s, ct);
+            var built = MockPromptBuilder.Build(s, s.TargetQuestionCount, context);
+            s.RecordContextSnapshot(MockPromptBuilder.SnapshotJson(s, built));
+        }
+
         db.Sessions.Add(s);
         await db.SaveChangesAsync(ct);
         return Result.Success(s.Id);

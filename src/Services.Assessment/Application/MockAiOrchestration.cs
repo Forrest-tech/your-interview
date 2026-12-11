@@ -7,6 +7,8 @@ using YourInterview.Services.Assessment.Domain;
 using YourInterview.Services.Assessment.Infrastructure.Persistence;
 using YourInterview.SharedContracts.Ai;
 
+using Msg = YourInterview.Services.Assessment.Localization.AssessmentMessages;
+
 namespace YourInterview.Services.Assessment.Application;
 
 // =====================================================================================
@@ -163,9 +165,9 @@ public sealed class GenerateQuestionsCommandHandler(AssessmentDbContext db,
     {
         var s = await db.Sessions.AsNoTracking().Include(x => x.Questions)
             .FirstOrDefaultAsync(x => x.Id == r.SessionId && x.UserId == r.UserId, ct);
-        if (s is null) return Result.Failure<int>(Error.NotFound("模拟练习"));
+        if (s is null) return Result.Failure<int>(Msg.NotFound("模拟练习", "assessment.notFound.session"));
         if (s.Status is SessionStatus.Completed or SessionStatus.Abandoned)
-            return Result.Failure<int>(Error.Validation("Mock.SessionClosed", "会话已结束,不能再出题"));
+            return Result.Failure<int>(Msg.Validation("Mock.SessionClosed", "assessment.session.closed"));
 
         var missing = s.TargetQuestionCount - s.Questions.Count;
         if (missing <= 0) return Result.Success(s.Questions.Count);
@@ -179,8 +181,8 @@ public sealed class GenerateQuestionsCommandHandler(AssessmentDbContext db,
 
         var drafts = MockAiParsing.ParseQuestions(completion.Text, missing);
         if (drafts.Count == 0)
-            return Result.Failure<int>(new Error("Mock.AiInvalidResponse",
-                "AI 返回内容无法解析为题目,未生成任何题目。可重试。", ErrorType.Failure));
+            return Result.Failure<int>(Msg.Failure("Mock.AiInvalidResponse", ErrorType.Failure,
+                "assessment.mockAi.invalidQuestions"));
 
         var added = await sender.Send(new AddQuestionsCommand(r.SessionId, r.UserId, drafts), ct);
         if (added.IsFailure) return Result.Failure<int>(added.Error);
@@ -206,13 +208,13 @@ public sealed class ScoreQuestionWithAiCommandHandler(AssessmentDbContext db,
     {
         var s = await db.Sessions.AsNoTracking().Include(x => x.Questions).ThenInclude(x => x.Issues)
             .FirstOrDefaultAsync(x => x.Id == r.SessionId && x.UserId == r.UserId, ct);
-        if (s is null) return Result.Failure(Error.NotFound("模拟练习"));
+        if (s is null) return Result.Failure(Msg.NotFound("模拟练习", "assessment.notFound.session"));
 
         var q = s.Questions.FirstOrDefault(x => x.Id == r.QuestionId);
-        if (q is null) return Result.Failure(Error.NotFound("题目"));
+        if (q is null) return Result.Failure(Msg.NotFound("题目", "assessment.notFound.question"));
         if (q.Scores is not null) return Result.Success();
         if (q.State != QuestionState.Answered)
-            return Result.Failure(Error.Validation("Mock.NotAnswered", "该题尚未作答,不能评分"));
+            return Result.Failure(Msg.Validation("Mock.NotAnswered", "assessment.question.notAnswered"));
 
         var completion = await ai.CompleteAsync("mock-score",
             MockAiParsing.BuildScoringPrompt(q),
@@ -220,8 +222,8 @@ public sealed class ScoreQuestionWithAiCommandHandler(AssessmentDbContext db,
 
         var parsed = MockAiParsing.ParseScore(completion.Text);
         if (parsed is null)
-            return Result.Failure(new Error("Mock.AiInvalidResponse",
-                "AI 返回内容无法解析为评分,未落库。可重试评分。", ErrorType.Failure));
+            return Result.Failure(Msg.Failure("Mock.AiInvalidResponse", ErrorType.Failure,
+                "assessment.mockAi.invalidScore"));
 
         // S23:口述作答用作答时的规则评分;打字作答口述三维恒为 null(不猜测)。
         var speech = q.AnswerMode == AnswerModes.Voice ? MockSpeechScores.FromJson(q.SpeechScoresJson) : null;

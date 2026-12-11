@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"></xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="analytics.ability.unknownSource" xml:space="preserve">
+    <value>Unknown ability source.</value>
+  </data>
+  <data name="analytics.funnel.fromAfterTo" xml:space="preserve">
+    <value>'from' cannot be later than 'to'.</value>
+  </data>
+  <data name="analytics.reconcile.knowledgeUnavailable" xml:space="preserve">
+    <value>The Knowledge source is unreachable or returned incomplete data. Reconciliation was aborted (the projection was not changed).</value>
+  </data>
+  <data name="analytics.reconcile.jobsUnavailable" xml:space="preserve">
+    <value>The Jobs application history is unreachable. Reconciliation was aborted (the projection was not changed).</value>
+  </data>
+  <data name="analytics.rebuild.knowledgeUnavailable" xml:space="preserve">
+    <value>The Knowledge source is unreachable or returned incomplete data. The rebuild was aborted (the projection was not changed).</value>
+  </data>
+  <data name="analytics.rebuild.jobsUnavailable" xml:space="preserve">
+    <value>The Jobs application history is unreachable. The rebuild was aborted (the projection was not changed).</value>
+  </data>
+  <data name="analytics.reconcile.pipelineNote" xml:space="preserve">
+    <value>PipelineSnapshot counts status-transition events as daily increments (cumulative arrivals), which by design differs from the Jobs current-status counts, so it is outside the scope of this reconciliation (see replica/analytics-spec.md).</value>
+  </data>
+</root>

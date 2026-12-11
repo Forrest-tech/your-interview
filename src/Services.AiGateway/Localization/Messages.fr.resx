@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"></xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="aiGateway.settings.modelRequired" xml:space="preserve">
+    <value>Le nom du modèle ne peut pas être vide.</value>
+  </data>
+  <data name="aiGateway.settings.modelTooLong" xml:space="preserve">
+    <value>Le nom du modèle ne peut pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="aiGateway.settings.protocolRequired" xml:space="preserve">
+    <value>Le protocole ne peut pas être vide.</value>
+  </data>
+  <data name="aiGateway.settings.protocolTooLong" xml:space="preserve">
+    <value>Le protocole ne peut pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="aiGateway.settings.apiKeyRequired" xml:space="preserve">
+    <value>La clé API ne peut pas être vide.</value>
+  </data>
+  <data name="aiGateway.settings.baseUrlTooLong" xml:space="preserve">
+    <value>L’URL du point de terminaison ne peut pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="aiGateway.settings.endpointTooLong" xml:space="preserve">
+    <value>Le point de terminaison de la ressource Azure ne peut pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="aiGateway.settings.apiVersionTooLong" xml:space="preserve">
+    <value>La version de l’API ne peut pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="aiGateway.settings.displayNameTooLong" xml:space="preserve">
+    <value>Le nom d’affichage ne peut pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="aiGateway.llm.endpointRequired" xml:space="preserve">
+    <value>Azure OpenAI nécessite le point de terminaison de la ressource (Endpoint).</value>
+  </data>
+  <data name="aiGateway.llm.probeFailedBeforeSave" xml:space="preserve">
+    <value>La vérification avant l’enregistrement a échoué : {0}</value>
+  </data>
+  <data name="aiGateway.llm.probeOk" xml:space="preserve">
+    <value>Connexion établie, le modèle est disponible ({0}).</value>
+  </data>
+  <data name="aiGateway.llm.probeFailed" xml:space="preserve">
+    <value>La vérification de la connexion a échoué : {0}</value>
+  </data>
+  <data name="aiGateway.complete.promptRequired" xml:space="preserve">
+    <value>Le prompt ne peut pas être vide.</value>
+  </data>
+  <data name="aiGateway.complete.purposeRequired" xml:space="preserve">
+    <value>L’étiquette d’usage ne peut pas être vide.</value>
+  </data>
+  <data name="aiGateway.llm.notConfigured" xml:space="preserve">
+    <value>Aucun identifiant LLM n’est encore configuré. Ajoutez d’abord une clé API dans les paramètres.</value>
+  </data>
+  <data name="aiGateway.prep.providerTooLong" xml:space="preserve">
+    <value>Le fournisseur de recherche ne peut pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="aiGateway.prep.providerUnsupported" xml:space="preserve">
+    <value>Le fournisseur de recherche doit être tavily ou serper.</value>
+  </data>
+  <data name="aiGateway.prep.sourceUnsupported" xml:space="preserve">
+    <value>source doit être web ou glassdoor.</value>
+  </data>
+  <data name="aiGateway.prep.searchFailed" xml:space="preserve">
+    <value>Le service de recherche est momentanément indisponible ou la clé est invalide.</value>
+  </data>
+  <data name="aiGateway.speech.rejected" xml:space="preserve">
+    <value>Clé ou région invalide ; les identifiants n’ont pas été enregistrés. Vérifiez la clé et la région dans le portail Azure.</value>
+  </data>
+  <data name="aiGateway.speech.keyRequired" xml:space="preserve">
+    <value>La clé ne peut pas être vide.</value>
+  </data>
+  <data name="aiGateway.speech.keyTooShort" xml:space="preserve">
+    <value>La clé est manifestement trop courte. Vérifiez la clé dans le portail Azure.</value>
+  </data>
+  <data name="aiGateway.speech.regionRequired" xml:space="preserve">
+    <value>La région ne peut pas être vide.</value>
+  </data>
+  <data name="aiGateway.speech.regionInvalid" xml:space="preserve">
+    <value>Format de région invalide (par exemple canadacentral).</value>
+  </data>
+  <data name="aiGateway.speech.saveUnexpected" xml:space="preserve">
+    <value>Azure n’a pas répondu comme prévu : les identifiants n’ont pas été enregistrés. Réessayez plus tard ou vérifiez la clé et la région.</value>
+  </data>
+  <data name="aiGateway.speech.testOk" xml:space="preserve">
+    <value>Connexion établie, la clé fonctionne.</value>
+  </data>
+  <data name="aiGateway.speech.testUnexpected" xml:space="preserve">
+    <value>Azure n’a pas répondu comme prévu. Veuillez réessayer plus tard.</value>
+  </data>
+  <data name="aiGateway.speech.invalidCredentialTitle" xml:space="preserve">
+    <value>Clé ou région invalide</value>
+  </data>
+  <data name="aiGateway.speech.verifyFailedNotSaved" xml:space="preserve">
+    <value>La vérification des identifiants a échoué ; rien n’a été enregistré.</value>
+  </data>
+  <data name="aiGateway.credential.unknownKind" xml:space="preserve">
+    <value>kind doit être llm, speech ou search.</value>
+  </data>
+</root>

@@ -3,6 +3,8 @@ using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Assessment.Domain;
 using YourInterview.Services.Assessment.Infrastructure.Persistence;
 
+using Msg = YourInterview.Services.Assessment.Localization.AssessmentMessages;
+
 namespace YourInterview.Services.Assessment.Application;
 
 // ============================================================
@@ -76,9 +78,9 @@ public sealed class CreateCategoryCommandHandler(AssessmentDbContext db)
     {
         var name = (r.Name ?? string.Empty).Trim();
         if (name.Length == 0)
-            return Result.Failure<PracticeCategoryDto>(Error.Validation("category.name", "类别名不能为空"));
+            return Result.Failure<PracticeCategoryDto>(Msg.Validation("category.name", "assessment.category.nameRequired"));
         if (name.Length > 100)
-            return Result.Failure<PracticeCategoryDto>(Error.Validation("category.name", "类别名最长 100 字符"));
+            return Result.Failure<PracticeCategoryDto>(Msg.Validation("category.name", "assessment.category.nameTooLong"));
 
         // 同名(忽略大小写)拒绝 —— 下拉里出现两个"工作面试"只会让人困惑
         var dup = await db.Categories.AsNoTracking()
@@ -86,7 +88,7 @@ public sealed class CreateCategoryCommandHandler(AssessmentDbContext db)
                 && x.Name.ToLower() == name.ToLower(), ct);
         if (dup)
             return Result.Failure<PracticeCategoryDto>(
-                Error.Validation("category.duplicate", $"类别「{name}」已存在"));
+                Msg.Validation("category.duplicate", "assessment.category.duplicate", name));
 
         var maxOrder = await db.Categories.AsNoTracking()
             .Where(x => x.UserId == r.UserId)
@@ -112,18 +114,18 @@ public sealed class RenameCategoryCommandHandler(AssessmentDbContext db)
     {
         var name = (r.Name ?? string.Empty).Trim();
         if (name.Length == 0 || name.Length > 100)
-            return Result.Failure<bool>(Error.Validation("category.name", "类别名需为 1-100 字符"));
+            return Result.Failure<bool>(Msg.Validation("category.name", "assessment.category.nameLength"));
 
         var entity = await db.Categories
             .FirstOrDefaultAsync(x => x.UserId == r.UserId && x.Id == r.CategoryId, ct);
-        if (entity is null) return Result.Failure<bool>(Error.NotFound("category"));
+        if (entity is null) return Result.Failure<bool>(Msg.NotFound("category", "assessment.notFound.category"));
 
         var dup = await db.Categories.AsNoTracking()
             .AnyAsync(x => x.UserId == r.UserId && x.Id != r.CategoryId
                 && x.Name.ToLower() == name.ToLower(), ct);
         if (dup)
             return Result.Failure<bool>(
-                Error.Validation("category.duplicate", $"类别「{name}」已存在"));
+                Msg.Validation("category.duplicate", "assessment.category.duplicate", name));
 
         entity.Rename(name);
         await db.SaveChangesAsync(ct);
@@ -144,12 +146,13 @@ public sealed class SetCategoryLinkCommandHandler(AssessmentDbContext db)
     {
         var entity = await db.Categories
             .FirstOrDefaultAsync(x => x.UserId == r.UserId && x.Id == r.CategoryId, ct);
-        if (entity is null) return Result.Failure<bool>(Error.NotFound("category"));
+        if (entity is null) return Result.Failure<bool>(Msg.NotFound("category", "assessment.notFound.category"));
 
         try { entity.SetLinkedSource(r.LinkedSource); }
-        catch (ArgumentException ex)
+        catch (ArgumentException)
         {
-            return Result.Failure<bool>(Error.Validation("category.link", ex.Message));
+            // S29:不再透传异常原文(含 " (Parameter 'source')" 后缀),改按请求语言的固定文案。
+            return Result.Failure<bool>(Msg.Validation("category.link", "assessment.category.unsupportedSource"));
         }
         await db.SaveChangesAsync(ct);
         return Result.Success(true);
@@ -202,7 +205,7 @@ public sealed class DeleteCategoryCommandHandler(AssessmentDbContext db)
     {
         var entity = await db.Categories
             .FirstOrDefaultAsync(x => x.UserId == r.UserId && x.Id == r.CategoryId, ct);
-        if (entity is null) return Result.Failure<bool>(Error.NotFound("category"));
+        if (entity is null) return Result.Failure<bool>(Msg.NotFound("category", "assessment.notFound.category"));
 
         ConcurrencyPin.Pin(db, entity, r.Version);
         db.Categories.Remove(entity);

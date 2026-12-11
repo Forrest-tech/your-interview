@@ -1,3 +1,5 @@
+using Msg = YourInterview.Services.Assessment.Localization.AssessmentMessages;
+
 namespace YourInterview.Services.Assessment.Domain;
 
 /// <summary>
@@ -221,9 +223,9 @@ public sealed class MockSession
         string? expectedPointsJson = null, int difficulty = 3)
     {
         if (Status == SessionStatus.Completed)
-            throw new InvalidOperationException("会话已结束,不能再出题");
+            throw new InvalidOperationException(Msg.Get("assessment.session.closed"));
         if (_questions.Count >= TargetQuestionCount)
-            throw new InvalidOperationException($"本次练习已出满 {TargetQuestionCount} 题");
+            throw new InvalidOperationException(Msg.Get("assessment.session.full", TargetQuestionCount));
 
         var seq = _questions.Count == 0 ? 1 : _questions.Max(q => q.Sequence) + 1;
         var q = new MockQuestion(Id, seq, questionText, type, expectedPointsJson, difficulty);
@@ -338,7 +340,7 @@ public sealed class MockSession
 
     private MockQuestion Find(Guid questionId) =>
         _questions.FirstOrDefault(q => q.Id == questionId)
-        ?? throw new InvalidOperationException("题目不存在");
+        ?? throw new InvalidOperationException(Msg.Get("assessment.notFound.question"));
 
     private void Touch() { /* 由 DbContext 的审计逻辑接管时间戳 */ }
 }
@@ -434,7 +436,7 @@ public sealed class MockQuestion
         string? transcriptJson, string answerMode = AnswerModes.Text, string? speechScoresJson = null)
     {
         if (State == QuestionState.Scored)
-            throw new InvalidOperationException("该题已评分,不能重复作答");
+            throw new InvalidOperationException(Msg.Get("assessment.question.alreadyScored"));
 
         AnswerMode = answerMode;
         SpeechScoresJson = answerMode == AnswerModes.Voice ? speechScoresJson : null;

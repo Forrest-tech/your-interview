@@ -33,6 +33,7 @@ public sealed class SaveMaterialTreeValidatorTests
     [Fact] // boundary: 上限 +1(根节点)
     public void RootName_301_Rejected_WithLengthMessage()
     {
+        using var _ = new LanguageScope("zh-CN"); // S29:锁 zh 文案;en/fr 见 AssessmentLocalizationTests
         var e = Assert.Single(Errors(Cmd(File(new string('n', 301)))),
             x => x.PropertyName == "Nodes[0].Name");
         Assert.Equal("素材名长度不能超过 300 个字符", e.ErrorMessage);
@@ -45,6 +46,7 @@ public sealed class SaveMaterialTreeValidatorTests
     [Fact] // 整树递归:嵌套子节点同样受检(错误键带路径)
     public void ChildName_301_Rejected()
     {
+        using var _ = new LanguageScope("zh-CN"); // S29:锁 zh 文案
         var e = Assert.Single(Errors(Cmd(Folder("dir", File(new string('n', 301))))),
             x => x.PropertyName == "Nodes[0].Children[0].Name");
         Assert.Equal("素材名长度不能超过 300 个字符", e.ErrorMessage);

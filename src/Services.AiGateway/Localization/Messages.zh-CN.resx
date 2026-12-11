@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"></xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="aiGateway.settings.modelRequired" xml:space="preserve">
+    <value>模型名不能为空。</value>
+  </data>
+  <data name="aiGateway.settings.modelTooLong" xml:space="preserve">
+    <value>模型名长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="aiGateway.settings.protocolRequired" xml:space="preserve">
+    <value>协议类型不能为空。</value>
+  </data>
+  <data name="aiGateway.settings.protocolTooLong" xml:space="preserve">
+    <value>协议类型长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="aiGateway.settings.apiKeyRequired" xml:space="preserve">
+    <value>API Key 不能为空。</value>
+  </data>
+  <data name="aiGateway.settings.baseUrlTooLong" xml:space="preserve">
+    <value>端点地址长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="aiGateway.settings.endpointTooLong" xml:space="preserve">
+    <value>Azure 资源端点长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="aiGateway.settings.apiVersionTooLong" xml:space="preserve">
+    <value>API 版本长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="aiGateway.settings.displayNameTooLong" xml:space="preserve">
+    <value>显示名称长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="aiGateway.llm.endpointRequired" xml:space="preserve">
+    <value>Azure OpenAI 需要填写资源端点(Endpoint)。</value>
+  </data>
+  <data name="aiGateway.llm.probeFailedBeforeSave" xml:space="preserve">
+    <value>保存前验证失败:{0}</value>
+  </data>
+  <data name="aiGateway.llm.probeOk" xml:space="preserve">
+    <value>连接正常,模型可用({0})。</value>
+  </data>
+  <data name="aiGateway.llm.probeFailed" xml:space="preserve">
+    <value>连通性验证失败:{0}</value>
+  </data>
+  <data name="aiGateway.complete.promptRequired" xml:space="preserve">
+    <value>prompt 不能为空。</value>
+  </data>
+  <data name="aiGateway.complete.purposeRequired" xml:space="preserve">
+    <value>用途标签不能为空。</value>
+  </data>
+  <data name="aiGateway.llm.notConfigured" xml:space="preserve">
+    <value>尚未配置 LLM 凭据。请先在设置里填写 API Key。</value>
+  </data>
+  <data name="aiGateway.prep.providerTooLong" xml:space="preserve">
+    <value>搜索服务商长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="aiGateway.prep.providerUnsupported" xml:space="preserve">
+    <value>搜索服务商只支持 tavily / serper。</value>
+  </data>
+  <data name="aiGateway.prep.sourceUnsupported" xml:space="preserve">
+    <value>source 只支持 web / glassdoor。</value>
+  </data>
+  <data name="aiGateway.prep.searchFailed" xml:space="preserve">
+    <value>搜索服务暂时不可用或密钥无效。</value>
+  </data>
+  <data name="aiGateway.speech.rejected" xml:space="preserve">
+    <value>密钥或区域无效,凭据未保存。请核对 Azure 门户里的密钥与区域。</value>
+  </data>
+  <data name="aiGateway.speech.keyRequired" xml:space="preserve">
+    <value>密钥不能为空。</value>
+  </data>
+  <data name="aiGateway.speech.keyTooShort" xml:space="preserve">
+    <value>密钥长度明显不足,请核对 Azure 门户里的密钥。</value>
+  </data>
+  <data name="aiGateway.speech.regionRequired" xml:space="preserve">
+    <value>区域不能为空。</value>
+  </data>
+  <data name="aiGateway.speech.regionInvalid" xml:space="preserve">
+    <value>区域格式不合法(例如 canadacentral)。</value>
+  </data>
+  <data name="aiGateway.speech.saveUnexpected" xml:space="preserve">
+    <value>Azure 未按预期响应,凭据未保存,请稍后重试或核对密钥与区域。</value>
+  </data>
+  <data name="aiGateway.speech.testOk" xml:space="preserve">
+    <value>连接正常,密钥可用。</value>
+  </data>
+  <data name="aiGateway.speech.testUnexpected" xml:space="preserve">
+    <value>Azure 未按预期响应,请稍后重试。</value>
+  </data>
+  <data name="aiGateway.speech.invalidCredentialTitle" xml:space="preserve">
+    <value>密钥或区域无效</value>
+  </data>
+  <data name="aiGateway.speech.verifyFailedNotSaved" xml:space="preserve">
+    <value>凭据验证失败,未保存。</value>
+  </data>
+  <data name="aiGateway.credential.unknownKind" xml:space="preserve">
+    <value>kind 只支持 llm / speech / search。</value>
+  </data>
+</root>

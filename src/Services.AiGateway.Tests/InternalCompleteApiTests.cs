@@ -201,7 +201,8 @@ public sealed class InternalCompleteApiTests : IAsyncLifetime
         resp.StatusCode.Should().BeOneOf(HttpStatusCode.BadRequest, HttpStatusCode.UnprocessableEntity,
             HttpStatusCode.InternalServerError);
         var body = await resp.Content.ReadAsStringAsync();
-        body.Should().Contain("尚未配置 LLM 凭据");
+        // S29:内部调用不带 Accept-Language → 默认 en;code 仍为 Ai.NotConfigured(AiGatewayClient 据此判配置错误)
+        body.Should().Contain("No LLM credentials are configured yet").And.Contain("Ai.NotConfigured");
         body.Should().NotContain(UserKeySecret);
     }
 }

@@ -66,7 +66,7 @@ public sealed record ProgressPointDto(Guid SessionId, string Title, DateTimeOffs
     int Overall, ScoresDto Scores);
 
 /// <summary>六维说明 —— 前端雷达图的轴定义 + 用户教育(告诉用户每一维在看什么)。</summary>
-public sealed record DimensionInfoDto(string Key, string NameZh, string NameEn, string WhatItMeasures,
+public sealed record DimensionInfoDto(string Key, string NameEn, string WhatItMeasures,
     string HowToImprove, double Weight);
 
 public sealed record QuestionDraftIn(string QuestionText, string Type, int Difficulty,
@@ -262,19 +262,19 @@ public sealed class GetAssessmentStatsQueryHandler(AssessmentDbContext db)
     /// "怎么提升"写的是可执行动作,不是"多练习"这种废话。
     /// </summary>
     /// S29:WhatItMeasures / HowToImprove 是用户可见说明,按请求语言从 resx 解析(每次读取渲染);
-    /// Key / NameZh / NameEn 是数据契约(NameZh 字段按名即中文,前端按 key 本地化轴名),保持原值。
+    /// Key 是稳定英文标识,前端按 key 经 i18n 的 dim.* 字典本地化轴名;契约中不再携带中文名(S21)。
     internal static IReadOnlyList<DimensionInfoDto> Dimensions =>
     [
-        Dimension("pronunciation", "发音", "Pronunciation", 0.08),
-        Dimension("fluency", "流利度", "Fluency", 0.14),
-        Dimension("sentenceIntegrity", "语句完整性", "Sentence Integrity", 0.10),
-        Dimension("structure", "结构", "Structure", 0.22),
-        Dimension("technicalDepth", "技术深度", "Technical Depth", 0.28),
-        Dimension("relevance", "相关性", "Relevance", 0.18)
+        Dimension("pronunciation", "Pronunciation", 0.08),
+        Dimension("fluency", "Fluency", 0.14),
+        Dimension("sentenceIntegrity", "Sentence Integrity", 0.10),
+        Dimension("structure", "Structure", 0.22),
+        Dimension("technicalDepth", "Technical Depth", 0.28),
+        Dimension("relevance", "Relevance", 0.18)
     ];
 
-    private static DimensionInfoDto Dimension(string key, string nameZh, string nameEn, double weight) =>
-        new(key, nameZh, nameEn, Msg.Get($"assessment.dimension.{key}.what"),
+    private static DimensionInfoDto Dimension(string key, string nameEn, double weight) =>
+        new(key, nameEn, Msg.Get($"assessment.dimension.{key}.what"),
             Msg.Get($"assessment.dimension.{key}.how"), weight);
 }
 

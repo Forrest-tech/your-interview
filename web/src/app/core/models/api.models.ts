@@ -43,6 +43,8 @@ export interface AuthUser {
   /** 账号偏好:界面语言(zh/en/fr)与 IANA 时区(默认 America/Toronto)。 */
   preferredLanguage?: string | null;
   timeZone?: string | null;
+  /** S15:面试前提醒邮件副本开关(默认开启;null/缺省 = 保持)。 */
+  reminderEmailEnabled?: boolean | null;
   /** 账号创建时间。 */
   createdAt?: string;
   /** 票101:读时 xmin(PUT /auth/me 回传)。 */
@@ -664,6 +666,50 @@ export interface KnowledgeSourceTrail {
 }
 
 /** 重复条目分组(GET /api/knowledge/duplicates)。 */
+/** 知识点建议(S20):逐题复盘判为弱的技术题,待确认后入库。 */
+export interface KnowledgeSuggestionSource {
+  company: string | null;
+  roundNo: number;
+  roundStage: string | null;
+  date: string | null;
+  entryId: string;
+  roundId: string;
+  applicationId: string | null;
+}
+
+export interface KnowledgeSuggestionScores {
+  relevance: number;
+  depth: number;
+  expression: number;
+}
+
+export interface KnowledgeSuggestion {
+  id: string;
+  questionText: string;
+  suggestedAnswer: string | null;
+  categoryName: string;
+  sourceTag: string;
+  source: KnowledgeSuggestionSource;
+  scores: KnowledgeSuggestionScores;
+  status: 'pending' | 'accepted' | 'dismissed';
+  matchedItemId: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+export interface KnowledgeSuggestionList {
+  count: number;
+  items: KnowledgeSuggestion[];
+}
+
+/** 分类下拉选项(GET /api/knowledge/categories)。 */
+export interface KnowledgeCategoryOption {
+  id: string;
+  name: string;
+  count: number;
+  sortOrder: number;
+}
+
 export interface KnowledgeDuplicateGroup {
   topic: string;
   key: string;

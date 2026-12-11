@@ -59,10 +59,16 @@ public sealed class ReassignAssetCommandHandler(InterviewsDbContext db)
         return Result.Success();
     }
 
-    internal static async Task<InterviewEntry?> LoadFull(InterviewsDbContext db, Guid id, Guid userId, CancellationToken ct)
-        => await db.Entries.Include(x => x.Assets).Include(x => x.Questions)
+    /// <param name="ownerUserId">服务侧(后台任务)归属覆盖:有值时以它为归属并跳过用户过滤器;无值走当前用户。</param>
+    internal static async Task<InterviewEntry?> LoadFull(InterviewsDbContext db, Guid id, Guid userId, CancellationToken ct,
+        Guid? ownerUserId = null)
+    {
+        var expected = ownerUserId ?? userId;
+        IQueryable<InterviewEntry> q = ownerUserId is null ? db.Entries : db.Entries.IgnoreQueryFilters();
+        return await q.Include(x => x.Assets).Include(x => x.Questions)
             .Include(x => x.Weaknesses).Include(x => x.Rounds)
-            .FirstOrDefaultAsync(x => x.Id == id && x.UserId == userId, ct);
+            .FirstOrDefaultAsync(x => x.Id == id && x.UserId == expected, ct);
+    }
 }
 
 /// <summary>更新材料元数据 JSON(解析字段/AI 摘要/提取安排/处理状态)。</summary>
@@ -201,14 +207,17 @@ public sealed class RenameSpeakerCommandHandler(InterviewsDbContext db)
 }
 
 /// <summary>生成整轮复盘:逐题四维分析 + 整轮汇总(含通过概率,AI 估计)。</summary>
-public sealed record GenerateRoundReviewCommand(Guid UserId, Guid EntryId, Guid RoundId) : IRequest<Result<string>>;
+/// <param name="OwnerUserId">后台任务代用户执行时的归属(走服务侧补全);null = 当前用户(JWT 路径)。</param>
+/// <param name="Purpose">LLM 调用用途标签(call_logs 计量)。S20 自动复盘用 question-review-auto。</param>
+public sealed record GenerateRoundReviewCommand(Guid UserId, Guid EntryId, Guid RoundId,
+    Guid? OwnerUserId = null, string Purpose = "round-review") : IRequest<Result<string>>;
 
 public sealed class GenerateRoundReviewCommandHandler(InterviewsDbContext db, IAiGatewayClient ai)
     : IRequestHandler<GenerateRoundReviewCommand, Result<string>>
 {
     public async Task<Result<string>> Handle(GenerateRoundReviewCommand request, CancellationToken ct)
     {
-        var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct);
+        var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct, request.OwnerUserId);
         if (e is null) return Result.Failure<string>(Error.NotFound("面试条目"));
         var round = e.Rounds.FirstOrDefault(r => r.Id == request.RoundId);
         if (round is null) return Result.Failure<string>(Error.NotFound("轮次"));
@@ -246,7 +255,7 @@ public sealed class GenerateRoundReviewCommandHandler(InterviewsDbContext db, IA
         AiCompletionResult completion;
         try
         {
-            completion = await ai.CompleteAsync("round-review", sb.ToString(), system, 0.4, 6000, ct);
+            completion = await CompleteAsync(ai, request.OwnerUserId, request.Purpose, sb.ToString(), system, 0.4, 6000, ct);
         }
         catch (AiGatewayException ex) when (ex.IsConfigurationError)
         {
@@ -296,6 +305,16 @@ public sealed class GenerateRoundReviewCommandHandler(InterviewsDbContext db, IA
         await db.SaveChangesAsync(ct);
         return Result.Success(round.ReviewJson ?? "{}");
     }
+
+    /// <summary>
+    /// LLM 补全的唯一分派点:有 ownerUserId(后台任务)走服务侧补全(服务令牌 + 凭据归属用户),
+    /// 否则走用户 JWT 透传路径。两条路径的用途标签与计量口径一致。
+    /// </summary>
+    internal static Task<AiCompletionResult> CompleteAsync(IAiGatewayClient ai, Guid? ownerUserId, string purpose,
+        string prompt, string? system, double? temperature, int? maxTokens, CancellationToken ct)
+        => ownerUserId is null
+            ? ai.CompleteAsync(purpose, prompt, system, temperature, maxTokens, ct)
+            : ai.CompleteForUserAsync(ownerUserId.Value, purpose, prompt, system, temperature, maxTokens, ct);
 
     internal static string RoundTranscript(InterviewEntry e, InterviewRound round)
     {
@@ -383,14 +402,15 @@ public static class QuestionExtractFilter
 }
 
 /// <summary>从本轮转写抽取问答对 → 生成本轮题目(提问人逐人标注)。</summary>
-public sealed record ExtractRoundQuestionsCommand(Guid UserId, Guid EntryId, Guid RoundId) : IRequest<Result<int>>;
+public sealed record ExtractRoundQuestionsCommand(Guid UserId, Guid EntryId, Guid RoundId,
+    Guid? OwnerUserId = null) : IRequest<Result<int>>;
 
 public sealed class ExtractRoundQuestionsCommandHandler(InterviewsDbContext db, IAiGatewayClient ai)
     : IRequestHandler<ExtractRoundQuestionsCommand, Result<int>>
 {
     public async Task<Result<int>> Handle(ExtractRoundQuestionsCommand request, CancellationToken ct)
     {
-        var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct);
+        var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct, request.OwnerUserId);
         if (e is null) return Result.Failure<int>(Error.NotFound("面试条目"));
         var round = e.Rounds.FirstOrDefault(r => r.Id == request.RoundId);
         if (round is null) return Result.Failure<int>(Error.NotFound("轮次"));
@@ -410,8 +430,8 @@ public sealed class ExtractRoundQuestionsCommandHandler(InterviewsDbContext db, 
                 $"下面是 {e.CompanyName} {e.Role} Round {round.Order}({round.Stage})的面试转写,面试官:{round.Interviewers}。\n" +
                 "抽取全部问答对,只输出 JSON 数组:[{\"question\":\"面试官原话\",\"answer\":\"候选人回答原话\",\"askedBy\":\"提问人真名,分不清写 面试官 1/面试官 2\",\"category\":\"Technical|SystemDesign|Behavioral|Coding|Culture|Other\"}]\n" +
                 "闲聊寒暄不要抽。会议邀约/会议元数据（Join、会议链接、会议号、密码、时间地点、参会方式）不要抽，只抽面试官向候选人提出的真实问题。转写:\n" + (transcript.Length > 12000 ? transcript[..12000] : transcript);
-            var completion = await ai.CompleteAsync("round-qa-extract", prompt,
-                "只输出 JSON 数组,不要其它文字。", 0.2, 6000, ct);
+            var completion = await GenerateRoundReviewCommandHandler.CompleteAsync(ai, request.OwnerUserId,
+                "round-qa-extract", prompt, "只输出 JSON 数组,不要其它文字。", 0.2, 6000, ct);
             extracted = ParseExtracted(completion.Text);
         }
         catch (AiGatewayException)

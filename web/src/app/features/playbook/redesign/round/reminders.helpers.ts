@@ -70,3 +70,11 @@ export function formatRemindAt(iso: string): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
+
+/** S15:提醒对账间隔(页面打开期间每 5 分钟一次)。 */
+export const REMINDER_POLL_MS = 5 * 60 * 1000;
+
+/** S15:标签页隐藏时不轮询(省请求);可见或状态未知时轮询。 */
+export function shouldPollReminders(visibilityState: string | undefined): boolean {
+  return visibilityState !== 'hidden';
+}

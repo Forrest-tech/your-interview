@@ -29,6 +29,7 @@ public sealed class LegacyOrphanKeyTests : IAsyncLifetime
         _db = NewDb(Guid.NewGuid());
         try { _available = await _db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
         catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
+        if (_available) await TestDbMigrator.MigrateOnceAsync(_db);
     }
 
     public async Task DisposeAsync()

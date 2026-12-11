@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { authGuard, permissionGuard } from './core/auth/auth.guard';
 import { ShellComponent } from './layout/shell.component';
+import { PublicLayoutComponent } from './layout/public-layout.component';
 
 /**
  * 路由采用"布局父路由 + 懒加载子路由":
@@ -27,10 +28,47 @@ export const routes: Routes = [
       import('./features/auth/verify-email.component').then((m) => m.VerifyEmailComponent)
   },
   {
+    // S06:忘记密码(壳外,公开):输入邮箱 + Turnstile,回执文案与邮箱是否注册无关。
+    path: 'forgot-password',
+    loadComponent: () =>
+      import('./features/auth/forgot-password.component').then((m) => m.ForgotPasswordComponent)
+  },
+  {
+    // S06:重置密码(壳外,公开):凭邮件链接中的 token 设新密码,成功后回 /login?reset=1。
+    path: 'reset-password',
+    loadComponent: () =>
+      import('./features/auth/reset-password.component').then((m) => m.ResetPasswordComponent)
+  },
+  {
     // 票241：Logto 授权回调（壳外，与登录页同级；回调页内建会话或回登录页）。
     path: 'auth/logto/callback',
     loadComponent: () =>
       import('./features/auth/logto-callback.component').then((m) => m.LogtoCallbackComponent)
+  },
+  {
+    // S26:法律页公开(无需登录),挂在公开布局下;不经 authGuard,已登录用户同样可见。
+    path: '',
+    component: PublicLayoutComponent,
+    children: [
+      {
+        path: 'terms',
+        data: { legalKind: 'terms' },
+        loadComponent: () =>
+          import('./features/legal/legal.component').then((m) => m.LegalComponent)
+      },
+      {
+        path: 'privacy',
+        data: { legalKind: 'privacy' },
+        loadComponent: () =>
+          import('./features/legal/legal.component').then((m) => m.LegalComponent)
+      },
+      {
+        path: 'copyright',
+        data: { legalKind: 'copyright' },
+        loadComponent: () =>
+          import('./features/legal/legal.component').then((m) => m.LegalComponent)
+      }
+    ]
   },
   {
     path: '',
@@ -136,24 +174,6 @@ export const routes: Routes = [
         path: 'resume',
         loadComponent: () =>
           import('./features/resume/resume.component').then((m) => m.ResumeComponent)
-      },
-      {
-        // 条款 / 隐私 / 版权 —— 页脚三个链接的落点。
-        // 2026-09-15 第七轮新增:此前三条都走 `**` 重定向回 dashboard(点不动)。
-        // 三个路径共用一个组件,靠 URL 分支内容。
-        path: 'terms',
-        loadComponent: () =>
-          import('./features/legal/legal.component').then((m) => m.LegalComponent)
-      },
-      {
-        path: 'privacy',
-        loadComponent: () =>
-          import('./features/legal/legal.component').then((m) => m.LegalComponent)
-      },
-      {
-        path: 'copyright',
-        loadComponent: () =>
-          import('./features/legal/legal.component').then((m) => m.LegalComponent)
       },
       {
         path: 'forbidden',

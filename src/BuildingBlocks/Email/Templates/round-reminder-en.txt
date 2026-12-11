@@ -1,0 +1,13 @@
+Subject: Interview reminder: {{Company}} ({{Stage}})
+
+Hello {{DisplayName}},
+
+Your {{Stage}} interview for {{Role}} at {{Company}} starts {{LeadTime}}, at {{StartsAt}}.
+
+Open your playbook entry to review:
+
+{{ReviewUrl}}
+
+You are receiving this because email reminders are turned on in your YourInterview profile. You can turn them off there at any time.
+
+— The YourInterview team

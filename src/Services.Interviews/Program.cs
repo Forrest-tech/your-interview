@@ -75,8 +75,14 @@ builder.Services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
     x.AddConsumer<YourInterview.Services.Interviews.Application.InterviewsUserDataPurgeConsumer>();
 });
 
+// ---------- S15:轮次提醒到期派发(每分钟;每条提醒只发布一次 RoundReminderDue,邮件副本由 Identity 入队) ----------
+builder.Services.AddScoped<IRoundReminderPublisher, MassTransitRoundReminderPublisher>();
+builder.Services.AddHostedService<ReminderDueDispatcher>();
+
 // ---------- 分析任务派发器:台账(Pending)→ RabbitMQ,至少一次投递 + 卡单补发 ----------
 builder.Services.AddHostedService<AnalysisJobDispatcher>();
+// S20:逐题自动复盘(有 LLM 凭据的分析完成后)→ 弱技术题发布 WeakQuestionsIdentified
+builder.Services.AddHostedService<QuestionReviewJobDispatcher>();
 
 // ---------- 录音完整性巡检:文件在不在/大小/摘要,结论回写供前端警示 ----------
 builder.Services.AddHostedService<AudioIntegritySweepService>();

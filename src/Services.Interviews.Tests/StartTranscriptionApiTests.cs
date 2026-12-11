@@ -77,6 +77,7 @@ public sealed class StartTranscriptionApiTests : IAsyncLifetime
         _db = new InterviewsDbContext(opts, new TestCurrentUser());
         try { _available = await _db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
         catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
+        if (_available) await TestDbMigrator.MigrateOnceAsync(_db);
         if (!_available) return;
 
         // WAF 两处按宿主进程定位文件,xunit console 宿主下都偏离测试 bin:

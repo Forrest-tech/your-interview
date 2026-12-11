@@ -1,0 +1,29 @@
+<div class="public-shell">
+  <header class="public-head">
+    <a class="brand" routerLink="/">
+      <mat-icon>insights</mat-icon>
+      <span>Your Interview</span>
+    </a>
+    <button mat-icon-button [matMenuTriggerFor]="langMenu" [attr.aria-label]="t('common.language')"
+            [matTooltip]="t('common.language')" matTooltipShowDelay="350">
+      <mat-icon>translate</mat-icon>
+    </button>
+    <mat-menu #langMenu="matMenu" xPosition="before">
+      @for (o of i18n.options; track o.code) {
+        <button mat-menu-item (click)="switchLang(o.code)">
+          <mat-icon>{{ i18n.lang() === o.code ? 'check' : 'blank' }}</mat-icon>
+          <span>{{ t('lang.' + o.code) }}</span>
+        </button>
+      }
+    </mat-menu>
+  </header>
+
+  <main class="public-main">
+    <router-outlet></router-outlet>
+  </main>
+
+  <footer class="public-foot">
+    <app-legal-links></app-legal-links>
+    <p class="copy">© 2026 Your Interview</p>
+  </footer>
+</div>

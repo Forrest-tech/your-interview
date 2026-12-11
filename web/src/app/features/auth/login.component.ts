@@ -15,6 +15,7 @@ import { LogtoService } from '../../core/auth/logto.service';
 import { TurnstileWidgetComponent } from '../../shared/turnstile/turnstile-widget.component';
 import { isBotCheckFailure } from '../../shared/turnstile/turnstile.helpers';
 import { ResendVerificationComponent } from './resend-verification.component';
+import { LegalLinksComponent } from '../legal/legal-links.component';
 
 /** Google 登录状态(是否配置了凭据)。 */
 interface GoogleLoginStatus {
@@ -34,7 +35,7 @@ function scheduledForOf(e: unknown): string | null {
   imports: [
     CommonModule, FormsModule, RouterLink, MatCardModule, MatFormFieldModule,
     MatInputModule, MatButtonModule, MatIconModule, MatProgressBarModule,
-    TurnstileWidgetComponent, ResendVerificationComponent
+    TurnstileWidgetComponent, ResendVerificationComponent, LegalLinksComponent
   ],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss'
@@ -89,6 +90,9 @@ export class LoginComponent implements OnInit {
     // Google 流程失败时后端重定向回来带 googleError
     const gErr = q.get('googleError');
     if (gErr) this.error.set(gErr);
+
+    // S06:重置密码成功后回到登录页(/login?reset=1)
+    if (q.get('reset') === '1') this.notice.set(this.t('auth.reset.successToast'));
 
     // 中性提示(如修改密码成功后被引导回来:"密码已修改,请重新登录")
     const n = q.get('notice');

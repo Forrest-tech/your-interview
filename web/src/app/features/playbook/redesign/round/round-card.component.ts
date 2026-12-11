@@ -3,6 +3,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import type { Observable } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -12,6 +13,7 @@ import {
 } from '../../../../core/models/api.models';
 import { InterviewsApiService } from '../../../../core/api/interviews-api.service';
 import { RoundRemindersService } from './round-reminders.service';
+import { AuthService } from '../../../../core/auth/auth.service';
 import { formatRemindAt, reminderStateForRound } from './reminders.helpers';
 import { AssetMeta, TranscriptSegment, parseQuestionReview, safeJson } from '../v2.models';
 import { PrepReportComponent } from './prep-report.component';
@@ -24,7 +26,6 @@ import { ExportDialogComponent, ExportDialogData } from '../export/export-dialog
 import { ExportBlock, ExportDoc } from '../export/export-doc';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { derivePhase, formatLabel, makeV2Fmt, makeV2T, roundDisplayState, todayInTimeZone } from '../v2.helpers';
-import { AuthService } from '../../../../core/auth/auth.service';
 import { fieldErrorFromServer, textLengthError } from '../../../../core/api/validation-errors.helpers';
 
 type RoundTab = 'prep' | 'record' | 'qa' | 'materials' | 'comm';
@@ -35,6 +36,32 @@ type RoundTab = 'prep' | 'record' | 'qa' | 'materials' | 'comm';
  */
 export function editableRoundOutcome(stored: string): string {
   return stored;
+}
+
+/** 条目详情里某轮次的服务端当前版本;找不到该轮次返回 undefined。 */
+export function roundVersionFromDetail(
+  detail: { rounds?: { id: string; version?: number }[] } | null | undefined,
+  roundId: string
+): number | undefined {
+  return detail?.rounds?.find(x => x.id === roundId)?.version;
+}
+
+/**
+ * 快捷保存(只改结果/日期)的 PUT 前先读回服务端当前版本再写。
+ * 原因(S15):提醒对账 GET /reminders 会为未记录时区的轮次回填 UPDATE,轮次行 xmin 变化,
+ * 页面快照里的 version 随即过期;若仍用快照版本 PUT,会 409。乐观并发(票101)保持不变。
+ */
+export async function putRoundWithCurrentVersion(
+  api: { getEntry(id: string): Observable<{ rounds?: { id: string; version?: number }[] }>;
+         updateRound(entryId: string, roundId: string, body: Record<string, unknown>): Observable<unknown> },
+  entryId: string,
+  roundId: string,
+  body: Record<string, unknown>
+): Promise<unknown> {
+  const detail = await api.getEntry(entryId).toPromise();
+  const version = roundVersionFromDetail(detail, roundId);
+  if (version === undefined) throw new Error(`[round] 轮次 ${roundId} 不在条目 ${entryId} 中`);
+  return api.updateRound(entryId, roundId, { ...body, version }).toPromise();
 }
 
 /** 轮次阶段口径:与 rounds-timeline / Tracker smart-add / Tech Stack 共用的同一套取值。 */
@@ -299,6 +326,7 @@ export class RoundCardComponent implements OnInit {
 
   private readonly interviewsApi = inject(InterviewsApiService);
   private readonly remindersSvc = inject(RoundRemindersService);
+  private readonly auth = inject(AuthService);
   private readonly snack = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
   private readonly i18n = inject(I18nService);
@@ -439,7 +467,6 @@ export class RoundCardComponent implements OnInit {
   readonly prepGenToken = signal(0);
 
   // ── S12:待填结果 / 设置日期 / 来源展示编号 ──────────────────────
-  private readonly auth = inject(AuthService);
   /** 账号时区的今天(YYYY-MM-DD);无时区回落 America/Toronto,与详情页同口径。 */
   readonly today = computed(() => todayInTimeZone(this.auth.user()?.timeZone ?? 'America/Toronto'));
   readonly roundState = computed(() => roundDisplayState(this.round(), this.today()));
@@ -484,7 +511,8 @@ export class RoundCardComponent implements OnInit {
     const r = this.round();
     this.savingOutcome.set(true);
     try {
-      await this.interviewsApi.updateRound(this.entry().id, r.id, {
+      // 版本由 putRoundWithCurrentVersion 现读覆盖,快照 r.version 可能已被提醒对账回填过期(S15)
+      await putRoundWithCurrentVersion(this.interviewsApi, this.entry().id, r.id, {
         stage: r.stage,
         scheduledDate: patch.scheduledDate ?? (r.scheduledDate || null),
         scheduledTime: patch.scheduledTime ?? (r.scheduledTime ?? ''),
@@ -493,9 +521,8 @@ export class RoundCardComponent implements OnInit {
         location: r.location || null,
         meetingLink: r.meetingLink ?? '',
         outcome: patch.outcome ?? (r.outcome || 'Pending'),
-        feedback: r.feedback || null,
-        version: r.version ?? null
-      }).toPromise();
+        feedback: r.feedback || null
+      });
       this.snack.open(this.t(okKey), this.t('common.close'), { duration: 2500 });
       this.remindersSvc.refresh();
       this.changed.emit();
@@ -545,6 +572,8 @@ export class RoundCardComponent implements OnInit {
         meetingLink: this.eLink(),
         outcome: this.eOutcome(),
         feedback: this.eFeedback() || null,
+        // S15:轮次时区取账号偏好(排期按此时区换算提醒时刻);缺省 null = 保持原值
+        timeZone: this.auth.user()?.timeZone ?? null,
         version: this.round().version ?? null
       }).toPromise();
       this.editing.set(false);

@@ -64,6 +64,12 @@ public sealed class RoundReminder : AuditableAggregateRoot
     public DateTimeOffset? AcknowledgedAt { get; private set; }
 
     /// <summary>
+    /// 邮件副本已发布到消息总线的时刻(S15,ReminderDueDispatcher 收口)。
+    /// 每条提醒至多发布一次;触发时刻改变(改期/换时区)时清空,允许按新时刻再发一次。
+    /// </summary>
+    public DateTimeOffset? EmailDispatchedAt { get; private set; }
+
+    /// <summary>
     /// 同步重算的统一入口:把行带到「按当前排期应有的待触发态」——
     /// 更新触发时刻并回到 Pending、清旧确认。时刻已变时旧确认对新时刻无意义;
     /// 已取消的行在取消原因消失(结果回退 Pending 等)时同样经此复活 ——
@@ -71,12 +77,14 @@ public sealed class RoundReminder : AuditableAggregateRoot
     /// </summary>
     public void Reschedule(DateTimeOffset remindAt)
     {
-        RemindAt = remindAt.ToUniversalTime();
+        var utc = remindAt.ToUniversalTime();
+        // 触发时刻真的变了 = 新提醒,邮件副本需要按新时刻再发;同一时刻的复活不重发。
+        if (utc != RemindAt) EmailDispatchedAt = null;
+        RemindAt = utc;
         Status = RoundReminderStatus.Pending;
         AcknowledgedAt = null;
         Touch();
     }
-
     /// <summary>用户在应用内确认(点「知道了」)。重复确认幂等。</summary>
     public void Acknowledge(DateTimeOffset at)
     {

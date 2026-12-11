@@ -71,6 +71,11 @@
           </button>
         </mat-form-field>
 
+        <!-- S06:忘记密码入口 -->
+        <p class="forgot-link">
+          <a routerLink="/forgot-password">{{ t('auth.forgot.link') }}</a>
+        </p>
+
         <div class="human-row">
           <app-turnstile-widget (token)="turnstileToken = $event"></app-turnstile-widget>
         </div>
@@ -159,4 +164,5 @@
       }
     </div>
   </main>
+  <app-legal-links class="auth-legal"></app-legal-links>
 </div>

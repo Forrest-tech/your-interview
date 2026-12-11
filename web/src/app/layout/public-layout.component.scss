@@ -1,0 +1,24 @@
+/* S26 公开布局:登录外可访问的法律页外壳 */
+:host { display: block; min-height: 100vh; background: #f8fafc; }
+
+.public-shell { display: flex; flex-direction: column; min-height: 100vh; }
+
+.public-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 20px; background: #ffffff;
+  border-bottom: 1px solid rgba(15, 23, 42, .07);
+}
+
+.brand {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-weight: 700; color: #0f172a; text-decoration: none;
+}
+.brand mat-icon { color: #2563eb; }
+
+.public-main { flex: 1 1 auto; }
+
+.public-foot {
+  padding: 18px 20px; text-align: center;
+  border-top: 1px solid #e2e8f0; background: #ffffff;
+}
+.copy { margin: 6px 0 0; font-size: 12px; color: #94a3b8; }

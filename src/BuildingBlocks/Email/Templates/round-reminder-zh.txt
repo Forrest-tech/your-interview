@@ -1,0 +1,13 @@
+Subject: 面试提醒:{{Company}}({{Stage}})
+
+{{DisplayName}},你好:
+
+你与 {{Company}} 的 {{Role}} 岗位「{{Stage}}」面试将在 {{LeadTime}} 开始,开始时间为 {{StartsAt}}。
+
+打开面试准备条目查看:
+
+{{ReviewUrl}}
+
+你收到这封邮件是因为你在 YourInterview 个人资料中开启了面试提醒邮件,可随时在那里关闭。
+
+— YourInterview 团队

@@ -66,6 +66,7 @@ public sealed class S10ReconcileAndByApplicationTests : IAsyncLifetime
         try { _available = await db.Database.CanConnectAsync(); }
         catch (Exception ex) { throw new InvalidOperationException(TestDbUnavailable, ex); }
         if (!_available) throw new InvalidOperationException(TestDbUnavailable);
+        await TestDbMigrator.MigrateOnceAsync(db);
     }
 
     public async Task DisposeAsync()

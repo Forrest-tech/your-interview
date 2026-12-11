@@ -202,7 +202,8 @@ public sealed record UpdateRoundCommand(
     string? PrepQuestionsJson = null, string? EmailsJson = null,
     string? Transcript = null, string? RecordingUrl = null,
     string? ChecklistJson = null,
-    uint? Version = null) : IRequest<Result>; // 票101 Version:轮次行 xmin
+    uint? Version = null,
+    string? TimeZone = null) : IRequest<Result>; // 票101 Version:轮次行 xmin;S15 TimeZone:轮次时区(IANA),空串清空
 
 public sealed record RemoveRoundCommand(Guid UserId, Guid EntryId, Guid RoundId) : IRequest<Result>;
 

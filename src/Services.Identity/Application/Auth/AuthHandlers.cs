@@ -21,7 +21,7 @@ public sealed record UserProfile(
     bool MustChangePassword, string[] Roles, string[] Permissions,
     DateTimeOffset? LastLoginAt, string? PreferredLanguage, string? TimeZone,
     DateTimeOffset CreatedAt,
-    uint Version = 0); // 票101 Version:行 xmin(读时回传给全量保存)
+    uint Version = 0, bool ReminderEmailEnabled = true); // 票101 Version:行 xmin(读时回传给全量保存)
 
 public sealed record AuthResult(AuthTokens Tokens, UserProfile Profile);
 
@@ -72,7 +72,7 @@ public sealed record LogoutCommand(string RefreshToken) : IRequest<Result>;
 public sealed record ChangePasswordCommand(Guid UserId, string CurrentPassword, string NewPassword)
     : IRequest<Result>;
 
-public sealed record UpdateProfileCommand(Guid UserId, string DisplayName, string? AvatarUrl, string? PreferredLanguage, string? TimeZone, uint? Version = null) // 票101 Version:读时 xmin
+public sealed record UpdateProfileCommand(Guid UserId, string DisplayName, string? AvatarUrl, string? PreferredLanguage, string? TimeZone, uint? Version = null, bool? ReminderEmailEnabled = null) // 票101 Version:读时 xmin
     : IRequest<Result<UserProfile>>;
 
 public sealed record GetCurrentUserQuery(Guid UserId) : IRequest<Result<UserProfile>>;
@@ -90,17 +90,27 @@ public sealed class RegisterUserCommandValidator : AbstractValidator<RegisterUse
             .MaximumLength(320).WithMessage("邮箱长度不能超过 {MaxLength} 个字符");
         RuleFor(x => x.DisplayName).NotEmpty().WithMessage("显示名称不能为空")
             .MaximumLength(200).WithMessage("显示名称长度不能超过 {MaxLength} 个字符");
-        RuleFor(x => x.Password)
+        PasswordPolicy.Apply(RuleFor(x => x.Password));
+        RuleFor(x => x.PreferredLanguage)
+            .Must(l => l is null || l is "zh" or "en" or "fr")
+            .WithMessage("语言仅支持 zh/en/fr");
+    }
+}
+
+/// <summary>
+/// 密码强度规则(注册与忘记密码重置共用,S06)。规则与文案保持不变:至少 12 位,
+/// 含大写、小写、数字与特殊字符。
+/// </summary>
+public static class PasswordPolicy
+{
+    public static IRuleBuilderOptions<T, string> Apply<T>(IRuleBuilder<T, string> rule) =>
+        rule
             .NotEmpty()
             .MinimumLength(12).WithMessage("密码至少 12 位(OWASP 建议)")
             .Matches("[A-Z]").WithMessage("密码需包含大写字母")
             .Matches("[a-z]").WithMessage("密码需包含小写字母")
             .Matches("[0-9]").WithMessage("密码需包含数字")
             .Matches("[^a-zA-Z0-9]").WithMessage("密码需包含特殊字符");
-        RuleFor(x => x.PreferredLanguage)
-            .Must(l => l is null || l is "zh" or "en" or "fr")
-            .WithMessage("语言仅支持 zh/en/fr");
-    }
 }
 
 public sealed class LoginCommandValidator : AbstractValidator<LoginCommand>
@@ -190,7 +200,7 @@ public sealed class AuthResponseBuilder(
         var profile = new UserProfile(user.Id, user.Email, user.DisplayName, user.AvatarUrl,
             user.MustChangePassword, roles, permissions, user.LastLoginAt, user.PreferredLanguage,
             user.TimeZone, user.CreatedAt,
-            db.Entry(user).Property<uint>("xmin").CurrentValue); // 票101
+            db.Entry(user).Property<uint>("xmin").CurrentValue, user.ReminderEmailEnabled); // 票101
 
         return new AuthResult(
             new AuthTokens(access, accessExp, rawRefresh, refreshExpires),
@@ -410,13 +420,14 @@ public sealed class UpdateProfileCommandHandler(IdentityDbContext db, UserPermis
         // 用户只是改个显示名,Google 头像就被抹掉了(M2.2 修复)。
         if (request.AvatarUrl is not null) user.SetAvatar(request.AvatarUrl);
         user.SetPreferences(request.PreferredLanguage, request.TimeZone);
+        user.SetReminderEmailEnabled(request.ReminderEmailEnabled); // S15
         await db.SaveChangesAsync(ct);
 
         var (roles, permissions) = await resolver.ResolveAsync(user.Id, ct);
         return Result.Success(new UserProfile(user.Id, user.Email, user.DisplayName, user.AvatarUrl,
             user.MustChangePassword, roles, permissions, user.LastLoginAt, user.PreferredLanguage,
             user.TimeZone, user.CreatedAt,
-            db.Entry(user).Property<uint>("xmin").CurrentValue)); // 票101
+            db.Entry(user).Property<uint>("xmin").CurrentValue, user.ReminderEmailEnabled)); // 票101
     }
 }
 
@@ -432,6 +443,6 @@ public sealed class GetCurrentUserQueryHandler(IdentityDbContext db, UserPermiss
         return Result.Success(new UserProfile(user.Id, user.Email, user.DisplayName, user.AvatarUrl,
             user.MustChangePassword, roles, permissions, user.LastLoginAt, user.PreferredLanguage,
             user.TimeZone, user.CreatedAt,
-            db.Entry(user).Property<uint>("xmin").CurrentValue)); // 票101
+            db.Entry(user).Property<uint>("xmin").CurrentValue, user.ReminderEmailEnabled)); // 票101
     }
 }

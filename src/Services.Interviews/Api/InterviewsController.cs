@@ -434,18 +434,18 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
     /// <summary>CONF-CAL-2:我的轮次提醒(待触发,按触发时刻升序;含 IsDue 标记)。</summary>
     [HttpGet("reminders")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
-    public async Task<IResult> ListReminders(CancellationToken ct)
+    public async Task<IResult> ListReminders([FromQuery] string? timeZone, CancellationToken ct)
     {
-        var r = await sender.Send(new GetRemindersQuery(Me), ct);
+        var r = await sender.Send(new GetRemindersQuery(Me, TimeZone: timeZone), ct);
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
     /// <summary>CONF-CAL-2:已到触发时刻且未确认的提醒(应用内横幅数据源)。</summary>
     [HttpGet("reminders/due")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
-    public async Task<IResult> DueReminders(CancellationToken ct)
+    public async Task<IResult> DueReminders([FromQuery] string? timeZone, CancellationToken ct)
     {
-        var r = await sender.Send(new GetRemindersQuery(Me, DueOnly: true), ct);
+        var r = await sender.Send(new GetRemindersQuery(Me, DueOnly: true, TimeZone: timeZone), ct);
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
@@ -480,7 +480,7 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
             body.Interviewers, body.Format, body.Location, body.Outcome ?? "Pending",
             body.Notes, body.Feedback, body.MeetingLink, body.ScheduledTime,
             body.PrepQuestionsJson, body.EmailsJson, body.Transcript, body.RecordingUrl,
-            body.ChecklistJson, body.Version), ct);
+            body.ChecklistJson, body.Version, body.TimeZone), ct);
         return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
     }
 
@@ -922,7 +922,8 @@ public sealed record UpdateRoundBody(
     string? MeetingLink = null, string? ScheduledTime = null,
     string? PrepQuestionsJson = null, string? EmailsJson = null,
     string? Transcript = null, string? RecordingUrl = null,
-    string? ChecklistJson = null, uint? Version = null); // 票101 Version:轮次行 xmin
+    string? ChecklistJson = null, uint? Version = null, // 票101 Version:轮次行 xmin
+    string? TimeZone = null); // S15:轮次时区(IANA)
 
 public sealed record UpdateQuestionBody(
     string QuestionText, string? MyAnswerText, string Category, int Difficulty,

@@ -15,6 +15,7 @@ namespace YourInterview.Services.AiGateway.Tests;
 /// S08 账号清理(AiGateway,真测试库 5434):清理一名用户的 AI 设置、来源设置与调用日志;
 /// 另一用户不受影响;重复投递幂等。
 /// </summary>
+[Collection("AiGatewayPlaintextSeed")]
 public sealed class UserDataPurgeTests : IAsyncLifetime
 {
     private static readonly string Cs =

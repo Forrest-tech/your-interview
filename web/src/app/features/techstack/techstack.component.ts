@@ -275,33 +275,11 @@ export class TechStackComponent implements OnInit, OnDestroy {
 
   /** 打开分类管理弹窗 */
   openCategoryManager(): void {
-    // 用 topics 接口的全量计数,不用当前页条目(分页会导致计数错)
-    const counts = new Map<string, number>();
-    for (const t of this.topicDetails()) {
-      if (t.topic) counts.set(t.topic, t.total ?? 0);
-    }
-    // 兜底:接口不可用时从当前页推导
-    if (counts.size === 0) {
-      for (const it of this.items()) {
-        const tp = (it.topic || '').trim() || 'Uncategorized';
-        counts.set(tp, (counts.get(tp) ?? 0) + 1);
-      }
-      for (const tp of this.topics()) {
-        if (!counts.has(tp)) counts.set(tp, 0);
-      }
-    }
-    // 加上用户手动建的空分类(票16:后端真源,经 TechStackLocalService 信号)
-    for (const n of this.tsLocal.customCategories()) {
-      if (![...counts.keys()].some(k => k.toLowerCase() === n.toLowerCase())) {
-        counts.set(n, 0);
-      }
-    }
+    // S19:分类弹窗直接读分类实体(含空分类与计数),页面不再拼合两路分类源。
     const dialogRef = this.dialog.open(CategoryManagerComponent, {
       width: '520px',
       data: {}
     });
-    dialogRef.componentInstance.categories.set(
-      [...counts.entries()].map(([name, count]) => ({ name, count })));
     dialogRef.afterClosed().subscribe((changed) => {
       if (changed) {
         this.load();

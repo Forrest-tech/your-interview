@@ -117,7 +117,7 @@ public sealed class ListSessionsEmptyIssuesTests : IAsyncLifetime
         {
             var create = await new CreateSessionCommandHandler(db).Handle(
                 new CreateSessionCommand(user, "t23-handler-chain", SessionMode.FullLoop,
-                    null, null, 5, "en"), default);
+                    null, null, 5, "en", Guid.NewGuid()), default);
             create.IsSuccess.Should().BeTrue();
             sid = create.Value;
             var add = await new AddQuestionsCommandHandler(db).Handle(

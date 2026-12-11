@@ -47,6 +47,50 @@ builder.AddServiceDefaults(ServiceName, services =>
     services.AddSingleton<YourInterview.Services.Jobs.Infrastructure.Services.IJobPageFetcher,
         YourInterview.Services.Jobs.Infrastructure.Services.JobPageFetcher>();
 
+    // S24:面试上下文外链抓取 —— 与票249 同口径的 resolve-then-connect pinning,
+    // 禁自动重定向(Handler 手动逐跳校验,最多 3 跳)。
+    services.AddHttpClient(YourInterview.Services.Jobs.Infrastructure.Services.InterviewLinkFetcher.ClientName, http =>
+    {
+        http.DefaultRequestHeaders.UserAgent.ParseAdd(
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+        http.DefaultRequestHeaders.Accept.ParseAdd("text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5");
+        http.Timeout = TimeSpan.FromSeconds(15);
+    }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        ConnectCallback = async (context, ct) =>
+        {
+            var host = context.DnsEndPoint.Host;
+            IPAddress[] addresses;
+            if (IPAddress.TryParse(host, out var literal))
+            {
+                if (YourInterview.Services.Jobs.Application.CompanyLogoRules.IsPrivateOrReservedIp(literal))
+                    throw new InvalidOperationException("S24:SSRF 拒绝内网字面 IP");
+                addresses = [literal];
+            }
+            else
+            {
+                addresses = await Dns.GetHostAddressesAsync(host, ct);
+                if (addresses.Length == 0
+                    || addresses.Any(YourInterview.Services.Jobs.Application.CompanyLogoRules.IsPrivateOrReservedIp))
+                    throw new InvalidOperationException("S24:SSRF 拒绝非公网解析结果");
+            }
+            var socket = new Socket(addresses[0].AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+            try
+            {
+                await socket.ConnectAsync(new IPEndPoint(addresses[0], context.DnsEndPoint.Port), ct);
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
+            return new NetworkStream(socket, ownsSocket: true);
+        },
+    });
+    services.AddScoped<YourInterview.Services.Jobs.Infrastructure.Services.IInterviewLinkFetcher,
+        YourInterview.Services.Jobs.Infrastructure.Services.InterviewLinkFetcher>();
+
     // 票142 R-142-11:公司简介抓取(Wikipedia + 官网 About)。
     // 描述性 UA(Wikimedia 规范要求可识别的 UA,不冒充浏览器);单腿 15 秒由抓取器内 CTS 控制。
     services.AddHttpClient(YourInterview.Services.Jobs.Infrastructure.Services.CompanyProfileFetcher.ClientName, http =>

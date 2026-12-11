@@ -119,7 +119,7 @@ public sealed class MockAiOrchestrationTests : IAsyncLifetime
         var user = Guid.NewGuid(); var sid = await CreateSessionAsync(user);
         var ai = new FakeAi { Text = ThreeQuestions };
         await using var db = NewDb();
-        var r = await new GenerateQuestionsCommandHandler(db, ai, new DispatchSender())
+        var r = await new GenerateQuestionsCommandHandler(db, ai, new DispatchSender(), new NoMockContextGatherer())
             .Handle(new GenerateQuestionsCommand(sid, user), default);
         r.IsSuccess.Should().BeTrue();
         r.Value.Should().Be(3);
@@ -135,7 +135,7 @@ public sealed class MockAiOrchestrationTests : IAsyncLifetime
         var user = Guid.NewGuid(); var sid = await CreateSessionAsync(user);
         var ai = new FakeAi { Text = ThreeQuestions };
         await using var db = NewDb();
-        var h = new GenerateQuestionsCommandHandler(db, ai, new DispatchSender());
+        var h = new GenerateQuestionsCommandHandler(db, ai, new DispatchSender(), new NoMockContextGatherer());
         (await h.Handle(new GenerateQuestionsCommand(sid, user), default)).IsSuccess.Should().BeTrue();
         (await h.Handle(new GenerateQuestionsCommand(sid, user), default)).IsSuccess.Should().BeTrue();
         ai.Calls.Should().Be(1, "已出满时幂等返回,不重复调 AI/出题");
@@ -149,7 +149,7 @@ public sealed class MockAiOrchestrationTests : IAsyncLifetime
         var user = Guid.NewGuid(); var sid = await CreateSessionAsync(user);
         var ai = new FakeAi { Text = "no json here" };
         await using var db = NewDb();
-        var r = await new GenerateQuestionsCommandHandler(db, ai, new DispatchSender())
+        var r = await new GenerateQuestionsCommandHandler(db, ai, new DispatchSender(), new NoMockContextGatherer())
             .Handle(new GenerateQuestionsCommand(sid, user), default);
         r.IsFailure.Should().BeTrue();
         r.Error.Code.Should().Be("Mock.AiInvalidResponse");
@@ -165,7 +165,7 @@ public sealed class MockAiOrchestrationTests : IAsyncLifetime
         var user = Guid.NewGuid(); var sid = await CreateSessionAsync(user);
         var ai = new FakeAi { Throw = new AiGatewayException("Ai.NotConfigured", true) };
         await using var db = NewDb();
-        var act = async () => await new GenerateQuestionsCommandHandler(db, ai, new DispatchSender())
+        var act = async () => await new GenerateQuestionsCommandHandler(db, ai, new DispatchSender(), new NoMockContextGatherer())
             .Handle(new GenerateQuestionsCommand(sid, user), default);
         var ex = await act.Should().ThrowAsync<AiGatewayException>();
         ex.Which.IsConfigurationError.Should().BeTrue("控制器据此映射 503 Mock.AiNotConfigured");
@@ -177,7 +177,7 @@ public sealed class MockAiOrchestrationTests : IAsyncLifetime
         if (!_available) return;
         var ai = new FakeAi { Text = ThreeQuestions };
         await using var db = NewDb();
-        var r = await new GenerateQuestionsCommandHandler(db, ai, new DispatchSender())
+        var r = await new GenerateQuestionsCommandHandler(db, ai, new DispatchSender(), new NoMockContextGatherer())
             .Handle(new GenerateQuestionsCommand(Guid.NewGuid(), Guid.NewGuid()), default);
         r.IsFailure.Should().BeTrue();
         ai.Calls.Should().Be(0);

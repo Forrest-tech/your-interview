@@ -167,7 +167,8 @@ public sealed class MockSession
     private MockSession() { }
 
     public MockSession(Guid userId, string title, SessionMode mode, string? topic,
-        string? companyStyle, int targetQuestionCount = 5, string language = "en")
+        string? companyStyle, int targetQuestionCount = 5, string language = "en",
+        Guid? applicationId = null)
     {
         if (string.IsNullOrWhiteSpace(title)) throw new ArgumentException("标题不能为空", nameof(title));
 
@@ -178,6 +179,7 @@ public sealed class MockSession
         CompanyStyle = companyStyle;
         TargetQuestionCount = Math.Clamp(targetQuestionCount, 1, 20);
         Language = language;
+        ApplicationId = applicationId;
         Status = SessionStatus.Draft;
         StartedAt = DateTimeOffset.UtcNow;
     }
@@ -193,6 +195,10 @@ public sealed class MockSession
     public int TargetQuestionCount { get; private set; }
     /// <summary>语言(默认 en —— 练北美面试就用英文)。</summary>
     public string Language { get; private set; } = "en";
+    /// <summary>S24:基于的 Tracker 投递(CompanyStyle / FullLoop 必填;其他模式可空)。</summary>
+    public Guid? ApplicationId { get; private set; }
+    /// <summary>S24:生成出题时实际使用的上下文快照(JSON),便于透明查看与复现。</summary>
+    public string? ContextSnapshotJson { get; private set; }
     public SessionStatus Status { get; private set; }
     public DateTimeOffset StartedAt { get; private set; }
     public DateTimeOffset? CompletedAt { get; private set; }
@@ -206,6 +212,9 @@ public sealed class MockSession
 
     public IReadOnlyCollection<MockQuestion> Questions => _questions.AsReadOnly();
     public bool IsDeleted { get; private set; }
+
+    /// <summary>S24:记录本次出题实际使用的上下文快照(覆盖式:每次出题补差额时以最新一次为准)。</summary>
+    public void RecordContextSnapshot(string json) => ContextSnapshotJson = json;
 
     /// <summary>出题:AI 生成一道题后加入会话。</summary>
     public MockQuestion AddQuestion(string questionText, Domain.QuestionType type,

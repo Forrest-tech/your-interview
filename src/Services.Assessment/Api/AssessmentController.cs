@@ -66,10 +66,19 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
                 statusCode: StatusCodes.Status400BadRequest);
 
         var r = await sender.Send(new CreateSessionCommand(Me, body.Title, mode, body.Topic,
-            body.CompanyStyle, body.TargetQuestionCount, body.Language ?? "en"), ct);
+            body.CompanyStyle, body.TargetQuestionCount, body.Language ?? "en", body.ApplicationId), ct);
         return r.IsSuccess
             ? Results.Created($"/api/assessment/sessions/{r.Value}", new { id = r.Value })
             : r.ToProblemDetails();
+    }
+
+    /// <summary>S24:会话的投递与生成时使用的上下文快照(前端"Based on"与上下文预览)。</summary>
+    [HttpGet("sessions/{id:guid}/context")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockAnswer)]
+    public async Task<IResult> GetContext(Guid id, CancellationToken ct)
+    {
+        var r = await sender.Send(new GetSessionContextQuery(id, Me), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
     [HttpDelete("sessions/{id:guid}")]
@@ -962,7 +971,7 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
 // ---------------- 请求体 ----------------
 
 public sealed record CreateSessionBody(string Title, string Mode, string? Topic,
-    string? CompanyStyle, int TargetQuestionCount = 5, string? Language = null);
+    string? CompanyStyle, int TargetQuestionCount = 5, string? Language = null, Guid? ApplicationId = null);
 
 /// <summary>票260 S3：跟读-only 行创建体（两步创建的第一步）。</summary>
 public sealed record CreateShadowRowBody(double DurationSeconds, double TakeRate, double LaneShiftSec);

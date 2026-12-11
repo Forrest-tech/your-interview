@@ -423,6 +423,14 @@ import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWi
         </section>
       }
 
+      <!-- S24:用本投递开始模拟(公司风格模拟必须关联投递) -->
+      <mat-divider></mat-divider>
+      <section>
+        <button mat-stroked-button type="button" class="start-mock" (click)="startMock(app.id)">
+          <mat-icon>record_voice_over</mat-icon>{{ t('tracker.dStartMock') }}
+        </button>
+      </section>
+
       <!-- 票189：用户令去掉 Job link 节（先隐藏不删除，app.link 数据与链接渲染保留）。 -->
       @if (!hideJobLink) {
       @if (app.link) {
@@ -1830,6 +1838,12 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
   openInPlaybook(entryId: string): void {
     this.dialog.closeAll();
     void this.router.navigate(['/playbook', entryId]);
+  }
+
+  /** S24:用本投递开始一次公司风格模拟(模拟页预填投递,上下文随投递取数)。 */
+  startMock(applicationId: string): void {
+    this.dialog.closeAll();
+    void this.router.navigate(['/mock'], { queryParams: { applicationId, mode: 'CompanyStyle' } });
   }
 
   ngOnDestroy(): void {

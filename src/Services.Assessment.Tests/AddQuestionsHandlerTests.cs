@@ -49,7 +49,7 @@ public sealed class AddQuestionsHandlerTests : IAsyncLifetime
         await using var db = NewDb();
         var r = await new CreateSessionCommandHandler(db).Handle(
             new CreateSessionCommand(userId, "t69-" + Guid.NewGuid().ToString("N")[..8],
-                SessionMode.FullLoop, null, null, target, "en"), default);
+                SessionMode.FullLoop, null, null, target, "en", Guid.NewGuid()), default);
         r.IsSuccess.Should().BeTrue();
         return r.Value;
     }

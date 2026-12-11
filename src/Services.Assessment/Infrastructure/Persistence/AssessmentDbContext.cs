@@ -44,6 +44,7 @@ public sealed class AssessmentDbContext(DbContextOptions<AssessmentDbContext> op
             e.Property(x => x.Title).HasMaxLength(200).IsRequired();
             e.Property(x => x.Topic).HasMaxLength(200);
             e.Property(x => x.CompanyStyle).HasMaxLength(200);
+            e.Property(x => x.ContextSnapshotJson).HasColumnType("text");
             e.Property(x => x.Language).HasMaxLength(10).IsRequired();
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Mode).HasConversion<string>().HasMaxLength(20);

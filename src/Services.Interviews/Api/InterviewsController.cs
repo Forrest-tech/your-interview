@@ -56,6 +56,15 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
+    /// <summary>S24:某投递的历史面试题(本投递 + 同公司其他条目),供模拟面试出题上下文。</summary>
+    [HttpGet("by-application/{applicationId:guid}/questions")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
+    public async Task<IResult> GetPastQuestions(Guid applicationId, CancellationToken ct = default)
+    {
+        var r = await sender.Send(new GetApplicationPastQuestionsQuery(Me, applicationId), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
     /// <summary>
     /// S11:批量反查 Playbook 条目(Tracker 列表/看板的 Playbook chip)。
     /// ids 为逗号分隔的投递 Id,最多 200 个;返回存在条目的 {applicationId, entryId}[]。

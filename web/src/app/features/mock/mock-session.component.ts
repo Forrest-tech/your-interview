@@ -14,7 +14,7 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { MatDividerModule } from '@angular/material/divider';
 import { catchError, of } from 'rxjs';
-import { AssessmentApiService, AssessmentIssue, AssessmentQuestion, AssessmentSessionDetail } from '../../core/api/assessment-api.service';
+import { AssessmentApiService, AssessmentIssue, AssessmentQuestion, AssessmentSessionDetail, MockSessionContext } from '../../core/api/assessment-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { AiApiService } from '../../core/api/ai-api.service';
@@ -61,6 +61,9 @@ export class MockSessionComponent implements OnInit, OnDestroy {
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
   readonly session = signal<AssessmentSessionDetail | null>(null);
+  /** S24:出题上下文快照("Based on" 芯片与上下文查看)。失败静默,不挡练习页。 */
+  readonly sessionContext = signal<MockSessionContext | null>(null);
+  readonly contextSnapshotOpen = signal(false);
   readonly busy = signal<string | null>(null);
 
   /** 当前正在答的题。答完不自动跳 —— 用户要先看完评分再决定。 */
@@ -161,6 +164,7 @@ export class MockSessionComponent implements OnInit, OnDestroy {
         if (!d) return;
         this.session.set(d);
         this.loading.set(false);
+        this.loadContext(d.mode);
         // 优先停在"已答但未评分"或"未答"的第一题,这是用户接着练的位置
         this.syncCurrent(d.questions ?? []);
         // 票95:0 题且会话未终结 → 自动编排出题一次(失败后由空态卡手动重试,
@@ -171,6 +175,21 @@ export class MockSessionComponent implements OnInit, OnDestroy {
           this.generateQuestions();
         }
       });
+  }
+
+  /**
+   * S24:只有绑定投递的模式(CompanyStyle / FullLoop)才有"Based on"与上下文快照;
+   * 其他模式(TopicDrill / WeaknessFocus)不发这次请求,省一次往返。
+   * 失败静默,不挡练习页。
+   */
+  private loadContext(mode: string): void {
+    if (mode !== 'CompanyStyle' && mode !== 'FullLoop') {
+      this.sessionContext.set(null);
+      return;
+    }
+    this.assessmentApi.getSessionContext(this.id())
+      .pipe(catchError(() => of(null)))
+      .subscribe((c) => this.sessionContext.set(c));
   }
 
   /** 决定"当前题"是哪一道:优先未评分,其次未作答,最后停在最后一题。 */

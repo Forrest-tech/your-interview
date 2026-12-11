@@ -241,6 +241,11 @@ services:
       # S03:语音凭据经 AiGateway 解析(服务账号身份),故需要网关、Identity 地址与服务账号。
       AiGateway__BaseUrl: "http://aigateway:8080/"
       Services__Identity: "http://identity:8080"
+      # S24:模拟出题上下文(投递 JD/简历、历史题、雷达、知识卡)经用户 JWT 取数
+      Services__Jobs: "http://jobs:8080"
+      Services__Interviews: "http://interviews:8080"
+      Services__Analytics: "http://analytics:8080"
+      Services__Knowledge: "http://knowledge:8080"
       ServiceAccount__Email: "${SERVICE_ACCOUNT_EMAIL:-service.analysis@your-interview.local}"
       ServiceAccount__Password: "${SERVICE_ACCOUNT_PASSWORD:-}"
       # ★ 2026-09-27(Forrest 明确要求):**录音必须落在 Mac 本机**,不能只存在

@@ -304,7 +304,8 @@ public sealed class GetDimensionsQueryHandler
 
 /// <summary>开始一次练习。</summary>
 public sealed record CreateSessionCommand(Guid UserId, string Title, SessionMode Mode,
-    string? Topic, string? CompanyStyle, int TargetQuestionCount, string Language)
+    string? Topic, string? CompanyStyle, int TargetQuestionCount, string Language,
+    Guid? ApplicationId = null)
     : IRequest<Result<Guid>>;
 
 public sealed class CreateSessionCommandValidator : AbstractValidator<CreateSessionCommand>
@@ -332,8 +333,13 @@ public sealed class CreateSessionCommandHandler(AssessmentDbContext db)
 {
     public async Task<Result<Guid>> Handle(CreateSessionCommand r, CancellationToken ct)
     {
+        // S24:公司风格与完整模拟的上下文来自某条 Tracker 投递,必须先选投递。
+        if (r.Mode is SessionMode.CompanyStyle or SessionMode.FullLoop && r.ApplicationId is null)
+            return Result.Failure<Guid>(Error.Validation("mock.applicationRequired",
+                "公司风格与完整模拟需要先选择一条投递"));
+
         var s = new MockSession(r.UserId, r.Title, r.Mode, r.Topic, r.CompanyStyle,
-            r.TargetQuestionCount, r.Language);
+            r.TargetQuestionCount, r.Language, r.ApplicationId);
         db.Sessions.Add(s);
         await db.SaveChangesAsync(ct);
         return Result.Success(s.Id);

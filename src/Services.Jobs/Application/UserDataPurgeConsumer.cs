@@ -42,6 +42,8 @@ public sealed class JobsUserDataPurgeConsumer(
             // 遗留表(无实体映射,仍含 UserId)
             rows += await OrphanUserTables.DeleteByUserIdAsync(db, "jobs.tracker_preferences", userId, ct);
             rows += await OrphanUserTables.DeleteByUserIdAsync(db, "jobs.ghosting_dismissals", userId, ct);
+            // S24:面试上下文抓取缓存(含用户 JD 派生的外链正文)随账号清除。
+            rows += await OrphanUserTables.DeleteByUserIdAsync(db, "jobs.application_context_cache", userId, ct);
             await tx.CommitAsync(ct);
         }
 

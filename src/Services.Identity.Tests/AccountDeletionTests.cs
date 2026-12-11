@@ -240,6 +240,41 @@ public sealed class AccountDeletionTests : IAsyncLifetime
         _publisher.Sent.Should().NotContain(due);
     }
 
+    /// <summary>
+    /// 并发安全回归(CI 偶发 PK_user_purge_status 重复键):两轮扫描同时处理同一到期用户,
+    /// 只能有一个把它转入清理中并播种,进度行恰好七行,清理事件恰好广播一次。
+    /// </summary>
+    [Fact]
+    public async Task Sweeper_TwoConcurrentSweeps_SameDueUser_SeedsSevenRowsOnce_AndBroadcastsOnce()
+    {
+        if (!_available) return;
+        var (due, _) = await SeedUserAsync();
+        (await RequestDeletionAsync(due, Password)).IsSuccess.Should().BeTrue();
+        await ForceDueAsync(due);
+
+        var gate = new TaskCompletionSource();
+        async Task<AccountPurgeSweepResult> Racer()
+        {
+            await gate.Task;
+            return await SweepAsync();
+        }
+        var t1 = Task.Run(Racer);
+        var t2 = Task.Run(Racer);
+        gate.SetResult();
+        var results = await Task.WhenAll(t1, t2);
+
+        results.Sum(r => r.ScheduledForPurge).Should().Be(1, "同一到期用户只能被一个扫描者认领");
+        (await LoadAsync(due)).Status.Should().Be(AccountStatus.Purging);
+        await using (var db = NewDb())
+        {
+            var rows = await db.UserPurgeStatuses.Where(s => s.UserId == due).Select(s => s.Service).ToListAsync();
+            rows.Should().HaveCount(PurgeServices.All.Count);
+            rows.OrderBy(x => x).Should().BeEquivalentTo(PurgeServices.All.OrderBy(x => x));
+        }
+        _publisher.Sent.Count(id => id == due).Should().Be(1, "同一用户只能广播一次");
+        results.Sum(r => r.Broadcasts).Should().Be(1);
+    }
+
     [Fact]
     public async Task Purging_UserCannotLogin_AndHardDeleteOnlyAfterAllSevenConfirm_ThenEmailReusable()
     {
@@ -355,7 +390,7 @@ public sealed class AccountDeletionTests : IAsyncLifetime
 
         public Task BroadcastAsync(Guid userId, DateTimeOffset requestedAt, CancellationToken ct)
         {
-            Sent.Add(userId);
+            lock (Sent) Sent.Add(userId);
             return Task.CompletedTask;
         }
     }

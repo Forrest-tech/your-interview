@@ -55,6 +55,11 @@ public sealed class PasswordResetApiTests : IAsyncLifetime
                 b.UseEnvironment("Development");
                 b.ConfigureTestServices(services =>
                 {
+                    // S08:宿主自带的账号清理后台扫描会在启动时立刻扫共享测试库,
+                    // 抢走并发测试类(AccountDeletionTests 等)播种的到期用户,造成不确定性;测试宿主不跑它。
+                    foreach (var d in services.Where(d => d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService)
+                                                          && d.ImplementationType == typeof(YourInterview.Services.Identity.Application.Account.AccountPurgeService)).ToList())
+                        services.Remove(d);
                     // 同 MediatR:校验器也只扫描入口程序集(测试进程),须补注册 Identity 的校验器,
                     // 否则弱密码等校验静默跳过(ServiceDefaults.RegisterValidators 的已知口径)。
                     services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(ForgotPasswordCommand).Assembly));

@@ -88,7 +88,8 @@ public sealed class MockAiParsingTests
             "\"technicalDepth\":90,\"relevance\":85,\"comment\":\"ok\",\"recommendedAnswer\":\"rec\"," +
             "\"betterStructure\":\"st\",\"issues\":[{\"dimension\":\"structure\",\"title\":\"No skeleton\",\"severity\":4}]}");
         Assert.NotNull(s);
-        Assert.Equal(80, s!.Pronunciation);
+        // S23:口述三维不由 LLM 评分,LLM 返回的 pronunciation 被忽略(保持 null)
+        Assert.Null(s!.Pronunciation);
         Assert.Equal(90, s.TechnicalDepth);
         Assert.Single(s.Issues);
         Assert.Equal(4, s.Issues[0].Severity);
@@ -98,19 +99,21 @@ public sealed class MockAiParsingTests
     public void ParseScore_OutOfRange_Clamped()
     {
         var s = MockAiParsing.ParseScore(
-            "{\"pronunciation\":150,\"fluency\":-20,\"sentenceIntegrity\":100,\"structure\":0,\"technicalDepth\":50,\"relevance\":50}");
-        Assert.Equal(100, s!.Pronunciation);
-        Assert.Equal(0, s.Fluency);
+            "{\"structure\":150,\"technicalDepth\":-20,\"relevance\":50}");
+        Assert.Equal(100, s!.Structure);
+        Assert.Equal(0, s.TechnicalDepth);
+        Assert.Null(s.Pronunciation);
     }
 
     [Fact]
     public void ParseScore_MissingDims_FilledWithMeanOfGiven()
     {
-        // given: 80, 60 → mean 70 fills the other four
-        var s = MockAiParsing.ParseScore("{\"pronunciation\":80,\"fluency\":60}");
-        Assert.Equal(70, s!.Structure);
-        Assert.Equal(70, s.TechnicalDepth);
+        // S23:内容三维 given: 80, 60 → 缺的 relevance 以均值 70 补齐;口述三维恒为 null
+        var s = MockAiParsing.ParseScore("{\"structure\":80,\"technicalDepth\":60}");
+        Assert.Equal(80, s!.Structure);
+        Assert.Equal(60, s.TechnicalDepth);
         Assert.Equal(70, s.Relevance);
+        Assert.Null(s.Fluency);
     }
 
     [Fact]

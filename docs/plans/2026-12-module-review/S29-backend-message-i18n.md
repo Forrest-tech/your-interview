@@ -68,3 +68,11 @@ None.
 
 ## 10. Risks and open items
 - **Translation quality:** fr and zh texts need review by Forrest. Sample them per service.
+
+## 11. Decisions (2026-12-10)
+- **Localisation mechanism: Accept-Language plus compiled resx, not `RequestLocalization`/ICU.**
+  - Production images are invariant-globalization by design (`Dockerfile.service:63-64` says the container has no ICU), and the test runner sets `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` too.
+  - Switching to ICU means installing libicu in every service image. That changes culture behaviour (dates, numbers, sorting) across all eight services, which is far beyond this slice.
+  - The implemented design (supported `en` / `zh-CN` / `fr` parsed from `Accept-Language`, default `en`, stored per request, resx read directly) meets the requirement without ICU. Spec §4 is amended to match.
+- **Translation review:** zh and fr texts from the first sub-step are drafts. They stay marked as drafts until the owner reviews them per service.
+- **Scope of this PR:** foundation only (BuildingBlocks + ServiceDefaults + frontend interceptor). The per-service migrations are separate commits, one per service, in the order in §4.

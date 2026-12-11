@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
-import { PracticeApiService, AiProviderPresetDto, PrepSourceSettingsDto } from '../../core/api/practice-api.service';
+import { AiApiService, AiProviderPresetDto, PrepSourceSettingsDto } from '../../core/api/ai-api.service';
 import { serverFieldErrorSummary } from '../../core/api/validation-errors.helpers';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { MatIconModule } from '@angular/material/icon';
@@ -44,7 +44,7 @@ export class LlmSettingComponent {
   t(key: string): string {
     return this.i18n.t(key);
   }
-  private readonly practiceApi = inject(PracticeApiService);
+  private readonly aiApi = inject(AiApiService);
 
   constructor() {
     // 拉一次 LLM 配置状态与预设列表
@@ -173,7 +173,7 @@ export class LlmSettingComponent {
     this.aiTested.set(null);
     this.aiSampleOutput.set('');
 
-    this.practiceApi.testAiCredential({
+    this.aiApi.testAiCredential({
       protocol: p.protocol,
       apiKey: this.aiKey().trim(),
       baseUrl: this.aiBaseUrl().trim() || null,
@@ -206,7 +206,7 @@ export class LlmSettingComponent {
     if (!p) return;
 
     this.aiBusy.set(true);
-    this.practiceApi.saveAiSettings({
+    this.aiApi.saveAiSettings({
       protocol: p.protocol,
       apiKey: this.aiKey().trim(),
       baseUrl: this.aiBaseUrl().trim() || null,
@@ -234,7 +234,7 @@ export class LlmSettingComponent {
 
   /** 从后端拉 LLM 配置状态与预设列表(进入页面时调)。 */
   loadAiStatus(): void {
-    this.practiceApi.listAiProviders().subscribe({
+    this.aiApi.listAiProviders().subscribe({
       next: (list) => {
         this.aiPresets.set(list);
         // 默认选中第一个(DeepSeek)—— 用户最常用,少一次点击。
@@ -245,7 +245,7 @@ export class LlmSettingComponent {
       error: () => { /* 后端没起:预设下拉为空,页面仍可用 */ }
     });
 
-    this.practiceApi.getAiSettings().subscribe({
+    this.aiApi.getAiSettings().subscribe({
       next: (st) => {
         this.aiRemoteStatus.set(st);
         if (st.configured) {
@@ -282,7 +282,7 @@ export class LlmSettingComponent {
   readonly psHintKind = signal<'ok' | 'err'>('ok');
 
   loadPrepSources(): void {
-    this.practiceApi.getPrepSourceSettings().subscribe({
+    this.aiApi.getPrepSourceSettings().subscribe({
       next: (st) => {
         this.psStatus.set(st);
         this.psQb.set(st.questionBankEnabled);
@@ -300,7 +300,7 @@ export class LlmSettingComponent {
     if (this.psBusy()) return;
     this.psBusy.set(true);
     const key = this.psKey().trim();
-    this.practiceApi.savePrepSourceSettings({
+    this.aiApi.savePrepSourceSettings({
       questionBankEnabled: this.psQb(),
       companyBackgroundEnabled: this.psCompany(),
       webExperiencesEnabled: this.psWeb(),

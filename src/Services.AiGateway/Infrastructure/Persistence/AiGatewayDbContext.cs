@@ -18,6 +18,7 @@ public sealed class AiGatewayDbContext(DbContextOptions<AiGatewayDbContext> opti
 
     public DbSet<AiSetting> AiSettings => Set<AiSetting>();
     public DbSet<PrepSourceSetting> PrepSourceSettings => Set<PrepSourceSetting>();
+    public DbSet<SpeechSetting> SpeechSettings => Set<SpeechSetting>();
     public DbSet<AiCallLog> CallLogs => Set<AiCallLog>();
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -47,6 +48,16 @@ public sealed class AiGatewayDbContext(DbContextOptions<AiGatewayDbContext> opti
             e.Property(x => x.SearchProvider).HasMaxLength(50);
             // 密钥用 text,理由同 AiSetting.ApiKey(厂商 key 长度差异大)。
             e.Property(x => x.SearchApiKey).HasColumnType("text");
+        });
+
+        // Azure Speech 凭据(S03):由 Assessment 的 speech_settings 迁入。KeyCipher 为 v1: 密文。
+        b.Entity<SpeechSetting>(e =>
+        {
+            e.ToTable("speech_settings");
+            e.HasKey(x => x.UserId);
+            e.Property(x => x.KeyCipher).HasColumnType("text").IsRequired();
+            e.Property(x => x.Region).HasMaxLength(64).IsRequired();
+            e.Property(x => x.Endpoint).HasMaxLength(1024);
         });
 
         // 调用日志:只记元数据,绝不记 prompt 全文与 key。

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using YourInterview.BuildingBlocks.Localization;
 using YourInterview.BuildingBlocks.Results;
 
 namespace YourInterview.BuildingBlocks.Web;
@@ -21,13 +22,25 @@ public static class ResultExtensions
             // 域层写的都是用户可读的中文消息(如"当前状态 X 不允许…"),
             // 透出成 RFC 9457 的 detail —— 前端能直接展示原因,
             // 排障时也不至于只看到 code 猜半天(M1.2 联调教训)
-            detail: string.IsNullOrWhiteSpace(result.Error.Description)
-                ? null : result.Error.Description,
+            detail: ResolveDetail(result.Error),
             extensions: new Dictionary<string, object?>
             {
                 ["code"] = result.Error.Code,
                 ["traceId"] = Activity.Current?.Id
             });
+    }
+
+    /// <summary>
+    /// S29:带消息键的错误按当前请求语言(RequestLocalization 已设定 CurrentUICulture)解析 detail;
+    /// 未带键的沿用原描述。缺键由 MessageCatalog 回退英文。
+    /// </summary>
+    public static string? ResolveDetail(Error error)
+    {
+        if (!string.IsNullOrEmpty(error.MessageKey))
+        {
+            return MessageCatalog.Resolve(error.MessageKey, RequestLanguage.Value, error.MessageArgs ?? []);
+        }
+        return string.IsNullOrWhiteSpace(error.Description) ? null : error.Description;
     }
 
     private static int GetStatusCode(ErrorType t) => t switch

@@ -21,6 +21,7 @@ import { Application } from '../../core/models/api.models';
 import { normalizeSectionKey } from './jd-sections.helpers';
 import { OcrApiService } from '../../core/api/ocr-api.service';
 import { PracticeApiService } from '../../core/api/practice-api.service';
+import { AiApiService } from '../../core/api/ai-api.service';
 import { OcrEngine, ocrImages } from '../../core/utils/ocr-image';
 import { buildOcrDeps } from '../../core/utils/ocr-runner';
 
@@ -410,6 +411,7 @@ export class SmartAddDialogComponent {
   readonly ocrNotice = signal<OcrEngine | null>(null);
   private readonly ocrApi = inject(OcrApiService);
   private readonly practiceApi = inject(PracticeApiService);
+  private readonly aiApi = inject(AiApiService);
 
   raw = '';
   useAi = true;
@@ -613,7 +615,7 @@ export class SmartAddDialogComponent {
     this.msg.set(null);
     let text = '';
     try {
-      const r = await ocrImages(files, buildOcrDeps(this.ocrApi, this.practiceApi));
+      const r = await ocrImages(files, buildOcrDeps(this.ocrApi, this.practiceApi, this.aiApi));
       text = r.text;
       if (text.trim()) {
         this.ocrNotice.set(r.engine);

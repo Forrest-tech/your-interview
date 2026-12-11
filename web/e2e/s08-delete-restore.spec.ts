@@ -18,8 +18,10 @@ test('delete own account, see pending notice on sign-in, restore and keep data',
   await page.locator('input[name="email"]').fill(email);
   await page.locator('input[name="displayName"]').fill('S08 E2E');
   await page.locator('input[name="password"]').fill(password);
-  await page.getByRole('checkbox').click();
-  await page.getByRole('button', { name: /注册|Sign up|S'inscrire/ }).click();
+  // 人机验证是 Turnstile 小部件(跨域 iframe,页面上没有 checkbox);令牌到位后提交按钮才启用。
+  const submitRegister = page.getByRole('button', { name: /注册|Sign up|S'inscrire/ });
+  await expect(submitRegister).toBeEnabled();
+  await submitRegister.click();
   await expect(page.getByText(/请查收验证邮件|Check your inbox|Vérifiez votre boîte/)).toBeVisible();
 
   const outbox = await request.get(`${API}/api/auth/dev/outbox?to=${encodeURIComponent(email)}`);
@@ -43,8 +45,10 @@ test('delete own account, see pending notice on sign-in, restore and keep data',
   // 3) 登录:密码正确但账号在宽限期 → 显示"待删除"与恢复按钮(不进入仪表盘)
   await page.locator('input[name="email"]').fill(email);
   await page.locator('input[name="password"]').fill(password);
-  await page.getByRole('checkbox').click();
-  await page.getByRole('button', { name: /^(登录|Sign in|Connexion)$/ }).click();
+  // 同上:等待 Turnstile 令牌到位(提交按钮启用)再登录
+  const submitLogin = page.getByRole('button', { name: /^(登录|Sign in|Connexion)$/ });
+  await expect(submitLogin).toBeEnabled();
+  await submitLogin.click();
   await expect(page.getByTestId('pending-deletion')).toBeVisible();
   await expect(page).not.toHaveURL(/\/dashboard/);
 

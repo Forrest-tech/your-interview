@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
-import { PracticeApiService } from '../../core/api/practice-api.service';
+import { AiApiService } from '../../core/api/ai-api.service';
 import {
   SHADOW_MIC_MODE_KEY,
   loadShadowMicMode,
@@ -140,7 +140,7 @@ export class VoiceSettingComponent {
   /** 服务端返回的掩码 key(用于展示"已配置的是哪一把")。 */
   readonly remoteMasked = computed(() => this.remoteStatus()?.maskedKey ?? '');
 
-  private readonly practiceApi = inject(PracticeApiService);
+  private readonly aiApi = inject(AiApiService);
 
   readonly keyFilled = computed(() => this.azureKey().trim().length > 0);
 
@@ -255,7 +255,7 @@ export class VoiceSettingComponent {
     this.testing.set(true);
     this.tested.set(null);
 
-    this.practiceApi.testSpeechCredential(this.azureKey().trim(), this.region())
+    this.aiApi.testSpeechCredential(this.azureKey().trim(), this.region())
       .subscribe({
         next: (r) => {
           this.tested.set(true);
@@ -289,7 +289,7 @@ export class VoiceSettingComponent {
     }
     this.busy.set(true);
 
-    this.practiceApi.saveSpeechSettings(this.azureKey().trim(), this.region())
+    this.aiApi.saveSpeechSettings(this.azureKey().trim(), this.region())
       .subscribe({
         next: (status) => {
           this.remoteStatus.set(status);
@@ -316,7 +316,7 @@ export class VoiceSettingComponent {
    * 这样刷新页面也能看到"服务端已配置哪把 key",而不是只依赖本地标记。
    */
   loadRemoteStatus(): void {
-    this.practiceApi.getSpeechSettings().subscribe({
+    this.aiApi.getSpeechSettings().subscribe({
       next: (st) => {
         this.remoteStatus.set(st);
         if (st.region) this.region.set(st.region);

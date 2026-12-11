@@ -154,10 +154,6 @@ export class MockSessionComponent implements OnInit, OnDestroy {
     if (showSpinner) this.loading.set(true);
     this.error.set(null);
 
-    this.assessmentApi.getSessionContext(this.id())
-      .pipe(catchError(() => of(null)))
-      .subscribe((c) => this.sessionContext.set(c));
-
     this.assessmentApi.getSession(this.id())
       .pipe(catchError((e: Error) => {
         this.error.set(e.message);
@@ -168,6 +164,7 @@ export class MockSessionComponent implements OnInit, OnDestroy {
         if (!d) return;
         this.session.set(d);
         this.loading.set(false);
+        this.loadContext(d.mode);
         // 优先停在"已答但未评分"或"未答"的第一题,这是用户接着练的位置
         this.syncCurrent(d.questions ?? []);
         // 票95:0 题且会话未终结 → 自动编排出题一次(失败后由空态卡手动重试,
@@ -178,6 +175,21 @@ export class MockSessionComponent implements OnInit, OnDestroy {
           this.generateQuestions();
         }
       });
+  }
+
+  /**
+   * S24:只有绑定投递的模式(CompanyStyle / FullLoop)才有"Based on"与上下文快照;
+   * 其他模式(TopicDrill / WeaknessFocus)不发这次请求,省一次往返。
+   * 失败静默,不挡练习页。
+   */
+  private loadContext(mode: string): void {
+    if (mode !== 'CompanyStyle' && mode !== 'FullLoop') {
+      this.sessionContext.set(null);
+      return;
+    }
+    this.assessmentApi.getSessionContext(this.id())
+      .pipe(catchError(() => of(null)))
+      .subscribe((c) => this.sessionContext.set(c));
   }
 
   /** 决定"当前题"是哪一道:优先未评分,其次未作答,最后停在最后一题。 */

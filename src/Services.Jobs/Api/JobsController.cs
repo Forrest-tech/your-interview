@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using Microsoft.AspNetCore.Authorization;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
@@ -375,7 +376,7 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         if (!url.Contains("linkedin.com/jobs/view/"))
             return Microsoft.AspNetCore.Http.Results.Problem(
                 title: "Not a LinkedIn job URL",
-                detail: "Only LinkedIn job page URLs (linkedin.com/jobs/view/...) can be fetched.",
+                detail: JobsMessages.Get("jobs.linkedin.notJobUrl"),
                 statusCode: Microsoft.AspNetCore.Http.StatusCodes.Status400BadRequest,
                 extensions: new Dictionary<string, object?>
                     { ["code"] = Application.LinkedInFetchFailure.NotLinkedInJobUrlCode });
@@ -593,11 +594,11 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         [FromHeader(Name = "If-Match")] string? ifMatch = null)
     {
         if (file is null || file.Length == 0)
-            return Microsoft.AspNetCore.Http.Results.Problem(title: "没有收到文件",
-                detail: "请选择 PDF 简历再上传。", statusCode: StatusCodes.Status400BadRequest);
+            return Microsoft.AspNetCore.Http.Results.Problem(title: JobsMessages.Get("jobs.upload.noFileTitle"),
+                detail: JobsMessages.Get("jobs.upload.noFile"), statusCode: StatusCodes.Status400BadRequest);
         if (!IsPdf(file))
-            return Microsoft.AspNetCore.Http.Results.Problem(title: "只支持 PDF",
-                detail: "请上传 .pdf 文件。", statusCode: StatusCodes.Status400BadRequest);
+            return Microsoft.AspNetCore.Http.Results.Problem(title: JobsMessages.Get("jobs.upload.pdfOnlyTitle"),
+                detail: JobsMessages.Get("jobs.upload.pdfOnly"), statusCode: StatusCodes.Status400BadRequest);
 
         await using var ms = new MemoryStream();
         await file.CopyToAsync(ms, ct);
@@ -717,11 +718,11 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         [FromHeader(Name = "If-Match")] string? ifMatch = null)
     {
         if (file is null || file.Length == 0)
-            return Microsoft.AspNetCore.Http.Results.Problem(title: "没有收到文件",
-                detail: "请选择 PDF 简历再上传。", statusCode: StatusCodes.Status400BadRequest);
+            return Microsoft.AspNetCore.Http.Results.Problem(title: JobsMessages.Get("jobs.upload.noFileTitle"),
+                detail: JobsMessages.Get("jobs.upload.noFile"), statusCode: StatusCodes.Status400BadRequest);
         if (!IsPdf(file))
-            return Microsoft.AspNetCore.Http.Results.Problem(title: "只支持 PDF",
-                detail: "请上传 .pdf 文件。", statusCode: StatusCodes.Status400BadRequest);
+            return Microsoft.AspNetCore.Http.Results.Problem(title: JobsMessages.Get("jobs.upload.pdfOnlyTitle"),
+                detail: JobsMessages.Get("jobs.upload.pdfOnly"), statusCode: StatusCodes.Status400BadRequest);
 
         await using var ms = new MemoryStream();
         await file.CopyToAsync(ms, ct);

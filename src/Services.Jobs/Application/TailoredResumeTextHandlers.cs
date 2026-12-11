@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using System.Text;
 using FluentValidation;
 using MediatR;
@@ -23,9 +24,9 @@ public sealed class SaveTailoredResumeTextCommandValidator : AbstractValidator<S
     public SaveTailoredResumeTextCommandValidator()
     {
         RuleFor(x => x.TextContent)
-            .NotNull().WithMessage("简历文本必填")
-            .Must(t => !string.IsNullOrWhiteSpace(t)).WithMessage("简历文本不能为空")
-            .MaximumLength(JdTextLimits.MaxLength).WithMessage("简历文本长度不能超过 {MaxLength} 个字符");
+            .NotNull().WithMessage(_ => JobsMessages.Get("jobs.validation.resumeTextRequired"))
+            .Must(t => !string.IsNullOrWhiteSpace(t)).WithMessage(_ => JobsMessages.Get("jobs.validation.resumeTextEmpty"))
+            .MaximumLength(JdTextLimits.MaxLength).WithMessage(_ => JobsMessages.Get("jobs.validation.resumeTextTooLong"));
     }
 }
 

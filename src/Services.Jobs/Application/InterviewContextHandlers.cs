@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using System.Text.Json;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -40,7 +41,7 @@ public sealed class GetInterviewContextQueryHandler(JobsDbContext db, ISender se
     {
         var app = await db.Applications.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == r.ApplicationId && x.UserId == r.UserId, ct);
-        if (app is null) return Result.Failure<InterviewContextDto>(Error.NotFound("投递记录"));
+        if (app is null) return Result.Failure<InterviewContextDto>(JobsMessages.ApplicationNotFound());
 
         var company = await db.Companies.AsNoTracking()
             .FirstOrDefaultAsync(c => c.Id == app.CompanyId && c.UserId == r.UserId, ct);

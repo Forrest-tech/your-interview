@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -56,78 +57,78 @@ public sealed class RestoreJobsBackupCommandValidator : AbstractValidator<Restor
 {
     public RestoreJobsBackupCommandValidator()
     {
-        RuleFor(x => x.Backup).NotNull().WithMessage("备份内容不能为空");
+        RuleFor(x => x.Backup).NotNull().WithMessage(_ => JobsMessages.Get("jobs.backup.empty"));
         When(x => x.Backup is not null, () =>
         {
             RuleFor(x => x.Backup.FormatVersion).Equal(JobsBackupLimits.FormatVersion)
-                .WithMessage("不支持的备份格式版本");
+                .WithMessage(_ => JobsMessages.Get("jobs.backup.version"));
             RuleFor(x => x.Backup.Companies).Must(l => l is null || l.Count <= JobsBackupLimits.SectionMax)
-                .WithMessage("备份中的公司过多");
+                .WithMessage(_ => JobsMessages.Get("jobs.backup.tooManyCompanies"));
             RuleFor(x => x.Backup.Applications).Must(l => l is null || l.Count <= JobsBackupLimits.SectionMax)
-                .WithMessage("备份中的投递过多");
+                .WithMessage(_ => JobsMessages.Get("jobs.backup.tooManyApplications"));
             RuleFor(x => x.Backup.Favorites).Must(l => l is null || l.Count <= JobsBackupLimits.SectionMax)
-                .WithMessage("备份中的收藏过多");
+                .WithMessage(_ => JobsMessages.Get("jobs.backup.tooManyFavorites"));
             RuleFor(x => x.Backup.Questions).Must(l => l is null || l.Count <= JobsBackupLimits.SectionMax)
-                .WithMessage("备份中的自备问题过多");
+                .WithMessage(_ => JobsMessages.Get("jobs.backup.tooManyQuestions"));
             RuleFor(x => x.Backup.AnswerTemplates).Must(l => l is null || l.Count <= JobsBackupLimits.SectionMax)
-                .WithMessage("备份中的问答模板过多");
+                .WithMessage(_ => JobsMessages.Get("jobs.backup.tooManyTemplates"));
             RuleFor(x => x.Backup.Communications).Must(l => l is null || l.Count <= JobsBackupLimits.SectionMax)
-                .WithMessage("备份中的沟通记录过多");
+                .WithMessage(_ => JobsMessages.Get("jobs.backup.tooManyCommunications"));
 
             RuleForEach(x => x.Backup.Companies).ChildRules(c =>
             {
-                c.RuleFor(x => x.Id).NotEmpty().WithMessage("备份中的公司缺少 id");
-                c.RuleFor(x => x.Name).NotEmpty().WithMessage("备份中的公司缺少名称");
+                c.RuleFor(x => x.Id).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.backup.companyNoId"));
+                c.RuleFor(x => x.Name).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.backup.companyNoName"));
             });
             RuleForEach(x => x.Backup.Applications).ChildRules(a =>
             {
-                a.RuleFor(x => x.Id).NotEmpty().WithMessage("备份中的投递缺少 id");
-                a.RuleFor(x => x.CompanyId).NotEmpty().WithMessage("备份中的投递缺少公司 id");
-                a.RuleFor(x => x.Role).NotEmpty().WithMessage("备份中的投递缺少岗位");
+                a.RuleFor(x => x.Id).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.backup.appNoId"));
+                a.RuleFor(x => x.CompanyId).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.backup.appNoCompanyId"));
+                a.RuleFor(x => x.Role).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.backup.appNoRole"));
                 a.RuleFor(x => x.Status).Must(s => JobsBackupRules.TryParseStatus(s, out _))
-                    .WithMessage("备份中的投递状态无法识别");
+                    .WithMessage(_ => JobsMessages.Get("jobs.backup.appBadStatus"));
                 a.RuleFor(x => x.Priority).Must(p => p is null || JobsBackupRules.TryParsePriority(p, out _))
-                    .WithMessage("备份中的投递优先级无法识别");
+                    .WithMessage(_ => JobsMessages.Get("jobs.backup.appBadPriority"));
                 a.RuleForEach(x => x.History).ChildRules(h =>
                 {
-                    h.RuleFor(x => x.Id).NotEmpty().WithMessage("备份中的流转历史缺少 id");
+                    h.RuleFor(x => x.Id).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.backup.historyNoId"));
                     h.RuleFor(x => x.Status).Must(s => JobsBackupRules.TryParseStatus(s, out _))
-                        .WithMessage("备份中的流转历史状态无法识别");
+                        .WithMessage(_ => JobsMessages.Get("jobs.backup.historyBadStatus"));
                 });
             });
             RuleForEach(x => x.Backup.Favorites).ChildRules(f =>
             {
-                f.RuleFor(x => x.Id).NotEmpty().WithMessage("备份中的收藏缺少 id");
-                f.RuleFor(x => x.ApplicationId).NotEmpty().WithMessage("备份中的收藏缺少投递 id");
+                f.RuleFor(x => x.Id).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.backup.favNoId"));
+                f.RuleFor(x => x.ApplicationId).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.backup.favNoAppId"));
             });
             RuleForEach(x => x.Backup.Questions).ChildRules(q =>
             {
-                q.RuleFor(x => x.Id).NotEmpty().WithMessage("备份中的自备问题缺少 id");
-                q.RuleFor(x => x.ApplicationId).NotEmpty().WithMessage("备份中的自备问题缺少投递 id");
-                q.RuleFor(x => x.Text).NotEmpty().WithMessage("备份中的自备问题缺少正文");
+                q.RuleFor(x => x.Id).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.backup.qNoId"));
+                q.RuleFor(x => x.ApplicationId).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.backup.qNoAppId"));
+                q.RuleFor(x => x.Text).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.backup.qNoText"));
             });
             RuleForEach(x => x.Backup.AnswerTemplates).ChildRules(t =>
             {
-                t.RuleFor(x => x.Id).NotEmpty().WithMessage("备份中的问答模板缺少 id");
-                t.RuleFor(x => x.Category).NotEmpty().WithMessage("备份中的问答模板缺少分类");
-                t.RuleFor(x => x.Question).NotEmpty().WithMessage("备份中的问答模板缺少问题");
-                t.RuleFor(x => x.Answer).NotNull().WithMessage("备份中的问答模板缺少回答");
+                t.RuleFor(x => x.Id).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.backup.tNoId"));
+                t.RuleFor(x => x.Category).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.backup.tNoCategory"));
+                t.RuleFor(x => x.Question).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.backup.tNoQuestion"));
+                t.RuleFor(x => x.Answer).NotNull().WithMessage(_ => JobsMessages.Get("jobs.backup.tNoAnswer"));
             });
             RuleForEach(x => x.Backup.Communications).ChildRules(m =>
             {
-                m.RuleFor(x => x.Id).NotEmpty().WithMessage("备份中的沟通记录缺少 id");
-                m.RuleFor(x => x.ApplicationId).NotEmpty().WithMessage("备份中的沟通记录缺少投递 id");
-                m.RuleFor(x => x.Type).NotEmpty().WithMessage("备份中的沟通记录缺少类型");
-                m.RuleFor(x => x.Content).NotNull().WithMessage("备份中的沟通记录缺少正文");
+                m.RuleFor(x => x.Id).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.backup.cNoId"));
+                m.RuleFor(x => x.ApplicationId).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.backup.cNoAppId"));
+                m.RuleFor(x => x.Type).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.backup.cNoType"));
+                m.RuleFor(x => x.Content).NotNull().WithMessage(_ => JobsMessages.Get("jobs.backup.cNoContent"));
             });
             When(x => x.Backup.Preferences is not null, () =>
             {
                 RuleFor(x => x.Backup.Preferences!.StaleDays)
                     .InclusiveBetween(TrackerPreference.MinStaleDays, TrackerPreference.MaxStaleDays)
-                    .WithMessage("备份中的停滞阈值超出范围");
+                    .WithMessage(_ => JobsMessages.Get("jobs.backup.staleRange"));
                 RuleFor(x => x.Backup.Preferences!.WeeklyGoal)
                     .InclusiveBetween(TrackerPreference.MinWeeklyGoal, TrackerPreference.MaxWeeklyGoal)
-                    .WithMessage("备份中的每周目标超出范围");
+                    .WithMessage(_ => JobsMessages.Get("jobs.backup.goalRange"));
             });
         });
     }
@@ -274,7 +275,7 @@ public sealed class RestoreJobsBackupCommandHandler(JobsDbContext db)
             || JobsBackupRules.HasDuplicates(templates.Select(x => x.Id))
             || JobsBackupRules.HasDuplicates(comms.Select(x => x.Id)))
             return Result.Failure<BackupRestoreResultDto>(Error.Validation(
-                "Backup.DuplicateIds", "备份文件中有重复的记录 id,无法判断以哪条为准"));
+                "Backup.DuplicateIds", JobsMessages.Get("jobs.backup.dupIds")));
 
         // ---- 1) 归属闸:任何 Id 已属于其他用户 → 整份拒绝,一行都不写 ----
         var companyIds = companies.Select(x => x.Id).ToArray();
@@ -299,7 +300,7 @@ public sealed class RestoreJobsBackupCommandHandler(JobsDbContext db)
         if (foreign > 0)
             return Result.Failure<BackupRestoreResultDto>(Error.Conflict(
                 "Backup.ForeignIds",
-                $"备份中有 {foreign} 条记录属于其他账号,已拒绝恢复(未写入任何数据)。只能恢复本账号导出的备份。"));
+                JobsMessages.Get("jobs.backup.foreign", foreign)));
 
         // ---- 2) 公司:按 Id → 按同名(公司名按用户唯一)→ 新建 ----
         var myCompanies = await db.Companies.IgnoreQueryFilters().Where(x => x.UserId == me).ToListAsync(ct);
@@ -317,7 +318,7 @@ public sealed class RestoreJobsBackupCommandHandler(JobsDbContext db)
             }
             if (companyByName.TryGetValue(c.Name, out var holder) && !ReferenceEquals(holder, row))
                 return Result.Failure<BackupRestoreResultDto>(Error.Conflict(
-                    "Backup.CompanyNameTaken", $"公司「{c.Name}」已存在另一条记录,无法按备份改名"));
+                    "Backup.CompanyNameTaken", JobsMessages.Get("jobs.backup.companyNameTaken", c.Name)));
             if (row.Name.Length > 0 && row.Name != c.Name) companyByName.Remove(row.Name);
             row.ApplyBackup(c);
             companyByName[c.Name] = row;
@@ -338,7 +339,7 @@ public sealed class RestoreJobsBackupCommandHandler(JobsDbContext db)
             else if (companyById.ContainsKey(a.CompanyId)) companyId = a.CompanyId;
             else
                 return Result.Failure<BackupRestoreResultDto>(Error.Validation(
-                    "Backup.MissingCompany", $"投递「{a.Role}」引用的公司不在备份里,也不在本账号中"));
+                    "Backup.MissingCompany", JobsMessages.Get("jobs.backup.missingCompany", a.Role)));
 
             JobsBackupRules.TryParseStatus(a.Status, out var status);
             var priority = Priority.Medium;
@@ -375,7 +376,7 @@ public sealed class RestoreJobsBackupCommandHandler(JobsDbContext db)
         if (unknown > 0)
             return Result.Failure<BackupRestoreResultDto>(Error.Validation(
                 "Backup.MissingApplication",
-                $"备份中有 {unknown} 个投递引用既不在备份里,也不在本账号中"));
+                JobsMessages.Get("jobs.backup.unknownApps", unknown)));
 
         // ---- 4) 收藏:按 Id → 按 (用户, 投递) 自然键 → 新建 ----
         var favAppIds = favorites.Select(x => x.ApplicationId).ToArray();
@@ -478,9 +479,9 @@ internal static class BackupSaveErrors
         var state = (ex.InnerException as PostgresException)?.SqlState;
         return state switch
         {
-            "22001" => Error.Validation("Backup.FieldTooLong", "备份中有字段超过长度上限,恢复已取消(未写入任何数据)"),
-            "23503" => Error.Validation("Backup.BrokenReference", "备份中有记录引用了不存在的数据,恢复已取消(未写入任何数据)"),
-            _ => Error.Conflict("Backup.SaveConflict", "恢复与现有数据或并发操作冲突,未写入任何数据,请重试"),
+            "22001" => Error.Validation("Backup.FieldTooLong", JobsMessages.Get("jobs.backup.fieldTooLong")),
+            "23503" => Error.Validation("Backup.BrokenReference", JobsMessages.Get("jobs.backup.brokenRef")),
+            _ => Error.Conflict("Backup.SaveConflict", JobsMessages.Get("jobs.backup.saveConflict")),
         };
     }
 }

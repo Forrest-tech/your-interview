@@ -12,6 +12,7 @@ namespace YourInterview.Services.Jobs.Tests;
 /// 挂「…长度不能超过 {MaxLength} 个字符」(占位符展开为上限数字)。
 /// 本组逐字段钉两路:空值 → 必填文案原文;超限 → 含上限数字的长度文案;
 /// 上限整值 → 该字段无错误(规则/上限未动)。本组只测校验器(纯规则,无 DB)。
+/// S29:文案改为消息键,无请求语言时为 en;下方另有一例钉 zh-CN 原文不变。
 /// </summary>
 public sealed class ValidatorMessageSplitTests
 {
@@ -25,13 +26,13 @@ public sealed class ValidatorMessageSplitTests
 
     [Fact] // 空值 → 必填文案
     public void CompanyName_Empty_RequiredMessage()
-        => Assert.Equal(new[] { "公司名称必填" },
+        => Assert.Equal(new[] { "Company name is required." },
             ErrorsFor(new CreateCompanyCommandValidator().Validate(
                 new CreateCompanyCommand(User, "", null, null, null, null, null)), "Name"));
 
     [Fact] // 超限 +1 → 长度文案(含上限数字)
     public void CompanyName_OverLimit_LengthMessage()
-        => Assert.Equal(new[] { "公司名称长度不能超过 300 个字符" },
+        => Assert.Equal(new[] { "Company name must be 300 characters or fewer." },
             ErrorsFor(new CreateCompanyCommandValidator().Validate(
                 new CreateCompanyCommand(User, S('公', 301), null, null, null, null, null)), "Name"));
 
@@ -47,12 +48,12 @@ public sealed class ValidatorMessageSplitTests
 
     [Fact]
     public void AppRole_Empty_RequiredMessage()
-        => Assert.Equal(new[] { "岗位名称必填" },
+        => Assert.Equal(new[] { "Job title is required." },
             ErrorsFor(new CreateApplicationCommandValidator().Validate(App("")), "Role"));
 
     [Fact]
     public void AppRole_OverLimit_LengthMessage()
-        => Assert.Equal(new[] { "岗位名称长度不能超过 300 个字符" },
+        => Assert.Equal(new[] { "Job title must be 300 characters or fewer." },
             ErrorsFor(new CreateApplicationCommandValidator().Validate(App(S('岗', 301))), "Role"));
 
     // ---------- CreateAnswerTemplate.Category(100) / Question(500) / Answer(20000) ----------
@@ -64,8 +65,8 @@ public sealed class ValidatorMessageSplitTests
     public void TemplateCategory_TwoWays()
     {
         var v = new CreateAnswerTemplateCommandValidator();
-        Assert.Equal(new[] { "分类必填" }, ErrorsFor(v.Validate(Template(category: "")), "Category"));
-        Assert.Equal(new[] { "分类长度不能超过 100 个字符" },
+        Assert.Equal(new[] { "Category is required." }, ErrorsFor(v.Validate(Template(category: "")), "Category"));
+        Assert.Equal(new[] { "Category must be 100 characters or fewer." },
             ErrorsFor(v.Validate(Template(category: S('c', 101))), "Category"));
     }
 
@@ -73,8 +74,8 @@ public sealed class ValidatorMessageSplitTests
     public void TemplateQuestion_TwoWays()
     {
         var v = new CreateAnswerTemplateCommandValidator();
-        Assert.Equal(new[] { "问题必填" }, ErrorsFor(v.Validate(Template(question: "")), "Question"));
-        Assert.Equal(new[] { "问题长度不能超过 500 个字符" },
+        Assert.Equal(new[] { "Question is required." }, ErrorsFor(v.Validate(Template(question: "")), "Question"));
+        Assert.Equal(new[] { "Question must be 500 characters or fewer." },
             ErrorsFor(v.Validate(Template(question: S('题', 501))), "Question"));
     }
 
@@ -82,8 +83,8 @@ public sealed class ValidatorMessageSplitTests
     public void TemplateAnswer_TwoWays()
     {
         var v = new CreateAnswerTemplateCommandValidator();
-        Assert.Equal(new[] { "答案必填" }, ErrorsFor(v.Validate(Template(answer: "")), "Answer"));
-        Assert.Equal(new[] { "答案长度不能超过 20000 个字符" },
+        Assert.Equal(new[] { "Answer is required." }, ErrorsFor(v.Validate(Template(answer: "")), "Answer"));
+        Assert.Equal(new[] { "Answer must be 20000 characters or fewer." },
             ErrorsFor(v.Validate(Template(answer: S('a', 20001))), "Answer"));
     }
 
@@ -96,8 +97,8 @@ public sealed class ValidatorMessageSplitTests
     public void CommContent_TwoWays()
     {
         var v = new CreateCommunicationCommandValidator();
-        Assert.Equal(new[] { "内容必填" }, ErrorsFor(v.Validate(Comm("")), "Content"));
-        Assert.Equal(new[] { "内容长度不能超过 20000 个字符" },
+        Assert.Equal(new[] { "Content is required." }, ErrorsFor(v.Validate(Comm("")), "Content"));
+        Assert.Equal(new[] { "Content must be 20000 characters or fewer." },
             ErrorsFor(v.Validate(Comm(S('c', 20001))), "Content"));
     }
 
@@ -107,11 +108,27 @@ public sealed class ValidatorMessageSplitTests
     public void QuestionText_TwoWays()
     {
         var v = new AddApplicationQuestionCommandValidator();
-        Assert.Equal(new[] { "问题必填" },
+        Assert.Equal(new[] { "Question is required." },
             ErrorsFor(v.Validate(new AddApplicationQuestionCommand(User, Guid.NewGuid(), "")), "Text"));
-        Assert.Equal(new[] { "问题长度不能超过 4000 个字符" },
+        Assert.Equal(new[] { "Question must be 4000 characters or fewer." },
             ErrorsFor(v.Validate(new AddApplicationQuestionCommand(User, Guid.NewGuid(), S('题', 4001))), "Text"));
         Assert.Empty(ErrorsFor(v.Validate(
             new AddApplicationQuestionCommand(User, Guid.NewGuid(), S('题', 4000))), "Text"));
+    }
+
+    [Fact] // S29:请求语言为 zh-CN 时仍是原中文文案(占位符展开为上限数字)
+    public void CompanyName_messages_follow_request_language()
+    {
+        YourInterview.BuildingBlocks.Localization.RequestLanguage.Value = "zh-CN";
+        try
+        {
+            Assert.Equal(new[] { "公司名称必填" },
+                ErrorsFor(new CreateCompanyCommandValidator().Validate(
+                    new CreateCompanyCommand(User, "", null, null, null, null, null)), "Name"));
+            Assert.Equal(new[] { "公司名称长度不能超过 300 个字符" },
+                ErrorsFor(new CreateCompanyCommandValidator().Validate(
+                    new CreateCompanyCommand(User, S('公', 301), null, null, null, null, null)), "Name"));
+        }
+        finally { YourInterview.BuildingBlocks.Localization.RequestLanguage.Value = "en"; }
     }
 }

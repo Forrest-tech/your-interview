@@ -98,6 +98,13 @@ describe('classifyFieldError(票75)', () => {
     expect(classifyFieldError(['The Question field is required.'], { sentLength: 0 }).kind).toBe('required');
     expect(classifyFieldError(['问题必填'], { sentLength: 0 }).kind).toBe('required');
   });
+  // [S29] 法语后端文案(Accept-Language: fr)同样分类
+  it('french backend messages are classified', () => {
+    expect(classifyFieldError(['La question est obligatoire.'], { sentLength: 3 }).kind).toBe('required');
+    expect(classifyFieldError(['Le contenu ne peut pas être vide.'], { sentLength: 3 }).kind).toBe('required');
+    expect(classifyFieldError(["Le nom de l'entreprise ne doit pas dépasser 300 caractères."], {}).kind).toBe('tooLong');
+    expect(classifyFieldError(["L'adresse du site web n'est pas valide."], { sentLength: 12, max: 1024 }).kind).toBe('other');
+  });
   // [boundary-空] 送出长度 0 且消息不可辨 → required
   it('zero length + opaque message -> required', () => {
     expect(classifyFieldError(['校验失败'], { sentLength: 0 }).kind).toBe('required');

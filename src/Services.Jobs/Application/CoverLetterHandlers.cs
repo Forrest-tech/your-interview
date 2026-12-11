@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -114,7 +115,7 @@ public sealed class GetCoverLetterReadinessQueryHandler(JobsDbContext db)
         var app = await db.Applications.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == request.ApplicationId && x.UserId == request.UserId, ct);
         if (app is null)
-            return Result.Failure<CoverLetterReadinessDto>(Error.NotFound("投递记录"));
+            return Result.Failure<CoverLetterReadinessDto>(JobsMessages.ApplicationNotFound());
 
         var resume = await db.Resumes.AsNoTracking()
             .FirstOrDefaultAsync(x => x.UserId == request.UserId, ct);
@@ -145,7 +146,7 @@ public sealed record SaveCoverLetterCommand(Guid ApplicationId, Guid UserId, str
 public sealed class SaveCoverLetterCommandValidator : AbstractValidator<SaveCoverLetterCommand>
 {
     public SaveCoverLetterCommandValidator()
-        => RuleFor(x => x.Content).NotEmpty().WithMessage("求职信内容不能为空。");
+        => RuleFor(x => x.Content).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.validation.coverLetterContentRequired"));
 }
 
 public sealed class SaveCoverLetterCommandHandler(JobsDbContext db)
@@ -155,7 +156,7 @@ public sealed class SaveCoverLetterCommandHandler(JobsDbContext db)
     {
         var app = await db.Applications.FirstOrDefaultAsync(x => x.Id == request.ApplicationId && x.UserId == request.UserId, ct);
         if (app is null)
-            return Result.Failure<CoverLetterDto>(Error.NotFound("投递记录"));
+            return Result.Failure<CoverLetterDto>(JobsMessages.ApplicationNotFound());
 
         var letter = await db.CoverLetters.FirstOrDefaultAsync(x => x.ApplicationId == request.ApplicationId && x.UserId == request.UserId, ct);
         var content = request.Content.Trim();
@@ -190,12 +191,12 @@ public sealed class MarkCoverLetterFinalCommandHandler(JobsDbContext db)
     {
         var letter = await db.CoverLetters.FirstOrDefaultAsync(x => x.ApplicationId == request.ApplicationId && x.UserId == request.UserId, ct);
         if (letter is null)
-            return Result.Failure<CoverLetterDto>(Error.NotFound("求职信"));
+            return Result.Failure<CoverLetterDto>(JobsMessages.NotFound("求职信", "jobs.notFound.coverLetter"));
 
         try { letter.MarkFinal(); }
-        catch (InvalidOperationException ex)
+        catch (InvalidOperationException)
         {
-            return Result.Failure<CoverLetterDto>(Error.Validation("CoverLetter.Empty", ex.Message));
+            return Result.Failure<CoverLetterDto>(Error.Validation("CoverLetter.Empty", JobsMessages.Get("jobs.coverLetter.emptyCannotFinalize")));
         }
 
         await db.SaveChangesAsync(ct);

@@ -42,14 +42,16 @@ export class ResetPasswordComponent implements OnInit {
   readonly error = signal<string | null>(null);
   readonly hidePassword = signal(true);
 
-  password = '';
-  confirm = '';
+  // 必须是 signal:computed 只会追踪 signal 依赖。若用普通字段,首次渲染(密码为空)后
+  // 派生值被永久缓存,提交按钮将始终禁用(票 S06 E2E 失败的根因)。
+  readonly password = signal('');
+  readonly confirm = signal('');
 
-  readonly rules = computed(() => passwordRuleStatus(this.password));
-  readonly policyMet = computed(() => isPasswordPolicyMet(this.password));
-  readonly mismatch = computed(() => this.confirm.length > 0 && this.confirm !== this.password);
+  readonly rules = computed(() => passwordRuleStatus(this.password()));
+  readonly policyMet = computed(() => isPasswordPolicyMet(this.password()));
+  readonly mismatch = computed(() => this.confirm().length > 0 && this.confirm() !== this.password());
   readonly canSubmit = computed(() =>
-    this.state() === 'form' && this.policyMet() && this.password === this.confirm && !this.busy());
+    this.state() === 'form' && this.policyMet() && this.password() === this.confirm() && !this.busy());
 
   ngOnInit(): void {
     this.token = extractVerificationToken(this.router.url);
@@ -62,7 +64,7 @@ export class ResetPasswordComponent implements OnInit {
     if (!this.canSubmit() || !this.token) return;
     this.busy.set(true);
     this.error.set(null);
-    this.authApi.resetPassword(this.token, this.password).subscribe({
+    this.authApi.resetPassword(this.token, this.password()).subscribe({
       next: () => {
         this.busy.set(false);
         this.token = null;

@@ -202,6 +202,10 @@ services:
     environment:
       <<: *service-env
       ASPNETCORE_URLS: "http://+:8080"
+      # 内容查看授权核验需要服务账号令牌(经 Identity 登录);未配置则 fail-closed 返回 503
+      Services__Identity: "http://identity:8080"
+      ServiceAccount__Email: "${SERVICE_ACCOUNT_EMAIL:-service.analysis@your-interview.local}"
+      ServiceAccount__Password: "${SERVICE_ACCOUNT_PASSWORD:-}"
       # ★ 2026-09-24(M1):面试录音落盘目录。与 analysis-worker 挂同一个卷 ——
       #   interviews 上传写盘,Worker 从同一位置读文件跑转写/分析。
       #   数据库只存相对路径,两个服务各自锚定自己的根(容器内路径一致即可)。
@@ -231,6 +235,10 @@ services:
     environment:
       <<: *service-env
       ASPNETCORE_URLS: "http://+:8080"
+      # 内容查看授权核验需要服务账号令牌(经 Identity 登录);未配置则 fail-closed 返回 503
+      Services__Identity: "http://identity:8080"
+      ServiceAccount__Email: "${SERVICE_ACCOUNT_EMAIL:-service.analysis@your-interview.local}"
+      ServiceAccount__Password: "${SERVICE_ACCOUNT_PASSWORD:-}"
     depends_on: *service-deps
     healthcheck: *service-health
 
@@ -344,6 +352,8 @@ services:
       Credentials__ReencryptOnStartup: "${Credentials__ReencryptOnStartup:-false}"
       # S03 结构迁移开关(默认关闭;真实库开启前须 pg_dump 并获 Forrest 确认,见 runbook §2.5)。
       Migrations__S03SpeechEnabled: "${Migrations__S03SpeechEnabled:-false}"
+      # S08:appsettings 默认 Messaging:Enabled=false,不显式打开则 AiGateway 的账号清理消费者永不启动(静默缺席)
+      Messaging__Enabled: "true"
     depends_on: *service-deps
     healthcheck: *service-health
 

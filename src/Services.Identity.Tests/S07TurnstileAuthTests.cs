@@ -254,6 +254,12 @@ public sealed class S07TurnstileAuthTests : IAsyncLifetime
         var first = await SeedUserAsync(db);
         var second = await SeedUserAsync(db);
 
+        // 统计是全库 24 小时窗口(测试库由多个测试类共享),因此用"写入前后差值"做精确断言,
+        // 而不是绝对值。基线在两次错误登录之前读取。
+        await using var before = NewDb();
+        var baselineStats = new AdminStatsQueryHandler(before, TimeProvider.System, Options.Create(new AccountDeletionOptions()));
+        var baseline = (await baselineStats.Handle(new AdminStatsQuery(), default)).Value.FailedLoginsLast24h;
+
         var turnstile = new FakeTurnstile(result: true);
         (await BuildLogin(db, turnstile).Handle(new LoginCommand(first.Email, WrongPassword, null, "t1"), default))
             .IsSuccess.Should().BeFalse();
@@ -264,8 +270,8 @@ public sealed class S07TurnstileAuthTests : IAsyncLifetime
         (await FailedAudits(after)).Should().HaveCount(2, "每次密码错误都必须写 auth.login.failed 审计行");
         var afterStats = new AdminStatsQueryHandler(after, TimeProvider.System, Options.Create(new AccountDeletionOptions()));
         var counted = (await afterStats.Handle(new AdminStatsQuery(), default)).Value.FailedLoginsLast24h;
-        // 测试库由多个测试类共享:只断言下限(本用例刚写入的两条必须被计入 24 小时窗口)
-        counted.Should().BeGreaterThanOrEqualTo(2);
+        // 精确断言:统计增量必须恰好等于本用例写入的行数(2)
+        (counted - baseline).Should().Be(2, "管理端统计必须逐条计入 auth.login.failed,不得多也不得少");
     }
 
     /// <summary>S07 测试用的人机验证桩:记录调用参数,返回预设结果。</summary>

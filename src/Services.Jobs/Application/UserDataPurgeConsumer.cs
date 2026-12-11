@@ -25,27 +25,30 @@ public sealed class JobsUserDataPurgeConsumer(
     public async Task<UserDataPurged> HandleAsync(UserDataPurgeRequested message, CancellationToken ct)
     {
         var userId = message.UserId;
-        int rows;
-        await using (var tx = await db.Database.BeginTransactionAsync(ct))
+        // Program.cs 启用了 EnableRetryOnFailure,用户事务必须包在 execution strategy 里(否则运行时抛异常)。
+        var strategy = db.Database.CreateExecutionStrategy();
+        var rows = await strategy.ExecuteAsync(async () =>
         {
-            rows = 0;
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var n = 0;
             // 子表(无外键级联到用户)先删;投递与轮次经外键级联随申请删除
-            rows += await db.ResumeFiles.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
-            rows += await db.CoverLetters.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
-            rows += await db.Resumes.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
-            rows += await db.AnswerTemplates.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
-            rows += await db.Communications.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
-            rows += await db.Favorites.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
-            rows += await db.ApplicationQuestions.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
-            rows += await db.Applications.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
-            rows += await db.Companies.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            n += await db.ResumeFiles.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            n += await db.CoverLetters.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            n += await db.Resumes.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            n += await db.AnswerTemplates.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            n += await db.Communications.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            n += await db.Favorites.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            n += await db.ApplicationQuestions.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            n += await db.Applications.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            n += await db.Companies.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             // 遗留表(无实体映射,仍含 UserId)
-            rows += await OrphanUserTables.DeleteByUserIdAsync(db, "jobs.tracker_preferences", userId, ct);
-            rows += await OrphanUserTables.DeleteByUserIdAsync(db, "jobs.ghosting_dismissals", userId, ct);
+            n += await OrphanUserTables.DeleteByUserIdAsync(db, "jobs.tracker_preferences", userId, ct);
+            n += await OrphanUserTables.DeleteByUserIdAsync(db, "jobs.ghosting_dismissals", userId, ct);
             // S24:面试上下文抓取缓存(含用户 JD 派生的外链正文)随账号清除。
-            rows += await OrphanUserTables.DeleteByUserIdAsync(db, "jobs.application_context_cache", userId, ct);
+            n += await OrphanUserTables.DeleteByUserIdAsync(db, "jobs.application_context_cache", userId, ct);
             await tx.CommitAsync(ct);
-        }
+            return n;
+        });
 
         var result = new UserDataPurged(userId, PurgeServices.Jobs, rows, 0);
         await publish.Publish(result, ct);

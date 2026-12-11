@@ -459,16 +459,21 @@ public sealed class AccountPurgeFinalizer(
 {
     public async Task<bool> TryFinalizeAsync(Guid userId, DateTimeOffset now, CancellationToken ct)
     {
-        var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == userId, ct);
-        if (user is null) return false;
-        if (user.Status != AccountStatus.Purging) return false;
+        // 启用了 EnableRetryOnFailure:用户事务必须包在 execution strategy 里,否则运行时抛异常(扫描每轮失败)。
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == userId, ct);
+            if (user is null) return false;
+            if (user.Status != AccountStatus.Purging) return false;
 
-        var statuses = await db.UserPurgeStatuses.Where(r => r.UserId == userId).ToListAsync(ct);
-        var allConfirmed = statuses.Count == YourInterview.SharedContracts.Events.PurgeServices.All.Count
-                           && statuses.All(s => s.IsConfirmed);
-        if (!allConfirmed) return false;
+            var statuses = await db.UserPurgeStatuses.Where(r => r.UserId == userId).ToListAsync(ct);
+            var allConfirmed = statuses.Count == YourInterview.SharedContracts.Events.PurgeServices.All.Count
+                               && statuses.All(s => s.IsConfirmed);
+            if (!allConfirmed) return false;
 
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
 
         var email = user.Email;
         var anonymised = $"deleted-user-{userId:N}";
@@ -487,6 +492,7 @@ public sealed class AccountPurgeFinalizer(
         await tx.CommitAsync(ct);
         logger.LogInformation("账号已彻底删除 user={UserId}", userId);
         return true;
+        });
     }
 }
 

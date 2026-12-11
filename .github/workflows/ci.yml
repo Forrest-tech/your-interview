@@ -255,6 +255,9 @@ jobs:
           JWT_SIGNING_KEY=${{ secrets.JWT_SIGNING_KEY || 'ci-jwt-signing-key-at-least-32-characters-long' }}
           # E2E 在同一 runner IP 上多次登录，放宽网关认证限流（默认 20/分钟，见 S01）
           GATEWAY_AUTH_PERMIT_PER_MINUTE=1000
+          # S05:验证邮件走 Log 发信器(绝不真发);E2E 需读开发态出站表端点,故网关放开 /api/auth/dev/**
+          EMAIL_PROVIDER=Log
+          GATEWAY_ALLOW_DEV_ROUTES=true
           # S03:CI 无真实凭据主密钥,仅在 Development 派生固定开发密钥(生产不设此项)
           Credentials__AllowDevKey=true
           EOF

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
 using Serilog;
+using YourInterview.BuildingBlocks.Email;
 using YourInterview.BuildingBlocks.Hosting;
 using YourInterview.BuildingBlocks.Persistence;
 using YourInterview.Services.Identity.Application.Abstractions;
@@ -76,6 +77,12 @@ builder.AddServiceDefaults(ServiceName, services =>
     services.Configure<RejectionEmailOptions>(builder.Configuration.GetSection(RejectionEmailOptions.SectionName));
     services.AddScoped<IRejectionNotifier, SmtpRejectionNotifier>();
 
+    // ---------- S05:邮件平台 + 邮箱验证(Ses 或 Log;出站派发器与 AnalysisJobDispatcher 同款) ----------
+    services.AddEmail(builder.Configuration);
+    services.AddEmailOutboxDispatcher<IdentityDbContext>(db => db.EmailOutbox);
+    services.Configure<EmailVerificationOptions>(builder.Configuration.GetSection(EmailVerificationOptions.SectionName));
+    services.Configure<AppPublicOptions>(builder.Configuration.GetSection(AppPublicOptions.SectionName));
+    services.AddScoped<VerificationMailer>();
     // ---------- Cloudflare Turnstile(S07):register / login 服务端校验;Enabled=false 仅 Development ----------
     services.AddTurnstileVerification(builder.Configuration, builder.Environment);
 
@@ -164,6 +171,8 @@ app.MapControllers();
 // ---------- 启动时迁移 + 种子 ----------
 // COD-14/票02:迁移失败即启动失败(fail-fast,共享处置见 ServiceDefaults)—— 不再带病启动假健康
 await app.RunStartupMigrationsOrFailAsync(ServiceName, IdentityDbSeeder.MigrateAndSeedAsync);
+// S05:既有账号邮箱验证回填 —— 默认关闭(EmailVerification:BackfillExistingUsersBefore 未设则不执行)
+await EmailVerificationBackfill.RunIfConfiguredAsync(app.Services);
 
 app.Run();
 

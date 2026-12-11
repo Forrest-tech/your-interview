@@ -117,7 +117,7 @@ Status values follow PROTOCOL: TODO / DOING / PUSHED / VERIFIED / BLOCKED-DECISI
 | [S02](S02-own-data-permissions.md) | Own-data permissions | P0 | S00 | 178 | PUSHED | | PRs #18,#24,#25,#26,#29,#30 (E2E case still open) |
 | [S03](S03-credential-vault.md) | Encrypted credential vault | P0 | S02 | 179 | TODO | | |
 | [S04](S04-worker-user-speech-key.md) | Worker uses the user's Speech key | P0 | S03 | 180 | TODO | | |
-| [S05](S05-email-platform-verification.md) | Email platform + verification | P0 | S01 | 181 | TODO | | |
+| [S05](S05-email-platform-verification.md) | Email platform + verification | P0 | S01 | 181 | PUSHED | `6f916e6` on `feature/s05-email-verification` (not merged) | [evidence/S05-live.md](evidence/S05-live.md) |
 | [S06](S06-forgot-reset-password.md) | Forgot / reset password | P0 | S05, S07 | 182 | TODO | | |
 | [S07](S07-turnstile-auth-hardening.md) | Turnstile + auth hardening | P0 | S01 | 183 | PUSHED | 9a986bd | [evidence/S07-live.md](evidence/S07-live.md) |
 | [S08](S08-account-deletion-purge.md) | Account deletion + purge | P0 | S05 | 184 | TODO | | |
@@ -204,7 +204,7 @@ Each list mirrors that slice's **Done when** section (§9 in the slice file). Ti
 
 ### [S05: Email platform and email verification](S05-email-platform-verification.md)
 - [ ] The Email building block (SES and Log senders, templates, outbox dispatcher) is merged with tests.
-- [ ] Register requires verification. Login blocks unverified users. Verify and resend work.
+- [x] Register requires verification. Login blocks unverified users. Verify and resend work. (Identity 106/106, live API round trip and browser walkthrough: evidence/S05-live.md.)
 - [ ] Existing users and Google users count as verified.
 - [ ] The `/verify-email` page and the resend UX are in zh, en and fr.
 - [ ] The SES runbook is written, and the DNS records and sandbox exit are done in the real domain (an external step recorded with evidence).

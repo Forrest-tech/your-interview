@@ -13,6 +13,8 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="FluentAssertions" />
+    <!-- S05:出站表派发器的单元测试用内存库(无需真库) -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
     <PackageReference Include="coverlet.msbuild">
       <IncludeAssets>all</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>

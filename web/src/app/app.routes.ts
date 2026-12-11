@@ -21,6 +21,12 @@ export const routes: Routes = [
       import('./features/auth/register.component').then((m) => m.RegisterComponent)
   },
   {
+    // S05:邮箱验证落地页(壳外):读取验证链接的 token,验证并建立会话。
+    path: 'verify-email',
+    loadComponent: () =>
+      import('./features/auth/verify-email.component').then((m) => m.VerifyEmailComponent)
+  },
+  {
     // 票241：Logto 授权回调（壳外，与登录页同级；回调页内建会话或回登录页）。
     path: 'auth/logto/callback',
     loadComponent: () =>

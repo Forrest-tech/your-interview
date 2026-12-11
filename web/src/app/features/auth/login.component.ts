@@ -14,6 +14,7 @@ import { AuthApiService } from '../../core/api/auth-api.service';
 import { LogtoService } from '../../core/auth/logto.service';
 import { TurnstileWidgetComponent } from '../../shared/turnstile/turnstile-widget.component';
 import { isBotCheckFailure } from '../../shared/turnstile/turnstile.helpers';
+import { ResendVerificationComponent } from './resend-verification.component';
 
 /** Google 登录状态(是否配置了凭据)。 */
 interface GoogleLoginStatus {
@@ -26,7 +27,7 @@ interface GoogleLoginStatus {
   imports: [
     CommonModule, FormsModule, RouterLink, MatCardModule, MatFormFieldModule,
     MatInputModule, MatButtonModule, MatIconModule, MatProgressBarModule,
-    TurnstileWidgetComponent
+    TurnstileWidgetComponent, ResendVerificationComponent
   ],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss'
@@ -47,6 +48,8 @@ export class LoginComponent implements OnInit {
   password = '';
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+  /** S05:登录被拒因邮箱未验证(auth.emailNotVerified)时记下该邮箱,页面据此提供重发入口。 */
+  readonly unverifiedEmail = signal<string | null>(null);
   /** 中性提示(区别于红色报错):如改密成功后"请重新登录"。 */
   readonly notice = signal<string | null>(null);
   readonly hidePassword = signal(true);
@@ -91,16 +94,23 @@ export class LoginComponent implements OnInit {
 
     this.busy.set(true);
     this.error.set(null);
+    this.unverifiedEmail.set(null);
+    const address = this.email.trim();
 
-    this.auth.login(this.email.trim(), this.password, token).subscribe({
+    this.auth.login(address, this.password, token).subscribe({
       next: () => {
         this.busy.set(false);
         this.router.navigateByUrl(this.returnUrl);
       },
-      error: (e: Error) => {
+      error: (e: Error & { code?: string }) => {
         this.busy.set(false);
         // 令牌一次性:失败后必须重新过人机验证,防止暴力破解。
         this.resetBotCheck();
+        if (e?.code === 'auth.emailNotVerified') {
+          this.unverifiedEmail.set(address);
+          this.error.set(this.t('auth.verify.notVerified'));
+          return;
+        }
         this.error.set(this.friendlyError(e));
       }
     });

@@ -71,3 +71,13 @@ None.
 
 ## 10. Risks and open items
 - **Legal review is external.** The privacy and terms texts need review by a qualified person before launch.
+
+## 11. Deviations recorded at merge (2026-12-11)
+
+Recorded at merge (PR #60, `2d2e67eb`, 2026-12-11).
+- The legal text is a typed content module (`features/legal/legal-content.ts`, zh/en/fr), not the flat i18n dictionary. Each document carries its draft flag.
+- A visible "draft pending legal review" flag is shown in each page header. The plan's text-style note asked for no banner. This is a deliberate deviation so a public page never reads as approved.
+- CORS is handled only at the gateway (`Cors:AllowedOrigins`). Production with an empty list fails at startup, and wildcards are rejected. Service-level CORS is off unless `Cors:Enabled=true`.
+- Legal review by a qualified person is **BLOCKED-EXTERNAL**. No text is approved.
+- Production `Cors__AllowedOrigins`, `App__PublicBaseUrl` and hosting stay BLOCKED-EXTERNAL (P5).
+- Open: the forgot and reset pages need legal footer links. Whether S06 added them is not verified.

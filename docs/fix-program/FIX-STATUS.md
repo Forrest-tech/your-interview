@@ -72,38 +72,60 @@
 
 | 票号 | Slice | 标题 | 优先级 | 依赖 | 状态 |
 |---|---|---|---|---|---|
-| 176 | S00 | Baseline and governance | P0 | – | PUSHED（`ad9b6c5`，CI 48091837446 全绿；未满足的 Done-when 项见计划 §6） |
-| 177 | S01 | Gateway auth, rate limits, 404 | P0 | S00 | PUSHED |
-| 178 | S02 | Own-data permissions | P0 | S00 | PUSHED |
-| 179 | S03 | Encrypted credential vault | P0 | S02 | TODO |
-| 180 | S04 | Worker uses the user's Speech key | P0 | S03 | TODO |
-| 181 | S05 | Email platform + verification | P0 | S01 | PUSHED（`feature/s05-email-verification` @ `6f916e6`，未合入 develop-new-features，未开 PR；BLOCKED-EXTERNAL：SES 域名/DNS/沙盒退出/真发/收件箱测试，见 `docs/plans/2026-12-module-review/evidence/S05-live.md`） |
-| 182 | S06 | Forgot / reset password | P0 | S05, S07 | TODO |
-| 183 | S07 | Turnstile + auth hardening | P0 | S01 | PUSHED（`9a986bd`，分支 feature/s07-turnstile-auth；忘记密码待 S06；生产 go-live BLOCKED-EXTERNAL（P5）；证据 docs/plans/2026-12-module-review/evidence/S07-live.md） |
-| 184 | S08 | Account deletion + purge | P0 | S05 | TODO |
-| 185 | S09 | Admin: read-only roles + content view | P1 | S01, S08 | TODO |
-| 186 | S10 | Rounds: single owner | P1 | S00 | TODO |
-| 187 | S11 | Auto Playbook entry + backfill | P1 | S10 | PUSHED（`bc1b140`，分支 feature/s11-auto-playbook-entry；PR 创建时 GitHub 接口 500，待补；回填待本 PR 部署后执行；证据 docs/plans/2026-12-module-review/evidence/S11-live.md） |
-| 188 | S12 | Round state and labels | P1 | S10 | TODO |
-| 189 | S13 | Playbook in-place JD/resume | P1 | S10 | TODO |
-| 190 | S14 | Calendar by month | P2 | S12 | TODO |
-| 191 | S15 | Email reminders | P2 | S05, S14 | TODO |
-| 192 | S16 | Tracker prefs, stale, favorites (73) | P2 | S00 | VERIFIED（9f112f8；live `docs/plans/2026-12-module-review/evidence/S16-live.md`） |
-| 193 | S17 | Resume server-first | P1 | – | PUSHED |
-| 194 | S18 | Remove hidden/dead parts | P3 | – | PUSHED |
-| 195 | S19 | Tech Stack category entity | P2 | S18 | DOING |
-| 196 | S20 | Weak-question suggestions | P2 | S03, S19 | TODO |
-| 197 | S21 | Ability events + radar per source | P1 | S00 | TODO |
-| 198 | S22 | Funnel + mastery aggregation | P2 | S21 | TODO |
-| 199 | S23 | Mock honest scoring + voice | P1 | S03, S21 | TODO |
-| 200 | S24 | Mock context per mode | P2 | S23, S16 | TODO |
-| 201 | S25 | Dictionary audio credits | P0 | – | PUSHED |
-| 202 | S26 | Legal public, privacy, CORS | P0 | S08, S09 | TODO |
-| 203 | S27 | OCR for Resume/Tracker/Tech Stack | P2 | S01 | TODO |
-| 204 | S28 | One API client per area | P3 | S18 | TODO |
-| 205 | S29 | Localised backend messages | P2 | S28 | TODO |
-| 206 | S30 | Legacy import removal + backup | P3 | S16, S18, S19 | TODO |
-| 207 | S31 | Docs and spec reconciliation | P3 | all | TODO |
+| 176 | S00 | Baseline and governance | P0 | – | PUSHED（PR #13 合入 `ad9b6c5`，CI 48091837446 全绿；审计修正 PR #15/#16 已合入；未满足的 Done-when 项见计划 §6） |
+| 177 | S01 | Gateway auth, rate limits, 404 | P0 | S00 | PUSHED（PR #20 合入 `a929ac08`；无活体文件） |
+| 178 | S02 | Own-data permissions | P0 | S00 | PUSHED（PR #17/#18/#24/#25/#26/#29 已合入；证据 `evidence/S02-policy-sweep.md`；普通用户 E2E 未闭） |
+| 179 | S03 | Encrypted credential vault | P0 | S02 | PUSHED（PR #41 合入 `e96e65cd`；活体 `evidence/S03-live.md`；真库迁移与密钥复制待 Forrest 批准） |
+| 180 | S04 | Worker uses the user's Speech key | P0 | S03 | PUSHED（PR #56 合入 `8926da92`；无活体文件） |
+| 181 | S05 | Email platform + verification | P0 | S01 | PUSHED（PR #42 合入 `9e3c18a1`；活体 `evidence/S05-live.md`；SES 真发/DNS/沙盒退出/收件箱 BLOCKED-EXTERNAL P3、P4） |
+| 182 | S06 | Forgot / reset password | P0 | S05, S07 | PUSHED（PR #57 合入 `db49c8b8`；Playwright 未跑） |
+| 183 | S07 | Turnstile + auth hardening | P0 | S01 | PUSHED（PR #39 合入 `f9e8eab8`；活体 `evidence/S07-live.md`；生产 go-live BLOCKED-EXTERNAL P5） |
+| 184 | S08 | Account deletion + purge | P0 | S05 | PUSHED（PR #50 合入 `131f5dd0`、哨兵竞态修 PR #66 `9add8651`；活体 `evidence/S08-live.md`；跨服务确认链路未活体） |
+| 185 | S09 | Admin: read-only roles + content view | P1 | S01, S08 | PUSHED（PR #58 合入 `f9b4314f`；查看器仅 Tracker、录音回放与 E2E 待补） |
+| 186 | S10 | Rounds: single owner | P1 | S00 | PUSHED（PR #37 合入 `e587643a`；真库对账未留证） |
+| 187 | S11 | Auto Playbook entry + backfill | P1 | S10 | PUSHED（PR #45 合入 `4fdfc435`；活体 `evidence/S11-live.md`；真库回填未执行） |
+| 188 | S12 | Round state and labels | P1 | S10 | PUSHED（PR #46 合入 `41fceacf`；活体 `evidence/S12-live.md` PASSED 隔离栈） |
+| 189 | S13 | Playbook in-place JD/resume | P1 | S10 | PUSHED（PR #47 合入 `3db7f86a`；活体 `evidence/S13-live.md` PASS 隔离栈） |
+| 190 | S14 | Calendar by month | P2 | S12 | PUSHED（PR #48 合入 `2752d972`；活体 `evidence/S14-live.md` PASSED 隔离栈） |
+| 191 | S15 | Email reminders | P2 | S05, S14 | PUSHED（PR #52 合入 `e96e1b38`；活体 `evidence/S15-live.md`；资料页开关浏览器走查未做） |
+| 192 | S16 | Tracker prefs, stale, favorites (73) | P2 | S00 | VERIFIED（S16；PR #43 合入 `bcfa5a2f`，实现 `9f112f8`；活体 `docs/plans/2026-12-module-review/evidence/S16-live.md`） |
+| 193 | S17 | Resume server-first | P1 | – | PUSHED（PR #21 合入 `829bf7f8`；无活体文件） |
+| 194 | S18 | Remove hidden/dead parts | P3 | – | PUSHED（PR #22–#32 合入；独立验收 PR #33 `f2801ecd`，`evidence/S18-verification.md` 结论 PASS；其他隐藏旗标、行数基线、i18n 见 PLAN §5 未闭项） |
+| 195 | S19 | Tech Stack category entity | P2 | S18 | PUSHED（仅后端：PR #34 合入 `8a8b0260`，验收 PR #35 `e8dc07a7`，`evidence/S19-backend-verification.md`；**前端分类管理与卡片编辑器未开工**；Forrest 库合并报告未留证） |
+| 196 | S20 | Weak-question suggestions | P2 | S03, S19 | PUSHED（PR #55 合入 `cfc52383`；PR #61 待合（lost-lease 测试去抖）；live E2E 未跑；Playbook 轮次卡 toast 未实现） |
+| 197 | S21 | Ability events + radar per source | P1 | S00 | PUSHED（PR #38 合入 `c20bca14`；`evidence/S21-live.md` 记载 **NOT RUN**，仅单测） |
+| 198 | S22 | Funnel + mastery aggregation | P2 | S21 | PUSHED（PR #44 合入 `9111de8b`；活体 `evidence/S22-live.md`，隔离栈 Playwright 1 passed） |
+| 199 | S23 | Mock honest scoring + voice | P1 | S03, S21 | PUSHED（PR #51 合入 `50cbd548`；`evidence/S23-live.md` 记载活体未完成；Azure 对 webm 接受性未验） |
+| 200 | S24 | Mock context per mode | P2 | S23, S16 | PUSHED（PR #59 合入 `c559353f`；Playwright 未写；未跑真实 LLM 与招聘站） |
+| 201 | S25 | Dictionary audio credits | P0 | – | PUSHED（PR #19 合入 `a0c3416b`；无活体文件） |
+| 202 | S26 | Legal public, privacy, CORS | P0 | S08, S09 | PUSHED（PR #60 合入 `2d2e67eb`；法务审阅 BLOCKED-EXTERNAL；生产 go-live BLOCKED-EXTERNAL P5） |
+| 203 | S27 | OCR for Resume/Tracker/Tech Stack | P2 | S01 | PUSHED（PR #40 合入 `499a1b88`，E2E 修复 PR #54 `ea68663a`；活体 `evidence/S27-live.md` 3 passed） |
+| 204 | S28 | One API client per area | P3 | S18 | PUSHED（PR #49 合入 `ef853891`；活体 `evidence/S28-live.md` 末轮 23 passed / 2 failed，见该文件） |
+| 205 | S29 | Localised backend messages | P2 | S28 | PUSHED（PR #53/#64/#65/#67 合入；zh/fr 译文为草稿，待 Forrest 逐服务审阅；见清单区 OPEN-S29） |
+| 206 | S30 | Legacy import removal + backup | P3 | S16, S18, S19 | PUSHED Part A（PR #62 合入 `0ff17d27`，Tracker 备份走后端 API）；**Part B BLOCKED-EXTERNAL（P9：Forrest 在每个浏览器/设备确认 imported）** |
+| 207 | S31 | Docs and spec reconciliation | P3 | all | DOING（本 PR `docs/s31-reconcile`，仅文档） |
+
+### 模块复审 2026-12 · 对账登记（S31，2026-12-11，远端 `develop-new-features` @ `026a4177`）
+
+- **依据**：PR 已合入（`gh pr list --state all`，合并口径见 PLAN §5）。每票状态与证据按上表。票 207 为本 PR。
+- **只许 VERIFIED 的条件**：PROTOCOL §3 四步全满足 + 证据文件存在；本次对账仅票 192（S16）满足。其余 PUSHED 票不得写成 VERIFIED，直到 CI 绿灯、清单关闭和远端 `ls-remote` 记录补齐。
+- **合并登记（PR → 合并 sha）**：S00 #13 `ad9b6c5`、#15 `8f72b0b1`、#16 `5597c517`；S01 #20 `a929ac08`；S02 #17 `c95d682a`、#18 `e5d0707f`、#24 `6f509763`、#25 `410cf475`、#26 `852b8810`、#29 `57a30dad`；S03 #41 `e96e65cd`；S04 #56 `8926da92`；S05 #42 `9e3c18a1`；S06 #57 `db49c8b8`；S07 #39 `f9e8eab8`；S08 #50 `131f5dd0`、#66 `9add8651`；S09 #58 `f9b4314f`；S10 #37 `e587643a`；S11 #45 `4fdfc435`；S12 #46 `41fceacf`；S13 #47 `3db7f86a`；S14 #48 `2752d972`；S15 #52 `e96e1b38`；S16 #43 `bcfa5a2f`；S17 #21 `829bf7f8`；S18 #22–#32、验收 #33 `f2801ecd`；S19 #34 `8a8b0260`、#35 `e8dc07a7`；S20 #55 `cfc52383`；S21 #38 `c20bca14`；S22 #44 `9111de8b`；S23 #51 `50cbd548`；S24 #59 `c559353f`；S25 #19 `a0c3416b`；S26 #60 `2d2e67eb`；S27 #40 `499a1b88`、#54 `ea68663a`；S28 #49 `ef853891`；S29 #53 `4605d61a`、#64 `3b38f635`、#65 `13f77f72`、#67 `026a4177`；S30 Part A #62 `0ff17d27`。
+- **非模块复审的合入**：#36 计划/台账同步 `33d903bb`；#63 测试库 IPv4 `9fdad794`。
+- **偏差与事实修正**（各 S-file 末尾 §11 有记录）：S03 真库迁移与密钥复制未做；S09 查看器只覆盖 Tracker、授权核验改为同步调用；S06/S08/S15/S20/S24/S26 按 PR 说明记录的口径偏差；S29 §4 已按 §11 修订为 Accept-Language 方案。
+- **台账与计划的已修正陈述**：PLAN 旧表称 S19 "DOING"、S21 "TODO"，已按合入状态改写（S19 仅后端，S21 仅单测）。S05、S08、S15、S23 的 PR 为堆叠分支，合入顺序见各 PR 说明。
+
+**OPEN（未闭项，不关票，登记给 Forrest 或后续票）**：
+- **OPEN-S29-1**：`AiGatewayClient`（BuildingBlocks）未转发 `Accept-Language`，服务间调用收到英文（Jobs 封面信错误等）。归属：BuildingBlocks 后续票。
+- **OPEN-S29-2**：BuildingBlocks `LlmCallException` 文案为中文，`Ai.CredentialRejected` / `Ai.CallFailed` 仍透传。归属：BuildingBlocks 后续票。
+- **OPEN-S29-3**：S29 zh-CN / fr 译文为草稿，待 Forrest 逐服务审阅（清单见各 `evidence/S29-*-inventory.md`）。
+- **OPEN-S26-LEGAL**：法务审阅 **BLOCKED-EXTERNAL**（需合格人员审阅隐私与条款文本，所有页面标注「草稿待法务审阅」）。
+- **OPEN-S09-E2E**：`s09-admin-content.spec.ts` 未写；内容查看器仅覆盖 Tracker，录音回放与其他模块未做；Jobs/Interviews 服务级授权集成测试未写。
+- **OPEN-S20-E2E**：live E2E 未跑（路由 mock 规格）；Playbook 轮次卡 toast 未实现。
+- **OPEN-S30-B**：Part B（移除旧导入代码与 8 个导入端点，并在发布窗口后丢弃 Topic 列与 TechStackCategory 表）**BLOCKED-EXTERNAL（P9）**：Forrest 须在每个用过的浏览器与设备打开应用，确认「本地数据状态」显示 imported。
+- **OPEN-PR61**：PR #61（`fix/s20-lost-lease-flaky`，S20 lost-lease 测试去抖）仍 OPEN，合入前 S20 测试不算稳定。
+- **其他未闭（记在各票行）**：S03 真库迁移与密钥复制（需 pg_dump 与 Forrest 批准）；S05 SES 真发、DNS、沙盒退出（P3）与收件箱测试（P4）；S07/S26 生产 go-live（P5）；S11 真库回填；S19 前端；S21 活体；S23 活体与 Azure webm 验证；S24 Playwright；S28 末轮 2 个失败；S18 未闭项。
+- **未在本 PR 完成**：`ARCHITECTURE.md` 重写（S31 §6）；CONF 逐条状态见 `docs/fix-program/source/specs/spec-conflicts-index.md` 的「S31 状态回填」。
+
 
 ## 队列速览（状态机：PROTOCOL §2）
 

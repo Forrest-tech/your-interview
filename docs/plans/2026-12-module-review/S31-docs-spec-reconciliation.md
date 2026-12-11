@@ -57,10 +57,15 @@ None.
 - A manual review of ARCHITECTURE against `src/Services.Gateway/appsettings.json` and the `IntegrationEvents.cs` contracts.
 
 ## 9. Done when
-- [ ] ARCHITECTURE.md matches the code: services, routes, communication rule, events, security.
-- [ ] Every affected spec is updated and every CONF entry has a status.
-- [ ] CLAUDE.md is updated.
-- [ ] The link check passes.
+- [ ] ARCHITECTURE.md matches the code: services, routes, communication rule, events, security. **Not done in the 2026-12-11 pass** (open; see §11).
+- [x] Every affected spec is updated and every CONF entry has a status (2026-12-11: `spec-conflicts-index.md` S31 status table; status notes at the top of the 11 affected specs; merge-time deviations in §11 of the slice specs S03/S05/S06/S08/S09/S15/S20/S24/S26 and §4/§12 of S29).
+- [x] CLAUDE.md is updated (OCR and Gateway in the tech-stack line; module-review plan link).
+- [x] The link check passes (see §11 for the check and its scope).
 
 ## 10. Risks and open items
 None.
+
+## 11. Status at the 2026-12-11 reconciliation
+- **Done in this pass:** PLAN §5 status table for S00–S31; FIX-STATUS rows 176–207 plus a module-review registry block with open items; deviation records in the slice specs listed in §9; CONF status table; status notes in the affected specs; CLAUDE.md.
+- **Not done:** `ARCHITECTURE.md` rewrite (services, routes, communication rule, event catalogue, security, email outbox, size figures). Left open for a follow-up. The text in §2 and §6 above still describes the target.
+- **Link check:** relative links in the files this pass touched were checked with grep (see the PR description).

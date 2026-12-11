@@ -82,3 +82,10 @@ None.
 
 ## 10. Risks and open items
 - **View-only perms:** the grant token copies the User role's read permissions. If a module later adds a read permission that the User role doesn't have, the viewer misses it. Mitigation: build the grant perms from `Roles.DefaultPermissions[User]` filtered to `*.read`.
+
+## 11. Deviations recorded at merge (2026-12-11)
+
+Recorded at merge (PR #58, `f9b4314f`, 2026-12-11).
+- Revocation and view audit use a synchronous verify call to Identity on each request, failing closed. The 30-minute in-memory set fed by events was not built. No consumer existed for it, and correctness comes first.
+- The grant's permissions are the User role's `*.read` permissions only. The `content.grant.verify` permission is Service-only. No new read-only role was created.
+- Open: the viewer covers Tracker only. Recording playback and the other modules are not done. The Jobs and Interviews grant integration tests and `s09-admin-content.spec.ts` are not written.

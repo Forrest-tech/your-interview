@@ -1,5 +1,7 @@
 # AI Mock（AI 模拟面试）现状规格
 
+> **2026-12-11 更新（S31 对账）**：回答方式（语音或文字）与可空的发音维度由 S23（PR #51）实现，活体未完成（`evidence/S23-live.md`）。各模式的上下文由 S24（PR #59）实现。
+
 > 现状规格（2026-10-22 按代码实查落档）— 票 33 / AUDIT REQ-16
 > 代码基线：`origin/develop-new-features` tip `f99cfdd`（只读 worktree 实查）
 > 性质：描述现状行为，不是目标设计。冲突见文末，汇总见 `replica/spec-conflicts-index.md`。

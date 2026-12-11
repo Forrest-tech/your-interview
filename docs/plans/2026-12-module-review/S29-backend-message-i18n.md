@@ -28,9 +28,9 @@ Priority **P2**. Depends on S28. Delivered in sub-steps, one per service.
 None.
 
 ## 4. API / backend
-- **Shared setup in `BuildingBlocks/Localization/`:**
-  - `AddYourInterviewLocalization()` sets up `RequestLocalizationOptions` with supported cultures `en`, `zh-CN` and `fr` (default `en`), using the `AcceptLanguageHeaderRequestCultureProvider`.
-  - `IMessageLocalizer`, backed by a shared `Messages.resx` set: `Messages.resx` (en), `Messages.zh-CN.resx` and `Messages.fr.resx`, in BuildingBlocks plus one per service for service-specific keys.
+- **Shared setup in `BuildingBlocks/Localization/` (amended 2026-12-11, see §11):**
+  - Language is parsed from `Accept-Language` (supported `en`, `zh-CN`, `fr`, default `en`) and stored per request in an `AsyncLocal`. `RequestLocalizationOptions` and `Microsoft.Extensions.Localization` are **not** used, because the containers run invariant globalization.
+  - Compiled `.resx` catalogs are read directly: `Messages.resx` (en), `Messages.zh-CN.resx` and `Messages.fr.resx` in BuildingBlocks, plus one set per service for service-specific keys. Each is embedded with `WithCulture=false` and a fixed `LogicalName`.
 - **Error contract:**
   - Factories take a **message key** and optional args, for example `Error.NotFound("entry")` → key `common.notFound` with arg `{what}`.
   - `ToProblemDetails` resolves `detail` in the request culture and keeps `code` stable.
@@ -76,3 +76,11 @@ None.
   - The implemented design (supported `en` / `zh-CN` / `fr` parsed from `Accept-Language`, default `en`, stored per request, resx read directly) meets the requirement without ICU. Spec §4 is amended to match.
 - **Translation review:** zh and fr texts from the first sub-step are drafts. They stay marked as drafts until the owner reviews them per service.
 - **Scope of this PR:** foundation only (BuildingBlocks + ServiceDefaults + frontend interceptor). The per-service migrations are separate commits, one per service, in the order in §4.
+
+## 12. Deviations recorded at merge (2026-12-11)
+
+- §4 was amended above to match the built mechanism. The decision in §11 stands.
+- Open: `AiGatewayClient` (BuildingBlocks) does not forward `Accept-Language`. Service-to-service errors from AiGateway therefore arrive in English.
+- Open: BuildingBlocks `LlmCallException` text is Chinese, and `Ai.CredentialRejected` / `Ai.CallFailed` still pass it through. This is out of scope for the per-service slices.
+- Open: zh-CN and fr texts are drafts (PRs #53, #64, #65, #67). Owner review is pending (Forrest).
+- Merged in: PR #53 (foundation), PR #64 (Interviews, Knowledge), PR #65 (Assessment, Analytics, AiGateway), PR #67 (Identity, Jobs).

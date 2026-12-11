@@ -19,6 +19,14 @@ public sealed class CreateKnowledgeCommandHandler(KnowledgeDbContext db)
         if (!Enum.TryParse<KnowledgeSource>(request.Source, true, out var source))
             source = KnowledgeSource.Personal;
 
+        // S19:显式 categoryId 先校验归属(失败直接 400,不落任何写入)。
+        KnowledgeCategory? explicitCategory = null;
+        if (request.CategoryId is { } categoryId)
+        {
+            explicitCategory = await KnowledgeCategoryOps.FindOwnedAsync(db, request.UserId, categoryId, ct);
+            if (explicitCategory is null) return Result.Failure<Guid>(KnowledgeErrors.CategoryInvalid());
+        }
+
         var item = new KnowledgeItem(request.Title, request.Topic, request.Question, source,
             subTopic: request.SubTopic, difficulty: request.Difficulty, importance: request.Importance,
             userId: request.UserId);
@@ -39,8 +47,9 @@ public sealed class CreateKnowledgeCommandHandler(KnowledgeDbContext db)
             item.LinkToInterview(Guid.Empty, request.SourceCompanyName, request.SourceDate,
                 request.SourceRoundNo, request.SourceRoundStage, request.SourceJobApplicationId);
 
-        var createdCategory = await KnowledgeCategoryOps.ResolveAsync(db, request.UserId, item.Topic, ct);
-        KnowledgeCategoryOps.Assign(item, createdCategory);
+        // 有 categoryId 则以它为准;否则沿用 topic 解析/新建。Assign 同步 Topic 副本,两者保持一致。
+        var category = explicitCategory ?? await KnowledgeCategoryOps.ResolveAsync(db, request.UserId, item.Topic, ct);
+        KnowledgeCategoryOps.Assign(item, category);
 
         db.Items.Add(item);
         await db.SaveChangesAsync(ct);
@@ -56,6 +65,14 @@ public sealed class UpdateKnowledgeCommandHandler(KnowledgeDbContext db)
         var k = await db.Items.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
         if (k is null) return Result.Failure(KnowledgeErrors.ItemNotFound());
 
+        // S19:显式 categoryId 先校验归属,失败不改动实体。
+        KnowledgeCategory? explicitCategory = null;
+        if (request.CategoryId is { } categoryId)
+        {
+            explicitCategory = await KnowledgeCategoryOps.FindOwnedAsync(db, request.UserId, categoryId, ct);
+            if (explicitCategory is null) return Result.Failure(KnowledgeErrors.CategoryInvalid());
+        }
+
         // 票70:回传了读时版本就把 xmin 的 OriginalValue 钉回读时值——本请求现查现改
         // 默认拿到的是最新 xmin,串行双页签永远命中;钉回旧值后,若期间已被他人保存
         // (xmin 已推进),SaveChanges 影响 0 行 → DbUpdateConcurrencyException → 409。
@@ -68,7 +85,8 @@ public sealed class UpdateKnowledgeCommandHandler(KnowledgeDbContext db)
             request.KeyPointsJson, request.CommonMistakesJson, request.FollowUpsJson,
             request.SourcesJson);
         ReferenceApplier.ApplyReferences(k, request.ReferencesJson);
-        KnowledgeCategoryOps.Assign(k, await KnowledgeCategoryOps.ResolveAsync(db, request.UserId, k.Topic, ct));
+        var category = explicitCategory ?? await KnowledgeCategoryOps.ResolveAsync(db, request.UserId, k.Topic, ct);
+        KnowledgeCategoryOps.Assign(k, category);
 
         await db.SaveChangesAsync(ct);
         return Result.Success();

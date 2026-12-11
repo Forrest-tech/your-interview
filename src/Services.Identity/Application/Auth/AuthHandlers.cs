@@ -90,17 +90,27 @@ public sealed class RegisterUserCommandValidator : AbstractValidator<RegisterUse
             .MaximumLength(320).WithMessage("邮箱长度不能超过 {MaxLength} 个字符");
         RuleFor(x => x.DisplayName).NotEmpty().WithMessage("显示名称不能为空")
             .MaximumLength(200).WithMessage("显示名称长度不能超过 {MaxLength} 个字符");
-        RuleFor(x => x.Password)
+        PasswordPolicy.Apply(RuleFor(x => x.Password));
+        RuleFor(x => x.PreferredLanguage)
+            .Must(l => l is null || l is "zh" or "en" or "fr")
+            .WithMessage("语言仅支持 zh/en/fr");
+    }
+}
+
+/// <summary>
+/// 密码强度规则(注册与忘记密码重置共用,S06)。规则与文案保持不变:至少 12 位,
+/// 含大写、小写、数字与特殊字符。
+/// </summary>
+public static class PasswordPolicy
+{
+    public static IRuleBuilderOptions<T, string> Apply<T>(IRuleBuilder<T, string> rule) =>
+        rule
             .NotEmpty()
             .MinimumLength(12).WithMessage("密码至少 12 位(OWASP 建议)")
             .Matches("[A-Z]").WithMessage("密码需包含大写字母")
             .Matches("[a-z]").WithMessage("密码需包含小写字母")
             .Matches("[0-9]").WithMessage("密码需包含数字")
             .Matches("[^a-zA-Z0-9]").WithMessage("密码需包含特殊字符");
-        RuleFor(x => x.PreferredLanguage)
-            .Must(l => l is null || l is "zh" or "en" or "fr")
-            .WithMessage("语言仅支持 zh/en/fr");
-    }
 }
 
 public sealed class LoginCommandValidator : AbstractValidator<LoginCommand>

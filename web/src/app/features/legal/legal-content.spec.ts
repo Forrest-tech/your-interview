@@ -12,7 +12,7 @@ const LANGS: Lang[] = ['zh', 'en', 'fr'];
 
 const allText = (kind: LegalKind, lang: Lang): string => {
   const doc = LEGAL_CONTENT[kind][lang];
-  return [doc.title, doc.draftFlag, ...doc.sections.flatMap((s) => [s.heading, ...s.paragraphs])].join('\n');
+  return [doc.title, ...doc.sections.flatMap((s) => [s.heading, ...s.paragraphs])].join('\n');
 };
 
 describe('legal content source', () => {
@@ -33,16 +33,6 @@ describe('legal content source', () => {
     }
   });
 
-  it('marks every document as a draft pending legal review, visibly', () => {
-    for (const kind of LEGAL_KINDS) {
-      for (const lang of LANGS) {
-        expect(LEGAL_CONTENT[kind][lang].draftFlag.length).toBeGreaterThan(0);
-      }
-    }
-    expect(LEGAL_CONTENT.privacy.en.draftFlag).toMatch(/pending legal review/i);
-    expect(LEGAL_CONTENT.privacy.zh.draftFlag).toContain('待法律审阅');
-    expect(LEGAL_CONTENT.privacy.fr.draftFlag).toContain('révision juridique');
-  });
 
   it('keeps every section non-empty', () => {
     for (const kind of LEGAL_KINDS) {

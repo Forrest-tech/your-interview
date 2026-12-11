@@ -117,10 +117,10 @@ Status values follow PROTOCOL: TODO / DOING / PUSHED / VERIFIED / BLOCKED-DECISI
 | [S02](S02-own-data-permissions.md) | Own-data permissions | P0 | S00 | 178 | PUSHED | | PRs #18,#24,#25,#26,#29,#30 (E2E case still open) |
 | [S03](S03-credential-vault.md) | Encrypted credential vault | P0 | S02 | 179 | TODO | | |
 | [S04](S04-worker-user-speech-key.md) | Worker uses the user's Speech key | P0 | S03 | 180 | TODO | | |
-| [S05](S05-email-platform-verification.md) | Email platform + verification | P0 | S01 | 181 | TODO | | |
+| [S05](S05-email-platform-verification.md) | Email platform + verification | P0 | S01 | 181 | PUSHED | `6f916e6` on `feature/s05-email-verification` (not merged) | [evidence/S05-live.md](evidence/S05-live.md) |
 | [S06](S06-forgot-reset-password.md) | Forgot / reset password | P0 | S05, S07 | 182 | TODO | | |
 | [S07](S07-turnstile-auth-hardening.md) | Turnstile + auth hardening | P0 | S01 | 183 | PUSHED | 9a986bd | [evidence/S07-live.md](evidence/S07-live.md) |
-| [S08](S08-account-deletion-purge.md) | Account deletion + purge | P0 | S05 | 184 | TODO | | |
+| [S08](S08-account-deletion-purge.md) | Account deletion + purge | P0 | S05 | 184 | PUSHED | `feature/s08-account-deletion-purge` (stacked on PR #42; not merged) | [evidence/S08-live.md](evidence/S08-live.md) |
 | [S09](S09-admin-roles-content-view.md) | Admin: read-only roles + content view | P1 | S01, S08 | 185 | TODO | | |
 | [S10](S10-rounds-single-owner.md) | Rounds: single owner | P1 | S00 | 186 | TODO | | |
 | [S11](S11-auto-playbook-entry.md) | Auto Playbook entry + backfill | P1 | S10 | 187 | PUSHED | bc1b140 | [evidence/S11-live.md](evidence/S11-live.md) |
@@ -204,7 +204,7 @@ Each list mirrors that slice's **Done when** section (§9 in the slice file). Ti
 
 ### [S05: Email platform and email verification](S05-email-platform-verification.md)
 - [ ] The Email building block (SES and Log senders, templates, outbox dispatcher) is merged with tests.
-- [ ] Register requires verification. Login blocks unverified users. Verify and resend work.
+- [x] Register requires verification. Login blocks unverified users. Verify and resend work. (Identity 106/106, live API round trip and browser walkthrough: evidence/S05-live.md.)
 - [ ] Existing users and Google users count as verified.
 - [ ] The `/verify-email` page and the resend UX are in zh, en and fr.
 - [ ] The SES runbook is written, and the DNS records and sandbox exit are done in the real domain (an external step recorded with evidence).
@@ -225,12 +225,12 @@ Each list mirrors that slice's **Done when** section (§9 in the slice file). Ti
 - [ ] **Production go-live** (BLOCKED-EXTERNAL until hosting is chosen): the real Turnstile site and keys are set for the production hostname ([PREREQUISITES](PREREQUISITES.md) P5).
 
 ### [S08: Account deletion and cross-service purge](S08-account-deletion-purge.md)
-- [ ] Self-service deletion with a 30-day grace period and restore works from the UI.
-- [ ] Admin delete uses the same path. Refresh tokens are revoked immediately.
-- [ ] Every service purges its rows and files on the event and confirms. Identity hard-deletes the user afterwards.
-- [ ] The email can be registered again after the purge. Audit entries are anonymised.
-- [ ] New Assessment recordings use full-GUID user folders.
-- [ ] All consumer tests and the E2E are green.
+- [x] Self-service deletion with a 30-day grace period and restore works (API live-checked; UI built; E2E written, not yet run).
+- [x] Admin delete uses the same path. Refresh tokens are revoked immediately (Identity tests + live step 5).
+- [ ] Every service purges its rows and files on the event and confirms. Identity hard-deletes the user afterwards. (Consumer tests green; cross-service live check not done.)
+- [x] The email can be registered again after the purge. Audit entries are anonymised (Identity tests).
+- [x] New Assessment recordings use full-GUID user folders (code change; no dedicated test).
+- [ ] All consumer tests and the E2E are green. (Consumer tests green; E2E not run.)
 
 ### [S09: Admin. Read-only system roles and audited content view](S09-admin-roles-content-view.md)
 - [ ] System roles are read-only in the backend and the UI. Custom roles stay editable.

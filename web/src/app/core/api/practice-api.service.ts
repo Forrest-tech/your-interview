@@ -585,6 +585,11 @@ export class PracticeApiService {
    * 把截图经用户配置的视觉模型转成文字。status 如实返回:
    * ok / notConfigured / unsupported / failed —— 失败时 text 为 null,不编造。
    */
+  /** LLM 配置是否就绪(只看 configured,不含密钥)。OCR 运行器的视觉/补全可用性判断用。 */
+  getAiSettings(): Observable<{ configured: boolean }> {
+    return this.api.get<{ configured: boolean }>('/api/ai/settings');
+  }
+
   extractImageText(imageBase64: string, mimeType: string): Observable<ImageTextDto> {
     return this.api.post<ImageTextDto>('/api/ai/vision/extract-text', { imageBase64, mimeType });
   }

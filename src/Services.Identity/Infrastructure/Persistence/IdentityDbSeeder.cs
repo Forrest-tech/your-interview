@@ -60,6 +60,7 @@ public static class IdentityDbSeeder
             var hasher = scope.ServiceProvider.GetRequiredService<Infrastructure.Security.IPasswordHasher>();
             admin = new AppUser(normalized, "System Administrator", hasher.Hash(adminPassword));
             admin.RequirePasswordChange();
+            admin.MarkEmailVerified(DateTimeOffset.UtcNow); // S05:种子账号视为已验证,否则初始管理员登不进来
 
             var adminRole = await db.Roles.FirstAsync(r => r.Name == Roles.Admin);
             admin.AssignRole(adminRole.Id);
@@ -95,6 +96,7 @@ public static class IdentityDbSeeder
         }
 
         var demo = new AppUser(demoEmail, "Forrest (Demo)", hasher.Hash(demoPassword));
+        demo.MarkEmailVerified(DateTimeOffset.UtcNow); // S05:演示账号视为已验证
         var role = await db.Roles.FirstAsync(r => r.Name == Roles.PowerUser);
         demo.AssignRole(role.Id);
         db.Users.Add(demo);
@@ -107,6 +109,7 @@ public static class IdentityDbSeeder
         for (var i = 1; i <= 12; i++)
         {
             var u = new AppUser($"user{i:00}@example.com", $"Test User {i:00}", hasher.Hash(demoPassword));
+            u.MarkEmailVerified(DateTimeOffset.UtcNow); // S05:演示账号视为已验证
             u.AssignRole(i % 4 == 0 ? viewerRole.Id : userRole.Id);
             if (i % 5 == 0) u.Deactivate();
             db.Users.Add(u);

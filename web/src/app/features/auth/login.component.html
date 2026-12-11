@@ -89,6 +89,32 @@
           </div>
         }
 
+        @if (pendingDeletionAt(); as at) {
+          <!-- S08:宽限期内的账号 —— 显示到期日并提供恢复入口 -->
+          <div class="pending-deletion" role="alert" data-testid="pending-deletion">
+            <mat-icon>schedule</mat-icon>
+            <div>
+              <strong>{{ t('auth.pendingDeletion.title') }}</strong>
+              <p>{{ t('auth.pendingDeletion.message').replace('{date}', formatDate(at)) }}</p>
+              @if (pendingViaGoogle()) {
+                <button mat-raised-button color="primary" type="button" data-testid="restore-google"
+                        (click)="restoreWithGoogle()">{{ t('auth.pendingDeletion.restoreGoogle') }}</button>
+              } @else {
+                <p class="hint">{{ t('auth.pendingDeletion.passwordHint') }}</p>
+                <button mat-raised-button color="primary" type="button" data-testid="restore-account"
+                        [disabled]="restoreBusy() || !password" (click)="restoreAccount()">{{ t('auth.pendingDeletion.restore') }}</button>
+              }
+            </div>
+          </div>
+        }
+
+        @if (unverifiedEmail(); as unverified) {
+          <!-- S05:未验证邮箱 —— 提供重发验证邮件(冷却与限额由后端/组件保证) -->
+          <div class="verify-hint">
+            <app-resend-verification [email]="unverified"></app-resend-verification>
+          </div>
+        }
+
         <button mat-flat-button color="primary" class="full submit"
                 type="submit" [disabled]="busy() || !email || !password || !turnstileToken">
           {{ busy() ? t('auth.signingIn') : t('auth.signIn') }}

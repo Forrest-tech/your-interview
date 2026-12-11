@@ -281,6 +281,50 @@
     </div>
   </div>
 
+  <!-- S08:账号删除(危险区):30 天宽限期后永久删除,可在宽限期内恢复 -->
+  <mat-card class="danger-zone" data-testid="delete-account-card">
+    <mat-card-header>
+      <mat-card-title>{{ t('account.delete.title') }}</mat-card-title>
+      <mat-card-subtitle>{{ t('account.delete.intro') }}</mat-card-subtitle>
+    </mat-card-header>
+    <mat-card-content>
+      @if (!deleteOpen()) {
+        <button mat-stroked-button color="warn" class="full" data-testid="delete-account-open"
+                (click)="deleteOpen.set(true)">{{ t('account.delete.open') }}</button>
+      } @else {
+        <p>{{ t('account.delete.grace') }}</p>
+        <ul class="delete-what">
+          <li>{{ t('account.delete.what1') }}</li>
+          <li>{{ t('account.delete.what2') }}</li>
+          <li>{{ t('account.delete.what3') }}</li>
+        </ul>
+        <mat-form-field appearance="outline" class="full">
+          <mat-label>{{ t('account.delete.passwordLabel') }}</mat-label>
+          <input matInput type="password" name="deletePassword" [(ngModel)]="deletePassword"
+                 autocomplete="current-password" data-testid="delete-password">
+        </mat-form-field>
+        <p class="hint">{{ t('account.delete.orEmail') }}</p>
+        <mat-form-field appearance="outline" class="full">
+          <mat-label>{{ t('account.delete.emailLabel') }}</mat-label>
+          <input matInput type="email" name="deleteEmail" [(ngModel)]="deleteEmail" data-testid="delete-email">
+        </mat-form-field>
+        <label class="confirm-check">
+          <input type="checkbox" name="deleteConfirmed" [(ngModel)]="deleteConfirmed" data-testid="delete-confirm">
+          {{ t('account.delete.confirmCheck') }}
+        </label>
+        @if (deleteError()) {
+          <p class="pwd-err"><mat-icon>error_outline</mat-icon><span>{{ deleteError() }}</span></p>
+        }
+        <button mat-raised-button color="warn" class="full" data-testid="delete-account-submit"
+                [disabled]="deleteBusy() || !deleteConfirmed || (!deletePassword && !deleteEmail)"
+                (click)="submitAccountDeletion()">
+          {{ deleteBusy() ? t('profile.saving') : t('account.delete.submit') }}
+        </button>
+        <button mat-stroked-button class="full" (click)="deleteOpen.set(false)">{{ t('account.delete.cancel') }}</button>
+      }
+    </mat-card-content>
+  </mat-card>
+
   <!-- 权限清单 -->
   @if (hasUser()) {
   <mat-card class="perms">

@@ -30,6 +30,8 @@ builder.Services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
 {
     // S20:逐题复盘判为弱的技术题 → 待确认知识点建议(不直接建卡)
     x.AddConsumer<WeakQuestionsIdentifiedConsumer>();
+    // S08:账号删除的跨服务清理
+    x.AddConsumer<YourInterview.Services.Knowledge.Application.KnowledgeUserDataPurgeConsumer>();
 });
 builder.Services.AddScoped<KnowledgeMasteryChangedPublisher>();
 builder.Services.AddScoped<KnowledgeItemLifecyclePublisher>();

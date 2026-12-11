@@ -1,14 +1,18 @@
+using MassTransit;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
 using Serilog;
+using YourInterview.BuildingBlocks.Email;
 using YourInterview.BuildingBlocks.Hosting;
 using YourInterview.BuildingBlocks.Persistence;
 using YourInterview.Services.Identity.Application.Abstractions;
+using YourInterview.Services.Identity.Application.Account;
 using YourInterview.Services.Identity.Application.Auth;
 using YourInterview.Services.Identity.Application.Logto;
 using YourInterview.Services.Identity.Infrastructure.Persistence;
 using YourInterview.BuildingBlocks.Security;
+using YourInterview.SharedContracts;
 using YourInterview.Services.Identity.Infrastructure.Services;
 using YourInterview.Services.Identity.Infrastructure.Security;
 var builder = WebApplication.CreateBuilder(args);
@@ -75,6 +79,26 @@ builder.AddServiceDefaults(ServiceName, services =>
     // ---------- 票248:驳回通知发信器(应用侧 SMTP;未配时停用态,不阻塞删号) ----------
     services.Configure<RejectionEmailOptions>(builder.Configuration.GetSection(RejectionEmailOptions.SectionName));
     services.AddScoped<IRejectionNotifier, SmtpRejectionNotifier>();
+
+    // ---------- S05:邮件平台 + 邮箱验证(Ses 或 Log;出站派发器与 AnalysisJobDispatcher 同款) ----------
+    services.AddEmail(builder.Configuration);
+    services.AddEmailOutboxDispatcher<IdentityDbContext>(db => db.EmailOutbox);
+    services.Configure<EmailVerificationOptions>(builder.Configuration.GetSection(EmailVerificationOptions.SectionName));
+    services.Configure<AppPublicOptions>(builder.Configuration.GetSection(AppPublicOptions.SectionName));
+    services.AddScoped<VerificationMailer>();
+
+    // ---------- S08:账号删除(宽限期 30 天 / 恢复)+ 跨服务清理 ----------
+    services.Configure<AccountDeletionOptions>(builder.Configuration.GetSection(AccountDeletionOptions.SectionName));
+    services.AddScoped<AccountDeletionMailer>();
+    services.AddScoped<AccountPurgeFinalizer>();
+    services.AddScoped<AccountPurgeSweeper>();
+    services.AddScoped<IUserPurgePublisher, MassTransitUserPurgePublisher>();
+    services.AddHostedService<AccountPurgeService>();
+    // 消息总线:发布 UserDataPurgeRequested,消费各服务的 UserDataPurged 确认(Messaging:Enabled=false 时为空实现)
+    services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
+    {
+        x.AddConsumer<UserDataPurgedConsumer>();
+    });
 
     // ---------- Cloudflare Turnstile(S07):register / login 服务端校验;Enabled=false 仅 Development ----------
     services.AddTurnstileVerification(builder.Configuration, builder.Environment);
@@ -164,6 +188,8 @@ app.MapControllers();
 // ---------- 启动时迁移 + 种子 ----------
 // COD-14/票02:迁移失败即启动失败(fail-fast,共享处置见 ServiceDefaults)—— 不再带病启动假健康
 await app.RunStartupMigrationsOrFailAsync(ServiceName, IdentityDbSeeder.MigrateAndSeedAsync);
+// S05:既有账号邮箱验证回填 —— 默认关闭(EmailVerification:BackfillExistingUsersBefore 未设则不执行)
+await EmailVerificationBackfill.RunIfConfiguredAsync(app.Services);
 
 app.Run();
 

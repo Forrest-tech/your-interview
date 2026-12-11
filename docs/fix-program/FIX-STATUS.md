@@ -77,7 +77,7 @@
 | 178 | S02 | Own-data permissions | P0 | S00 | PUSHED |
 | 179 | S03 | Encrypted credential vault | P0 | S02 | TODO |
 | 180 | S04 | Worker uses the user's Speech key | P0 | S03 | TODO |
-| 181 | S05 | Email platform + verification | P0 | S01 | TODO |
+| 181 | S05 | Email platform + verification | P0 | S01 | PUSHED（`feature/s05-email-verification` @ `6f916e6`，未合入 develop-new-features，未开 PR；BLOCKED-EXTERNAL：SES 域名/DNS/沙盒退出/真发/收件箱测试，见 `docs/plans/2026-12-module-review/evidence/S05-live.md`） |
 | 182 | S06 | Forgot / reset password | P0 | S05, S07 | TODO |
 | 183 | S07 | Turnstile + auth hardening | P0 | S01 | PUSHED（`9a986bd`，分支 feature/s07-turnstile-auth；忘记密码待 S06；生产 go-live BLOCKED-EXTERNAL（P5）；证据 docs/plans/2026-12-module-review/evidence/S07-live.md） |
 | 184 | S08 | Account deletion + purge | P0 | S05 | TODO |

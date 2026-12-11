@@ -439,6 +439,40 @@ export class ProfileComponent implements OnInit {
     });
   }
 
+  // ---------- S08:账号删除 ----------
+
+  readonly deleteOpen = signal(false);
+  readonly deleteBusy = signal(false);
+  readonly deleteError = signal<string | null>(null);
+  deletePassword = '';
+  deleteEmail = '';
+  deleteConfirmed = false;
+
+  /**
+   * 申请删除(30 天宽限期)。密码或邮箱二选一即可(见 Blocked/conflicts:后端无账号类型标记)。
+   * 成功 → 清本地会话,回登录页并显示到期日。
+   */
+  submitAccountDeletion(): void {
+    if (this.deleteBusy() || !this.deleteConfirmed) return;
+    const body = this.deletePassword
+      ? { password: this.deletePassword }
+      : { confirmEmail: this.deleteEmail.trim() };
+    this.deleteBusy.set(true);
+    this.deleteError.set(null);
+    this.authApi.requestAccountDeletion(body).subscribe({
+      next: (r) => {
+        this.deleteBusy.set(false);
+        this.auth.logout();
+        void this.router.navigate(['/login'],
+          { queryParams: { accountDeletionScheduled: r.scheduledFor } });
+      },
+      error: (e: Error) => {
+        this.deleteBusy.set(false);
+        this.deleteError.set(e?.message || this.t('account.delete.failed'));
+      }
+    });
+  }
+
   copyMountSnippet(): void {
     const text = this.storageMountSnippet();
     navigator.clipboard?.writeText(text).then(

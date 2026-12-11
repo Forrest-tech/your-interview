@@ -25,4 +25,7 @@
     <ProjectReference Include="..\Services.Analytics\YourInterview.Services.Analytics.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\TestShared\TestDbGate.cs" Link="TestShared\TestDbGate.cs" />
+  </ItemGroup>
 </Project>

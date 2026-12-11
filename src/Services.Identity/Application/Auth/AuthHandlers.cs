@@ -25,9 +25,14 @@ public sealed record UserProfile(
 
 public sealed record AuthResult(AuthTokens Tokens, UserProfile Profile);
 
-/// <summary>注册。TurnstileToken 由前端 Turnstile 控件签发,处理器先于一切业务校验它。</summary>
-public sealed record RegisterUserCommand(string Email, string DisplayName, string Password, string? TurnstileToken = null)
-    : IRequest<Result<AuthResult>>;
+/// <summary>
+/// 注册(S05):只建号并发验证邮件,不签发任何令牌(回执 <see cref="RegistrationAccepted"/>)。
+/// TurnstileToken 由前端 Turnstile 控件签发,处理器先于一切业务校验它。
+/// PreferredLanguage 为注册时的界面语言(zh/en/fr),决定验证邮件文种;缺省按 en。
+/// TurnstileToken 由前端 Turnstile 控件签发(S07),处理器先于查重校验它。
+/// </summary>
+public sealed record RegisterUserCommand(string Email, string DisplayName, string Password, string? TurnstileToken = null, string? PreferredLanguage = null)
+    : IRequest<Result<RegistrationAccepted>>;
 
 /// <summary>登录。TurnstileToken 同上;人机验证失败不计入账号失败次数。</summary>
 public sealed record LoginCommand(string Email, string Password, string? Device = null, string? TurnstileToken = null)
@@ -92,6 +97,9 @@ public sealed class RegisterUserCommandValidator : AbstractValidator<RegisterUse
             .Matches("[a-z]").WithMessage("密码需包含小写字母")
             .Matches("[0-9]").WithMessage("密码需包含数字")
             .Matches("[^a-zA-Z0-9]").WithMessage("密码需包含特殊字符");
+        RuleFor(x => x.PreferredLanguage)
+            .Must(l => l is null || l is "zh" or "en" or "fr")
+            .WithMessage("语言仅支持 zh/en/fr");
     }
 }
 
@@ -195,35 +203,38 @@ public sealed class AuthResponseBuilder(
 public sealed class RegisterUserCommandHandler(
     IdentityDbContext db,
     IPasswordHasher hasher,
-    AuthResponseBuilder authBuilder,
+    VerificationMailer mailer,
+    TimeProvider clock,
     ICurrentUser currentUser,
     ITurnstileVerifier turnstile,
     ILogger<RegisterUserCommandHandler> logger)
-    : IRequestHandler<RegisterUserCommand, Result<AuthResult>>
+    : IRequestHandler<RegisterUserCommand, Result<RegistrationAccepted>>
 {
-    public async Task<Result<AuthResult>> Handle(RegisterUserCommand request, CancellationToken ct)
+    public async Task<Result<RegistrationAccepted>> Handle(RegisterUserCommand request, CancellationToken ct)
     {
         // 校验已由 ValidationBehavior 完成;人机验证先于查重,避免批量探测邮箱是否已注册
         if (!await turnstile.VerifyAsync(request.TurnstileToken, currentUser.IpAddress, ct))
-            return Result.Failure<AuthResult>(AuthErrors.BotCheckFailed());
+            return Result.Failure<RegistrationAccepted>(AuthErrors.BotCheckFailed());
 
         var email = AppUser.Normalize(request.Email);
 
         if (await db.Users.AnyAsync(u => u.Email == email, ct))
-            return Result.Failure<AuthResult>(Error.Conflict("Auth.EmailTaken", "该邮箱已被注册"));
+            return Result.Failure<RegistrationAccepted>(Error.Conflict("Auth.EmailTaken", "该邮箱已被注册"));
 
         var user = new AppUser(email, request.DisplayName, hasher.Hash(request.Password));
+        user.SetLanguage(request.PreferredLanguage);
         db.Users.Add(user);
 
         // 新用户默认给 User 角色
         var defaultRole = await db.Roles.FirstOrDefaultAsync(r => r.Name == Roles.User, ct);
         if (defaultRole is not null) user.AssignRole(defaultRole.Id);
 
+        // S05:未验证。令牌与验证邮件同一事务入库;不签发任何令牌。
+        mailer.Enqueue(user, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
-        logger.LogInformation("新用户注册 {Email}", email);
+        logger.LogInformation("新用户注册,待验证邮箱 {Email}", email);
 
-        var result = await authBuilder.BuildAsync(user, null, currentUser.IpAddress, ct);
-        return Result.Success(result);
+        return Result.Success(new RegistrationAccepted(email));
     }
 }
 
@@ -236,6 +247,12 @@ public sealed class LoginCommandHandler(
     ILogger<LoginCommandHandler> logger)
     : IRequestHandler<LoginCommand, Result<AuthResult>>
 {
+    /// <summary>未验证邮箱登录被拒的错误码(前端据此显示"请先验证邮箱"并提供重发)。</summary>
+    public const string EmailNotVerifiedCode = "auth.emailNotVerified";
+
+    /// <summary>账号处于删除宽限期的错误码(409)。</summary>
+    public const string PendingDeletionCode = "auth.pendingDeletion";
+
     public async Task<Result<AuthResult>> Handle(LoginCommand request, CancellationToken ct)
     {
         // 人机验证先于账号判断:没有有效令牌的请求既不查账号,也不计入账号失败次数
@@ -272,6 +289,17 @@ public sealed class LoginCommandHandler(
             logger.LogWarning("登录失败(密码错误) {Email} 第 {Count} 次", email, user.FailedLoginAttempts);
             return Result.Failure<AuthResult>(Error.Unauthorized("邮箱或密码不正确"));
         }
+
+        // S08:宽限期内的账号:密码验对后明示待删除(409 + 到期日),由前端提供"恢复账号"。
+        // Description 承载 ISO 到期时间(控制器据此写入 scheduledFor 扩展字段)。
+        if (user.Status == AccountStatus.PendingDeletion)
+            return Result.Failure<AuthResult>(new Error(PendingDeletionCode,
+                (user.DeletionScheduledFor ?? DateTimeOffset.UtcNow).ToString("O"), ErrorType.Conflict));
+
+        // S05:密码验对之后才查验证状态 —— 未验证的账号不能用来探测邮箱是否注册(那一步已在前面统一回 401)。
+        if (!user.IsEmailVerified)
+            return Result.Failure<AuthResult>(new Error(EmailNotVerifiedCode,
+                "邮箱尚未验证,请先点击验证邮件中的链接", ErrorType.Forbidden));
 
         // 参数升级:老哈希强度不够时,登录成功顺手重哈希
         if (hasher.NeedsRehash(user.PasswordHash)) user.ChangePassword(hasher.Hash(request.Password));
@@ -313,7 +341,7 @@ public sealed class RefreshTokenCommandHandler(
             return Result.Failure<AuthResult>(Error.Unauthorized("刷新令牌已过期,请重新登录"));
 
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == token.UserId, ct);
-        if (user is null || !user.IsActive)
+        if (user is null || !user.IsActive || user.Status != AccountStatus.Active)
             return Result.Failure<AuthResult>(Error.Unauthorized("用户不可用"));
 
         // 轮转:旧令牌立即失效,签发新令牌

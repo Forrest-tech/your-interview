@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, tap, map, catchError, throwError, of, shareReplay, finalize } from 'rxjs';
 import { ApiClient } from '../api/api-client';
+import { AuthApiService, RegistrationAccepted } from '../api/auth-api.service';
 import { I18nService, Lang } from '../i18n/i18n.service';
 import { AuthResult, AuthUser, Tokens } from '../models/api.models';
 import { LogtoService } from './logto.service';
@@ -31,6 +32,7 @@ const ISSUER_KEY = 'yi.tokenIssuer';
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly api = inject(ApiClient);
+  private readonly authApi = inject(AuthApiService);
   private readonly router = inject(Router);
   private readonly i18n = inject(I18nService);
   private readonly logto = inject(LogtoService);
@@ -74,6 +76,14 @@ export class AuthService {
   /** turnstileToken 由登录页 Turnstile 组件签发;后端服务端校验,缺失/无效回 400 auth.botCheckFailed。 */
   login(email: string, password: string, turnstileToken: string): Observable<AuthResult> {
     return this.api.post<AuthResult>('/api/auth/login', { email, password, turnstileToken }).pipe(
+      tap((r) => this.persist(r)),
+      catchError((e) => throwError(() => e))
+    );
+  }
+
+  /** S08:宽限期内恢复账号。成功即签发会话(与登录同款落库)。 */
+  restoreAccount(email: string, password: string): Observable<AuthResult> {
+    return this.authApi.restoreAccount(email, password).pipe(
       tap((r) => this.persist(r)),
       catchError((e) => throwError(() => e))
     );
@@ -162,10 +172,14 @@ export class AuthService {
    * 双轨关闭（logto.enabled=false）的旧环境里仍被注册页调用；灰度期开始后
    * 不要再从任何新入口调用它，调用只会拿到 410。
    */
-  register(email: string, displayName: string, password: string, turnstileToken: string): Observable<AuthResult> {
-    return this.api.post<AuthResult>('/api/auth/register', { email, displayName, password, turnstileToken }).pipe(
-      tap((r) => this.persist(r))
-    );
+  /**
+   * S05:注册只建号并发验证邮件,后端回 202 回执、不签发令牌 —— 因此这里不落会话。
+   * 用户须点击邮件链接(/verify-email)后才会被登录。Turnstile 令牌先于一切校验。
+   */
+  register(email: string, displayName: string, password: string, turnstileToken: string, preferredLanguage?: string): Observable<RegistrationAccepted> {
+    return this.api.post<RegistrationAccepted>('/api/auth/register', {
+      email, displayName, password, turnstileToken, preferredLanguage
+    });
   }
 
   /**

@@ -61,9 +61,8 @@ public static class Permissions
         KnowledgeRead, KnowledgeWrite, KnowledgeDelete,
         MockRead, MockAnswer, MockManage,
         AnalyticsRead, AnalyticsWrite, AnalyticsWriteback,
-        SettingsWrite, AiCredentialsResolve,
         JobsInternalRead,
-        SettingsWrite,
+        SettingsWrite, AiCredentialsResolve,
         AdminUsersRead, AdminUsersWrite, AdminRolesWrite,
         AdminContentModerate, AdminAuditRead, AdminSystemWrite
     ];

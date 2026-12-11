@@ -133,6 +133,14 @@ public sealed class AiGatewayClient(
             ?? throw new AiGatewayException("AiGateway 返回了空的补全结果。", false);
     }
 
+    /// <summary>S04:转发调用者 JWT 查询其语音密钥是否已配置。失败抛 AiGatewayException(由调用方映射)。</summary>
+    public async Task<bool> GetSpeechConfiguredAsync(CancellationToken ct)
+    {
+        var raw = await SendJsonAsync(HttpMethod.Get, "/api/ai/speech/status", null, ct);
+        using var doc = JsonDocument.Parse(raw);
+        return doc.RootElement.TryGetProperty("configured", out var c) && c.ValueKind == JsonValueKind.True;
+    }
+
     public async Task<PrepSourceSettingsDto> GetPrepSourceSettingsAsync(CancellationToken ct)
     {
         var raw = await SendJsonAsync(HttpMethod.Get, "/api/ai/prep-sources/settings", null, ct);

@@ -87,7 +87,7 @@ public sealed class GetStorageSettingQueryHandler(IAudioStore store, IConfigurat
         var displayBase = roots.DesiredRoot
             ?? (string.IsNullOrWhiteSpace(hostDir) ? LocalStorageRules.TrimServiceFolder(roots.DefaultRoot) : hostDir);
 
-        var userPart = r.UserId.ToString("N")[..8];
+        var userPart = r.UserId.ToString("N");   // S08:完整 GUID
         // ⚠️ 格式串里的 / 要加单引号转义:否则 .NET 会把它当"日期分隔符"，
         //    某些区域设置下会渲染成 2026.09 或 2026-09。
         var layout = $"{displayBase}/{LocalStorageRules.ServiceFolder}/{userPart}/" +
@@ -204,7 +204,9 @@ public sealed class MigrateStorageCommandHandler(IAudioStore store,
             return Result.Failure<StorageMigrationDto>(Error.Validation("Storage.SameRoot",
                 "当前生效的就是默认目录,无需迁移。"));
 
-        var userPart = r.UserId.ToString("N")[..8];
+        // S08:只迁移本用户的完整 GUID 目录。旧的 8 位前缀目录可能属于他人,不再整目录搬动;
+        // 旧录音仍在原根目录,读取时按候选根查找,照常可播。
+        var userPart = r.UserId.ToString("N");
         var sourceDir = Path.Combine(roots.DefaultRoot, userPart);
         if (!Directory.Exists(sourceDir))
             return Result.Success(new StorageMigrationDto(0, 0, 0, roots.ActiveRoot));

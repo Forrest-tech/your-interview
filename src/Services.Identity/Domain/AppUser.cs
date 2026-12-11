@@ -52,11 +52,48 @@ public sealed class AppUser : AuditableAggregateRoot
     public string? PreferredLanguage { get; private set; } = "en";
     public string? TimeZone { get; private set; } = "America/Toronto";
 
+    /// <summary>
+    /// 邮箱验证时间(S05)。null = 未验证:登录被拦,须点击验证邮件的链接。
+    /// Google 登录、既有账号(迁移回填)、管理员代建与 Logto 导入视为已验证。
+    /// </summary>
+    public DateTimeOffset? EmailVerifiedAt { get; private set; }
+
+    public bool IsEmailVerified => EmailVerifiedAt.HasValue;
+
+    /// <summary>
+    /// 账号生命周期(S08)。Active 正常;PendingDeletion 宽限期内(锁定,可恢复);
+    /// Purging 已到期,各服务清理中(不可恢复,不可登录)。
+    /// </summary>
+    public AccountStatus Status { get; private set; } = AccountStatus.Active;
+
+    /// <summary>申请删除的时间(宽限期起点)。</summary>
+    public DateTimeOffset? DeletionRequestedAt { get; private set; }
+
+    /// <summary>到期硬清理的时间(申请时间 + 30 天)。</summary>
+    public DateTimeOffset? DeletionScheduledFor { get; private set; }
+
+    public bool IsPendingDeletion => Status == AccountStatus.PendingDeletion;
+
     public IReadOnlyCollection<UserRole> Roles => _roles.AsReadOnly();
 
     public static string Normalize(string email) => email.Trim().ToLowerInvariant();
 
     // ---------- 行为(所有状态变更都走方法,保证不变式) ----------
+
+    public void MarkEmailVerified(DateTimeOffset now)
+    {
+        if (EmailVerifiedAt.HasValue) return;
+        EmailVerifiedAt = now;
+        Touch();
+    }
+
+    /// <summary>注册时设定界面语言(决定验证邮件的文种)。null 保留现值。</summary>
+    public void SetLanguage(string? language)
+    {
+        if (language is null) return;
+        PreferredLanguage = language;
+        Touch();
+    }
 
     public void ChangePassword(string newHash)
     {
@@ -126,6 +163,41 @@ public sealed class AppUser : AuditableAggregateRoot
     public void Activate()
     {
         IsActive = true;
+        Touch();
+    }
+
+    /// <summary>
+    /// 申请删除(S08,自助或管理员):进入宽限期并锁定。轮换 SecurityStamp 使旧 token 失效;
+    /// 刷新令牌由调用方一并撤销(同一事务)。仅 Active 可进入;其余状态由调用方先行拒绝。
+    /// </summary>
+    public void RequestDeletion(DateTimeOffset now, DateTimeOffset scheduledFor)
+    {
+        if (Status != AccountStatus.Active)
+            throw new InvalidOperationException($"账号当前状态 {Status} 不允许申请删除");
+        Status = AccountStatus.PendingDeletion;
+        DeletionRequestedAt = now;
+        DeletionScheduledFor = scheduledFor;
+        SecurityStamp = Guid.NewGuid().ToString("N");
+        Touch();
+    }
+
+    /// <summary>宽限期内撤销删除申请(恢复账号)。只允许 PendingDeletion。</summary>
+    public void CancelDeletion()
+    {
+        if (Status != AccountStatus.PendingDeletion)
+            throw new InvalidOperationException($"账号当前状态 {Status} 不允许恢复");
+        Status = AccountStatus.Active;
+        DeletionRequestedAt = null;
+        DeletionScheduledFor = null;
+        Touch();
+    }
+
+    /// <summary>宽限期到期:进入清理中。只允许 PendingDeletion → Purging。</summary>
+    public void MarkPurging()
+    {
+        if (Status != AccountStatus.PendingDeletion)
+            throw new InvalidOperationException($"账号当前状态 {Status} 不允许进入清理");
+        Status = AccountStatus.Purging;
         Touch();
     }
 
@@ -343,3 +415,66 @@ public sealed record UserDeactivated(Guid UserId, string Email) : DomainEventBas
 public sealed record UserRoleAssigned(Guid UserId, Guid RoleId, Guid? AssignedBy) : DomainEventBase;
 public sealed record UserRoleRemoved(Guid UserId, Guid RoleId) : DomainEventBase;
 public sealed record RolePermissionChanged(Guid RoleId, string Permission, bool Granted) : DomainEventBase;
+
+/// <summary>账号生命周期状态(S08)。以字符串落库,便于排查与部分索引条件。</summary>
+public enum AccountStatus
+{
+    Active = 0,
+    PendingDeletion = 1,
+    Purging = 2
+}
+
+/// <summary>
+/// 各服务的账号清理进度(S08)。主键 (UserId, Service)。
+/// Identity 在到期时为 7 个服务各播种一行;服务回报 <see cref="YourInterview.SharedContracts.Events.UserDataPurged"/>
+/// 后写入 ConfirmedAt。全部确认后才硬删用户行。
+/// Attempts 记录已广播的次数(含首次),超过上限后不再自动重发,由管理员手动重试。
+/// </summary>
+public sealed class UserPurgeStatus
+{
+    private UserPurgeStatus() { }
+
+    public UserPurgeStatus(Guid userId, string service, DateTimeOffset requestedAt)
+    {
+        UserId = userId;
+        Service = service;
+        RequestedAt = requestedAt;
+        Attempts = 0;
+    }
+
+    public Guid UserId { get; private set; }
+    public string Service { get; private set; } = string.Empty;
+    public DateTimeOffset RequestedAt { get; private set; }
+    public DateTimeOffset? LastRequestedAt { get; private set; }
+    public DateTimeOffset? ConfirmedAt { get; private set; }
+    public int Attempts { get; private set; }
+    public int? RowsDeleted { get; private set; }
+    public int? FilesDeleted { get; private set; }
+    public string? Error { get; private set; }
+
+    public bool IsConfirmed => ConfirmedAt.HasValue;
+
+    public void RecordBroadcast(DateTimeOffset now)
+    {
+        LastRequestedAt = now;
+        Attempts++;
+    }
+
+    public void Confirm(DateTimeOffset now, int rowsDeleted, int filesDeleted)
+    {
+        ConfirmedAt ??= now;
+        RowsDeleted = rowsDeleted;
+        FilesDeleted = filesDeleted;
+        Error = null;
+    }
+
+    public void RecordError(string error) => Error = error.Length > 500 ? error[..500] : error;
+
+    /// <summary>管理员手动重试:清零投递次数,下一轮扫描即重新广播。</summary>
+    public void ResetAttempts()
+    {
+        if (IsConfirmed) return;
+        Attempts = 0;
+        Error = null;
+    }
+}

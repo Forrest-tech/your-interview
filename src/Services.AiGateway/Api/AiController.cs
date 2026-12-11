@@ -86,6 +86,20 @@ public sealed class AiController(ISender sender, ICurrentUser currentUser) : Con
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
+    /// <summary>
+    /// 语音密钥是否已配置(S04)。只回布尔值,绝不回密钥;任何已登录用户只能读到自己的状态。
+    /// Interviews 在排队需要录音转写的分析前用调用者 JWT 预检,未配置则 409 speech.notConfigured。
+    /// </summary>
+    [HttpGet("speech/status")]
+    [Authorize]
+    public async Task<IResult> GetSpeechStatus(CancellationToken ct)
+    {
+        var r = await sender.Send(new GetSpeechSettingQuery(Me), ct);
+        return r.IsSuccess
+            ? Microsoft.AspNetCore.Http.Results.Ok(new { configured = r.Value.HasKey })
+            : r.ToProblemDetails();
+    }
+
     /// <summary>保存语音凭据(保存前真测 Azure 令牌端点,不通不入库)。</summary>
     [HttpPut("speech/settings")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.SettingsWrite)]

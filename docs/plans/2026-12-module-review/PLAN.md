@@ -113,8 +113,8 @@ Status values follow PROTOCOL: TODO / DOING / PUSHED / VERIFIED / BLOCKED-DECISI
 | Slice | Title | P | Depends on | Ticket | Status | Commit | Evidence |
 |---|---|---|---|---|---|---|---|
 | [S00](S00-baseline-governance.md) | Baseline and governance | P0 | – | 176 | PUSHED | ad9b6c5 | CI run 48091837446 green |
-| [S01](S01-gateway-auth-ratelimit-404.md) | Gateway auth, rate limits, 404 | P0 | S00 | 177 | TODO | | |
-| [S02](S02-own-data-permissions.md) | Own-data permissions | P0 | S00 | 178 | TODO | | |
+| [S01](S01-gateway-auth-ratelimit-404.md) | Gateway auth, rate limits, 404 | P0 | S00 | 177 | PUSHED | | PR #20 (CI green) |
+| [S02](S02-own-data-permissions.md) | Own-data permissions | P0 | S00 | 178 | PUSHED | | PRs #18,#24,#25,#26,#29,#30 (E2E case still open) |
 | [S03](S03-credential-vault.md) | Encrypted credential vault | P0 | S02 | 179 | TODO | | |
 | [S04](S04-worker-user-speech-key.md) | Worker uses the user's Speech key | P0 | S03 | 180 | TODO | | |
 | [S05](S05-email-platform-verification.md) | Email platform + verification | P0 | S01 | 181 | TODO | | |
@@ -129,15 +129,15 @@ Status values follow PROTOCOL: TODO / DOING / PUSHED / VERIFIED / BLOCKED-DECISI
 | [S14](S14-calendar-by-month.md) | Calendar by month | P2 | S12 | 190 | TODO | | |
 | [S15](S15-email-reminders.md) | Email reminders | P2 | S05, S14 | 191 | TODO | | |
 | [S16](S16-tracker-prefs-stale-favorites.md) | Tracker prefs, stale, favorites (73) | P2 | S00 | 192 | VERIFIED | 9f112f8 | [evidence/S16-live.md](evidence/S16-live.md) |
-| [S17](S17-resume-server-first.md) | Resume server-first | P1 | – | 193 | TODO | | |
-| [S18](S18-remove-hidden-dead-parts.md) | Remove hidden/dead parts | P3 | – | 194 | TODO | | |
-| [S19](S19-techstack-category-entity.md) | Tech Stack category entity | P2 | S18 | 195 | TODO | | |
+| [S17](S17-resume-server-first.md) | Resume server-first | P1 | – | 193 | PUSHED | | PR #21 (CI green) |
+| [S18](S18-remove-hidden-dead-parts.md) | Remove hidden/dead parts | P3 | – | 194 | PUSHED | | PRs #22–#32, #30, #31, #32; verification PR #33 (open items: other hide flags, row-count baseline, i18n) |
+| [S19](S19-techstack-category-entity.md) | Tech Stack category entity | P2 | S18 | 195 | DOING | | PR #34 backend merged, verification PR #35; frontend not started |
 | [S20](S20-weak-question-suggestions.md) | Weak-question suggestions | P2 | S03, S19 | 196 | TODO | | |
 | [S21](S21-ability-events-radar.md) | Ability events + radar per source | P1 | S00 | 197 | TODO | | |
 | [S22](S22-funnel-mastery.md) | Funnel + mastery aggregation | P2 | S21 | 198 | PUSHED | (see branch) | [evidence/S22-live.md](evidence/S22-live.md) |
 | [S23](S23-mock-honest-scoring-voice.md) | Mock honest scoring + voice | P1 | S03, S21 | 199 | TODO | | |
 | [S24](S24-mock-context-per-mode.md) | Mock context per mode | P2 | S23, S16 | 200 | TODO | | |
-| [S25](S25-dictionary-attribution.md) | Dictionary audio credits | P0 | – | 201 | TODO | | |
+| [S25](S25-dictionary-attribution.md) | Dictionary audio credits | P0 | – | 201 | PUSHED | | PR #19 (CI green) |
 | [S26](S26-legal-public-privacy-cors.md) | Legal public, privacy, CORS | P0 | S08, S09, S25 | 202 | TODO | | |
 | [S27](S27-ocr-more-consumers.md) | OCR for Resume/Tracker/Tech Stack | P2 | S01 | 203 | TODO | | |
 | [S28](S28-frontend-api-clients.md) | One API client per area | P3 | S18 | 204 | TODO | | |

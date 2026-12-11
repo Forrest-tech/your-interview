@@ -47,7 +47,7 @@
       </mat-form-field>
 
       <div class="human-row">
-        <app-human-check [(verified)]="humanOk"></app-human-check>
+        <app-turnstile-widget (token)="turnstileToken = $event"></app-turnstile-widget>
       </div>
 
       @if (error()) {
@@ -58,13 +58,10 @@
       }
 
       <button mat-flat-button color="primary" class="full submit"
-              type="submit" [disabled]="busy() || !email || !displayName || !password || !humanOk">
+              type="submit" [disabled]="busy() || !email || !displayName || !password || !turnstileToken">
         {{ busy() ? t('auth.registering') : t('auth.register') }}
       </button>
 
-      @if (!humanOk) {
-        <p class="human-hint">{{ t('auth.humanHint') }}</p>
-      }
     </form>
     }
 

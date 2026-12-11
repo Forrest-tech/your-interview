@@ -17,7 +17,7 @@ import {
 } from '../../core/models/api.models';
 import { computeMatch, MatchResult } from '../../core/match/resume-match';
 import { PdfContentViewerComponent } from '../../shared/pdf-viewer/pdf-content-viewer.component';
-import { PlaybookV2Api } from './redesign/playbook-v2.api';
+import { commFromJobs, isPending } from './redesign/comm-items.helpers';
 import { RoundReview, safeJson } from './redesign/v2.models';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { IntakeType } from './redesign/intake/intake-panel.component';
@@ -26,10 +26,13 @@ import {
 } from './redesign/intake/intake-dialog-host.component';
 import {
   entryEndKey, entryResultOutcome, entryStatusBadgeKey, formatEnteredDate, formatLabel, htmlToPlainText, latestPrepInputAsset, makeV2Fmt, makeV2T,
-  PREP_INPUT_EXPERIENCES, PREP_INPUT_RESUME, resolveRoundNodeStatus, resolveScoreJd, roundDisplayNo, scoreTierKey, sortRoundsByDate
+  PREP_INPUT_EXPERIENCES, PREP_INPUT_RESUME, resolveRoundNodeStatus, resolveScoreJd, roundDisplayNo, roundDisplayState, scoreTierKey, sortRoundsByDate, todayInTimeZone
 } from './redesign/v2.helpers';
 import { derivedCompanyFromJd } from '../tracker/jd-sections.helpers';
 import { RoundCardComponent } from './redesign/round/round-card.component';
+import { PasteJdDialogComponent, PasteJdDialogData, PasteJdDialogResult } from './redesign/info-strip/paste-jd-dialog.component';
+import { AttachResumeMenuComponent } from './redesign/info-strip/attach-resume-menu.component';
+import { LinkApplicationPickerComponent, LinkPickerData, LinkPickerResult } from './redesign/info-strip/link-application-picker.component';
 
 interface ResumeFileItem {
   id: string;
@@ -57,7 +60,8 @@ interface ResumeFileItem {
     CommonModule, FormsModule, RouterLink,
     MatButtonModule, MatIconModule, MatTooltipModule, MatDialogModule,
     RoundCardComponent,
-    PdfContentViewerComponent
+    PdfContentViewerComponent,
+    AttachResumeMenuComponent
   ],
   templateUrl: './playbook-detail.component.html',
   styleUrl: './playbook-detail.component.scss'
@@ -68,7 +72,6 @@ export class PlaybookDetailComponent implements OnDestroy {
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly interviewsApi = inject(InterviewsApiService);
   private readonly jobsApi = inject(JobsApiService);
-  private readonly v2 = inject(PlaybookV2Api);
   private readonly snack = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
   readonly i18n = inject(I18nService);
@@ -396,15 +399,21 @@ export class PlaybookDetailComponent implements OnDestroy {
     return (future ?? rs[rs.length - 1]).id;
   });
 
-  /** 票 183:轨道节点状态 → 文案键 + 颜色类(定稿 §4.2 映射表)。 */
+  /** S12:账号时区的今天(YYYY-MM-DD);无时区回落 America/Toronto,与其它页面同口径。 */
+  readonly todayYmd = computed(() => todayInTimeZone(this.auth.user()?.timeZone ?? 'America/Toronto'));
+
+  /** 票 183:轨道节点状态 → 文案键 + 颜色类(定稿 §4.2 映射表)。S12:待填结果 / 今天 优先于日期态。 */
   roundNodeStatus(r: InterviewRound): { key: string; cls: string } {
+    const state = roundDisplayState(r, this.todayYmd());
+    if (state === 'awaitingResult') return { key: 'pb.v2.state.awaiting', cls: 'awaiting' };
+    if (state === 'today') return { key: 'pb.v2.state.today', cls: 'today' };
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     switch (resolveRoundNodeStatus(r.outcome, r.scheduledDate ?? undefined, today)) {
       case 'passed': return { key: 'outcome.Passed', cls: 'go' };
       case 'failed': return { key: 'outcome.Failed', cls: 'stop' };
       case 'cancelled': return { key: 'pb.v2.r.ocCancelled', cls: 'cancelled' };
-      case 'unscheduled': return { key: 'pb.v2.r.stUnscheduled', cls: '' };
+      case 'unscheduled': return { key: 'pb.v2.r.stUnscheduled', cls: 'tbd' };
       case 'scheduled': return { key: 'pb.v2.r.stScheduled', cls: '' };
       case 'completed': return { key: 'pb.v2.r.stCompleted', cls: '' };
     }
@@ -453,7 +462,12 @@ export class PlaybookDetailComponent implements OnDestroy {
     if (this.pendingComm() > 0) {
       return { title: this.fmt('pb.v2.d.nextPendingComm', { n: this.pendingComm() }), lines: [] as string[] };
     }
-    const today = new Date().toISOString().slice(0, 10);
+    const today = this.todayYmd();
+    // S12:已过日期且无结果 = 待填结果,是要做的一件事(优先于备考下一轮)。
+    const awaiting = this.rounds().find(r => roundDisplayState(r, today) === 'awaitingResult');
+    if (awaiting) {
+      return { title: this.fmt('pb.v2.recordResult.nextTitle', { n: this.roundNo(awaiting) }), lines: [] as string[] };
+    }
     const upcoming = this.rounds().find(r =>
       r.outcome === 'Pending' && (!r.scheduledDate || r.scheduledDate >= today));
     if (upcoming) {
@@ -631,10 +645,10 @@ export class PlaybookDetailComponent implements OnDestroy {
 
   private async refreshPendingComm(appId: string): Promise<void> {
     try {
-      const rows = await this.v2.listCommunications(appId).toPromise();
-      const items = (rows ?? []).map(r => PlaybookV2Api.commFromJobs(r));
+      const rows = await this.jobsApi.listCommunications(appId).toPromise();
+      const items = (rows ?? []).map(r => commFromJobs(r));
       this.pendingComm.set(items.filter(c =>
-        !c.meta.movedToRoundId && PlaybookV2Api.isPending(c)).length);
+        !c.meta.movedToRoundId && isPending(c)).length);
     } catch { /* 红点统计失败不阻塞页面 */ }
   }
 
@@ -705,12 +719,12 @@ export class PlaybookDetailComponent implements OnDestroy {
     const res = latestPrepInputAsset(entry.assets ?? [], ev.roundId, PREP_INPUT_RESUME);
     try {
       const expText = exp
-        ? await this.v2.getTranscript(entry.id, exp.id).toPromise().then(t => t?.transcriptText ?? '').catch(() => '')
+        ? await this.interviewsApi.getTranscript(entry.id, exp.id).toPromise().then(t => t?.transcriptText ?? '').catch(() => '')
         : '';
       const resText = res
-        ? await this.v2.getTranscript(entry.id, res.id).toPromise().then(t => t?.transcriptText ?? '').catch(() => '')
+        ? await this.interviewsApi.getTranscript(entry.id, res.id).toPromise().then(t => t?.transcriptText ?? '').catch(() => '')
         : '';
-      await this.v2.generatePrepReport(entry.id, ev.roundId, {
+      await this.interviewsApi.generatePrepReport(entry.id, ev.roundId, {
         jdText: entry.jdText ?? null,
         resumeText: resText.trim() || null,
         experiences: expText.trim() || null,
@@ -728,6 +742,58 @@ export class PlaybookDetailComponent implements OnDestroy {
     void this.router.navigate(['/mock'], {
       queryParams: { company: e?.companyName ?? '', role: e?.role ?? '' }
     });
+  }
+
+  /**
+   * S13:条目当前关联的 Tracker 投递 id(投递已加载优先,否则条目自身的关联字段)。
+   * 为空 = 未关联:粘贴 JD / 添加简历前须先经「关联投递」选择器。
+   */
+  readonly linkedAppId = computed<string | null>(() =>
+    this.application()?.id ?? this.entry()?.jobApplicationId ?? null);
+
+  /** S13:主简历是否可用(主简历文本或有效简历即基础文件)。 */
+  readonly hasMasterResume = computed(() =>
+    !!this.baseResumeText() || this.resumeFile()?.kind === 'base');
+
+  /** S13:粘贴 JD —— 已关联直接开弹窗;未关联先选投递(关联后用户再点一次)。 */
+  pasteJd(): void {
+    const appId = this.linkedAppId();
+    if (appId) { this.openPasteJd(appId); return; }
+    this.openLinkPicker();
+  }
+
+  /** S13:关联投递选择器。选定(关联或新建)后刷新整页,两边同源数据立即可见。 */
+  openLinkPicker(): void {
+    const e = this.entry();
+    if (!e) return;
+    const data: LinkPickerData = { entryId: e.id, companyName: e.companyName, role: e.role };
+    const ref = this.dialog.open(LinkApplicationPickerComponent, {
+      data,
+      width: 'min(560px, calc(100vw - 16px))',
+      maxWidth: 'calc(100vw - 16px)',
+      maxHeight: '92vh',
+    });
+    ref.afterClosed().subscribe((res?: LinkPickerResult) => {
+      if (res?.applicationId) void this.onChildChanged();
+    });
+  }
+
+  private openPasteJd(appId: string): void {
+    const data: PasteJdDialogData = { applicationId: appId };
+    const ref = this.dialog.open(PasteJdDialogComponent, {
+      data,
+      width: 'min(640px, calc(100vw - 16px))',
+      maxWidth: 'calc(100vw - 16px)',
+      maxHeight: '92vh',
+    });
+    ref.afterClosed().subscribe((res?: PasteJdDialogResult) => {
+      if (res?.saved) void this.onChildChanged();
+    });
+  }
+
+  /** S13:简历上传成功后只刷新简历格(有效简历 + 预览 + 分数由 computed 自动重算)。 */
+  onResumeChanged(appId: string): void {
+    this.loadResumeFile(appId);
   }
 
   openJd(): void {

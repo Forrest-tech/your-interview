@@ -70,7 +70,7 @@ public sealed class InterviewInvitationPublisher(
         await publishEndpoint.Publish(new InterviewInviteRecorded(
             e.ApplicationId, e.UserId, e.CompanyId,
             companyName ?? "未知公司", e.Role, jdSummary, e.RoundNo, e.Stage,
-            e.ScheduledDate, e.Format, e.Interviewer), cancellationToken);
+            e.ScheduledDate, e.Format, e.Interviewer, e.Notes), cancellationToken);
 
         logger.LogInformation("发布邀请登记事件:{Company} · {Role} 第 {Round} 轮(申请 {AppId},用户 {UserId})",
             companyName, e.Role, e.RoundNo, e.ApplicationId, e.UserId);

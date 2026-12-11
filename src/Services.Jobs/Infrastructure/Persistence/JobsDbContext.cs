@@ -21,7 +21,6 @@ public sealed class JobsDbContext(
     public DbSet<Company> Companies => Set<Company>();
     public DbSet<JobApplication> Applications => Set<JobApplication>();
     public DbSet<ApplicationStatusChange> StatusChanges => Set<ApplicationStatusChange>();
-    public DbSet<InterviewRound> Rounds => Set<InterviewRound>();
 
     // ---- 用户简历正文(2026-09-18)----
     // 用户级资产(一份,跨所有岗位复用)—— 与 Company/JdText 粒度不同,故独立实体。
@@ -38,6 +37,10 @@ public sealed class JobsDbContext(
 
     // ---- COD-10a/票14:Tracker 收藏与按投递自备问题(原 localStorage 孤岛上后端)----
     public DbSet<ApplicationFavorite> Favorites => Set<ApplicationFavorite>();
+
+    // ---- 票73 / S16:Tracker 账号级偏好与幽灵横幅「不再提示」(按投递)----
+    public DbSet<TrackerPreference> TrackerPreferences => Set<TrackerPreference>();
+    public DbSet<GhostingDismissal> GhostingDismissals => Set<GhostingDismissal>();
     public DbSet<ApplicationQuestion> ApplicationQuestions => Set<ApplicationQuestion>();
 
     /// <summary>
@@ -150,9 +153,7 @@ public sealed class JobsDbContext(
             e.HasQueryFilter(x => !x.IsDeleted && x.UserId == CurrentUserId);
             e.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(x => x.History).WithOne().HasForeignKey(h => h.ApplicationId).OnDelete(DeleteBehavior.Cascade);
-            e.HasMany(x => x.Rounds).WithOne().HasForeignKey(r => r.ApplicationId).OnDelete(DeleteBehavior.Cascade);
             e.Metadata.FindNavigation(nameof(JobApplication.History))!.SetPropertyAccessMode(PropertyAccessMode.Field);
-            e.Metadata.FindNavigation(nameof(JobApplication.Rounds))!.SetPropertyAccessMode(PropertyAccessMode.Field);
         });
 
         b.Entity<ApplicationStatusChange>(e =>
@@ -164,20 +165,7 @@ public sealed class JobsDbContext(
             e.HasIndex(x => x.ApplicationId);
         });
 
-        b.Entity<InterviewRound>(e =>
-        {
-            e.ToTable("interview_rounds");
-            e.HasKey(x => x.Id);
-            e.Property(x => x.Stage).HasMaxLength(100);
-            e.Property(x => x.Interviewer).HasMaxLength(300);
-            e.Property(x => x.Format).HasMaxLength(50);
-            e.Property(x => x.Notes).HasMaxLength(4000);
-            e.Property(x => x.Outcome).HasConversion<string>().HasMaxLength(20);
-            e.Property(x => x.Feedback).HasMaxLength(4000);
-            e.HasIndex(x => x.ApplicationId);
-            // 票101:轮次行纳入 xmin 并发令牌(系统列,零迁移)——轮次详情编辑回传钉版。
-            e.UseXminAsConcurrencyToken();
-        });
+        // S10:interview_rounds 表保留在库中(仅移除 EF 映射与代码;删表见后续 Jobs 迁移 S10_DropInterviewRoundsProjection,须在对账发布一个版本后且 Forrest 同意)。
 
         // 求职信(2026-09-18)。一条投递一封 —— ApplicationId 唯一。
         b.Entity<CoverLetter>(e =>
@@ -271,6 +259,30 @@ public sealed class JobsDbContext(
             e.HasIndex(x => x.UserId);
             e.UseXminAsConcurrencyToken();
             e.HasQueryFilter(x => !x.IsDeleted && x.UserId == CurrentUserId);
+            e.HasOne<JobApplication>().WithMany().HasForeignKey(x => x.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // 票73 / S16:账号级 Tracker 偏好(停滞阈值、每周目标)。主键 = UserId,一人一行。
+        b.Entity<TrackerPreference>(e =>
+        {
+            e.ToTable("tracker_preferences");
+            e.HasKey(x => x.UserId);
+            e.Property(x => x.StaleDays).IsRequired();
+            e.Property(x => x.WeeklyGoal).IsRequired();
+            e.Property(x => x.WeeklyGoalSet).IsRequired();
+            e.Property(x => x.UpdatedAt).IsRequired();
+            e.UseXminAsConcurrencyToken();
+            e.HasQueryFilter(x => x.UserId == CurrentUserId);
+        });
+
+        // 票73 / S16:幽灵横幅「不再提示」(按投递)。(UserId, ApplicationId) 复合主键;
+        // 投递硬删时级联清除。
+        b.Entity<GhostingDismissal>(e =>
+        {
+            e.ToTable("ghosting_dismissals");
+            e.HasKey(x => new { x.UserId, x.ApplicationId });
+            e.HasIndex(x => x.UserId);
+            e.HasQueryFilter(x => x.UserId == CurrentUserId);
             e.HasOne<JobApplication>().WithMany().HasForeignKey(x => x.ApplicationId).OnDelete(DeleteBehavior.Cascade);
         });
 

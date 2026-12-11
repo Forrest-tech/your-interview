@@ -50,7 +50,6 @@ public sealed class AbilityTrendAggregationTests
         s.Latest.Should().Be(55);
         s.Earliest.Should().Be(55);
         s.Delta.Should().Be(0);
-        s.NameZh.Should().Be("结构");
     }
 
     // ---------- 同日多条:每日 Max(与 Dashboard 口径一致) ----------

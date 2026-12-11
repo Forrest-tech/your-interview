@@ -1,3 +1,4 @@
+using NSubstitute;
 using FluentAssertions;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -64,7 +65,7 @@ public sealed class MockAiOrchestrationTests : IAsyncLifetime
             object? result = request switch
             {
                 AddQuestionsCommand c => await new AddQuestionsCommandHandler(db).Handle(c, ct),
-                ScoreQuestionCommand c => await new ScoreQuestionCommandHandler(db).Handle(c, ct),
+                ScoreQuestionCommand c => await new ScoreQuestionCommandHandler(db, Substitute.For<MassTransit.IPublishEndpoint>()).Handle(c, ct),
                 _ => throw new NotSupportedException(request.GetType().Name)
             };
             return (TResponse)result!;

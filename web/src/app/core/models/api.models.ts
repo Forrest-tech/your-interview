@@ -136,9 +136,13 @@ export interface Application {
   /** 拒因(状态 Rejected 时展示;M1.5 起实战机经回写也写这里)。 */
   rejectionReason?: string;
   history?: StatusChange[];
-  rounds?: InterviewRound[];
   createdAt: string;
   updatedAt?: string;
+  /**
+   * 票73 / S16:最近活动时间 = max(updatedAt, 最近状态变更, 最近沟通)。仅列表接口返回;
+   * 缺失时按 updatedAt 判断停滞(见 tracker-stale.helpers)。
+   */
+  lastActivityAt?: string | null;
   /** 票101:读时 xmin 乐观并发版本(保存时回传,过期后端 409)。 */
   version?: number;
 }
@@ -245,6 +249,10 @@ export interface Communication {
   contactEmail?: string | null;
   /** 发生时间(ISO 字符串)。 */
   occurredAt: string;
+  /** Playbook 处理元数据(提取安排等)的 JSON 串;Tracker 视图不读。 */
+  metaJson?: string | null;
+  /** Playbook 处理状态(Done / Ignored / ...);Tracker 视图不读。 */
+  handlingStatus?: string | null;
   createdAt: string;
   updatedAt?: string | null;
   /** 票101:读时 xmin。 */
@@ -717,73 +725,32 @@ export interface KnowledgeStats {
   byTopic: KnowledgeTopic[];
 }
 
-// ============================ AI 实战模拟(Assessment) ============================
-
-export interface MockSession {
-  id: string;
-  title: string;
-  mode: string;
-  topic?: string;
-  difficulty?: number;
-  status: 'InProgress' | 'Completed' | 'Abandoned';
-  questionCount: number;
-  answeredCount: number;
-  scoredCount: number;
-  overallScore?: number;
-  pronunciationScore?: number;
-  fluencyScore?: number;
-  structureScore?: number;
-  technicalDepthScore?: number;
-  relevanceScore?: number;
-  sentenceIntegrityScore?: number;
-  summary?: string;
-  startedAt: string;
-  completedAt?: string;
-  /** 票113:列表项读时 xmin(票111 只在详情回传);列表删会话时 If-Match 回传,过期后端 409。 */
-  version?: number;
-}
-
-export interface MockQuestion {
-  id: string;
-  sequence: number;
-  questionText: string;
-  expectedPointsJson?: string;
-  myAnswerText?: string;
-  answeredAt?: string;
-  isScored?: boolean;
-  overallScore?: number;
-  pronunciationScore?: number;
-  fluencyScore?: number;
-  structureScore?: number;
-  technicalDepthScore?: number;
-  relevanceScore?: number;
-  sentenceIntegrityScore?: number;
-  feedback?: string;
-  issues?: DimensionIssue[];
-}
-
-export interface DimensionIssue {
-  dimension: string;
-  issue: string;
-  suggestion?: string;
-  severity?: number;
-}
-
-export interface MockSessionDetail extends MockSession {
-  questions?: MockQuestion[];
-  issues?: DimensionIssue[];
-}
-
 // ============================ 数据分析(Analytics) ============================
 
+/**
+ * 雷达的一个轴(S21:按来源分开)。current/best 为 null 表示该来源从未测过此维,
+ * 前端显示 "no data",绝不当作 0。hasData 为后端显式标记(可能缺省,旧形状兼容)。
+ */
 export interface RadarPoint {
   dimension: string;
-  nameZh: string;
-  current: number;
+  nameZh?: string;
+  current: number | null;
   /** 后端 int?:无快照时为 null(JSON 中直接省略),见 radar.helpers.ts 的守卫口径。 */
   best: number | null;
-  previous: number;
-  changeFromPrevious: number;
+  previous?: number | null;
+  changeFromPrevious?: number;
+  hasData?: boolean;
+}
+
+/** 一个能力来源的完整雷达。来源 key:interview | mock | practice | knowledge。 */
+export interface RadarSource {
+  source: string;
+  points: RadarPoint[];
+}
+
+/** 雷达响应:每个来源一个 radar。 */
+export interface Radar {
+  sources: RadarSource[];
 }
 
 /** FUN-07(票35):后端只回结构化 Code+Params,文案由前端 localized-messages.helpers 本地化。 */
@@ -826,7 +793,7 @@ export interface TrendPoint {
 
 export interface TrendSeries {
   dimension: string;
-  nameZh: string;
+  nameZh?: string;
   points: TrendPoint[];
 }
 
@@ -836,7 +803,9 @@ export interface TrendSeries {
  * 前端模型必须跟着后端走,不能反过来假设。
  */
 export interface Dashboard {
-  radar: RadarPoint[];
+  radar: Radar;
+  /** S21:趋势所用的主来源(interview → mock → …);窗口内无数据时为 null。 */
+  trendSource?: string | null;
   trends: TrendSeries[];
   pipeline: PipelineSnapshot[];
   mastery: MasteryTopic[];
@@ -852,8 +821,30 @@ export interface DimensionWeight {
   description?: string;
 }
 
+/**
+ * S22:求职漏斗的一个阶段。
+ * reached = 曾到达(去重投递数,离开阶段不减);current = 此刻处于该阶段(Jobs 不可达时 null);
+ * conversionFromPrevious = 相对前一阶段"曾到达"的百分比(首阶段或分母为 0 时 null)。
+ */
+export interface FunnelStage {
+  stage: string;
+  reached: number;
+  current: number | null;
+  conversionFromPrevious: number | null;
+}
+
+export interface Funnel {
+  from: string | null;
+  to: string | null;
+  /** false = Jobs 不可达,current 全部为 null。 */
+  currentAvailable: boolean;
+  stages: FunnelStage[];
+}
+
 export interface AbilityTrend {
   days: number;
+  /** S21:本次使用的来源(缺省时为主来源)。 */
+  source?: string | null;
   series: TrendSeries[];
 }
 
@@ -926,3 +917,23 @@ export interface AuditLog {
   success: boolean;
   occurredAt: string;
 }
+
+/** S10:Tracker 抽屉只读轮次摘要(来自 Interviews 的 GET /api/interviews/by-application/{applicationId})。 */
+export interface PlaybookRoundSummary {
+  id: string;
+  order: number;
+  stage: string;
+  scheduledDate?: string | null;
+  interviewers?: string | null;
+  format?: string | null;
+  /** 取值与 Interviews 的 InterviewRoundOutcome 一致(Rejected = 未通过,展示为"Failed"标签)。 */
+  outcome: string;
+}
+
+/** S10:按投递反查的 Playbook 条目及其轮次摘要。 */
+export interface PlaybookEntrySummary {
+  entryId: string;
+  jobApplicationId: string;
+  rounds: PlaybookRoundSummary[];
+}
+

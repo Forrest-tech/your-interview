@@ -107,6 +107,21 @@ public sealed class GatewayAuthTests
         body.Should().Contain("gateway.routeNotFound");
     }
 
+    [Theory] // S22:服务间路径不对外转发,与未知路由同一 404 口径(不论是否带令牌)
+    [InlineData("/api/jobs/internal/status-history?ownerUserId=00000000-0000-0000-0000-000000000001")]
+    [InlineData("/api/jobs/internal/anything")]
+    public async Task InternalPath_IsNotForwarded_Returns404WithGatewayRouteCode(string path)
+    {
+        using var factory = new GatewayFactory();
+        using var client = factory.CreateClient();
+
+        var res = await client.SendAsync(Get(path));
+        var body = await res.Content.ReadAsStringAsync();
+
+        res.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        body.Should().Contain("gateway.routeNotFound");
+    }
+
     [Fact]
     public async Task Login_TwentyFirstAttemptFromOneIp_Returns429()
     {

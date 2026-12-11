@@ -183,7 +183,16 @@
         @if (expandedCell(); as cell) {
           <section class="strip-detail">
             @switch (cell) {
-              @case ('jd') { <pre class="full-text">{{ jdFullText() || t('pb.v2.d.jdFullEmpty') }}</pre> }
+              @case ('jd') {
+                @if (jdFullText()) {
+                  <pre class="full-text">{{ jdFullText() }}</pre>
+                } @else {
+                  <p class="full-note">{{ t('pb.v2.d.jdFullEmpty') }}</p>
+                  <div class="strip-action">
+                    <button mat-stroked-button type="button" data-testid="paste-jd" (click)="pasteJd()">{{ t('pb.v2.strip.pasteJd') }}</button>
+                  </div>
+                }
+              }
               @case ('company') { <pre class="full-text">{{ companyCellText() || t('pb.v2.d.companyFullEmpty') }}</pre> }
               @case ('resume') {
                 <p class="full-note resume-title">{{ resumeFile()?.fileName || t('pb.v2.d.resumeUnlinked') }}</p>
@@ -191,6 +200,15 @@
                   <app-pdf-content-viewer [pdfUrl]="resumePdfUrl()" frameHeightCap="var(--strip-detail-max)"></app-pdf-content-viewer>
                 } @else if (resumeFile()?.textContent || baseResumeText()) {
                   <pre class="full-text">{{ resumeFile()?.textContent || baseResumeText() }}</pre>
+                }
+                @if (resumeFile()?.kind !== 'tailored') {
+                  <div class="strip-action">
+                    @if (linkedAppId(); as appId) {
+                      <app-attach-resume-menu [applicationId]="appId" [hasMaster]="hasMasterResume()" (changed)="onResumeChanged(appId)" />
+                    } @else {
+                      <button mat-stroked-button type="button" data-testid="attach-resume-link" (click)="openLinkPicker()">{{ t('pb.v2.strip.attachResume') }}</button>
+                    }
+                  </div>
                 }
               }
               @case ('score') {
@@ -232,7 +250,7 @@
                     <span class="rlabel">{{ fmt('pb.v2.r.roundLabel', { n: roundNo(r) }) }}</span>
                     <span class="stagechip">{{ r.stage }}</span>
                   </span>
-                  <span class="rwhen">{{ r.scheduledDate ?? t('pb.v2.d.dateTbd') }}</span>
+                  <span class="rwhen" [class.tbd]="!r.scheduledDate">{{ r.scheduledDate ?? t('pb.v2.d.dateTbd') }}</span>
                   <span class="rstate">
                     <span class="st" [ngClass]="roundNodeStatus(r).cls">{{ t(roundNodeStatus(r).key) }}</span>
                     @if (roundScore(r) != null) {

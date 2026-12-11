@@ -93,6 +93,61 @@ public sealed class GetEntryQueryHandler(InterviewsDbContext db)
     }
 }
 
+/// <summary>S10:按投递反查 Playbook 条目。未找到(含他人投递)统一 404,不泄露存在性。</summary>
+public sealed class GetEntryByApplicationQueryHandler(InterviewsDbContext db)
+    : IRequestHandler<GetEntryByApplicationQuery, Result<EntryByApplicationDto>>
+{
+    public async Task<Result<EntryByApplicationDto>> Handle(GetEntryByApplicationQuery request, CancellationToken ct)
+    {
+        // 同一投递可能有多个条目(历史数据),取最新创建的一条(与对账口径一致:多条时只认最新)。
+        var e = await db.Entries.AsNoTracking().Include(x => x.Rounds)
+            .Where(x => x.UserId == request.UserId && x.JobApplicationId == request.JobApplicationId && !x.IsDeleted)
+            .OrderByDescending(x => x.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+        if (e is null) return Result.Failure<EntryByApplicationDto>(Error.NotFound("面试条目"));
+
+        var rounds = e.Rounds.OrderBy(r => r.Order)
+            .Select(r => new PlaybookRoundSummaryDto(r.Id, r.Order, r.Stage, r.ScheduledDate,
+                r.Interviewers, r.Format, r.Outcome.ToString()))
+            .ToList();
+        return Result.Success(new EntryByApplicationDto(e.Id, request.JobApplicationId, rounds));
+    }
+}
+
+/// <summary>
+/// S11:批量反查。只返回当前用户名下存在条目的投递;同一投递多条时取最新建的一条(与单条反查 GetEntryByApplication 口径一致,Tracker chip 与抽屉指向同一条)。
+/// 超过 200 个 id 直接拒绝,避免把 IN 列表撑爆。
+/// </summary>
+public sealed class GetEntryIdsByApplicationsQueryHandler(InterviewsDbContext db)
+    : IRequestHandler<GetEntryIdsByApplicationsQuery, Result<IReadOnlyList<ApplicationEntryLinkDto>>>
+{
+    public const int MaxIds = 200;
+
+    public async Task<Result<IReadOnlyList<ApplicationEntryLinkDto>>> Handle(
+        GetEntryIdsByApplicationsQuery request, CancellationToken ct)
+    {
+        var ids = request.JobApplicationIds.Distinct().ToList();
+        if (ids.Count == 0)
+            return Result.Success<IReadOnlyList<ApplicationEntryLinkDto>>([]);
+        if (ids.Count > MaxIds)
+            return Result.Failure<IReadOnlyList<ApplicationEntryLinkDto>>(
+                Error.Validation("Interviews.TooManyIds", $"一次最多查询 {MaxIds} 个投递"));
+
+        var rows = await db.Entries.AsNoTracking()
+            .Where(x => x.UserId == request.UserId && !x.IsDeleted
+                && x.JobApplicationId != null && ids.Contains(x.JobApplicationId.Value))
+            .OrderByDescending(x => x.CreatedAt)
+            .Select(x => new { AppId = x.JobApplicationId!.Value, x.Id })
+            .ToListAsync(ct);
+
+        IReadOnlyList<ApplicationEntryLinkDto> links = rows
+            .GroupBy(r => r.AppId)
+            .Select(g => new ApplicationEntryLinkDto(g.Key, g.First().Id))
+            .ToList();
+        return Result.Success(links);
+    }
+}
+
 public sealed class GetCompanySummariesQueryHandler(InterviewsDbContext db)
     : IRequestHandler<GetCompanySummariesQuery, Result<IReadOnlyList<CompanySummaryDto>>>
 {

@@ -59,7 +59,7 @@ interface DictHostStub {
 function makeDict(responder: (url: string) => unknown): PracticeDictionary {
   const client = realApiClient(responder);
   const host: DictHostStub = {
-    // 与 PracticeApi.lookupDictionaryWord 逐字同形的调用(同走 ApiClient.get)
+    // 与 PracticeApiService.lookupDictionaryWord 逐字同形的调用(同走 ApiClient.get)
     practiceApi: {
       lookupDictionaryWord: (w: string) =>
         client.get(`/api/assessment/dictionary/${encodeURIComponent(w)}`),

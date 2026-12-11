@@ -231,16 +231,6 @@ export class PlaybookDetailComponent implements OnDestroy {
   readonly expandedCell = signal<'jd' | 'company' | 'resume' | 'score' | null>(null);
   readonly editingBasic = signal(false);
   readonly confirmDelete = signal(false);
-  // 票 178：详情页头状态胶囊暂隐藏（隐藏不是删除：状态数据模型、statusText() 计算逻辑、i18n 键一律保留；恢复时改回 false 即一处恢复）。
-  readonly hideStatusBadge = true;
-  // 票 185：轨道行末「加一轮」按钮暂隐藏（隐藏不是删除：按钮、openIntake handler、i18n 键一律保留；入口由触发行新按钮承接，恢复时改回 false 即一处恢复）。
-  readonly hideTrackAddRound = true;
-  // 票 187：四格条下方 Open job posting 按钮暂隐藏（隐藏不是删除：按钮本身、openJd() handler、i18n 键 pb.v2.d.openJd、JD 面板与数据逻辑一律保留；恢复时改回 false 即一处恢复）。
-  readonly hideOpenJd = true;
-  // 票 189：用户令去掉页脚 Delete entry（先隐藏不删除：deleteEntry() 两步确认逻辑、i18n 键一律保留；恢复时改回 false 即一处恢复）。
-  readonly hideFootDelete = true;
-  // 票 193：卡片标题旁铅笔暂隐藏（隐藏不是删除：startEditBasic() 与基本信息编辑表单逻辑一律保留；恢复时改回 false 即一处恢复；188 的页签行铅笔 .ptab-edit 不动）。
-  readonly hideEditBasic = true;
 
   /** 票188：详情卡铅笔按钮上移至页签行（viewChild 接线；卡片未渲染时为空，按钮侧以 @if (selectedRound()) 守门）。 */
   readonly roundCard = viewChild(RoundCardComponent);

@@ -158,21 +158,7 @@ import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWi
       <!-- 2026-10-19:Simplify 风格 —— 无 "About the job" 大标题,JD 正文直接跟字段网格 -->
       <mat-divider></mat-divider>
       <section class="about-job">
-        @if (!hideJdTools) {
-        <div class="about-job-edit">
-          <button mat-icon-button (click)="reparseJd()" [matTooltip]="t('tracker.dReparse')"
-                  class="edit-btn" [disabled]="reparsing()"
-          [attr.aria-label]="t('tracker.dReparse')">
-            <mat-icon>{{ reparsing() ? 'hourglass_empty' : 'refresh' }}</mat-icon>
-          </button>
-          <button mat-icon-button (click)="jdSummaryEditing() ? cancelEditJdSummary() : startEditJdSummary()"
-                  [matTooltip]="t('common.edit')" class="edit-btn"
-          [attr.aria-label]="t('common.edit')">
-            <mat-icon>{{ jdSummaryEditing() ? 'close' : 'edit' }}</mat-icon>
-          </button>
-        </div>
-        }
-        <!-- 票 226：小节编辑入口（不在 hideJdTools 门内，226 已批准实施，与摘要编辑独立） -->
+        <!-- 票 226：小节编辑入口（226 已批准实施，与摘要编辑独立） -->
         <div class="about-job-edit">
           <button mat-icon-button (click)="sectionsEditing() ? cancelEditSections() : startEditSections()"
                   [matTooltip]="t('common.edit')" class="edit-btn"
@@ -323,74 +309,6 @@ import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWi
         }
       </section>
 
-      <!-- 票189：用户令去掉 Company intel 节（先隐藏不删除，编辑/抓取逻辑与 i18n 键保留）。 -->
-      @if (!hideCompanyIntel) {
-      <!-- 公司情报(票142:空态也渲染,公司级共享) -->
-      <mat-divider></mat-divider>
-      <section>
-        <div class="sec-head"><span class="sec-title">{{ t('tracker.dCompanyIntel') }}</span><span class="sec-sub">{{ company()?.name }}</span>
-          <button mat-icon-button class="edit-btn" (click)="profileEditing() ? cancelEditProfile() : startEditProfile()"
-                  [matTooltip]="t('common.edit')" [attr.aria-label]="t('common.edit')" [disabled]="!company()">
-            <mat-icon>{{ profileEditing() ? 'close' : 'edit' }}</mat-icon>
-          </button>
-        </div>
-        <p class="dim">{{ t('tracker.dCompanyIntelShared') }}</p>
-        @if (profileEditing()) {
-          <textarea class="plain-area" rows="8" [(ngModel)]="profileDraft"
-                    (ngModelChange)="profileError.set(null)"
-                    [placeholder]="t('tracker.dCompanyIntel')"></textarea>
-          @if (fetchedProfileSource()) {
-            <a [href]="fetchedProfileSource()!" target="_blank" rel="noopener noreferrer" class="src-link">
-              <mat-icon>public</mat-icon>{{ fetchedProfileSource() }}
-            </a>
-          }
-          @if (profileFetchError()) {
-            <div class="field-error-plain" role="alert">{{ profileFetchError() }}</div>
-          }
-          @if (profileError()) {
-            <div class="field-error-plain" role="alert">{{ profileError() }}</div>
-          }
-          <div class="cl-actions save-row">
-            <button mat-flat-button color="primary" (click)="saveProfile()"
-                    [disabled]="profileSaving() || profileFetching()">
-              @if (profileSaving()) { <mat-progress-bar mode="indeterminate"></mat-progress-bar> }
-              {{ t('common.save') }}
-            </button>
-            <button mat-button (click)="cancelEditProfile()">{{ t('common.cancel') }}</button>
-            <button mat-button (click)="fetchCompanyProfile()" [disabled]="profileFetching()">
-              {{ profileFetching() ? t('tracker.dFetchingProfile') : t('tracker.dRefetchProfile') }}
-            </button>
-          </div>
-        } @else if (company()?.profile) {
-          <p class="pre">{{ company()?.profile }}</p>
-          @for (src of profileSources(); track $index) {
-            <a [href]="src" target="_blank" rel="noopener noreferrer" class="src-link">
-              <mat-icon>public</mat-icon>{{ src }}
-            </a>
-          }
-          @if (company()?.website) {
-            <a [href]="company()!.website!" target="_blank" rel="noopener noreferrer" class="src-link">
-              <mat-icon>public</mat-icon>{{ company()!.website }}
-            </a>
-          }
-        } @else {
-          <p class="dim">{{ t('tracker.dNoCompanyIntel') }}
-            <button mat-button (click)="startEditProfile()" [disabled]="!company()">{{ t('common.add') }}</button>
-            <button mat-button (click)="fetchCompanyProfile()" [disabled]="!company() || profileFetching()">
-              {{ profileFetching() ? t('tracker.dFetchingProfile') : t('tracker.dFetchProfile') }}
-            </button>
-          </p>
-          @if (profileFetchError()) {
-            <div class="field-error-plain" role="alert">{{ profileFetchError() }}</div>
-          }
-          @if (company()?.website) {
-            <a [href]="company()!.website!" target="_blank" rel="noopener noreferrer" class="src-link">
-              <mat-icon>public</mat-icon>{{ company()!.website }}
-            </a>
-          }
-        }
-      </section>
-      }
 
 
       @if (playbook(); as pb) {
@@ -432,18 +350,6 @@ import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWi
         </button>
       </section>
 
-      <!-- 票189：用户令去掉 Job link 节（先隐藏不删除，app.link 数据与链接渲染保留）。 -->
-      @if (!hideJobLink) {
-      @if (app.link) {
-        <mat-divider></mat-divider>
-        <section>
-          <div class="sec-head"><span>{{ t('tracker.dJobLink') }}</span></div>
-          <a [href]="app.link" target="_blank" rel="noopener noreferrer" class="link">
-            {{ app.link }}
-          </a>
-        </section>
-      }
-      }
       </div><!-- /.main-col -->
 
       <!-- ★ Simplify 真站:右侧边栏 -->
@@ -2286,10 +2192,6 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
     return visibleDetailSections(parseSectionsJson(this.detail.sectionsJson), this.detail.companyDescription);
   }
 
-  /** 票189：用户令去掉的三处（先隐藏不删除，恢复只改开关一处；数据、保存逻辑、i18n 键一律保留）。 */
-  readonly hideCompanyIntel = true;
-  readonly hideJobLink = true;
-  readonly hideJdTools = true;
 
   /**
    * 票189：展示用小节 = 可见小节再去掉与 JD 摘要（票 152 原文摘录）重复的前导内容。

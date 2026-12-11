@@ -30,6 +30,7 @@ import { commFormMode, commSaveChannel } from './comm-form.helpers';
 import { dedupSectionsAgainstSummary, isListPhraseLine, mergeSectionsForReparse, parseSectionsJson, prepareSectionsSave, visibleDetailSections, type SectionEditDraft } from './jd-sections.helpers';
 import { JdSection } from '../../core/models/api.models';
 import { computeMatch, type MatchResult } from '../../core/match/resume-match';
+import { drawerStatusSelectView } from './tracker-status-select.helpers';
 import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWidth, saveDrawerWidth } from './detail-drawer-width';
 
 /**
@@ -451,8 +452,8 @@ import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWi
         <div class="status-card">
           <h3>{{ t('tracker.dAppStatus') }}</h3>
           <select class="status-select" [value]="detail.status" (change)="quickChangeStatus($event)">
-            @for (s of statusOrder; track s) {
-              <option [value]="s" [selected]="s === detail.status">{{ statusLabel(s) }}</option>
+            @for (o of drawerStatusSelectView(detail.status); track o.value) {
+              <option [value]="o.value" [selected]="o.selected">{{ o.labelKey ? t(o.labelKey) : statusLabel(o.value) }}</option>
             }
           </select>
           <div class="timeline">
@@ -2052,6 +2053,8 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
 
   /* ★ Simplify 真站:状态时间线 — 固定 5 阶段,不含 Accepted/Rejected 等 */
   readonly statusOrder = ['Saved', 'Applied', 'Screen', 'Interview', 'Offer'];
+  /** 状态下拉选项(含 Rejected,见 tracker-status-select.helpers)。 */
+  readonly drawerStatusSelectView = drawerStatusSelectView;
 
   isStatusDone(s: string): boolean {
     const order = this.statusOrder;

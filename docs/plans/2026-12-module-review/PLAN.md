@@ -268,11 +268,11 @@ Each list mirrors that slice's **Done when** section (§9 in the slice file). Ti
 - [ ] E2E is green.
 
 ### [S14: Calendar by month, including past rounds](S14-calendar-by-month.md)
-- [ ] The range endpoint works and has tests.
-- [ ] The Calendar shows any month, past rounds included.
-- [ ] Undated rounds are listed instead of hidden.
-- [ ] The Dashboard still shows its 30-day upcoming list.
-- [ ] E2E is green.
+- [x] The range endpoint works and has tests. (`GET /api/interviews/rounds?from&to` in InterviewsController; `CalendarRangeTests.cs` covers past rounds, other users, soft-delete, 62-day bound, 400 cases, `upcoming` clamp. Live: evidence/S14-live.md API table.)
+- [x] The Calendar shows any month, past rounds included. (`playbook-calendar.component.ts` `loadMonth` by grid range; live: evidence/S14-01-past-month.png.)
+- [x] Undated rounds are listed instead of hidden. (`cal-undated` side list via `GET /rounds/undated`; live step 2 in evidence/S14-live.md.)
+- [x] The Dashboard still shows its 30-day upcoming list. (`dashboard.component.ts` calls `getUpcomingRounds()` with the default 30; `upcoming?days=30` returns 200 in evidence/S14-live.md. No unit test for this call.)
+- [x] E2E is green. (`web/e2e/s14-calendar-month.spec.ts`: 1 passed on the isolated stack, evidence/S14-live.md. No CI E2E run is recorded in the evidence.)
 
 ### [S15: Email reminders](S15-email-reminders.md)
 - [ ] Reminders are computed in the round's time zone.

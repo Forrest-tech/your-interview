@@ -128,6 +128,9 @@ services:
       Seed__AdminPassword: "${ADMIN_PASSWORD:-}"
       # 演示数据密码; 留空则跳过演示数据播种
       Seed__DemoPassword: "${DEMO_PASSWORD:-}"
+      # 服务账号:Identity 启动时若不存在则幂等创建(Service 角色);与其他服务共用 .env 的 SERVICE_ACCOUNT_*
+      ServiceAccount__Email: "${SERVICE_ACCOUNT_EMAIL:-service.analysis@your-interview.local}"
+      ServiceAccount__Password: "${SERVICE_ACCOUNT_PASSWORD:-}"
       # ★ 票241:Logto 审批门(只 Identity 需要;容器内 Logto 服务名直连)。
       # 凭据来自 .env,compose 文件里只留空占位,真实值绝不进库。
       Logto__Management__Endpoint: "${LOGTO_MANAGEMENT_ENDPOINT:-http://logto:3001}"

@@ -2,73 +2,10 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
+using YourInterview.BuildingBlocks.Security;
 using YourInterview.Services.Analytics.Application;
 
 namespace YourInterview.Services.Analytics.Infrastructure.Services;
-
-/// <summary>
-/// 服务账号令牌(S22 重建用)。与 Analysis.Worker 的 ServiceTokenProvider 同一口径:
-/// 用服务账号(ServiceAccount:Email/Password)经 Identity 正常登录拿 JWT,权限走同一套模型,可审计可撤销。
-/// 未配置或登录失败返回 null —— 调用方据此中止重建,绝不降级为匿名调用。
-/// </summary>
-public sealed class ServiceAccountTokenProvider(IHttpClientFactory httpFactory, IConfiguration config,
-    ILogger<ServiceAccountTokenProvider> logger)
-{
-    private string? _cachedToken;
-    private DateTimeOffset _expiresAt = DateTimeOffset.MinValue;
-    private readonly SemaphoreSlim _lock = new(1, 1);
-
-    public async Task<string?> GetTokenAsync(CancellationToken ct)
-    {
-        if (_cachedToken is not null && DateTimeOffset.UtcNow < _expiresAt.AddSeconds(-60))
-            return _cachedToken;
-
-        await _lock.WaitAsync(ct);
-        try
-        {
-            if (_cachedToken is not null && DateTimeOffset.UtcNow < _expiresAt.AddSeconds(-60))
-                return _cachedToken;
-
-            var email = config["ServiceAccount:Email"];
-            var password = config["ServiceAccount:Password"];
-            if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
-            {
-                logger.LogWarning("未配置服务账号(ServiceAccount:Email/Password),无法取 Jobs 投递历史");
-                return null;
-            }
-
-            var identityUrl = (config["Services:Identity"] ?? "http://127.0.0.1:5262").TrimEnd('/');
-            var http = httpFactory.CreateClient(nameof(ServiceAccountTokenProvider));
-            using var resp = await http.PostAsJsonAsync($"{identityUrl}/api/auth/login",
-                new { email, password }, ct);
-            if (!resp.IsSuccessStatusCode)
-            {
-                logger.LogError("服务账号登录失败 HTTP {Status}", (int)resp.StatusCode);
-                return null;
-            }
-
-            using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync(ct),
-                cancellationToken: ct);
-            var tokens = doc.RootElement.GetProperty("tokens");
-            var token = tokens.GetProperty("accessToken").GetString();
-            var expiresIn = tokens.TryGetProperty("expiresIn", out var e) ? e.GetInt32() : 3600;
-
-            _cachedToken = token;
-            _expiresAt = DateTimeOffset.UtcNow.AddSeconds(expiresIn);
-            return token;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException or KeyNotFoundException
-                                       or InvalidOperationException or InvalidCastException)
-        {
-            logger.LogError(ex, "获取服务账号令牌失败");
-            return null;
-        }
-        finally
-        {
-            _lock.Release();
-        }
-    }
-}
 
 /// <summary>
 /// 经 Jobs 内部端点取某用户的投递状态历史(S22 重建漏斗读模型的真源)。

@@ -171,6 +171,60 @@ public sealed class MockAiOrchestrationTests : IAsyncLifetime
         ex.Which.IsConfigurationError.Should().BeTrue("控制器据此映射 503 Mock.AiNotConfigured");
     }
 
+    private sealed class StubContextGatherer(MockContext ctx) : IMockContextGatherer
+    {
+        public Task<MockContext> GatherAsync(MockSession session, CancellationToken ct) => Task.FromResult(ctx);
+    }
+
+    [Fact]
+    public async Task CreateWithApplication_SnapshotPersistedEvenWhenGenerationFails()
+    {
+        if (!_available) return;
+        var user = Guid.NewGuid();
+        var appId = Guid.NewGuid();
+        var gathered = new MockContext
+        {
+            Budget = MockPromptBuilder.DefaultBudget,
+            CompanyName = "Geotab",
+            Role = "Backend Engineer",
+            JdText = "Build telemetry services",
+            Sources = [new("jd", "used"), new("resume", "empty")],
+        };
+
+        Guid sid;
+        await using (var db = NewDb())
+        {
+            var created = await new CreateSessionCommandHandler(db, new StubContextGatherer(gathered)).Handle(
+                new CreateSessionCommand(user, "s24-" + Guid.NewGuid().ToString("N")[..8],
+                    SessionMode.CompanyStyle, null, "Geotab", 3, "en", appId), default);
+            created.IsSuccess.Should().BeTrue();
+            sid = created.Value;
+        }
+
+        // 生成失败(网关抛错):快照已在建会话时落库,不依赖出题成功
+        var ai = new FakeAi { Throw = new AiGatewayException("Ai.Unavailable", false) };
+        await using (var db = NewDb())
+        {
+            var act = async () => await new GenerateQuestionsCommandHandler(db, ai, new DispatchSender(),
+                    new StubContextGatherer(gathered))
+                .Handle(new GenerateQuestionsCommand(sid, user), default);
+            await act.Should().ThrowAsync<AiGatewayException>();
+        }
+
+        await using (var db = NewDb())
+        {
+            var ctx = await new GetSessionContextQueryHandler(db).Handle(new GetSessionContextQuery(sid, user), default);
+            ctx.IsSuccess.Should().BeTrue();
+            ctx.Value.ApplicationId.Should().Be(appId);
+            ctx.Value.Snapshot.Should().NotBeNull("绑定投递的会话创建时即应有快照");
+            var snap = ctx.Value.Snapshot!.Value;
+            snap.GetProperty("company").GetString().Should().Be("Geotab");
+            snap.GetProperty("role").GetString().Should().Be("Backend Engineer");
+            snap.GetProperty("jdText").GetString().Should().Be("Build telemetry services");
+            snap.GetProperty("sources").GetArrayLength().Should().Be(2);
+        }
+    }
+
     [Fact]
     public async Task Generate_UnknownSession_NotFound()
     {

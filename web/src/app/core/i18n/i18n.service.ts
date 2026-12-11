@@ -752,6 +752,32 @@ const DICT: Record<string, Record<Lang, string>> = {
     fr: 'Rôles système : suppression et renommage interdits'
   },
   'admin.noPerm': { zh: '该角色没有任何权限', en: 'This role has no permissions', fr: 'Aucune permission' },
+  'admin.roles.systemReadOnly': {
+    zh: '系统角色由代码定义；如需自定义权限，请新建自定义角色',
+    en: 'System roles are defined in code; create a custom role to customise',
+    fr: 'Les rôles système sont définis dans le code ; créez un rôle personnalisé'
+  },
+  'admin.content.viewAction': { zh: '查看用户内容（只读）', en: 'View content (read-only)', fr: 'Voir le contenu (lecture seule)' },
+  'admin.content.reasonTitle': { zh: '查看用户内容', en: 'View user content', fr: 'Voir le contenu de l’utilisateur' },
+  'admin.content.reasonLabel': { zh: '查看理由（10–500 字）', en: 'Reason (10–500 characters)', fr: 'Motif (10 à 500 caractères)' },
+  'admin.content.reasonHint': {
+    zh: '本次查看会写入审计日志。授权 30 分钟、只读，且从不显示 API 密钥。',
+    en: 'This view is audited. Access lasts 30 minutes, is read-only, and never shows API keys.',
+    fr: 'Cette consultation est auditée. L’accès dure 30 minutes, en lecture seule, et n’affiche jamais les clés API.'
+  },
+  'admin.content.start': { zh: '开始查看', en: 'Start viewing', fr: 'Commencer' },
+  'admin.content.banner': { zh: '正在以管理员身份只读查看 {user}', en: 'Viewing {user} as admin, read-only', fr: 'Consultation de {user} en tant qu’admin, lecture seule' },
+  'admin.content.reason': { zh: '理由：{reason}', en: 'Reason: {reason}', fr: 'Motif : {reason}' },
+  'admin.content.expiresIn': { zh: '剩余 {time}', en: 'Expires in {time}', fr: 'Expire dans {time}' },
+  'admin.content.end': { zh: '结束查看', en: 'End session', fr: 'Terminer' },
+  'admin.content.ended': { zh: '查看授权已结束或已过期', en: 'The viewing grant has ended or expired', fr: 'L’autorisation a pris fin ou a expiré' },
+  'admin.content.noSession': { zh: '没有有效的查看会话，请从用户列表重新发起', en: 'No active viewing session. Start again from the user list', fr: 'Aucune session active. Relancez depuis la liste des utilisateurs' },
+  'admin.content.trackerTab': { zh: '求职跟踪', en: 'Tracker', fr: 'Suivi' },
+  'admin.content.otherModules': {
+    zh: '其他模块（实战机经、模拟、技术栈、练习、分析）尚未接入此视图。',
+    en: 'Other modules (Playbook, Mock, Tech Stack, Practice, Analytics) are not in this view yet.',
+    fr: 'Les autres modules ne sont pas encore disponibles dans cette vue.'
+  },
   'admin.selectAll': { zh: '全选', en: 'Select all', fr: 'Tout cocher' },
   'admin.clearAll': { zh: '全不选', en: 'Clear all', fr: 'Tout décocher' },
   'admin.filterAction': { zh: '按动作筛选', en: 'Filter by action', fr: 'Filtrer par action' },

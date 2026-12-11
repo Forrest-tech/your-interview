@@ -55,6 +55,9 @@ builder.AddServiceDefaults(ServiceName, services =>
     services.AddSingleton(TimeProvider.System);
     services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
     services.AddScoped<IJwtTokenService, JwtTokenService>();
+    // S09:授权核验在本服务内直接走本地命令(覆盖 BuildingBlocks 的 HTTP 默认实现)
+    services.AddScoped<YourInterview.BuildingBlocks.Security.IContentGrantVerifier,
+        YourInterview.Services.Identity.Infrastructure.Security.LocalContentGrantVerifier>();
     services.AddScoped<UserPermissionResolver>();
     services.AddScoped<AuthResponseBuilder>();
 

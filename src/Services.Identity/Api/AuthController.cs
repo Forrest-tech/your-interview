@@ -432,6 +432,31 @@ public sealed class AdminController(ISender sender) : ControllerBase
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
+    // ---------- 内容查看授权(S09) ----------
+
+    /// <summary>管理员以只读身份查看用户内容:需理由,授权 30 分钟,返回只读授权令牌。</summary>
+    [HttpPost("users/{id:guid}/content-access")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.AdminContentModerate)]
+    public async Task<IResult> IssueContentAccess(Guid id, [FromBody] ContentAccessBody body, CancellationToken ct)
+    {
+        var r = await sender.Send(new IssueContentGrantCommand(id, body.Reason), ct);
+        return r.IsSuccess
+            ? Microsoft.AspNetCore.Http.Results.Ok(new { grantId = r.Value.GrantId, targetUserId = r.Value.TargetUserId,
+                token = r.Value.Token, expiresAt = r.Value.ExpiresAt })
+            : r.ToProblemDetails();
+    }
+
+    /// <summary>撤销内容查看授权(立即生效:各服务下次请求时核验)。</summary>
+    [HttpDelete("content-access/{grantId:guid}")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.AdminContentModerate)]
+    public async Task<IResult> RevokeContentAccess(Guid grantId, CancellationToken ct)
+    {
+        var r = await sender.Send(new RevokeContentGrantCommand(grantId), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.NoContent() : r.ToProblemDetails();
+    }
+
+    public sealed record ContentAccessBody(string Reason);
+
     public sealed record AdminUpdateUserBody(string DisplayName, bool IsActive, bool RequirePasswordChange, string[] Roles, uint? Version = null); // 票101 Version
     public sealed record ResetPasswordBody(string NewPassword);
     public sealed record AdminUpsertRoleBody(string Name, string? Description, string[] Permissions, uint? Version = null); // 票101 Version

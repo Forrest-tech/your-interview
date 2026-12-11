@@ -88,6 +88,39 @@ namespace YourInterview.Services.Identity.Infrastructure.Persistence.Migrations
                     b.ToTable("email_outbox", "identity");
                 });
 
+            modelBuilder.Entity("YourInterview.Services.Identity.Domain.AdminContentGrant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AdminUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("IssuedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("TargetUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TargetUserId", "IssuedAt");
+
+                    b.ToTable("admin_content_grants", "identity");
+                });
+
             modelBuilder.Entity("YourInterview.Services.Identity.Domain.AppRole", b =>
                 {
                     b.Property<Guid>("Id")

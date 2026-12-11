@@ -54,6 +54,11 @@ public static class Permissions
     public const string AdminAuditRead = "admin.audit.read";
     public const string AdminSystemWrite = "admin.system.write";
 
+    // 管理员内容查看授权核验(module-review 2026-12 · S09):服务间专用。
+    // 各服务的 ContentGrantMiddleware 用它向 Identity 核验 view_grant 是否仍有效并记审计。
+    // 仅 Service 角色持有;人类角色(含 Admin 的常规会话)不直接使用。
+    public const string ContentGrantVerify = "content.grant.verify";
+
     public static readonly string[] All =
     [
         JobsRead, JobsWrite, JobsDelete,
@@ -64,7 +69,8 @@ public static class Permissions
         JobsInternalRead,
         SettingsWrite, AiCredentialsResolve,
         AdminUsersRead, AdminUsersWrite, AdminRolesWrite,
-        AdminContentModerate, AdminAuditRead, AdminSystemWrite
+        AdminContentModerate, AdminAuditRead, AdminSystemWrite,
+        ContentGrantVerify
     ];
 }
 
@@ -115,7 +121,8 @@ public static class Roles
             Permissions.InterviewsRead, Permissions.InterviewsWrite, Permissions.InterviewsAnalyze,
             Permissions.AnalyticsWrite, Permissions.AnalyticsWriteback,
             Permissions.AiCredentialsResolve,
-            Permissions.JobsInternalRead
+            Permissions.JobsInternalRead,
+            Permissions.ContentGrantVerify
         ]
     };
 }

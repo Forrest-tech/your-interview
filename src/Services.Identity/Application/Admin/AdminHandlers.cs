@@ -568,6 +568,10 @@ public sealed class AdminUpsertRoleCommandHandler(IdentityDbContext db, ICurrent
             var found = await db.Roles.Include(r => r.Permissions)
                 .FirstOrDefaultAsync(r => r.Id == request.RoleId.Value, ct);
             if (found is null) return Result.Failure<Guid>(Error.NotFound("角色"));
+            // S09:系统角色只读(权限在代码里定义);自定义角色照常可改
+            if (found.IsSystemRole)
+                return Result.Failure<Guid>(Error.Validation("admin.systemRoleReadOnly",
+                    "系统内置角色为只读,请新建自定义角色"));
             role = found;
             ConcurrencyPin.Pin(db, role, request.Version); // 票101:旧版本保存 → 409
 
@@ -621,7 +625,8 @@ public sealed class AdminDeleteRoleCommandHandler(IdentityDbContext db, ICurrent
     {
         var role = await db.Roles.FirstOrDefaultAsync(r => r.Id == request.RoleId, ct);
         if (role is null) return Result.Failure(Error.NotFound("角色"));
-        if (role.IsSystemRole) return Result.Failure(Error.Conflict("Role.System", "系统内置角色不允许删除"));
+        if (role.IsSystemRole)
+            return Result.Failure(Error.Validation("admin.systemRoleReadOnly", "系统内置角色为只读,不允许删除"));
 
         if (await db.UserRoles.AnyAsync(ur => ur.RoleId == role.Id, ct))
             return Result.Failure(Error.Conflict("Role.InUse", "该角色仍被用户使用,请先调整用户角色"));

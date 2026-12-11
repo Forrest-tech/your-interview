@@ -354,6 +354,11 @@ services:
       Migrations__S03SpeechEnabled: "${Migrations__S03SpeechEnabled:-false}"
       # S08:appsettings 默认 Messaging:Enabled=false,不显式打开则 AiGateway 的账号清理消费者永不启动(静默缺席)
       Messaging__Enabled: "true"
+      # 全局 LLM 兜底凭据（.env 注入；未设置时只能用户在设置页配置）。
+      # AiKeyProvider 优先级：用户库配置 > 这里的环境变量 > appsettings。
+      AI_API_KEY: "${AI_API_KEY:-}"
+      AI_BASE_URL: "${AI_BASE_URL:-https://api.deepseek.com}"
+      AI_MODEL: "${AI_MODEL:-deepseek-chat}"
     depends_on: *service-deps
     healthcheck: *service-health
 

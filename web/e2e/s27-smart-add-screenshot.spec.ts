@@ -17,7 +17,10 @@ test('tracker smart-add: pasting a screenshot fills the textarea with OCR text a
   const auth = await apiLogin(request);
   await seedAuth(page, auth);
   await page.goto('/tracker');
-  await page.locator('.smart-btn').first().click();
+  // 先确认确实停在 /tracker 且工具栏已渲染:若会话恢复失败被踢到 /login,应在数秒内带着 URL 失败,
+  // 而不是把 180s 的 OCR 预算耗在等待一个永远不出现的按钮上(CI 失败样本:/tracker 上 .smart-btn 从未出现)。
+  await expect(page).toHaveURL(/\/tracker/, { timeout: 20_000 });
+  await page.locator('.smart-btn').first().click({ timeout: 30_000 });
 
   const dialog = page.locator('mat-dialog-container');
   const textarea = dialog.locator('textarea[matInput]').first();

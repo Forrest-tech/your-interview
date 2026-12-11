@@ -52,11 +52,34 @@ public sealed class AppUser : AuditableAggregateRoot
     public string? PreferredLanguage { get; private set; } = "en";
     public string? TimeZone { get; private set; } = "America/Toronto";
 
+    /// <summary>
+    /// 邮箱验证时间(S05)。null = 未验证:登录被拦,须点击验证邮件的链接。
+    /// Google 登录、既有账号(迁移回填)、管理员代建与 Logto 导入视为已验证。
+    /// </summary>
+    public DateTimeOffset? EmailVerifiedAt { get; private set; }
+
+    public bool IsEmailVerified => EmailVerifiedAt.HasValue;
+
     public IReadOnlyCollection<UserRole> Roles => _roles.AsReadOnly();
 
     public static string Normalize(string email) => email.Trim().ToLowerInvariant();
 
     // ---------- 行为(所有状态变更都走方法,保证不变式) ----------
+
+    public void MarkEmailVerified(DateTimeOffset now)
+    {
+        if (EmailVerifiedAt.HasValue) return;
+        EmailVerifiedAt = now;
+        Touch();
+    }
+
+    /// <summary>注册时设定界面语言(决定验证邮件的文种)。null 保留现值。</summary>
+    public void SetLanguage(string? language)
+    {
+        if (language is null) return;
+        PreferredLanguage = language;
+        Touch();
+    }
 
     public void ChangePassword(string newHash)
     {

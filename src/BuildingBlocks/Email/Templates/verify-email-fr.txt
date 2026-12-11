@@ -1,0 +1,11 @@
+Subject: Vérifiez votre adresse e-mail YourInterview
+
+Bonjour {{DisplayName}},
+
+Merci de vous être inscrit sur YourInterview. Veuillez confirmer votre adresse e-mail en ouvrant le lien ci-dessous dans les 24 heures :
+
+{{VerifyUrl}}
+
+Si vous n'êtes pas à l'origine de cette inscription, vous pouvez ignorer ce message.
+
+— L'équipe YourInterview

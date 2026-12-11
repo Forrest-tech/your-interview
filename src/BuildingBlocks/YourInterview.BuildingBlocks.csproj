@@ -26,8 +26,35 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
     <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <!-- S05:邮件(Amazon SES v2)。中央包管理,版本见 Directory.Packages.props -->
+    <PackageReference Include="AWSSDK.SimpleEmailV2" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\SharedContracts\YourInterview.SharedContracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 邮件模板:嵌入资源,逻辑名 Templates/{name}-{lang}.{ext}(见 EmailTemplateRenderer;勿用点号分隔语言,会被当成文化后缀) -->
+    <EmbeddedResource Include="Email\Templates\*.html;Email\Templates\*.txt" LogicalName="Templates/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <!--
+    S29 消息目录:MessageCatalog 用 GetManifestResourceStream 读取 Messages*.resources。
+    若不声明,带 ICU 的 SDK(如 ubuntu-latest CI)会把 Messages.zh-CN.resx / Messages.fr.resx
+    识别为文化资源并打进 zh-CN/ fr/ 卫星程序集,主程序集里就没有这两份清单,运行时抛
+    "缺少嵌入的消息资源"。这里显式关闭文化识别并固定清单名,与 MessageCatalog 的 Prefix 一致。
+    (本地 scripts/dotnet-in-docker.sh 强制 invariant globalization,恰好掩盖了该问题。)
+  -->
+  <ItemGroup>
+    <EmbeddedResource Update="Localization\Messages.resx">
+      <WithCulture>false</WithCulture>
+      <LogicalName>YourInterview.BuildingBlocks.Localization.Messages.resources</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Localization\Messages.zh-CN.resx">
+      <WithCulture>false</WithCulture>
+      <LogicalName>YourInterview.BuildingBlocks.Localization.Messages.zh-CN.resources</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Localization\Messages.fr.resx">
+      <WithCulture>false</WithCulture>
+      <LogicalName>YourInterview.BuildingBlocks.Localization.Messages.fr.resources</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 </Project>

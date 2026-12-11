@@ -24,6 +24,7 @@ using OpenTelemetry.Metrics;
 using Serilog;
 using Serilog.Events;
 using YourInterview.BuildingBlocks.Behaviors;
+using YourInterview.BuildingBlocks.Localization;
 using YourInterview.BuildingBlocks.Persistence;
 using YourInterview.BuildingBlocks.Security;
 
@@ -164,6 +165,9 @@ public static class ServiceDefaults
             o.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
             o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
         });
+
+        // ---------- 本地化(S29):en / zh-CN / fr,按 Accept-Language 解析 ----------
+        builder.Services.AddYourInterviewLocalization();
 
         // ---------- FluentValidation ----------
         // ⚠️ 必须显式注册 Validator 的实现类型(程序集扫描 + includeInternalTypes 都不可靠),
@@ -362,6 +366,9 @@ public static class ServiceDefaults
             opt.MessageTemplate = "[{service}] HTTP {RequestMethod} {RequestPath} → {StatusCode} in {Elapsed:0.0}ms";
         });
 
+        // S29:请求语言必须早于异常处理器,错误体才能按 Accept-Language 本地化
+        app.UseYourInterviewLocalization();
+
         // 全局异常 → RFC 9457 ProblemDetails
         app.UseExceptionHandler(a => a.Run(async ctx =>
         {
@@ -381,7 +388,7 @@ public static class ServiceDefaults
                         .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToArray()))
                 {
                     Status = status,
-                    Title = "One or more validation errors occurred.",
+                    Title = MessageCatalog.Resolve(MessageKeys.CommonValidationFailed, RequestLanguage.Value),
                     Type = "https://tools.ietf.org/html/rfc9110#section-15.5.1",
                     Extensions = { ["traceId"] = ctx.TraceIdentifier }
                 });
@@ -397,8 +404,7 @@ public static class ServiceDefaults
                 {
                     Status = status,
                     Title = "Concurrency conflict",
-                    Detail = "This record was modified by someone else since it was loaded. " +
-                             "Your changes were not saved — refresh and try again.",
+                    Detail = MessageCatalog.Resolve(MessageKeys.CommonConcurrencyConflict, RequestLanguage.Value),
                     Type = "https://tools.ietf.org/html/rfc9110#section-15.5.10",
                     Extensions = { ["traceId"] = ctx.TraceIdentifier, ["code"] = "concurrency_conflict" }
                 });
@@ -414,8 +420,7 @@ public static class ServiceDefaults
                 {
                     Status = status,
                     Title = "Data conflict",
-                    Detail = "The data conflicts with the current state — it may already exist " +
-                             "or have been changed by someone else. Refresh and try again.",
+                    Detail = MessageCatalog.Resolve(MessageKeys.CommonDataConflict, RequestLanguage.Value),
                     Type = "https://tools.ietf.org/html/rfc9110#section-15.5.10",
                     Extensions = { ["traceId"] = ctx.TraceIdentifier, ["code"] = "data_conflict" }
                 });
@@ -430,7 +435,7 @@ public static class ServiceDefaults
                 {
                     Status = status,
                     Title = "Gateway Timeout",
-                    Detail = "The upstream service did not respond in time. Please try again later.",
+                    Detail = MessageCatalog.Resolve(MessageKeys.CommonUpstreamTimeout, RequestLanguage.Value),
                     Type = "https://tools.ietf.org/html/rfc9110#section-15.6.5",
                     Extensions = { ["traceId"] = ctx.TraceIdentifier, ["code"] = "upstream_timeout" }
                 });
@@ -441,7 +446,7 @@ public static class ServiceDefaults
             {
                 Status = status,
                 Title = ex?.GetType().Name ?? "Server error",
-                Detail = isDev ? ex?.ToString() : "An unexpected error occurred.",
+                Detail = isDev ? ex?.ToString() : MessageCatalog.Resolve(MessageKeys.CommonUnexpected, RequestLanguage.Value),
                 Type = "https://tools.ietf.org/html/rfc9110#section-15.6.1",
                 Extensions = { ["traceId"] = ctx.TraceIdentifier }
             });

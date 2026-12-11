@@ -238,6 +238,10 @@ services:
     environment:
       <<: *service-env
       ASPNETCORE_URLS: "http://+:8080"
+      # S21:Assessment 的模拟/练习评分事件(MockAnswerScored / PracticeTakeScored)必须经 RabbitMQ 发出。
+      # src/Services.Assessment/appsettings.json 默认 Messaging:Enabled=false(供裸跑无 MQ 的场景),
+      # 不在此显式打开时发布会静默变成 NoOp,Analytics 收不到任何模拟/练习分数。
+      Messaging__Enabled: "true"
       # S03:语音凭据经 AiGateway 解析(服务账号身份),故需要网关、Identity 地址与服务账号。
       AiGateway__BaseUrl: "http://aigateway:8080/"
       Services__Identity: "http://identity:8080"

@@ -21,7 +21,8 @@ public sealed class ReminderSyncTests : IAsyncLifetime
         Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
         ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
 
-    private static readonly Guid Owner = Guid.NewGuid();
+    // 实例级 owner:xUnit 每例新建实例,清理只删本例自己创建的行,不与同类其他例共享。
+    private readonly Guid Owner = Guid.NewGuid();
     private InterviewsDbContext _db = null!;
     private bool _available;
 

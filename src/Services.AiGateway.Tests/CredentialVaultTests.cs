@@ -23,6 +23,7 @@ namespace YourInterview.Services.AiGateway.Tests;
 //  ④ 语音凭据 CRUD:保存前真测、被拒不入库、区域做白名单校验。
 //  门控同其它 DB 测试:REQUIRE_TEST_DB=1 时测试库不可达即失败。
 // ============================================================================
+[Collection("AiGatewayPlaintextSeed")]
 public sealed class CredentialVaultTests : IAsyncLifetime
 {
     private static readonly string Cs =

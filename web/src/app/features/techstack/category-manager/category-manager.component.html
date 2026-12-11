@@ -5,61 +5,82 @@
   <div class="add-row">
     <mat-form-field subscriptSizing="dynamic" class="add-field">
       <mat-label>{{ t('ts.cat.newPh') }}</mat-label>
-      <input matInput [ngModel]="newName()" (ngModelChange)="newName.set($event)"
+      <input matInput data-testid="cat-add-input" [ngModel]="newName()" (ngModelChange)="newName.set($event)"
              (keyup.enter)="addCategory()" [disabled]="busy()">
     </mat-form-field>
-    <button mat-raised-button color="primary" (click)="addCategory()"
-            [disabled]="!newName().trim() || newNameExists() || newNameTooLong() || busy()">
+    <button mat-raised-button color="primary" data-testid="cat-add-button" (click)="addCategory()"
+            [disabled]="newNameBlocked() || busy()">
       {{ t('ts.cat.add') }}
     </button>
   </div>
-  @if (newNameExists()) {
-    <p class="warn">{{ t('ts.cat.exists') }}</p>
+  @if (newProblem() === 'duplicate') {
+    <p class="warn" data-testid="cat-add-exists">{{ t('ts.category.existsUseMerge') }}</p>
   }
-  @if (newNameTooLong()) {
+  @if (newProblem() === 'tooLong') {
     <p class="warn">{{ tooLongText() }}</p>
   }
   @if (error()) {
-    <p class="warn">{{ error() }}</p>
-  }
-  @if (editingName() && editDraftTooLong()) {
-    <p class="warn">{{ tooLongText() }}</p>
+    <p class="warn" data-testid="cat-error">{{ error() }}</p>
   }
 
   <!-- 列表 -->
   <div class="cat-list">
-    @for (c of sorted(); track c.name) {
-      <div class="cat-row">
-        @if (editingName() === c.name) {
+    @for (c of sorted(); track c.id) {
+      <div class="cat-row" data-testid="cat-row" [attr.data-name]="c.name">
+        @if (editingId() === c.id) {
           <mat-form-field subscriptSizing="dynamic" class="rename-field">
-            <input matInput [ngModel]="editDraft()" (ngModelChange)="editDraft.set($event)"
-                   (keyup.enter)="confirmRename(c)" (keyup.escape)="cancelRename()" #renameInput>
+            <input matInput data-testid="cat-rename-input" [ngModel]="editDraft()" (ngModelChange)="editDraft.set($event)"
+                   (keyup.enter)="confirmRename(c)" (keyup.escape)="cancelRename()">
           </mat-form-field>
-          <button mat-icon-button (click)="confirmRename(c)" [disabled]="busy() || editDraftTooLong()"
-                  [matTooltip]="editDraftTooLong() ? tooLongText() : t('ts.cat.save')"
-          [attr.aria-label]="editDraftTooLong() ? tooLongText() : t('ts.cat.save')">
+          <button mat-icon-button data-testid="cat-rename-save" (click)="confirmRename(c)" [disabled]="busy()"
+                  [matTooltip]="t('ts.cat.save')" [attr.aria-label]="t('ts.cat.save')">
             <mat-icon>check</mat-icon>
           </button>
           <button mat-icon-button (click)="cancelRename()" [disabled]="busy()"
-                  [matTooltip]="t('common.cancel')"
-          [attr.aria-label]="t('common.cancel')">
+                  [matTooltip]="t('common.cancel')" [attr.aria-label]="t('common.cancel')">
+            <mat-icon>close</mat-icon>
+          </button>
+        } @else if (mergeSourceId() === c.id) {
+          <span class="merge-label">{{ t('ts.category.mergeInto') }}</span>
+          <mat-form-field subscriptSizing="dynamic" class="merge-field">
+            <mat-label>{{ t('ts.category.mergeTarget') }}</mat-label>
+            <mat-select data-testid="cat-merge-target" [value]="mergeTargetId()"
+                        (selectionChange)="mergeTargetId.set($event.value)">
+              @for (t2 of mergeTargets(c.id); track t2.id) {
+                <mat-option [value]="t2.id">{{ t2.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <button mat-raised-button color="primary" data-testid="cat-merge-confirm" (click)="confirmMerge(c)"
+                  [disabled]="busy() || !mergeTargetId()">{{ t('ts.category.mergeAction') }}</button>
+          <button mat-icon-button (click)="cancelMerge()" [disabled]="busy()"
+                  [matTooltip]="t('common.cancel')" [attr.aria-label]="t('common.cancel')">
             <mat-icon>close</mat-icon>
           </button>
         } @else {
-          <button class="cat-name" (click)="startRename(c)" [matTooltip]="t('ts.cat.renameHint')">
+          <button class="cat-name" data-testid="cat-name" (click)="startRename(c)" [disabled]="busy()"
+                  [matTooltip]="t('ts.cat.renameHint')">
             {{ c.name }}
           </button>
-          <span class="cat-count">{{ c.count }}</span>
+          <span class="cat-count" data-testid="cat-count">{{ c.count }}</span>
           <span class="spacer"></span>
-          <button mat-icon-button class="del-btn" (click)="deleteCategory(c)" [disabled]="busy()"
-                  [matTooltip]="t('ts.cat.delete')"
-          [attr.aria-label]="t('ts.cat.delete')">
+          <button mat-icon-button data-testid="cat-merge" (click)="startMerge(c)"
+                  [disabled]="busy() || mergeTargets(c.id).length === 0"
+                  [matTooltip]="t('ts.category.merge')" [attr.aria-label]="t('ts.category.merge')">
+            <mat-icon>call_merge</mat-icon>
+          </button>
+          <button mat-icon-button class="del-btn" data-testid="cat-delete" (click)="deleteCategory(c)"
+                  [disabled]="busy() || !isDeletable(c)"
+                  [matTooltip]="isDeletable(c) ? t('ts.cat.delete') : t('ts.category.cannotDeleteUncategorized')"
+                  [attr.aria-label]="t('ts.cat.delete')">
             <mat-icon>delete_outline</mat-icon>
           </button>
         }
       </div>
     } @empty {
-      <p class="empty">{{ t('ts.cat.empty') }}</p>
+      @if (!loading()) {
+        <p class="empty">{{ t('ts.cat.empty') }}</p>
+      }
     }
   </div>
 </mat-dialog-content>

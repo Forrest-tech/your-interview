@@ -60,6 +60,14 @@ public static class KnowledgeCategoryOps
         return created;
     }
 
+    /// <summary>
+    /// S19:按 id 取本用户的分类(全局过滤已排除软删与他人的分类)。不存在或不属于本用户 → null,
+    /// 由调用方转 400(不返回 404,避免泄露他人分类 id 是否存在)。
+    /// </summary>
+    public static Task<KnowledgeCategory?> FindOwnedAsync(
+        KnowledgeDbContext db, Guid userId, Guid categoryId, CancellationToken ct) =>
+        db.Categories.FirstOrDefaultAsync(c => c.Id == categoryId && c.UserId == userId, ct);
+
     /// <summary>把卡片归入某分类(同步 Topic 副本)。</summary>
     public static void Assign(KnowledgeItem item, KnowledgeCategory category)
         => item.AssignCategory(category.Id, category.Name);

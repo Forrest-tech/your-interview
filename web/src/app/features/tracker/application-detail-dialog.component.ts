@@ -27,10 +27,10 @@ import { PdfContentViewerComponent } from '../../shared/pdf-viewer/pdf-content-v
 import { extractPdfText } from '../../core/utils/pdf-text';
 import { fieldErrorFromServer, textLengthError } from '../../core/api/validation-errors.helpers';
 import { commFormMode, commSaveChannel } from './comm-form.helpers';
-import { DRAWER_STATUS_OPTIONS } from './tracker-form.helpers';
 import { dedupSectionsAgainstSummary, isListPhraseLine, mergeSectionsForReparse, parseSectionsJson, prepareSectionsSave, visibleDetailSections, type SectionEditDraft } from './jd-sections.helpers';
 import { JdSection } from '../../core/models/api.models';
 import { computeMatch, type MatchResult } from '../../core/match/resume-match';
+import { drawerStatusSelectView } from './tracker-status-select.helpers';
 import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWidth, saveDrawerWidth } from './detail-drawer-width';
 
 /**
@@ -452,8 +452,8 @@ import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWi
         <div class="status-card">
           <h3>{{ t('tracker.dAppStatus') }}</h3>
           <select class="status-select" [value]="detail.status" (change)="quickChangeStatus($event)">
-            @for (s of drawerStatusOptions; track s) {
-              <option [value]="s" [selected]="s === detail.status">{{ statusLabel(s) }}</option>
+            @for (o of drawerStatusSelectView(detail.status); track o.value) {
+              <option [value]="o.value" [selected]="o.selected">{{ o.labelKey ? t(o.labelKey) : statusLabel(o.value) }}</option>
             }
           </select>
           <div class="timeline">
@@ -2053,8 +2053,8 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
 
   /* ★ Simplify 真站:状态时间线 — 固定 5 阶段,不含 Accepted/Rejected 等 */
   readonly statusOrder = ['Saved', 'Applied', 'Screen', 'Interview', 'Offer'];
-  /** 抽屉状态下拉的可选项(全部 10 个状态);时间线仍只用 statusOrder 的 5 阶段。 */
-  readonly drawerStatusOptions = DRAWER_STATUS_OPTIONS;
+  /** 状态下拉选项(全部 10 个状态,含 Rejected 标签覆盖;见 tracker-status-select.helpers)。时间线仍只用 statusOrder 的 5 阶段。 */
+  readonly drawerStatusSelectView = drawerStatusSelectView;
 
   isStatusDone(s: string): boolean {
     const order = this.statusOrder;

@@ -16,6 +16,9 @@
   <data name="knowledge.item.mergeNotFound" xml:space="preserve">
     <value>La fiche de connaissance à fusionner est introuvable.</value>
   </data>
+  <data name="knowledge.card.categoryInvalid" xml:space="preserve">
+    <value>La catégorie sélectionnée est introuvable.</value>
+  </data>
   <data name="knowledge.category.notFound" xml:space="preserve">
     <value>Catégorie introuvable.</value>
   </data>

@@ -144,9 +144,30 @@ export class KnowledgeApiService {
     return this.api.post(`${KnowledgeApiService.BASE}/merge`, body);
   }
 
-  /** 分类列表(分类下拉用)。 */
+  /** 分类列表(含空分类与卡片计数;分类管理与卡片编辑下拉共用)。 */
   getCategories(): Observable<KnowledgeCategoryOption[]> {
     return this.api.get<KnowledgeCategoryOption[]>(`${KnowledgeApiService.BASE}/categories`);
+  }
+
+  /** 新建分类;同名(大小写不敏感)后端 409 category.exists。 */
+  createCategory(name: string): Observable<{ id: string }> {
+    return this.api.post<{ id: string }>(`${KnowledgeApiService.BASE}/categories`, { name });
+  }
+
+  /** 改名(允许仅改大小写);占用他人名字后端 409 category.exists,提示用合并。 */
+  renameCategory(id: string, name: string): Observable<{ moved: number }> {
+    return this.api.put<{ moved: number }>(`${KnowledgeApiService.BASE}/categories/${id}`, { name });
+  }
+
+  /** 删除分类:卡片回落 Uncategorized;Uncategorized 本身后端 409 不可删。 */
+  deleteCategory(id: string): Observable<{ moved: number }> {
+    return this.api.delete<{ moved: number }>(`${KnowledgeApiService.BASE}/categories/${id}`);
+  }
+
+  /** 合并分类:源分类卡片迁入目标,源分类软删。 */
+  mergeCategories(sourceId: string, targetId: string): Observable<{ moved: number }> {
+    return this.api.post<{ moved: number }>(`${KnowledgeApiService.BASE}/categories/merge`,
+      { sourceId, targetId });
   }
 
   // ---------- 知识点建议(S20) ----------

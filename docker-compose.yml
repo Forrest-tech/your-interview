@@ -128,6 +128,9 @@ services:
       Seed__AdminPassword: "${ADMIN_PASSWORD:-}"
       # 演示数据密码; 留空则跳过演示数据播种
       Seed__DemoPassword: "${DEMO_PASSWORD:-}"
+      # 服务账号(Service 角色)播种:其它服务服务间调用用;密码留空则不播种
+      Seed__ServiceEmail: "${SERVICE_ACCOUNT_EMAIL:-service.analysis@your-interview.local}"
+      Seed__ServicePassword: "${SERVICE_ACCOUNT_PASSWORD:-}"
       # ★ 票241:Logto 审批门(只 Identity 需要;容器内 Logto 服务名直连)。
       # 凭据来自 .env,compose 文件里只留空占位,真实值绝不进库。
       Logto__Management__Endpoint: "${LOGTO_MANAGEMENT_ENDPOINT:-http://logto:3001}"
@@ -176,6 +179,10 @@ services:
       ASPNETCORE_URLS: "http://+:8080"
       # AiGateway 走 Docker 内部 DNS(jobs 容器内 127.0.0.1 不是宿主机)
       AiGateway__BaseUrl: "http://aigateway:8080/"
+      # S09:管理员内容查看的授权核验经服务账号登录 Identity 后调用其内部端点;缺任一项即 503 admin.grantUnavailable
+      Services__Identity: "http://identity:8080"
+      ServiceAccount__Email: "${SERVICE_ACCOUNT_EMAIL:-service.analysis@your-interview.local}"
+      ServiceAccount__Password: "${SERVICE_ACCOUNT_PASSWORD:-}"
       # 2026-10-19:LinkedIn 登录态(宿主机 ~/.your-interview/linkedin-profile/state.json)
       LinkedIn__ProfileDir: /root/.your-interview/linkedin-profile
     volumes:

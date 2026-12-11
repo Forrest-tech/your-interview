@@ -52,7 +52,8 @@ test('S24 · 投递抽屉开始模拟 → 对话框预填 → 创建 → 会话�
     await expect(page).toHaveURL(/\/mock\?.*applicationId=/);
     const dialog = page.locator('.dialog');
     await expect(dialog).toBeVisible({ timeout: 30_000 });
-    await expect(dialog.locator('mat-select')).toContainText(CO, { timeout: 30_000 });
+    // 对话框里有两个 mat-select(模式、关联投递),按无障碍名定位"关联投递"那一个
+    await expect(dialog.getByRole('combobox', { name: /Tracked application/ })).toContainText(CO, { timeout: 30_000 });
 
     // 3) 补标题与目标公司(两者仍需手填),然后创建
     await dialog.locator('input[matInput]').nth(0).fill(`S24 mock ${RUN}`);

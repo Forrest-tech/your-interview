@@ -252,6 +252,8 @@ jobs:
           PG_USER=postgres
           ADMIN_PASSWORD=Admin@2026
           DEMO_PASSWORD=Admin@2026
+          # S09:Identity 播种服务账号(Service 角色),Jobs 凭它核验管理员内容查看授权
+          SERVICE_ACCOUNT_PASSWORD=ServiceAcct@2026
           JWT_SIGNING_KEY=${{ secrets.JWT_SIGNING_KEY || 'ci-jwt-signing-key-at-least-32-characters-long' }}
           # E2E 在同一 runner IP 上多次登录，放宽网关认证限流（默认 20/分钟，见 S01）
           GATEWAY_AUTH_PERMIT_PER_MINUTE=1000

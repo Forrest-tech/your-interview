@@ -69,6 +69,27 @@ public static class IdentityDbSeeder
             logger.LogWarning("已创建初始管理员 {Email} —— 请尽快登录并修改密码", normalized);
         }
 
+        // 2b) 服务账号(Service 角色):其它服务经它登录 Identity 取服务间令牌,
+        //     例如 Jobs 核验管理员内容查看授权(content.grant.verify)。未配置密码则跳过。
+        var serviceEmail = config["Seed:ServiceEmail"];
+        var servicePassword = config["Seed:ServicePassword"];
+        if (!string.IsNullOrWhiteSpace(serviceEmail) && !string.IsNullOrWhiteSpace(servicePassword))
+        {
+            var serviceNormalized = AppUser.Normalize(serviceEmail);
+            var svc = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Email == serviceNormalized);
+            if (svc is null)
+            {
+                var hasher = scope.ServiceProvider.GetRequiredService<Infrastructure.Security.IPasswordHasher>();
+                svc = new AppUser(serviceNormalized, "Service Account", hasher.Hash(servicePassword));
+                svc.MarkEmailVerified(DateTimeOffset.UtcNow);
+                var serviceRole = await db.Roles.FirstAsync(r => r.Name == Roles.Service);
+                svc.AssignRole(serviceRole.Id);
+                db.Users.Add(svc);
+                await db.SaveChangesAsync();
+                logger.LogInformation("已创建服务账号 {Email}(Service 角色)", serviceNormalized);
+            }
+        }
+
         // 3) 演示账号(仅开发环境)
         if ((config["Seed:CreateDemoData"] ?? "false").Equals("true", StringComparison.OrdinalIgnoreCase))
         {

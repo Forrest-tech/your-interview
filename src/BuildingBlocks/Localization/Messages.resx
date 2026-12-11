@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"></xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="auth.unauthorized" xml:space="preserve">
+    <value>Not authenticated</value>
+  </data>
+  <data name="auth.forbidden" xml:space="preserve">
+    <value>Insufficient permissions</value>
+  </data>
+  <data name="common.unexpected" xml:space="preserve">
+    <value>An unexpected error occurred.</value>
+  </data>
+  <data name="common.validationFailed" xml:space="preserve">
+    <value>One or more validation errors occurred.</value>
+  </data>
+  <data name="common.concurrencyConflict" xml:space="preserve">
+    <value>This record was modified by someone else since it was loaded. Your changes were not saved. Refresh and try again.</value>
+  </data>
+  <data name="common.dataConflict" xml:space="preserve">
+    <value>The data conflicts with the current state. It may already exist or have been changed by someone else. Refresh and try again.</value>
+  </data>
+  <data name="common.upstreamTimeout" xml:space="preserve">
+    <value>The upstream service did not respond in time. Please try again later.</value>
+  </data>
+  <data name="fv.NotEmptyValidator" xml:space="preserve">
+    <value>'{PropertyName}' must not be empty.</value>
+  </data>
+  <data name="fv.NotNullValidator" xml:space="preserve">
+    <value>'{PropertyName}' must not be empty.</value>
+  </data>
+  <data name="fv.EmailValidator" xml:space="preserve">
+    <value>'{PropertyName}' is not a valid email address.</value>
+  </data>
+  <data name="fv.MaximumLengthValidator" xml:space="preserve">
+    <value>The length of '{PropertyName}' must be {MaxLength} characters or fewer. You entered {TotalLength} characters.</value>
+  </data>
+  <data name="fv.MinimumLengthValidator" xml:space="preserve">
+    <value>The length of '{PropertyName}' must be at least {MinLength} characters. You entered {TotalLength} characters.</value>
+  </data>
+  <data name="fv.LengthValidator" xml:space="preserve">
+    <value>The length of '{PropertyName}' must be between {MinLength} and {MaxLength} characters. You entered {TotalLength} characters.</value>
+  </data>
+</root>

@@ -4,6 +4,7 @@ using Serilog;
 using YourInterview.BuildingBlocks.Hosting;
 using YourInterview.BuildingBlocks.Persistence;
 using YourInterview.BuildingBlocks.Security;
+using YourInterview.Services.Knowledge.Application;
 using YourInterview.Services.Knowledge.Infrastructure.Persistence;
 using YourInterview.Services.Knowledge.Infrastructure.Services;
 using YourInterview.SharedContracts;
@@ -25,7 +26,11 @@ builder.Services.AddHealthChecks().AddDbContextCheck<KnowledgeDbContext>("postgr
 
 
 // ---------- 消息总线(掌握度变化 → Analytics) ----------
-builder.Services.AddMassTransitWithRabbitMq(builder.Configuration);
+builder.Services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
+{
+    // S20:逐题复盘判为弱的技术题 → 待确认知识点建议(不直接建卡)
+    x.AddConsumer<WeakQuestionsIdentifiedConsumer>();
+});
 builder.Services.AddScoped<KnowledgeMasteryChangedPublisher>();
 builder.Services.AddScoped<KnowledgeItemLifecyclePublisher>();
 

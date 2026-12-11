@@ -56,15 +56,14 @@ public sealed class InterviewsIntegrationEventPublisher(
         return Task.CompletedTask;
     }
 
-    /// <summary>分析完成 → 通知技术栈模块沉淀知识点,并向 Analytics 发布六维能力事件(S21)。</summary>
+    /// <summary>
+    /// 分析完成 → 向 Analytics 发布六维能力事件(S21)。
+    /// 知识点沉淀不再从这里发起:S20 起由逐题复盘任务(QuestionReviewJobDispatcher)发布 WeakQuestionsIdentified。
+    /// </summary>
     public async Task Handle(DomainEventNotification<InterviewAnalysisAppliedDomainEvent> n,
         CancellationToken ct)
     {
-        logger.LogInformation("分析完成 EntryId={Id} 总分={Score} → 发布知识点抽取请求",
-            n.DomainEvent.EntryId, n.DomainEvent.OverallScore);
-
-        await publish.Publish(new InterviewKnowledgeExtractionRequested(
-            n.DomainEvent.EntryId, n.DomainEvent.CompanyId, n.DomainEvent.OverallScore), ct);
+        logger.LogInformation("分析完成 EntryId={Id} 总分={Score}", n.DomainEvent.EntryId, n.DomainEvent.OverallScore);
 
         // S21:同一事件面向 Analytics 发布六维能力事件(interview 来源,null 维度由消费端跳过)
         var e = n.DomainEvent;

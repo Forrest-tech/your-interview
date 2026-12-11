@@ -664,6 +664,50 @@ export interface KnowledgeSourceTrail {
 }
 
 /** 重复条目分组(GET /api/knowledge/duplicates)。 */
+/** 知识点建议(S20):逐题复盘判为弱的技术题,待确认后入库。 */
+export interface KnowledgeSuggestionSource {
+  company: string | null;
+  roundNo: number;
+  roundStage: string | null;
+  date: string | null;
+  entryId: string;
+  roundId: string;
+  applicationId: string | null;
+}
+
+export interface KnowledgeSuggestionScores {
+  relevance: number;
+  depth: number;
+  expression: number;
+}
+
+export interface KnowledgeSuggestion {
+  id: string;
+  questionText: string;
+  suggestedAnswer: string | null;
+  categoryName: string;
+  sourceTag: string;
+  source: KnowledgeSuggestionSource;
+  scores: KnowledgeSuggestionScores;
+  status: 'pending' | 'accepted' | 'dismissed';
+  matchedItemId: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+export interface KnowledgeSuggestionList {
+  count: number;
+  items: KnowledgeSuggestion[];
+}
+
+/** 分类下拉选项(GET /api/knowledge/categories)。 */
+export interface KnowledgeCategoryOption {
+  id: string;
+  name: string;
+  count: number;
+  sortOrder: number;
+}
+
 export interface KnowledgeDuplicateGroup {
   topic: string;
   key: string;

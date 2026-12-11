@@ -62,6 +62,15 @@ public interface IAiGatewayClient
     Task<AiCompletionResult> CompleteAsync(string purpose, string prompt, string? systemPrompt,
         double? temperature, int? maxTokens, CancellationToken ct);
 
+    /// <summary>
+    /// 以服务账号身份代某用户补全(S20 自动复盘后台任务用;无用户 JWT 可透传)。
+    /// 走 /api/ai/internal/complete(需 ai.credentials.resolve,网关不可达),凭据按 ownerUserId 解析。
+    /// 默认实现抛 NotSupportedException,既有测试替身无需改动。
+    /// </summary>
+    Task<AiCompletionResult> CompleteForUserAsync(Guid ownerUserId, string purpose, string prompt,
+        string? systemPrompt, double? temperature, int? maxTokens, CancellationToken ct)
+        => throw new NotSupportedException("当前 IAiGatewayClient 实现不支持服务侧补全。");
+
     /// <summary>读当前用户的备考数据源配置(开关 + 搜索服务是否已配)。</summary>
     Task<PrepSourceSettingsDto> GetPrepSourceSettingsAsync(CancellationToken ct);
 

@@ -1,7 +1,10 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { ApiClient } from './api-client';
-import { KnowledgeDuplicateGroup, KnowledgeItem, KnowledgeSourceCompany, KnowledgeStats, KnowledgeTopic, Paged } from '../models/api.models';
+import {
+  KnowledgeCategoryOption, KnowledgeDuplicateGroup, KnowledgeItem, KnowledgeSourceCompany, KnowledgeStats,
+  KnowledgeSuggestionList, KnowledgeTopic, Paged
+} from '../models/api.models';
 
 /** 后端 ReviewOutcomeDto(POST /api/knowledge/{id}/review)。 */
 export interface ReviewOutcome {
@@ -139,5 +142,35 @@ export class KnowledgeApiService {
 
   merge(body: unknown): Observable<unknown> {
     return this.api.post(`${KnowledgeApiService.BASE}/merge`, body);
+  }
+
+  /** 分类列表(分类下拉用)。 */
+  getCategories(): Observable<KnowledgeCategoryOption[]> {
+    return this.api.get<KnowledgeCategoryOption[]>(`${KnowledgeApiService.BASE}/categories`);
+  }
+
+  // ---------- 知识点建议(S20) ----------
+
+  /** 建议列表;status 默认 pending。 */
+  getSuggestions(status: 'pending' | 'accepted' | 'dismissed' | 'all' = 'pending'): Observable<KnowledgeSuggestionList> {
+    return this.api.get<KnowledgeSuggestionList>(`${KnowledgeApiService.BASE}/suggestions`, { status });
+  }
+
+  /** 接受一条建议。categoryId 为空走建议默认分类;answer 为空用 AI 标准答案。 */
+  acceptSuggestion(id: string, body: { categoryId?: string | null; answer?: string | null } = {}):
+    Observable<{ itemId: string; merged: boolean }> {
+    return this.api.post<{ itemId: string; merged: boolean }>(
+      `${KnowledgeApiService.BASE}/suggestions/${id}/accept`, {
+        categoryId: body.categoryId ?? null,
+        answer: body.answer ?? null
+      });
+  }
+
+  dismissSuggestion(id: string): Observable<void> {
+    return this.api.post<void>(`${KnowledgeApiService.BASE}/suggestions/${id}/dismiss`, {});
+  }
+
+  acceptAllSuggestions(): Observable<{ accepted: number }> {
+    return this.api.post<{ accepted: number }>(`${KnowledgeApiService.BASE}/suggestions/accept-all`, {});
   }
 }

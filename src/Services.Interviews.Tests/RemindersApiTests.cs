@@ -78,10 +78,14 @@ public sealed class RemindersApiTests : IAsyncLifetime
                 {
                     services.AddMediatR(cfg =>
                         cfg.RegisterServicesFromAssembly(typeof(GetRemindersQuery).Assembly));
+                    // 摘除全部后台巡检/派发:它们连的是共享测试库、跨用户全表扫描,会抢走或改写其它测试类的行
+                    // (复盘任务被认领、提醒被对账),造成别处偶发失败。
                     var hosted = services.Where(d =>
                         d.ServiceType == typeof(IHostedService) &&
                         (d.ImplementationType == typeof(AnalysisJobDispatcher) ||
-                         d.ImplementationType == typeof(AudioIntegritySweepService))).ToList();
+                         d.ImplementationType == typeof(AudioIntegritySweepService) ||
+                         d.ImplementationType == typeof(QuestionReviewJobDispatcher) ||
+                         d.ImplementationType == typeof(ReminderDueDispatcher))).ToList();
                     foreach (var d in hosted) services.Remove(d);
                 });
             });

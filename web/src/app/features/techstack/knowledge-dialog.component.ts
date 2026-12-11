@@ -11,7 +11,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { KnowledgeApiService } from '../../core/api/knowledge-api.service';
 import { OcrApiService } from '../../core/api/ocr-api.service';
-import { PracticeApi } from '../../core/api/practice-api.service';
+import { PracticeApiService } from '../../core/api/practice-api.service';
 import { OcrEngine, ocrImages, splitScreenshotQuestion } from '../../core/utils/ocr-image';
 import { buildOcrDeps } from '../../core/utils/ocr-runner';
 
@@ -232,7 +232,7 @@ export class KnowledgeDialogComponent {
   ocrBusy = false;
   ocrNotice: OcrEngine | null = null;
   private readonly ocrApi = inject(OcrApiService);
-  private readonly practiceApi = inject(PracticeApi);
+  private readonly practiceApi = inject(PracticeApiService);
 
   readonly stages = ROUND_STAGES;
   /** 轮次类型 → 本地化标签(找不到键时回退英文枚举)。 */

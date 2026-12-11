@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
-import { PracticeApi } from '../../core/api/practice-api.service';
+import { PracticeApiService } from '../../core/api/practice-api.service';
 import {
   SHADOW_MIC_MODE_KEY,
   loadShadowMicMode,
@@ -140,7 +140,7 @@ export class VoiceSettingComponent {
   /** 服务端返回的掩码 key(用于展示"已配置的是哪一把")。 */
   readonly remoteMasked = computed(() => this.remoteStatus()?.maskedKey ?? '');
 
-  private readonly practiceApi = inject(PracticeApi);
+  private readonly practiceApi = inject(PracticeApiService);
 
   readonly keyFilled = computed(() => this.azureKey().trim().length > 0);
 

@@ -22,6 +22,7 @@ import {
   pickShadowTarget, shadowErrorLabelKey, shadowResultView, shadowSettleFocusSelectors,
 } from './dictionary-shadow';
 import { RecorderService, ShadowAssessOutcome, ShadowRecordingTake } from '../../core/recorder/recorder.service';
+import { PracticeApiService } from '../../core/api/practice-api.service';
 import type { DictionaryPronounceDto } from '../../core/api/practice-api.service';
 
 const flush = async (rounds = 8): Promise<void> => {
@@ -250,9 +251,15 @@ describe('TJ-2(目标词形解析 D1)', () => {
 
 describe('TJ-3(评分请求与 grade 同构 —— 真实 RecorderService + 捕获请求体)', () => {
   function realRecorder(postImpl: (url: string, body: unknown) => Observable<unknown>): RecorderService {
+    // 真实 PracticeApiService 挂在替身 ApiClient 上:URL/方法由它自己的代码决定,不在替身里复写。
+    const fakeApi = { post: (url: string, body: unknown) => postImpl(url, body) };
+    (ngCore as unknown as { inject: unknown }).inject = () => fakeApi;
+    const practice = new PracticeApiService();
     const fakeDeps = {
       post: (url: string, body: unknown) => postImpl(url, body),
       run: (fn: () => void) => fn(),
+      assessPronunciation: (body: Parameters<PracticeApiService['assessPronunciation']>[0]) =>
+        practice.assessPronunciation(body),
     };
     (ngCore as unknown as { inject: unknown }).inject = () => fakeDeps;
     const svc = new RecorderService();
@@ -302,8 +309,11 @@ describe('TJ-3(评分请求与 grade 同构 —— 真实 RecorderService + 捕�
 
   it('源码同构:grade 与跟读接缝共用同一端点字面量与字段集', () => {
     const src = readFileSync(join(__dirname, '../../core/recorder/recorder.service.ts'), 'utf8');
-    const endpointHits = src.split("'/api/assessment/pronunciation/assess'").length - 1;
-    expect(endpointHits).toBe(2); // grade 一处 + assessShadowRecording 一处,不许第三处分叉
+    // S28:端点字面量收敛到 PracticeApiService.assessPronunciation 一处;recorder 只调用它(两处)。
+    const practiceSrc = readFileSync(join(__dirname, '../../core/api/practice-api.service.ts'), 'utf8');
+    expect(practiceSrc.split('/pronunciation/assess`').length - 1).toBe(1);
+    expect(src.split('.assessPronunciation<').length - 1).toBe(2); // grade 一处 + assessShadowRecording 一处,不许第三处分叉
+    expect(src).not.toContain("'/api/assessment/pronunciation/assess'");
     expect(src).toContain('assessShadowRecording');
     expect(src).not.toMatch(/assessShadowRecording[\s\S]{0,400}persistScore/);
   });

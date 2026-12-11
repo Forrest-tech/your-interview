@@ -13,7 +13,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { firstValueFrom } from 'rxjs';
 
-import { PracticeApi, PracticeCategoryDto } from '../../core/api/practice-api.service';
+import { PracticeApiService, PracticeCategoryDto } from '../../core/api/practice-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { MaterialNode } from '../../shared/material-tree/material-tree.component';
 import { CategoryManagerDialogComponent } from './category-manager-dialog.component';
@@ -132,7 +132,7 @@ export interface TransferResult {
 export class MaterialTransferDialogComponent implements OnInit {
   readonly dialogRef = inject<MatDialogRef<MaterialTransferDialogComponent, TransferResult>>(MatDialogRef);
   readonly data = inject<DialogData>(MAT_DIALOG_DATA);
-  private readonly api = inject(PracticeApi);
+  private readonly api = inject(PracticeApiService);
   private readonly snack = inject(MatSnackBar);
   private readonly i18n = inject(I18nService);
   t = (key: string): string => this.i18n.t(key);

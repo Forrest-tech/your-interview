@@ -1,7 +1,7 @@
 /**
  * 票 259 S2：跨设备跟读（人声跟人走）— 前端契约单测。
  *   · 分类：serverOnlyShadowRows 取服务端 TakeRate（缺省 1 = S1 旧行）；
- *   · 客户端：真实 PracticeApi 的 voice-track 两端点（URL/方法/表单字段逐字，
+ *   · 客户端：真实 PracticeApiService 的 voice-track 两端点（URL/方法/表单字段逐字，
  *     票124 F1 同款 inject 钩子 + 假 HttpClient）；
  *   · i18n/模板契约：两新键三语齐全；重试钮两处（行内 + 展开区）均只在
  *     voiceTrackFailedFor 命中该行时出现、且只调 retryVoiceTrack。
@@ -12,7 +12,7 @@ import { describe, expect, it, afterEach } from '@jest/globals';
 import { firstValueFrom, of } from 'rxjs';
 import * as ngCore from '@angular/core';
 import { setInjectProvider } from '../../../../test/jest-stub';
-import { PracticeApi } from '../../core/api/practice-api.service';
+import { PracticeApiService } from '../../core/api/practice-api.service';
 import { serverOnlyShadowRows } from './practice-shadow-session';
 
 const SRC = (rel: string) => readFileSync(join(__dirname, rel), 'utf8');
@@ -30,7 +30,7 @@ interface Recorded {
 
 function installFakeHttp(responder: (r: Recorded) => unknown): Recorded[] {
   const calls: Recorded[] = [];
-  // 注意：PracticeApi 经 inject 拿到的是 ApiClient —— 假对象须同时实现
+  // 注意：PracticeApiService 经 inject 拿到的是 ApiClient —— 假对象须同时实现
   // ApiClient 口径（get/post/getBlob/postForm），而非裸 HttpClient；
   // postForm/getBlob 在此直接记成同一张请求表（与真实 ApiClient 的转发一致）。
   const http = {
@@ -88,14 +88,14 @@ describe('serverOnlyShadowRows（票259 S2：take 率取服务端 TakeRate）', 
   });
 });
 
-describe('PracticeApi voice-track 两端点（票259 S2）', () => {
+describe('PracticeApiService voice-track 两端点（票259 S2）', () => {
   const blob = new Blob(['voice-bytes'], { type: 'audio/webm' });
 
   it('uploadVoiceTrack → POST /api/assessment/recordings/{id}/voice-track，表单含 file/takeRate/laneShiftSec', async () => {
     const calls = installFakeHttp(() => of({
       recordingId: 'r-1', contentType: 'audio/webm', sizeBytes: 11, takeRate: 1.5, laneShiftSec: 0.3,
     }));
-    const api = new PracticeApi();
+    const api = new PracticeApiService();
     const out = await firstValueFrom(api.uploadVoiceTrack('r-1', blob, 'voice.webm', 'audio/webm', 1.5, 0.3));
 
     expect(calls).toHaveLength(1);
@@ -113,7 +113,7 @@ describe('PracticeApi voice-track 两端点（票259 S2）', () => {
     const calls = installFakeHttp(() => of({
       recordingId: 'r-1', contentType: 'audio/webm', sizeBytes: 11,
     }));
-    const api = new PracticeApi();
+    const api = new PracticeApiService();
     await firstValueFrom(api.uploadVoiceTrack('r-1', blob, 'voice.webm', 'audio/webm'));
 
     const fd = calls[0].body as FormData;
@@ -123,7 +123,7 @@ describe('PracticeApi voice-track 两端点（票259 S2）', () => {
 
   it('fetchVoiceTrack → GET /api/assessment/recordings/{id}/voice-track，responseType blob', async () => {
     const calls = installFakeHttp(() => of(blob));
-    const api = new PracticeApi();
+    const api = new PracticeApiService();
     const out = await firstValueFrom(api.fetchVoiceTrack('r-1'));
 
     expect(calls).toHaveLength(1);

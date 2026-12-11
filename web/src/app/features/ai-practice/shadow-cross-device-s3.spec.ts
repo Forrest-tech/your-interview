@@ -7,7 +7,7 @@
  *     旧响应（两轨字段皆缺省）仍按混音行处理、已链接/非跟读行不重复进列。
  *   · 评分隔离第一道防线（前端约定，非结构保证）：正常列表口径 NOT isShadowRow，
  *     跟读-only 行同样排除在外；结构保证是后端 assess 入口 400（后端单测覆）。
- *   · PracticeApi.createShadowRow：POST /materials/{id}/shadow-rows，JSON 体逐字。
+ *   · PracticeApiService.createShadowRow：POST /materials/{id}/shadow-rows，JSON 体逐字。
  *   · i18n/模板契约：三新键三语齐全；“上传到服务器”钮只在本地-only 双轨行上出现。
  */
 import { readFileSync } from 'fs';
@@ -16,7 +16,7 @@ import { describe, expect, it, afterEach } from '@jest/globals';
 import { firstValueFrom, of } from 'rxjs';
 import * as ngCore from '@angular/core';
 import { setInjectProvider } from '../../../../test/jest-stub';
-import { PracticeApi } from '../../core/api/practice-api.service';
+import { PracticeApiService } from '../../core/api/practice-api.service';
 import {
   isShadowRow,
   recordingKind,
@@ -159,14 +159,14 @@ describe('serverOnlyShadowRows（票260 S3 别设备列表）', () => {
   });
 });
 
-describe('PracticeApi.createShadowRow（票260 S3 两步创建第一步）', () => {
+describe('PracticeApiService.createShadowRow（票260 S3 两步创建第一步）', () => {
   it('POST /api/assessment/materials/{id}/shadow-rows，JSON 体逐字', async () => {
     const calls = installFakeHttp(() => of({
       id: 'row-1', materialId: 'm-1', durationSeconds: 2.5, sizeBytes: 0,
       contentType: 'audio/webm', createdAt: new Date(1000).toISOString(), score: null,
       isShadow: true, hasVoiceTrack: false, hasMixTrack: false, takeRate: 1.5, laneShiftSec: 0.3,
     }));
-    const api = new PracticeApi();
+    const api = new PracticeApiService();
     const out = await firstValueFrom(api.createShadowRow('m-1', 2.5, 1.5, 0.3));
     expect(calls).toHaveLength(1);
     expect(calls[0].method).toBe('POST');

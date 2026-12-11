@@ -294,10 +294,18 @@ export interface StorageMigrationDto {
 }
 
 @Injectable({ providedIn: 'root' })
-export class PracticeApi {
+export class PracticeApiService {
   private readonly api = inject(ApiClient);
 
   private static readonly BASE = '/api/assessment';
+
+  /**
+   * åé³è¯ä¼°(Azure):éè¯ wav(base64)+ åèææ¬ + è¯­è¨,è¿åéè¯è¯åã
+   * è°ç¨æ¹(recorder)æç´ æè¯­è¨ä¼ å¥;è®¡è´¹å£å¾è§åç«¯ billedSeconds / billedBytesã
+   */
+  assessPronunciation<T>(body: { wavBase64: string; referenceText: string; language: string }): Observable<T> {
+    return this.api.post<T>(`${PracticeApiService.BASE}/pronunciation/assess`, body);
+  }
 
   // ---------- 素材树 ----------
 
@@ -309,9 +317,9 @@ export class PracticeApi {
 
   /** 取整棵素材树(包对象 { treeVersion, nodes },摘要在此留存供保存回传)。 */
   getMaterials(): Observable<MaterialNodeDto[]> {
-    return this.api.get<{ treeVersion: string; nodes: MaterialNodeDto[] }>(`${PracticeApi.BASE}/materials`)
+    return this.api.get<{ treeVersion: string; nodes: MaterialNodeDto[] }>(`${PracticeApiService.BASE}/materials`)
       .pipe(map((r) => {
-        const nodes = PracticeApi.treePackageNodes(r);
+        const nodes = PracticeApiService.treePackageNodes(r);
         this.treeVersion = r.treeVersion ?? null;
         return nodes;
       }));
@@ -342,7 +350,7 @@ export class PracticeApi {
    *   响应体附有当前摘要 —— 先刷新本地留存,组件侧再回读整树对齐。
    */
   saveMaterials(nodes: MaterialNodeIn[], force = false): Observable<{ saved: number }> {
-    return this.api.put<{ saved: number; treeVersion?: string }>(`${PracticeApi.BASE}/materials`,
+    return this.api.put<{ saved: number; treeVersion?: string }>(`${PracticeApiService.BASE}/materials`,
       { nodes, force, treeVersion: this.treeVersion })
       .pipe(
         map((r) => {
@@ -366,7 +374,7 @@ export class PracticeApi {
    * 任何列出/恢复已删素材的入口(用户只能求助并靠一条经批准的 UPDATE 才恢复)。
    */
   getMaterialTrash(): Observable<DeletedMaterialDto[]> {
-    return this.api.get<DeletedMaterialDto[]>(`${PracticeApi.BASE}/materials/trash`);
+    return this.api.get<DeletedMaterialDto[]>(`${PracticeApiService.BASE}/materials/trash`);
   }
 
   /**
@@ -380,7 +388,7 @@ export class PracticeApi {
    */
   restoreMaterial(id: string): Observable<MaterialRestoreResult> {
     return this.api.post<{ restored: number; treeVersion: string; nodes: MaterialNodeDto[] }>(
-      `${PracticeApi.BASE}/materials/${id}/restore`, {})
+      `${PracticeApiService.BASE}/materials/${id}/restore`, {})
       .pipe(map((r) => this.adoptTreePackage(r)));
   }
 
@@ -390,7 +398,7 @@ export class PracticeApi {
    */
   restoreAllMaterials(): Observable<MaterialRestoreResult> {
     return this.api.post<{ restored: number; treeVersion: string; nodes: MaterialNodeDto[] }>(
-      `${PracticeApi.BASE}/materials/trash/restore-all`, {})
+      `${PracticeApiService.BASE}/materials/trash/restore-all`, {})
       .pipe(map((r) => this.adoptTreePackage(r)));
   }
 
@@ -404,30 +412,30 @@ export class PracticeApi {
 
   /** 我的类别列表(升序)。首次调用服务端会播种默认类别。 */
   getCategories(): Observable<PracticeCategoryDto[]> {
-    return this.api.get<PracticeCategoryDto[]>(`${PracticeApi.BASE}/categories`);
+    return this.api.get<PracticeCategoryDto[]>(`${PracticeApiService.BASE}/categories`);
   }
 
   createCategory(name: string): Observable<PracticeCategoryDto> {
-    return this.api.post<PracticeCategoryDto>(`${PracticeApi.BASE}/categories`, { name });
+    return this.api.post<PracticeCategoryDto>(`${PracticeApiService.BASE}/categories`, { name });
   }
 
   renameCategory(id: string, name: string): Observable<{ saved: boolean }> {
-    return this.api.put<{ saved: boolean }>(`${PracticeApi.BASE}/categories/${id}`, { name });
+    return this.api.put<{ saved: boolean }>(`${PracticeApiService.BASE}/categories/${id}`, { name });
   }
 
   /** 按提交顺序整体重排(管理弹窗拖拽后调用)。 */
   reorderCategories(orderedIds: string[]): Observable<{ saved: boolean }> {
-    return this.api.put<{ saved: boolean }>(`${PracticeApi.BASE}/categories/reorder`, { orderedIds });
+    return this.api.put<{ saved: boolean }>(`${PracticeApiService.BASE}/categories/reorder`, { orderedIds });
   }
 
   /** 删除类别;其下素材由服务端自动归入"未分类"。 */
   deleteCategory(id: string, version?: number | null): Observable<{ deleted: boolean }> {
-    return this.api.delete<{ deleted: boolean }>(`${PracticeApi.BASE}/categories/${id}`, ApiClient.ifMatch(version));
+    return this.api.delete<{ deleted: boolean }>(`${PracticeApiService.BASE}/categories/${id}`, ApiClient.ifMatch(version));
   }
 
   /** 设置/取消类别的数据源链接(如 "techstack")。null = 取消链接。 */
   setCategoryLink(id: string, linkedSource: string | null): Observable<{ saved: boolean }> {
-    return this.api.put<{ saved: boolean }>(`${PracticeApi.BASE}/categories/${id}/link`, { linkedSource });
+    return this.api.put<{ saved: boolean }>(`${PracticeApiService.BASE}/categories/${id}/link`, { linkedSource });
   }
 
   /**
@@ -437,14 +445,14 @@ export class PracticeApi {
    */
   setMaterialMark(materialId: string, color: string): Observable<{ saved: boolean }> {
     return this.api.patch<{ saved: boolean }>(
-      `${PracticeApi.BASE}/materials/${materialId}/mark`, { color });
+      `${PracticeApiService.BASE}/materials/${materialId}/mark`, { color });
   }
 
   // ---------- 录音 ----------
 
   listRecordings(materialId: string): Observable<RecordingDto[]> {
     return this.api.get<RecordingDto[]>(
-      `${PracticeApi.BASE}/materials/${materialId}/recordings`);
+      `${PracticeApiService.BASE}/materials/${materialId}/recordings`);
   }
 
   /**
@@ -452,7 +460,7 @@ export class PracticeApi {
    * 数据安全兜底 —— 素材被删/ID 变动时,录音也不会在前端"消失"。
    */
   listAllRecordings(): Observable<RecordingDto[]> {
-    return this.api.get<RecordingDto[]>(`${PracticeApi.BASE}/recordings`);
+    return this.api.get<RecordingDto[]>(`${PracticeApiService.BASE}/recordings`);
   }
 
   /**
@@ -476,7 +484,7 @@ export class PracticeApi {
     if (sentenceText !== undefined) fd.append('sentenceText', sentenceText);
     // 必须走 postForm —— FormData 交给普通 post 会被当成 JSON 序列化,后端收不到文件
     return this.api.postForm<RecordingDto>(
-      `${PracticeApi.BASE}/materials/${materialId}/recordings`, fd);
+      `${PracticeApiService.BASE}/materials/${materialId}/recordings`, fd);
   }
 
   /**
@@ -488,7 +496,7 @@ export class PracticeApi {
    * 正常回放请用 fetchRecordingAudio() 拿 blob。
    */
   audioUrl(recordingId: string): string {
-    return `${PracticeApi.BASE}/recordings/${recordingId}/audio`;
+    return `${PracticeApiService.BASE}/recordings/${recordingId}/audio`;
   }
 
   /**
@@ -499,7 +507,7 @@ export class PracticeApi {
    *   401 时还会触发全局刷新链路。拿到 blob 后由调用方 createObjectURL。
    */
   fetchRecordingAudio(recordingId: string): Observable<Blob> {
-    return this.api.getBlob(`${PracticeApi.BASE}/recordings/${recordingId}/audio`);
+    return this.api.getBlob(`${PracticeApiService.BASE}/recordings/${recordingId}/audio`);
   }
 
   /**
@@ -513,7 +521,7 @@ export class PracticeApi {
     if (takeRate !== undefined) fd.append('takeRate', String(takeRate));
     if (laneShiftSec !== undefined) fd.append('laneShiftSec', String(laneShiftSec));
     return this.api.postForm<VoiceTrackDto>(
-      `${PracticeApi.BASE}/recordings/${recordingId}/voice-track`, fd);
+      `${PracticeApiService.BASE}/recordings/${recordingId}/voice-track`, fd);
   }
 
   /**
@@ -521,7 +529,7 @@ export class PracticeApi {
    * 无人声轨时后端回 404，调用方回落 S1 降级态，绝不抛到界面当 500。
    */
   fetchVoiceTrack(recordingId: string): Observable<Blob> {
-    return this.api.getBlob(`${PracticeApi.BASE}/recordings/${recordingId}/voice-track`);
+    return this.api.getBlob(`${PracticeApiService.BASE}/recordings/${recordingId}/voice-track`);
   }
 
   /**
@@ -533,7 +541,7 @@ export class PracticeApi {
   createShadowRow(materialId: string, durationSeconds: number,
     takeRate: number, laneShiftSec: number): Observable<RecordingDto> {
     return this.api.post<RecordingDto>(
-      `${PracticeApi.BASE}/materials/${materialId}/shadow-rows`,
+      `${PracticeApiService.BASE}/materials/${materialId}/shadow-rows`,
       { durationSeconds, takeRate, laneShiftSec });
   }
 
@@ -542,7 +550,7 @@ export class PracticeApi {
   /** 查词:命中任一层回 schema v2 词卡;全层未命中后端回 404(调用方据状态码分简卡)。 */
   lookupDictionaryWord(word: string): Observable<DictionaryCardDto> {
     return this.api.get<DictionaryCardDto>(
-      `${PracticeApi.BASE}/dictionary/${encodeURIComponent(word)}`);
+      `${PracticeApiService.BASE}/dictionary/${encodeURIComponent(word)}`);
   }
 
   /** 发音链单点解析(票254 §4):只供卡内播放入口;链耗尽回 {available:false}。 */
@@ -555,7 +563,7 @@ export class PracticeApi {
       params.push(`excludeKeys=${encodeURIComponent(opts.excludeKeys.join(','))}`);
     if (opts.humanOnly) params.push('humanOnly=true');
     return this.api.get<DictionaryPronounceDto>(
-      `${PracticeApi.BASE}/dictionary/${encodeURIComponent(word)}/pronounce?${params.join('&')}`);
+      `${PracticeApiService.BASE}/dictionary/${encodeURIComponent(word)}/pronounce?${params.join('&')}`);
   }
 
   /** 词典音频流:走 ApiClient 附鉴权头拿 Blob(同 fetchRecordingAudio 口径),调用方转 ObjectURL 播放。 */
@@ -565,17 +573,17 @@ export class PracticeApi {
     if (word !== undefined) params.push(`word=${encodeURIComponent(word)}`);
     if (accent !== undefined) params.push(`accent=${accent}`);
     const qs = params.length ? `?${params.join('&')}` : '';
-    return this.api.getBlob(`${PracticeApi.BASE}/dictionary/audio/${encodeURIComponent(key)}${qs}`);
+    return this.api.getBlob(`${PracticeApiService.BASE}/dictionary/audio/${encodeURIComponent(key)}${qs}`);
   }
 
   deleteRecording(recordingId: string, version?: number | null): Observable<void> {
-    return this.api.delete<void>(`${PracticeApi.BASE}/recordings/${recordingId}`, ApiClient.ifMatch(version));
+    return this.api.delete<void>(`${PracticeApiService.BASE}/recordings/${recordingId}`, ApiClient.ifMatch(version));
   }
 
   /** 读已缓存的评分(不调 Azure)。命中就不必重新花额度。 */
   getRecordingScore(recordingId: string): Observable<RecordingScoreDto> {
     return this.api.get<RecordingScoreDto>(
-      `${PracticeApi.BASE}/recordings/${recordingId}/score`);
+      `${PracticeApiService.BASE}/recordings/${recordingId}/score`);
   }
 
   /**
@@ -597,7 +605,7 @@ export class PracticeApi {
     version?: number | null;
   }): Observable<RecordingScoreDto> {
     return this.api.post<RecordingScoreDto>(
-      `${PracticeApi.BASE}/recordings/${recordingId}/score`, {
+      `${PracticeApiService.BASE}/recordings/${recordingId}/score`, {
         pronScore: score.pronScore,
         accuracyScore: score.accuracyScore,
         fluencyScore: score.fluencyScore,
@@ -615,13 +623,13 @@ export class PracticeApi {
   // ---------- Azure 语音设置 ----------
 
   getSpeechSettings(): Observable<SpeechSettingStatusDto> {
-    return this.api.get<SpeechSettingStatusDto>(`${PracticeApi.BASE}/speech/settings`);
+    return this.api.get<SpeechSettingStatusDto>(`${PracticeApiService.BASE}/speech/settings`);
   }
 
   saveSpeechSettings(key: string, region: string, endpoint?: string):
     Observable<SpeechSettingStatusDto> {
     return this.api.put<SpeechSettingStatusDto>(
-      `${PracticeApi.BASE}/speech/settings`, { key, region, endpoint });
+      `${PracticeApiService.BASE}/speech/settings`, { key, region, endpoint });
   }
 
   // ---------- 本机录音存储目录(★ 2026-09-27 Forrest:"我的账户"里可自选) ----------
@@ -633,7 +641,7 @@ export class PracticeApi {
    *    不是前端自己猜的。界面显示"已生效"就必须真的生效。
    */
   getStorageSettings(): Observable<StorageSettingDto> {
-    return this.api.get<StorageSettingDto>(`${PracticeApi.BASE}/storage/settings`);
+    return this.api.get<StorageSettingDto>(`${PracticeApiService.BASE}/storage/settings`);
   }
 
   /**
@@ -643,12 +651,12 @@ export class PracticeApi {
    */
   saveStorageSettings(rootPath: string | null, version?: number | null): Observable<StorageSettingDto> {
     return this.api.put<StorageSettingDto>(
-      `${PracticeApi.BASE}/storage/settings`, { rootPath, version: version ?? null });
+      `${PracticeApiService.BASE}/storage/settings`, { rootPath, version: version ?? null });
   }
 
   /** 把已有录音搬到自选目录(相对路径不变,数据库记录不受影响)。 */
   migrateStorage(): Observable<StorageMigrationDto> {
-    return this.api.post<StorageMigrationDto>(`${PracticeApi.BASE}/storage/migrate`);
+    return this.api.post<StorageMigrationDto>(`${PracticeApiService.BASE}/storage/migrate`);
   }
 
   /**
@@ -659,7 +667,7 @@ export class PracticeApi {
    */
   testSpeechCredential(key: string, region: string): Observable<{ ok: boolean; message: string }> {
     return this.api.post<{ ok: boolean; message: string }>(
-      `${PracticeApi.BASE}/speech/test-credential`, { key, region });
+      `${PracticeApiService.BASE}/speech/test-credential`, { key, region });
   }
 
   // ---------- LLM 设置(M2.3:凭据统一存 AiGateway,走 /api/ai/*) ----------
@@ -757,7 +765,7 @@ export class PracticeApi {
   synthesize(text: string, voice?: string, speed?: number,
              force = false, language?: string): Observable<TtsSynthesisResult> {
     return this.api
-      .postBlobWithHeaders(`${PracticeApi.BASE}/tts`, { text, voice, speed, force, language })
+      .postBlobWithHeaders(`${PracticeApiService.BASE}/tts`, { text, voice, speed, force, language })
       .pipe(map((res) => {
         const num = (k: string): number | null => {
           const v = res.headers.get(k);

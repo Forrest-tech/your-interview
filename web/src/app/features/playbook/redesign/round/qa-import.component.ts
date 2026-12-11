@@ -10,7 +10,8 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import {
   InterviewDetail, InterviewQuestion, InterviewRound, KnowledgeItem
 } from '../../../../core/models/api.models';
-import { PlaybookV2Api } from '../playbook-v2.api';
+import { InterviewsApiService } from '../../../../core/api/interviews-api.service';
+import { KnowledgeApiService } from '../../../../core/api/knowledge-api.service';
 import { serverFieldErrorSummary } from '../../../../core/api/validation-errors.helpers';
 import { parseQuestionReview } from '../v2.models';
 import { I18nService } from '../../../../core/i18n/i18n.service';
@@ -132,7 +133,8 @@ export class QaImportComponent {
   readonly shownNo = computed(() => this.displayNo() ?? this.round().order);
   @Output() readonly changed = new EventEmitter<void>();
 
-  private readonly api = inject(PlaybookV2Api);
+  private readonly interviewsApi = inject(InterviewsApiService);
+  private readonly knowledgeApi = inject(KnowledgeApiService);
   private readonly snack = inject(MatSnackBar);
   private readonly i18n = inject(I18nService);
   readonly t = makeV2T(this.i18n);
@@ -169,7 +171,7 @@ export class QaImportComponent {
   });
 
   constructor() {
-    this.api.listKnowledge().subscribe({
+    this.knowledgeApi.listForEntry().subscribe({
       next: items => this.knowledgeItems.set(items),
       error: () => undefined
     });
@@ -188,7 +190,7 @@ export class QaImportComponent {
   async extract(): Promise<void> {
     this.busy.set(true);
     try {
-      const r = await this.api.extractQuestions(this.entry().id, this.round().id).toPromise();
+      const r = await this.interviewsApi.extractQuestions(this.entry().id, this.round().id).toPromise();
       this.notice.set(r && r.created > 0
         ? this.fmt('pb.v2.q.extracted', { n: r.created }) : this.t('pb.v2.q.extractNone'));
       this.changed.emit();
@@ -204,7 +206,7 @@ export class QaImportComponent {
     if (!sel.length) return;
     this.busy.set(true);
     try {
-      const res = await this.api.importCandidates({
+      const res = await this.knowledgeApi.importCandidates({
         entryId: this.entry().id,
         company: this.entry().companyName,
         date: this.round().scheduledDate ?? undefined,
@@ -223,7 +225,7 @@ export class QaImportComponent {
         this.fmt('pb.v2.q.imported', { n: res?.created ?? 0 })
           + (res?.skipped ? this.fmt('pb.v2.q.importedSkipped', { n: res.skipped }) : ''),
         this.t('common.close'), { duration: 3000 });
-      const items = await this.api.listKnowledge().toPromise();
+      const items = await this.knowledgeApi.listForEntry().toPromise();
       if (items) this.knowledgeItems.set(items);
       this.changed.emit();
     } catch (e) {

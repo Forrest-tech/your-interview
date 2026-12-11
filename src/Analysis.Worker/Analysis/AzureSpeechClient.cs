@@ -22,32 +22,20 @@ public sealed class AzureSpeechClient
 {
     private readonly IHttpClientFactory _httpFactory;
     private readonly ILogger<AzureSpeechClient> _logger;
-    private readonly string _key;
-    private readonly string _region;
-    private readonly string _endpoint;
 
     // 每片音频上限:Azure Speech REST 端点对单次请求体有大小限制,
     // 传超大文件会直接被断开连接(Broken pipe),现象是"上传到一半连接没了"。
     // 这也是为什么长录音必须先切片再逐片转写。
     private const int MaxSegmentBytes = 9 * 1024 * 1024;
 
-    public AzureSpeechClient(IHttpClientFactory httpFactory, IConfiguration config,
-        ILogger<AzureSpeechClient> logger)
+    /// <summary>
+    /// 无全局密钥(module-review 2026-12 · S04)。每次调用由调用方传入**录音所属用户**的凭据
+    /// (<see cref="SpeechCredential"/>,经 AiGateway 解析)。客户端本身不持有任何密钥。
+    /// </summary>
+    public AzureSpeechClient(IHttpClientFactory httpFactory, ILogger<AzureSpeechClient> logger)
     {
         _httpFactory = httpFactory;
         _logger = logger;
-        _key = config["AzureSpeech:Key"]
-            ?? Environment.GetEnvironmentVariable("AZURE_SPEECH_KEY")
-            ?? throw new InvalidOperationException("缺少 AzureSpeech:Key");
-
-        _region = config["AzureSpeech:Region"]
-            ?? Environment.GetEnvironmentVariable("AZURE_SPEECH_REGION") ?? "canadacentral";
-
-        _endpoint = (config["AzureSpeech:Endpoint"] ?? $"https://{_region}.api.cognitive.microsoft.com/")
-            .TrimEnd('/');
-
-        logger.LogInformation("Azure Speech 客户端就绪(region={Region}, key={KeyLen} 字符, endpoint={Endpoint})",
-            _region, _key.Length, _endpoint);
     }
 
     /// <summary>
@@ -65,9 +53,9 @@ public sealed class AzureSpeechClient
     /// 用带重试的调用 —— 免费层有配额与瞬时失败,一次性失败就放弃会让长录音必然失败。
     /// </summary>
     public async Task<IReadOnlyList<TranscriptSegment>> TranscribeAsync(string wavPath,
-        int segmentIndex, double offsetSeconds, string language, CancellationToken ct)
+        SpeechCredential cred, int segmentIndex, double offsetSeconds, string language, CancellationToken ct)
     {
-        var url = $"{_endpoint}/stt/speech/recognition/conversation/cognitiveservices/v1" +
+        var url = $"{cred.Endpoint}/stt/speech/recognition/conversation/cognitiveservices/v1" +
                   $"?language={language}&profanity=raw&format=detailed";
 
         var audio = await File.ReadAllBytesAsync(wavPath, ct);
@@ -82,7 +70,7 @@ public sealed class AzureSpeechClient
             try
             {
                 using var req = new HttpRequestMessage(HttpMethod.Post, url);
-                req.Headers.Add("Ocp-Apim-Subscription-Key", _key);
+                req.Headers.Add("Ocp-Apim-Subscription-Key", cred.Key);
                 req.Headers.Add("Accept", "application/json");
 
                 // 用 StreamContent + 显式长度,避免 chunked 编码
@@ -209,9 +197,9 @@ public sealed class AzureSpeechClient
     /// 拿到 null 就如实返回 null,不要用 0 冒充(那会污染平均值)。
     /// </summary>
     public async Task<IReadOnlyList<WordPronunciation>> AssessPronunciationAsync(string wavPath,
-        string referenceText, string language, CancellationToken ct)
+        SpeechCredential cred, string referenceText, string language, CancellationToken ct)
     {
-        var url = $"{_endpoint}/stt/speech/recognition/conversation/cognitiveservices/v1" +
+        var url = $"{cred.Endpoint}/stt/speech/recognition/conversation/cognitiveservices/v1" +
                   $"?language={language}&format=detailed";
 
         var paConfig = Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
@@ -225,7 +213,7 @@ public sealed class AzureSpeechClient
         var audio = await File.ReadAllBytesAsync(wavPath, ct);
 
         using var req = new HttpRequestMessage(HttpMethod.Post, url);
-        req.Headers.Add("Ocp-Apim-Subscription-Key", _key);
+        req.Headers.Add("Ocp-Apim-Subscription-Key", cred.Key);
         req.Headers.Add("Pronunciation-Assessment", paConfig);
 
         var ms = new MemoryStream(audio, writable: false);

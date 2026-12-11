@@ -240,7 +240,8 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
     public async Task<IResult> StartTranscription(Guid id, [FromQuery] Guid? ownerUserId = null,
         CancellationToken ct = default)
     {
-        var r = await sender.Send(new BeginTranscriptionCommand(Me, id, ownerUserId), ct);
+        var r = await sender.Send(new BeginTranscriptionCommand(Me, id, ownerUserId,
+            SkipSpeechCheck: User.IsInRole(Roles.Service)), ct);
         return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
     }
 
@@ -255,7 +256,8 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
     public async Task<IResult> StartAssetTranscription(Guid id, Guid assetId,
         [FromQuery] Guid? ownerUserId = null, CancellationToken ct = default)
     {
-        var r = await sender.Send(new BeginTranscriptionCommand(Me, id, ownerUserId, assetId), ct);
+        var r = await sender.Send(new BeginTranscriptionCommand(Me, id, ownerUserId, assetId,
+            SkipSpeechCheck: User.IsInRole(Roles.Service)), ct);
         return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
     }
 
@@ -292,7 +294,8 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
     public async Task<IResult> Analyze(Guid id, [FromQuery] Guid? ownerUserId = null,
         CancellationToken ct = default)
     {
-        var r = await sender.Send(new RequestAnalysisCommand(Me, id, ownerUserId), ct);
+        var r = await sender.Send(new RequestAnalysisCommand(Me, id, ownerUserId,
+            SkipSpeechCheck: User.IsInRole(Roles.Service)), ct);
         return r.IsSuccess ? Results.Accepted() : r.ToProblemDetails();
     }
 

@@ -4,6 +4,7 @@ using Polly.Extensions.Http;
 using Serilog;
 using YourInterview.Analysis.Worker.Analysis;
 using YourInterview.Analysis.Worker.Consumers;
+using YourInterview.BuildingBlocks.Ai;
 using YourInterview.BuildingBlocks.Security;
 using YourInterview.SharedContracts;
 
@@ -31,7 +32,9 @@ builder.Services.AddSerilog((sp, cfg) => cfg
         "[{Timestamp:HH:mm:ss} {Level:u3}] [analysis-worker] {Message:lj}{NewLine}{Exception}"));
 
 // ---------- 管线阶段(顺序由 AnalysisPipeline 显式决定,不依赖注册顺序) ----------
+// Azure Speech:无全局密钥(S04)。每次调用由 SpeechCredentialResolver 解析录音所属用户的凭据。
 builder.Services.AddSingleton<AzureSpeechClient>();
+builder.Services.AddSingleton<SpeechCredentialResolver>();
 builder.Services.AddSingleton<IPipelineStage, AudioPrepareStage>();
 builder.Services.AddSingleton<IPipelineStage, TranscribeStage>();
 builder.Services.AddSingleton<IPipelineStage, SpeakerLabelStage>();
@@ -41,6 +44,10 @@ builder.Services.AddSingleton<AnalysisPipeline>();
 
 // 服务间调用的令牌(Worker 用服务账号正常登录,不绕过权限模型)
 builder.Services.AddServiceAccountTokens();
+
+// 凭据解析走 AiGateway 内部端点(S03),AiGatewayClient 需要 IHttpContextAccessor(Worker 中无 HttpContext,服务令牌兜底)
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddAiGatewayClient(builder.Configuration["AiGateway:BaseUrl"]);
 
 // ---------- 回写用的 HTTP 客户端(带重试 + 熔断) ----------
 // 为什么要重试:分析跑了 5 分钟,回写时对方正好重启 —— 不能因此丢掉整场分析。

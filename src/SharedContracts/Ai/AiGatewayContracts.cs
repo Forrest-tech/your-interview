@@ -62,6 +62,13 @@ public interface IAiGatewayClient
     Task<AiCompletionResult> CompleteAsync(string purpose, string prompt, string? systemPrompt,
         double? temperature, int? maxTokens, CancellationToken ct);
 
+    /// <summary>
+    /// 调用者(转发其 JWT)的语音密钥是否已配置(S04 预检)。只返回布尔值,绝不含密钥。
+    /// 默认实现抛 NotSupportedException,便于既有测试替身无需改动。
+    /// </summary>
+    Task<bool> GetSpeechConfiguredAsync(CancellationToken ct)
+        => throw new NotSupportedException("当前 IAiGatewayClient 实现不支持语音状态查询。");
+
     /// <summary>读当前用户的备考数据源配置(开关 + 搜索服务是否已配)。</summary>
     Task<PrepSourceSettingsDto> GetPrepSourceSettingsAsync(CancellationToken ct);
 

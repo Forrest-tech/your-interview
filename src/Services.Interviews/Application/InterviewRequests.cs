@@ -105,10 +105,14 @@ public sealed record SaveTranscriptCommand(Guid UserId, Guid EntryId, Guid Asset
 /// AssetId 给定时精确转写该录音(COD-07 资产级路由,前端轮次页发起);
 /// 为空时条目级旧语义(Worker 经 transcription/start 重跑,不指定材料)。
 /// </summary>
+/// <param name="SkipSpeechCheck">
+/// S04:服务账号(Worker 回写流程)调用时为 true —— 它没有录音密钥的主人身份,
+/// 且 Worker 只有在已解析到密钥后才会处理音频。用户请求一律预检。
+/// </param>
 public sealed record BeginTranscriptionCommand(Guid UserId, Guid EntryId, Guid? OwnerUserId = null,
-    Guid? AssetId = null) : IRequest<Result>;
+    Guid? AssetId = null, bool SkipSpeechCheck = false) : IRequest<Result>;
 
-public sealed class BeginTranscriptionCommandHandler(InterviewsDbContext db)
+public sealed class BeginTranscriptionCommandHandler(InterviewsDbContext db, IAiGatewayClient ai)
     : IRequestHandler<BeginTranscriptionCommand, Result>
 {
     public async Task<Result> Handle(BeginTranscriptionCommand request, CancellationToken ct)
@@ -116,6 +120,13 @@ public sealed class BeginTranscriptionCommandHandler(InterviewsDbContext db)
         var e = await OwnedEntry.LoadAsync(db, request.EntryId, request.UserId, request.OwnerUserId,
             q => q.Include(x => x.Assets).Include(x => x.Questions).Include(x => x.Weaknesses), ct);
         if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+
+        // S04:排队录音转写前预检用户自己的 Speech 密钥(未配置 → 409 speech.notConfigured,不入队)
+        if (!request.SkipSpeechCheck)
+        {
+            var block = await SpeechKeyPrecheck.CheckAsync(ai, e, ct);
+            if (block is not null) return block;
+        }
 
         try
         {
@@ -130,7 +141,8 @@ public sealed class BeginTranscriptionCommandHandler(InterviewsDbContext db)
     }
 }
 
-public sealed record RequestAnalysisCommand(Guid UserId, Guid EntryId, Guid? OwnerUserId = null) : IRequest<Result>;
+public sealed record RequestAnalysisCommand(Guid UserId, Guid EntryId, Guid? OwnerUserId = null,
+    bool SkipSpeechCheck = false) : IRequest<Result>;
 
 public sealed record ApplyAnalysisCommand(
     Guid UserId, Guid EntryId, int Overall, int? Pronunciation, int Fluency, int Structure,

@@ -224,6 +224,7 @@ public sealed class TranscribeStage(AzureSpeechClient speech,
         var sw = Stopwatch.StartNew();
         try
         {
+            var cred = context.Speech ?? throw new InvalidOperationException("Speech credential missing (required for audio analysis)");
             var wav = state.NormalizedWavPath!;
             var chunks = SplitBySilence(wav, state.DurationSeconds);
 
@@ -237,7 +238,7 @@ public sealed class TranscribeStage(AzureSpeechClient speech,
 
                 try
                 {
-                    var segs = await speech.TranscribeAsync(path, i, offset, context.Language, ct);
+                    var segs = await speech.TranscribeAsync(path, cred, i, offset, context.Language, ct);
                     all.AddRange(segs);
 
                     // 免费层有速率限制,段间稍作停顿避免连续 429
@@ -401,7 +402,8 @@ public sealed class MeasureStage(AzureSpeechClient speech, ILogger<MeasureStage>
                     if (candidateWav is not null)
                     {
                         pronunciations = (await speech.AssessPronunciationAsync(
-                            candidateWav, candidateReference, context.Language, ct)).ToList();
+                            candidateWav, context.Speech ?? throw new InvalidOperationException("Speech credential missing"),
+                            candidateReference, context.Language, ct)).ToList();
                     }
                 }
                 else

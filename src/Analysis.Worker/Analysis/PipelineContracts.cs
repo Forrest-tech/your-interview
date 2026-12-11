@@ -31,7 +31,11 @@ public sealed record PipelineContext(
     /// 粘贴文本预播种的分段(文本模式)。有值时管线跳过音频阶段
     /// (Prepare/Transcribe 的 CanRun 本来就要求音频文件),直接从文本算指标。
     /// </summary>
-    IReadOnlyList<TranscriptSegment>? SeedSegments = null);
+    IReadOnlyList<TranscriptSegment>? SeedSegments = null,
+    /// <summary>
+    /// 录音所属用户的 Azure Speech 凭据(S04)。音频路径必须有值;文本模式为 null 且不被使用。
+    /// </summary>
+    SpeechCredential? Speech = null);
 
 /// <summary>一阶段的结果 —— 带成功/失败,让管线能"部分成功"地报错。</summary>
 public sealed record StageResult(string Stage, bool Success, string? Error, double ElapsedMs);

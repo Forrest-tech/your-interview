@@ -105,14 +105,14 @@ public sealed class GenerateCoverLetterCommandHandler(
         catch (AiGatewayException ex) when (ex.IsConfigurationError)
         {
             // 没配 key —— 400,要求先去设置页配置
-            return Result.Failure<CoverLetterDto>(Error.Validation("CoverLetter.AiNotConfigured", ex.Message));
+            return Result.Failure<CoverLetterDto>(Error.Validation("CoverLetter.AiNotConfigured", ex.UserMessage));
         }
         catch (AiGatewayException ex)
         {
             // 上游/网络问题 —— 502,不是用户输入的问题
             logger.LogWarning(ex, "生成求职信失败:投递 {ApplicationId}", request.ApplicationId);
             return Result.Failure<CoverLetterDto>(
-                new Error("CoverLetter.GenerationFailed", ex.Message, ErrorType.Failure));
+                new Error("CoverLetter.GenerationFailed", ex.UserMessage, ErrorType.Failure));
         }
 
         var text = resp.Text.Trim();

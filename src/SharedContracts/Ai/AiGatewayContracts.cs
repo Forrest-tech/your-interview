@@ -15,10 +15,14 @@ public sealed record AiCompletionResult(
     string Text, string Model, int? PromptTokens, int? CompletionTokens, int? LatencyMs);
 
 /// <summary>AiGateway 调用失败。区分"未配置"与"上游拒绝",便于上层选不同 HTTP 码。</summary>
-public sealed class AiGatewayException(string message, bool isConfigurationError = false, Exception? inner = null)
+public sealed class AiGatewayException(string message, bool isConfigurationError = false, Exception? inner = null,
+    string? userMessage = null)
     : Exception(message, inner)
 {
     public bool IsConfigurationError { get; } = isConfigurationError;
+
+    /// <summary>面向用户的文案(已按请求语言本地化)。缺省与 Message 相同。Message 保持原文,供日志与内部使用。</summary>
+    public string UserMessage { get; } = userMessage ?? message;
 }
 
 /// <summary>备考数据源配置(与 AiGateway PrepSourceSettingsDto 同字段)。</summary>

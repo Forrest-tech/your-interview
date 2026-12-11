@@ -23,8 +23,8 @@ public sealed class QuestionReviewJobDispatcher(
     private const int BatchSize = 3;
 
     /// <summary>
-    /// 执行租约时长。须大于一个任务的最坏执行时间(≈ 逐题 LLM 调用 × 题数),否则活任务的租约会被误回收。
-    /// 持有者崩溃时,最多等这么久任务即可被其它副本重新认领。
+    /// 执行租约时长。处理过程中每次 LLM 调用前与发布前会续租(见 <see cref="QuestionReviewJobs.RenewLeaseAsync"/>),
+    /// 因此活任务不会因为总耗时超过本时长而被回收。持有者崩溃后,续租停止,最多等这么久任务即可被其它副本重新认领。
     /// </summary>
     private static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(10);
 
@@ -71,10 +71,18 @@ public sealed class QuestionReviewJobDispatcher(
         {
             try
             {
+                // 长任务续租:每次 LLM 调用前与发布前续租;续租被拒(租约已丢失)则停止且不发布
+                var guard = new ReviewLeaseGuard(_owner, LeaseDuration);
                 await QuestionReviewJobs.RunAsync(db, ai, job,
-                    (evt, c) => publish.Publish(evt, c), DateTimeOffset.UtcNow, ct);
+                    (evt, c) => publish.Publish(evt, c), DateTimeOffset.UtcNow, ct, guard);
                 logger.LogInformation("复盘任务 {JobId}(轮次 {RoundId})处理完成,状态 {Status}",
                     job.Id, job.RoundId, job.Status);
+            }
+            catch (QuestionReviewLeaseLostException ex)
+            {
+                // 租约已被他人接管:这不是本次执行的失败,不记 Attempts,由新持有者负责
+                logger.LogWarning("复盘任务 {JobId} 租约已丢失,停止本副本的处理(不发布)", ex.JobId);
+                continue;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

@@ -154,11 +154,29 @@ public static class QuestionReviewJobs
     }
 
     /// <summary>
+    /// 续租(S20 · 长任务不丢租约)。仅当本行仍是 Pending、且 LockedBy 仍是 owner、且租约尚未过期时,
+    /// 把 LockedUntil 延长为 now + lease,返回 true;否则返回 false(租约已被回收或已转交他人)。
+    /// 与 ClaimDueAsync 同样在数据库层做条件更新,不依赖内存中的对象状态,因此跨副本安全。
+    /// </summary>
+    public static async Task<bool> RenewLeaseAsync(InterviewsDbContext db, Guid jobId, string owner,
+        DateTimeOffset now, TimeSpan lease, CancellationToken ct)
+    {
+        var renewed = await db.QuestionReviewJobs
+            .Where(j => j.Id == jobId
+                && j.Status == QuestionReviewJobStatus.Pending
+                && j.LockedBy == owner
+                && j.LockedUntil > now)
+            .ExecuteUpdateAsync(s => s.SetProperty(j => j.LockedUntil, now + lease), ct);
+        return renewed == 1;
+    }
+
+    /// <summary>
     /// 执行一个复盘任务:(无题则抽题)→ 逐题复盘(purpose = question-review-auto)→ 选弱技术题 → 发布。
     /// 结果写回 job(成功关单 / 失败退避)。不抛业务异常;基础设施异常由调用方记为失败。
     /// </summary>
     public static async Task RunAsync(InterviewsDbContext db, IAiGatewayClient ai, QuestionReviewJob job,
-        Func<WeakQuestionsIdentified, CancellationToken, Task> publish, DateTimeOffset now, CancellationToken ct)
+        Func<WeakQuestionsIdentified, CancellationToken, Task> publish, DateTimeOffset now, CancellationToken ct,
+        ReviewLeaseGuard? lease = null)
     {
         var entry = await ReassignAssetCommandHandler.LoadFull(db, job.EntryId, Guid.Empty, ct, job.UserId);
         var round = entry?.Rounds.FirstOrDefault(r => r.Id == job.RoundId);
@@ -171,6 +189,7 @@ public static class QuestionReviewJobs
 
         if (!entry.Questions.Any(q => q.RoundId == round.Id))
         {
+            await GuardLeaseAsync(db, job, lease, ct);
             var extracted = await new ExtractRoundQuestionsCommandHandler(db, ai).Handle(
                 new ExtractRoundQuestionsCommand(Guid.Empty, job.EntryId, job.RoundId, job.UserId), ct);
             if (extracted.IsFailure)
@@ -185,6 +204,7 @@ public static class QuestionReviewJobs
             }
         }
 
+        await GuardLeaseAsync(db, job, lease, ct);
         var reviewed = await new GenerateRoundReviewCommandHandler(db, ai).Handle(
             new GenerateRoundReviewCommand(Guid.Empty, job.EntryId, job.RoundId, job.UserId, "question-review-auto"), ct);
         if (reviewed.IsFailure)
@@ -215,6 +235,8 @@ public static class QuestionReviewJobs
 
         if (suggestions.Count > 0)
         {
+            // 发布前最后确认仍持有租约:已丢失则停止,不发布(另一副本会重跑,下游按幂等处理)
+            await GuardLeaseAsync(db, job, lease, ct);
             await publish(new WeakQuestionsIdentified(job.UserId, job.EntryId, job.RoundId,
                 entry.CompanyName, round.Order, round.Stage, round.ScheduledDate, entry.JobApplicationId,
                 suggestions), ct);
@@ -222,4 +244,26 @@ public static class QuestionReviewJobs
 
         job.MarkSucceeded(now);
     }
+
+    /// <summary>若调用方提供了租约守卫,则续租;续租被拒即抛 <see cref="QuestionReviewLeaseLostException"/>,停止处理。</summary>
+    private static async Task GuardLeaseAsync(InterviewsDbContext db, QuestionReviewJob job,
+        ReviewLeaseGuard? lease, CancellationToken ct)
+    {
+        if (lease is null) return;
+        if (!await RenewLeaseAsync(db, job.Id, lease.Owner, DateTimeOffset.UtcNow, lease.Lease, ct))
+            throw new QuestionReviewLeaseLostException(job.Id);
+    }
+}
+
+/// <summary>执行租约守卫配置:持有者标识与每次续租的时长。</summary>
+public sealed record ReviewLeaseGuard(string Owner, TimeSpan Lease);
+
+/// <summary>
+/// 租约已丢失(续租被拒:已过期被他人回收,或已转交)。调用方应停止处理该任务,既不发布也不改写任务状态。
+/// 刻意不是 AiGatewayException,避免被抽题/复盘的降级分支吞掉。
+/// </summary>
+public sealed class QuestionReviewLeaseLostException(Guid jobId)
+    : Exception($"复盘任务 {jobId} 的执行租约已丢失,停止处理。")
+{
+    public Guid JobId { get; } = jobId;
 }

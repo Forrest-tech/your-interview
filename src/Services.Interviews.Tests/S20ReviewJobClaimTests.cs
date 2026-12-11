@@ -185,4 +185,83 @@ public sealed class QuestionReviewJobClaimTests : IAsyncLifetime
         }
         finally { await CleanupAsync(user); }
     }
+
+    [Fact]
+    public async Task Renewal_Keeps_Lease_Past_Original_Expiry()
+    {
+        if (!_available) return;
+        var user = Guid.NewGuid();
+        var target = (await SeedPendingAsync(user, 1))[0];
+        try
+        {
+            var t0 = DateTimeOffset.UtcNow;
+            await using (var a = NewDb())
+            {
+                (await QuestionReviewJobs.ClaimDueAsync(a, "owner-A", t0, Lease, 1000, default))
+                    .Select(j => j.Id).Should().Contain(target);
+            }
+
+            // 9 分钟后续租:新租约延长到 t0+19min,越过原始到期时刻 t0+10min
+            await using (var r = NewDb())
+            {
+                (await QuestionReviewJobs.RenewLeaseAsync(r, target, "owner-A", t0.AddMinutes(9), Lease, default))
+                    .Should().BeTrue();
+            }
+
+            // 原始租约已过期(t0+11min)后,其它认领者仍拿不到该任务
+            await using (var b = NewDb())
+            {
+                (await QuestionReviewJobs.ClaimDueAsync(b, "owner-B", t0.AddMinutes(11), Lease, 1000, default))
+                    .Select(j => j.Id).Should().NotContain(target);
+            }
+
+            await using (var check = NewDb())
+            {
+                var row = await check.QuestionReviewJobs.AsNoTracking().SingleAsync(j => j.Id == target);
+                row.LockedBy.Should().Be("owner-A");
+                row.LockedUntil.Should().BeCloseTo(t0.AddMinutes(19), TimeSpan.FromSeconds(1));
+            }
+        }
+        finally { await CleanupAsync(user); }
+    }
+
+    [Fact]
+    public async Task Renewal_By_Non_Holder_Or_After_Lapse_Is_Refused()
+    {
+        if (!_available) return;
+        var user = Guid.NewGuid();
+        var target = (await SeedPendingAsync(user, 1))[0];
+        try
+        {
+            var t0 = DateTimeOffset.UtcNow;
+            await using (var a = NewDb())
+            {
+                (await QuestionReviewJobs.ClaimDueAsync(a, "owner-A", t0, Lease, 1000, default))
+                    .Select(j => j.Id).Should().Contain(target);
+            }
+
+            // 非持有者续租:拒绝
+            await using (var b = NewDb())
+            {
+                (await QuestionReviewJobs.RenewLeaseAsync(b, target, "owner-B", t0.AddMinutes(1), Lease, default))
+                    .Should().BeFalse("只有当前 LockedBy 才能续租");
+            }
+
+            // 持有者本人但租约已过期(尚未被回收):不算仍持有,拒绝续租
+            await using (var c = NewDb())
+            {
+                (await QuestionReviewJobs.RenewLeaseAsync(c, target, "owner-A", t0.AddMinutes(11), Lease, default))
+                    .Should().BeFalse("已过期的租约不能再续");
+            }
+
+            await using (var check = NewDb())
+            {
+                var row = await check.QuestionReviewJobs.AsNoTracking().SingleAsync(j => j.Id == target);
+                row.LockedBy.Should().Be("owner-A");
+                row.LockedUntil.Should().BeCloseTo(t0.Add(Lease), TimeSpan.FromSeconds(1),
+                    "被拒的续租不得改动租约");
+            }
+        }
+        finally { await CleanupAsync(user); }
+    }
 }

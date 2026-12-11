@@ -378,4 +378,42 @@ public sealed class WeakQuestionJobPipelineTests : IAsyncLifetime
         => await db.Entries.IgnoreQueryFilters()
             .Include(x => x.Rounds).Include(x => x.Questions).Include(x => x.Assets)
             .FirstAsync(x => x.Id == id);
+
+    [Fact]
+    public async Task Lost_Lease_Stops_Without_Llm_Call_Or_Publish()
+    {
+        if (!_available) return;
+        await using var db = NewDb(Guid.Empty);
+        var (user, entryId, roundId) = await SeedWithQuestionsAsync(db);
+        var ai = new FakeAi(hasKey: true);
+        var job = new QuestionReviewJob(user, entryId, roundId, DateTimeOffset.UtcNow);
+        db.QuestionReviewJobs.Add(job);
+        await db.SaveChangesAsync();
+
+        // owner-A 认领后卡顿,租约被 owner-C 接管(A 的租约已不再属于 A)
+        await using (var claim = NewDb(Guid.Empty))
+        {
+            (await QuestionReviewJobs.ClaimDueAsync(claim, "owner-A", DateTimeOffset.UtcNow,
+                TimeSpan.FromMinutes(10), 1000, default)).Select(j => j.Id).Should().Contain(job.Id);
+        }
+        await using (var takeover = NewDb(Guid.Empty))
+        {
+            await takeover.QuestionReviewJobs.Where(j => j.Id == job.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(j => j.LockedBy, "owner-C"));
+        }
+
+        var published = new List<WeakQuestionsIdentified>();
+        var run = () => QuestionReviewJobs.RunAsync(db, ai, job,
+            (evt, _) => { published.Add(evt); return Task.CompletedTask; }, DateTimeOffset.UtcNow, default,
+            new ReviewLeaseGuard("owner-A", TimeSpan.FromMinutes(10)));
+
+        await run.Should().ThrowAsync<QuestionReviewLeaseLostException>();
+        published.Should().BeEmpty("租约丢失后不得发布");
+        ai.Purposes.Should().BeEmpty("续租被拒应在任何 LLM 调用之前停止");
+
+        await using var check = NewDb(Guid.Empty);
+        var row = await check.QuestionReviewJobs.AsNoTracking().SingleAsync(j => j.Id == job.Id);
+        row.Status.Should().Be(QuestionReviewJobStatus.Pending, "由新持有者负责,本副本不改写终态");
+        row.LockedBy.Should().Be("owner-C");
+    }
 }

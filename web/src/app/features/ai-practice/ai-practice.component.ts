@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, HostListener, OnDestroy, OnInit, TemplateRef, ViewChild, ViewContainerRef, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, NgZone, OnDestroy, OnInit, TemplateRef, ViewChild, ViewContainerRef, computed, effect, inject, signal } from '@angular/core';
 import { Overlay, OverlayRef } from '@angular/cdk/overlay';
 import { TemplatePortal } from '@angular/cdk/portal';
 import { Howler } from 'howler';
@@ -18,7 +18,7 @@ import { MatMenuModule, MatMenuTrigger } from '@angular/material/menu';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MaterialNode, MaterialTreeComponent } from '../../shared/material-tree/material-tree.component';
-import { PracticeApi } from '../../core/api/practice-api.service';
+import { PracticeApiService } from '../../core/api/practice-api.service';
 import { KnowledgeApiService } from '../../core/api/knowledge-api.service';
 import { AiApiService } from '../../core/api/ai-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -27,8 +27,13 @@ import { Recording, RecordingScore, RecorderService } from '../../core/recorder/
 import { PracticeMaterialTree } from './practice-material-tree';
 import { PracticeTtsPlayer } from './practice-tts-player';
 import { PracticeGradingSession } from './practice-grading-session';
+import { PracticeShadowSession } from './practice-shadow-session';
+import type { ShadowRowView } from './practice-shadow-session';
 import { clampFocusIndex, hasSeekableFiller, wordClickAction } from './word-click.helpers';
+import { valuesToLinePoints } from './waveform.helpers';
 import { PracticeDictionary } from './practice-dictionary';
+import { PracticeSentenceSession } from './practice-sentence-session';
+import { SENTENCE_MIN_WORDS } from './sentence-select.helpers';
 import { DictionaryCardComponent } from './dictionary-card.component';
 import { dictPopupGeometry } from './dictionary.helpers';
 import type { MarkColor } from './practice-material-tree';
@@ -75,9 +80,14 @@ function readZoomFromStorage(): number {
 export class AiPracticeComponent implements OnInit, OnDestroy {
   readonly tree = new PracticeMaterialTree(this);
   readonly tts = new PracticeTtsPlayer(this);
-  readonly grading = new PracticeGradingSession(this);  readonly recError = this.grading.recError;
+  readonly grading = new PracticeGradingSession(this);
+  /** 票 250：跟读模式会话（状态机与音频逻辑全在委托类，组件只作暴露）。 */
+  readonly shadow = new PracticeShadowSession(this);
+  readonly recError = this.grading.recError;
   /** 票119 篇章点词词典(状态机/发音链全在委托类)。 */
   readonly dict = new PracticeDictionary(this);
+  /** 票 269：一句话模式会话（选区状态机全在委托类，组件只作暴露与接线）。 */
+  readonly sentence = new PracticeSentenceSession(this);
 
   // ---------- 票126 词典卡 popup 浮层宿主(§6:CDK Overlay,锚定触发词) ----------
   private readonly overlay = inject(Overlay);
@@ -215,7 +225,9 @@ export class AiPracticeComponent implements OnInit, OnDestroy {
   readonly treeOpen = this.tree.treeOpen;
   readonly treeWidth = this.tree.treeWidth;
   readonly azureReady = this.grading.azureReady;
-  readonly canSubmitTake = this.grading.canSubmitTake;
+  // 票 274：Submit 门 = 常规待提交 或 跟读待确认（任一有即激活；
+  // 跟读待确认时底部钮接影子处理，见 submitPending/previewPending/discardPending）。
+  readonly canSubmitTake = computed(() => this.shadow.shadowPendingTake() !== null || this.grading.canSubmitTake());
   readonly uploadingPending = this.grading.uploadingPending;
   readonly speaking = this.tts.speaking;
   readonly rate = this.tts.rate;
@@ -265,6 +277,8 @@ export class AiPracticeComponent implements OnInit, OnDestroy {
   // ★ 2026-09-20(Forrest):Howler 的事件回调在 Angular 之外触发,
   //   必须手动 detectChanges 才能让模板看到最新的位置/状态。
   readonly cdr = inject(ChangeDetectorRef);
+  /** 票 250：跟读采集的 MediaRecorder onstop 回调需经 NgZone 回到 Angular（同 RecorderService 的 Zone 陷阱）。 */
+  readonly ngZone = inject(NgZone);
   readonly selectedId = signal<string | null>(null);
 
   /** 编辑态正文(仅编辑模式下可改)。 */
@@ -460,9 +474,9 @@ export class AiPracticeComponent implements OnInit, OnDestroy {
     }
   }
 
-  /** 前往 AI / Azure 设置页(任务书第三节指定的跳转链路)。 */
+  /** 前往语音设置页（票 244：TTS 凭据自旧 AI 设置页拆至 /settings/voice）。 */
   goAiSetting(): void {
-    this.router.navigateByUrl('/settings/ai');
+    this.router.navigateByUrl('/settings/voice');
   }
 
   // ⚠️ 2026-09-16(Forrest 第 4 条):底部"提交 AI 评分"按钮已删除 ——
@@ -479,7 +493,9 @@ export class AiPracticeComponent implements OnInit, OnDestroy {
   }
 
   toggleTree(): void {
-    this.tree.treeOpen.set(!this.tree.treeOpen());
+    const next = !this.tree.treeOpen();
+    this.tree.treeOpen.set(next);
+    try { localStorage.setItem('ui.navCollapsed.practiceTree', next ? '0' : '1'); } catch { /* ignore */ }
   }
 
   // ---------- 题目导航(扁平化后可上一题/下一题) ----------
@@ -570,7 +586,7 @@ export class AiPracticeComponent implements OnInit, OnDestroy {
   @ViewChild('engineTrigger') engineTrigger?: MatMenuTrigger;
 
   /** 后端访问层（素材树 / 录音 / 语音设置 / TTS）。 */
-  readonly practiceApi = inject(PracticeApi);
+  readonly practiceApi = inject(PracticeApiService);
   /** Knowledge API(Tech Stack 实时视图用) */
   readonly knowledgeApi = inject(KnowledgeApiService);
   /** AI complete(追问生成) */
@@ -688,6 +704,7 @@ export class AiPracticeComponent implements OnInit, OnDestroy {
       this.tts.ttsUrl = null;
     }
     this.grading.stopPlayback();
+    this.shadow.destroy();
     document.removeEventListener('scroll', this.dictScrollHandler, true);
     this.closeDictPopup();
     this.dict.destroy();
@@ -700,6 +717,11 @@ export class AiPracticeComponent implements OnInit, OnDestroy {
 
   t(key: string): string {
     return this.i18n.t(key);
+  }
+
+  /** 票 293：多占位符文案透传（校准状态句含增益与日期，见 i18n.tf）。 */
+  tf(key: string, params: Record<string, string | number | null | undefined>): string {
+    return this.i18n.tf(key, params);
   }
 
   // ---------- 选择素材:换素材一律回只读,防止误改 ----------
@@ -717,6 +739,8 @@ export class AiPracticeComponent implements OnInit, OnDestroy {
     // 换素材 → 拉该素材的历史录音(2026-09-15 第十七轮:录音已落库)。
     // 按素材懒加载,同一个素材只拉一次。
     this.recorder.loadForMaterial(n.id);
+    // 票 250：换素材 → 跟读会话切素材（停跟读回放、清展开/待提交信号、重拉跟读 meta）。
+    this.shadow.onMaterialChange();
     const text = n.content ?? '';
     this.saved.set(text);
     this.draft.set(text);
@@ -732,6 +756,9 @@ export class AiPracticeComponent implements OnInit, OnDestroy {
   // ---------- 编辑 / 保存 / 取消 ----------
   startEdit(): void {
     if (!this.selectedId()) return;
+    // 票 269：进入编辑态（textarea，无词 span，逐词高亮无法渲染）→ 先退出一句话模式
+    // 并清空选区；模式按钮在编辑态置灰（模板侧），保存/取消回到只读态后恢复可用。
+    this.sentence.exitSentenceMode();
     this.draft.set(this.saved());
     this.editing.set(true);
   }
@@ -847,9 +874,11 @@ export class AiPracticeComponent implements OnInit, OnDestroy {
     });
 
     // 票119:换素材即关词典卡并清已查标记(词卡状态属于具体篇章,不跨素材残留)。
+    // 票 269：同触发点复位一句话模式与选区（选区属于具体篇章，不跨素材残留）。
     effect(() => {
       this.selectedId();   // 依赖
       queueMicrotask(() => this.dict.reset());
+      queueMicrotask(() => this.sentence.exitSentenceMode());
     });
 
     // ★ 第二十九轮(对齐 ynwac 参考站):评分一产出,就把该录音的
@@ -990,11 +1019,63 @@ export class AiPracticeComponent implements OnInit, OnDestroy {
   onNodeCreated(_node: MaterialNode): void { return this.tree.onNodeCreated(_node); }
   onDelete(n: MaterialNode): void { return this.tree.onDelete(n); }
   speak(): void { return this.tts.speak(); }
-  startRecording(): Promise<void> { return this.grading.startRecording(); }
-  stopRecording(): void { return this.grading.stopRecording(); }
-  previewPending(): void { return this.grading.previewPending(); }
-  submitPending(): void { return this.grading.submitPending(); }
-  discardPending(): void { return this.grading.discardPending(); }
+  /**
+   * 票 261 §5：绿色录音键是全页唯一的录音入口 —— 跟读模式下它启动
+   * 跟读采集（与跟读面板里旧的开始/停止键同一行为），常规模式下走
+   * 常规录音；跟读面板不再有自己的开始/停止键。
+   */
+  startRecording(): Promise<void> {
+    // 票 274：有待确认的跟读 take 时，禁开任何新录音（先 Submit 或 Discard）。
+    if (this.shadow.shadowPendingTake()) {
+      this.toast(this.t('practice.shadow.pendingBlocksRecording'));
+      return Promise.resolve();
+    }
+    if (this.shadow.shadowMode()) return this.shadow.startShadow();
+    // 票 269：模式内选区不足 10 词 → 录音键禁用（模板侧 disabled）+ 尝试操作时 toast，
+    // 绝不开始录音（grading.startRecording 的丢弃旧待提交条副作用也不应触发）。
+    if (this.sentence.sentenceMode() && !this.sentence.canRecord()) {
+      this.toast(this.t('practice.sentence.needMoreWords')
+        .replace('{m}', '' + (SENTENCE_MIN_WORDS - this.sentence.sentenceWordCount())));
+      return Promise.resolve();
+    }
+    return this.grading.startRecording();
+  }
+  stopRecording(): void {
+    if (this.shadow.shadowRecording()) { void this.shadow.stopShadow(); return; }
+    return this.grading.stopRecording();
+  }
+
+  /** 票 275：报告波形线 —— 单条下沿锚定包络线（用户选定的样式 1，跟读面板同款），
+   * 与原中线对称两条线同数据（waveBars），只换画法。 */
+  waveLinePoints(): string {
+    return valuesToLinePoints(this.grading.waveBars());
+  }
+  /** 票 275：报告波形已播部分（与上同 x 标尺、同下沿锚定，覆盖层用）。 */
+  waveLinePlayedPoints(): string {
+    const bars = this.grading.waveBars();
+    let played = 0;
+    while (played < bars.length && this.grading.wavePlayed(played)) played++;
+    return valuesToLinePoints(bars, 100, played);
+  }
+  /** 票 261 §6：录音中实时音量线（liveWave 0~1，与原柱形同数据）。 */
+  liveWaveLinePoints(): string {
+    return valuesToLinePoints(this.recorder.liveWave(), 1);
+  }
+  previewPending(): void {
+    // 票 274：跟读待确认优先——底部钮先处理影子 pending，常规待提交随后。
+    if (this.shadow.shadowPendingTake()) { void this.shadow.previewShadowPending(); return; }
+    return this.grading.previewPending();
+  }
+  submitPending(): void {
+    // 票 274：跟读待确认优先（Submit = 落库进列表，仅本地）。
+    if (this.shadow.shadowPendingTake()) { void this.shadow.submitShadowPending(); return; }
+    return this.grading.submitPending();
+  }
+  discardPending(): void {
+    // 票 274：跟读待确认优先（Discard = 丢干净，无行无 blob）。
+    if (this.shadow.shadowPendingTake()) { this.shadow.discardShadowPending(); return; }
+    return this.grading.discardPending();
+  }
   removeRecording(id: string): void { return this.grading.removeRecording(id); }
   gradeRecording(id: string): Promise<void> { return this.grading.gradeRecording(id); }
   speakProgress(): number { return this.tts.speakProgress(); }
@@ -1068,6 +1149,14 @@ export class AiPracticeComponent implements OnInit, OnDestroy {
   wavePlayed(index: number): boolean { return this.grading.wavePlayed(index); }
   progress(r: Recording): number { return this.grading.progress(r); }
   playingTime(r: Recording): string { return this.grading.playingTime(r); }
+  /** 票 281：跟读行当前播放位置（常规行 playingTime 同口径）——未播本行时
+   *  "0:00"，播本行时取 shadowPlayhead（秒，与 durationSec 同单位）转 m:ss；
+   *  播完停录时 playhead 已归 0，显示自然回到 0:00。 */
+  shadowPlayTime(row: ShadowRowView): string {
+    if (this.shadow.shadowPlayingId() !== row.id) return '0:00';
+    const s = Math.max(0, Math.floor(this.shadow.shadowPlayhead()));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
   seek(r: Recording, ev: MouseEvent): void { return this.grading.seek(r, ev); }
   verdict(v: number): string { return this.grading.verdict(v); }
   scoreClass(v: number): string { return this.grading.scoreClass(v); }

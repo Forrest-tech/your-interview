@@ -81,8 +81,9 @@ export function serverFieldMessages(e: unknown, field: string): string[] | null 
   return null;
 }
 
-const TOO_LONG_RE = /maximum length|max length|characters or fewer|or fewer|too long|exceed|过长|长度/i;
-const REQUIRED_RE = /required|must not be empty|not be empty|is empty|必填|不能为空|不可为空/i;
+// S29:后端校验文案随 Accept-Language 为 en / zh / fr,三种措辞都要认(fr:dépasser / trop long / obligatoire / vide)
+const TOO_LONG_RE = /maximum length|max length|characters or fewer|or fewer|too long|exceed|过长|长度|dépasser|trop long/i;
+const REQUIRED_RE = /required|must not be empty|not be empty|is empty|必填|不能为空|不可为空|obligatoire|ne peut pas être vide|est vide/i;
 
 /**
  * 把某字段的后端消息分类。判据顺序(见文件头注):

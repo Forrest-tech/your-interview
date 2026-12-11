@@ -1,0 +1,243 @@
+<!-- 票 240：邮箱配置页 —— 与 LLM 配置页平行；本页只管连接，不管匹配规则。 -->
+<div class="setting-page">
+
+  <header class="sp-head">
+    <h1>{{ t('mailbox.title') }}</h1>
+    <p class="sp-sub">{{ t('mailbox.subtitle') }}</p>
+  </header>
+
+  @if (notice()) {
+    <p class="sp-notice">{{ notice() }}</p>
+  }
+  @if (error()) {
+    <p class="sp-error">{{ error() }}</p>
+  }
+
+  <!-- 票 245：OAuth 凭据卡（部署级，每 provider 一区；Secret 写-only 永不回显） -->
+  <!-- 票 302：凭据表单默认收起；Add → 选服务商 → 仅展开所选 provider 的表单。 -->
+  <section class="sp-card">
+    <h2 class="sp-card-title">
+      <mat-icon>key</mat-icon>
+      <span>{{ t('mailbox.oauthTitle') }}</span>
+    </h2>
+    <p class="sp-card-desc">{{ t('mailbox.oauthDesc') }}</p>
+
+    @if (oauthSelectedSetting(); as s) {
+      <div class="oauth-provider">
+        <div class="oauth-head">
+          <span class="oauth-name">{{ s.provider === 'Graph' ? 'Outlook' : s.provider }}</span>
+          <span class="oauth-source">{{ s.source === 'saved' ? t('mailbox.oauthSourceSaved') : t('mailbox.oauthSourceEnv') }}</span>
+        </div>
+        <label class="oauth-field">
+          <span>{{ t('mailbox.oauthClientId') }}</span>
+          <input type="text" autocomplete="off"
+                 [ngModel]="oauthForm(s.provider).clientId"
+                 (ngModelChange)="setOAuthField(s.provider, 'clientId', $event)">
+        </label>
+        <label class="oauth-field">
+          <span>{{ t('mailbox.oauthClientSecret') }}</span>
+          <input type="password" autocomplete="new-password"
+                 [placeholder]="s.secretSaved ? t('mailbox.oauthSecretSavedHint') : t('mailbox.oauthSecretPlaceholder')"
+                 [ngModel]="oauthForm(s.provider).secret"
+                 (ngModelChange)="setOAuthField(s.provider, 'secret', $event)">
+        </label>
+        @if (s.secretUnreadable) {
+          <p class="oauth-warn">{{ t('mailbox.oauthSecretUnreadable') }}</p>
+        }
+        <label class="oauth-field">
+          <span>{{ t('mailbox.oauthRedirectUri') }}</span>
+          <input type="text" autocomplete="off"
+                 [ngModel]="oauthForm(s.provider).redirectUri"
+                 (ngModelChange)="setOAuthField(s.provider, 'redirectUri', $event)">
+        </label>
+        <p class="oauth-note">{{ t('mailbox.oauthRedirectNote') }}</p>
+        <div class="act-row">
+          <button mat-raised-button color="primary"
+                  [disabled]="oauthSaving() === s.provider"
+                  (click)="saveOAuth(s.provider)">
+            {{ t('mailbox.oauthSave') }}
+          </button>
+          @if (s.secretSaved) {
+            <button mat-stroked-button
+                    [disabled]="oauthSaving() === s.provider"
+                    (click)="clearOAuth(s.provider)">
+              {{ t('mailbox.oauthClear') }}
+            </button>
+          }
+        </div>
+      </div>
+      <p class="oauth-note">{{ t('mailbox.oauthEnvNote') }}</p>
+      <div class="act-row">
+        <button mat-stroked-button (click)="cancelOAuthAdd()">
+          {{ t('mailbox.cancel') }}
+        </button>
+      </div>
+    } @else if (oauthChoosing()) {
+      <p class="oauth-note">{{ t('mailbox.chooseProvider') }}</p>
+      <div class="act-row">
+        @for (s of oauthSettings(); track s.provider) {
+          <button mat-stroked-button (click)="oauthFormProvider.set(s.provider)">
+            <mat-icon>mail</mat-icon><span>{{ s.provider === 'Graph' ? 'Outlook' : s.provider }}</span>
+          </button>
+        }
+        <button mat-stroked-button (click)="cancelOAuthAdd()">
+          {{ t('mailbox.cancel') }}
+        </button>
+      </div>
+    } @else {
+      <div class="act-row">
+        <button mat-raised-button color="primary" (click)="oauthChoosing.set(true)">
+          <mat-icon>add</mat-icon><span>{{ t('mailbox.addMailbox') }}</span>
+        </button>
+      </div>
+    }
+  </section>
+
+  <!-- 连接卡 -->
+  <section class="sp-card">
+    <h2 class="sp-card-title">
+      <mat-icon>mail</mat-icon>
+      <span>{{ t('mailbox.connectTitle') }}</span>
+    </h2>
+    <p class="sp-card-desc">{{ t('mailbox.readonlyNote') }}</p>
+
+    @if (connections().length === 0) {
+      <p class="sp-empty">{{ t('mailbox.noConnection') }}</p>
+    } @else {
+      @for (c of connections(); track c.id) {
+        <div class="conn-row">
+          <mat-icon class="conn-icon">mail</mat-icon>
+          <div class="conn-info">
+            <div class="conn-account">{{ c.accountEmail }}</div>
+            <div class="conn-meta">{{ c.provider }} · {{ t('mailbox.status.' + c.status) }}
+              @if (c.lastRefreshAt) { · {{ t('mailbox.lastRefresh') }} {{ c.lastRefreshAt | date:'short' }} }
+            </div>
+          </div>
+          @if (c.status === 'Active') {
+            <button mat-stroked-button (click)="disconnect(c.id)">
+              {{ t('mailbox.disconnect') }}
+            </button>
+          } @else if (c.status === 'Invalid') {
+            <button mat-stroked-button color="warn" (click)="connect(c.provider)">
+              {{ t('mailbox.reconnect') }}
+            </button>
+          }
+        </div>
+      }
+    }
+
+    <div class="act-row">
+      <button mat-stroked-button [disabled]="busy()" (click)="connect('Gmail')">
+        <mat-icon>mail</mat-icon><span>{{ t('mailbox.connectGmail') }}</span>
+      </button>
+      <button mat-stroked-button [disabled]="busy()" (click)="connect('Graph')">
+        <mat-icon>mail</mat-icon><span>{{ t('mailbox.connectOutlook') }}</span>
+      </button>
+      <button mat-raised-button color="primary" class="refresh-btn"
+              [disabled]="refreshing() || !activeConnection()"
+              [matTooltip]="t('mailbox.refreshHint')"
+              (click)="refreshAll()">
+        <!-- 票301：刷新中用系统既有 mat-spinner（与 Materials 按钮票295同款指示器）替换静态 refresh 图标，动画由 Material 自带；文案、禁用规则一字不动。 -->
+        @if (refreshing()) {
+          <mat-spinner diameter="16"></mat-spinner>
+        } @else {
+          <mat-icon>refresh</mat-icon>
+        }
+        <span>{{ refreshing() ? t('mailbox.refreshing') : t('mailbox.refreshAll') }}</span>
+      </button>
+      @if (refreshing()) {
+        <button mat-stroked-button (click)="cancelRefresh()">
+          {{ t('mailbox.cancel') }}
+        </button>
+      }
+      @if (refreshing() && refreshProgress()?.stale) {
+        <button mat-stroked-button (click)="forceCancelRefresh()">
+          {{ t('mailbox.forceCancel') }}
+        </button>
+      }
+    </div>
+
+    @if (refreshProgress(); as p) {
+      <p class="sp-result">{{ progressLine(p) }}</p>
+    }
+
+    @if (refreshResult(); as r) {
+      <p class="sp-result">
+        @if (r.added === 0 && r.pending === 0 && r.skippedDuplicates === 0 && r.failed === 0) {
+          {{ t('mailbox.noNewMail') }}
+        } @else {
+          {{ resultLine(r) }}
+        }
+      </p>
+    }
+  </section>
+
+  <!-- 待确认队列 -->
+  <section class="sp-card">
+    <h2 class="sp-card-title">
+      <mat-icon>mark_email_unread</mat-icon>
+      <span>{{ t('mailbox.pendingTitle') }}</span>
+    </h2>
+    <p class="sp-card-desc">{{ t('mailbox.pendingDesc') }}</p>
+
+    @if (pending().length === 0) {
+      <p class="sp-empty">{{ t('mailbox.pendingEmpty') }}</p>
+    } @else {
+      @for (p of pending(); track p.id) {
+        <div class="pend-row">
+          <div class="pend-head">
+            <span class="pend-from">{{ p.fromName || p.fromEmail }}</span>
+            <span class="pend-date">{{ p.receivedAt | date:'short' }}</span>
+          </div>
+          <div class="pend-subject">{{ p.subject }}</div>
+          <div class="pend-rule">{{ p.matchedRule }}</div>
+          @if (p.snippet) {
+            <div class="pend-snippet">{{ p.snippet }}</div>
+          }
+          <div class="pend-act">
+            @if (!p.entryId) {
+              <mat-form-field appearance="outline" class="pend-select">
+                <mat-label>{{ t('mailbox.pickEntry') }}</mat-label>
+                <mat-select [ngModel]="pendingChoice()[p.id] ?? ''"
+                            (ngModelChange)="setPendingChoice(p.id, $event)">
+                  @for (e of entries(); track e.id) {
+                    <mat-option [value]="e.id">{{ entryLabel(e) }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            }
+            <button mat-stroked-button color="primary" (click)="confirmPending(p)">
+              {{ t('mailbox.confirm') }}
+            </button>
+            <button mat-stroked-button (click)="ignorePending(p)">
+              {{ t('mailbox.ignore') }}
+            </button>
+          </div>
+        </div>
+      }
+    }
+  </section>
+
+  <!-- 导入审计 -->
+  <section class="sp-card">
+    <h2 class="sp-card-title">
+      <mat-icon>history</mat-icon>
+      <span>{{ t('mailbox.importsTitle') }}</span>
+    </h2>
+    @if (imports().length === 0) {
+      <p class="sp-empty">{{ t('mailbox.importsEmpty') }}</p>
+    } @else {
+      @for (imp of imports(); track imp.id) {
+        <div class="imp-row">
+          <span class="imp-provider">{{ imp.provider }}</span>
+          <span class="imp-rule">{{ imp.matchedRule }}</span>
+          @if (imp.isNew) {
+            <span class="imp-new">{{ t('mailbox.newImport') }}</span>
+          }
+          <span class="imp-date">{{ imp.importedAt | date:'short' }}</span>
+        </div>
+      }
+    }
+  </section>
+
+</div>

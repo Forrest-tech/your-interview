@@ -15,8 +15,9 @@ namespace YourInterview.Services.Jobs.Tests;
 /// </summary>
 public sealed class EffectiveResumeFallbackTests : IAsyncLifetime
 {
-    private const string Cs =
-        "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=<redacted>";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
 
     // 每例独立用户:文本简历一人一份,共用用户会让种子互相串扰。
     private readonly List<Guid> _users = [];
@@ -28,8 +29,8 @@ public sealed class EffectiveResumeFallbackTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _db = NewDb(Guid.Empty);
-        try { _available = await _db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await _db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
     }
 
     public async Task DisposeAsync()

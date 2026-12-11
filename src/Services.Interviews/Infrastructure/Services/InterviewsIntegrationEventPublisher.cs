@@ -56,15 +56,22 @@ public sealed class InterviewsIntegrationEventPublisher(
         return Task.CompletedTask;
     }
 
-    /// <summary>分析完成 → 通知技术栈模块,把答不好的题沉淀成知识点。</summary>
+    /// <summary>
+    /// 分析完成 → 向 Analytics 发布六维能力事件(S21)。
+    /// 知识点沉淀不再从这里发起:S20 起由逐题复盘任务(QuestionReviewJobDispatcher)发布 WeakQuestionsIdentified。
+    /// </summary>
     public async Task Handle(DomainEventNotification<InterviewAnalysisAppliedDomainEvent> n,
         CancellationToken ct)
     {
-        logger.LogInformation("分析完成 EntryId={Id} 总分={Score} → 发布知识点抽取请求",
-            n.DomainEvent.EntryId, n.DomainEvent.OverallScore);
+        logger.LogInformation("分析完成 EntryId={Id} 总分={Score}", n.DomainEvent.EntryId, n.DomainEvent.OverallScore);
 
-        await publish.Publish(new InterviewKnowledgeExtractionRequested(
-            n.DomainEvent.EntryId, n.DomainEvent.CompanyId, n.DomainEvent.OverallScore), ct);
+        // S21:同一事件面向 Analytics 发布六维能力事件(interview 来源,null 维度由消费端跳过)
+        var e = n.DomainEvent;
+        await publish.Publish(new InterviewAnalysisCompleted(
+            e.EntryId, e.UserId,
+            e.PronunciationScore, e.FluencyScore, SentenceIntegrity: null,
+            e.StructureScore, e.TechnicalDepthScore, e.RelevanceScore,
+            e.AnalysedAt == default ? DateTimeOffset.UtcNow : e.AnalysedAt), ct);
     }
 
     /// <summary>分析失败 —— 台账已由失败上报端点关单留痕,这里只记日志。</summary>

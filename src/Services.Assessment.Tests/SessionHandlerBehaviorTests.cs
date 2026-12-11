@@ -1,3 +1,4 @@
+using NSubstitute;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Results;
@@ -19,16 +20,17 @@ namespace YourInterview.Services.Assessment.Tests;
 /// </summary>
 public sealed class SessionHandlerBehaviorTests : IAsyncLifetime
 {
-    private const string Cs =
-        "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=<redacted>";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
     private bool _available;
     private readonly List<Guid> _users = [];
 
     public async Task InitializeAsync()
     {
         await using var db = NewDb();
-        try { _available = await db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
     }
 
     public async Task DisposeAsync()
@@ -52,7 +54,7 @@ public sealed class SessionHandlerBehaviorTests : IAsyncLifetime
     {
         await using var db = NewDb();
         var r = await new CreateSessionCommandHandler(db).Handle(
-            new CreateSessionCommand(user, title, SessionMode.FullLoop, null, null, target, "en"), default);
+            new CreateSessionCommand(user, title, SessionMode.FullLoop, null, null, target, "en", Guid.NewGuid()), default);
         r.IsSuccess.Should().BeTrue(r.Error.Description);
         return r.Value;
     }
@@ -78,7 +80,7 @@ public sealed class SessionHandlerBehaviorTests : IAsyncLifetime
         params IssueDraftIn[] issues)
     {
         await using var db = NewDb();
-        var r = await new ScoreQuestionCommandHandler(db).Handle(
+        var r = await new ScoreQuestionCommandHandler(db, Substitute.For<MassTransit.IPublishEndpoint>()).Handle(
             new ScoreQuestionCommand(sessionId, questionId, user, uniform, uniform, uniform, uniform,
                 uniform, uniform, "评语", null, null, null, issues), default);
         r.IsSuccess.Should().BeTrue(r.Error.Description);
@@ -109,7 +111,7 @@ public sealed class SessionHandlerBehaviorTests : IAsyncLifetime
         var user = NewUser();
         await using var db = NewDb();
         var act = () => new CreateSessionCommandHandler(db).Handle(
-            new CreateSessionCommand(user, "   ", SessionMode.FullLoop, null, null, 5, "en"), default);
+            new CreateSessionCommand(user, "   ", SessionMode.FullLoop, null, null, 5, "en", Guid.NewGuid()), default);
         await act.Should().ThrowAsync<ArgumentException>();
     }
 
@@ -264,10 +266,10 @@ public sealed class SessionHandlerBehaviorTests : IAsyncLifetime
         var qid = (await AddQuestionsAsync(user, sid, "q"))[0];
         await using (var db = NewDb())
         {
-            var cross = await new ScoreQuestionCommandHandler(db).Handle(
+            var cross = await new ScoreQuestionCommandHandler(db, Substitute.For<MassTransit.IPublishEndpoint>()).Handle(
                 new ScoreQuestionCommand(sid, qid, other, 1, 1, 1, 1, 1, 1, null, null, null, null, []), default);
             cross.IsFailure.Should().BeTrue(); cross.Error.Type.Should().Be(ErrorType.NotFound);
-            var ghost = await new ScoreQuestionCommandHandler(db).Handle(
+            var ghost = await new ScoreQuestionCommandHandler(db, Substitute.For<MassTransit.IPublishEndpoint>()).Handle(
                 new ScoreQuestionCommand(sid, Guid.NewGuid(), user, 1, 1, 1, 1, 1, 1, null, null, null, null, []), default);
             ghost.IsFailure.Should().BeTrue(); ghost.Error.Type.Should().Be(ErrorType.Validation);
         }

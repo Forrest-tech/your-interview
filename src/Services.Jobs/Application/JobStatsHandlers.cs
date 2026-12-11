@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -24,7 +25,7 @@ public sealed class GetTrackerStatsQueryHandler(JobsDbContext db)
 {
     public async Task<Result<TrackerStats>> Handle(GetTrackerStatsQuery request, CancellationToken ct)
     {
-        var apps = await db.Applications.AsNoTracking().Include(a => a.Rounds)
+        var apps = await db.Applications.AsNoTracking().Include(a => a.History)
             .Where(a => a.UserId == request.UserId && !a.IsArchived).ToListAsync(ct);
         var total = apps.Count;
 
@@ -39,10 +40,10 @@ public sealed class GetTrackerStatsQueryHandler(JobsDbContext db)
         var responded = apps.Count(a => a.Status is ApplicationStatus.Screen or ApplicationStatus.Interview
             or ApplicationStatus.Offer or ApplicationStatus.Accepted or ApplicationStatus.Rejected);
         // ★ F-09 统计口径:有面试活动 = 状态已到 Interview/Offer/Accepted,
-        //   或已登记过至少一轮面试(Rounds)—— 状态可能因 Paused 等原因暂时回落,
+        //   或历史上曾进入面试状态(ApplicationStatusChange 历史,S10 起轮次不再由 Jobs 持有)—— 状态可能因 Paused 等原因暂时回落,
         //   但"面过"这个事实不能从统计里消失,否则与 Playbook 进度自相矛盾。
         var interviewed = apps.Count(a => a.Status is ApplicationStatus.Interview or ApplicationStatus.Offer
-            or ApplicationStatus.Accepted || a.Rounds.Count > 0);
+            or ApplicationStatus.Accepted || a.History.Any(h => h.Status is ApplicationStatus.Interview or ApplicationStatus.Offer or ApplicationStatus.Accepted));
         var offers = apps.Count(a => a.Status is ApplicationStatus.Offer or ApplicationStatus.Accepted);
 
         double Rate(int num, int den) => den <= 0 ? 0 : Math.Round(num * 100.0 / den, 1);
@@ -97,7 +98,7 @@ public sealed class GetActionCenterQueryHandler(JobsDbContext db, TimeProvider c
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         var deadlineUntil = today.AddDays(Math.Clamp(request.DeadlineDays, 1, 120));
 
-        var apps = await db.Applications.AsNoTracking().Include(a => a.Rounds)
+        var apps = await db.Applications.AsNoTracking().Include(a => a.History)
             .Where(a => a.UserId == request.UserId && !a.IsArchived).ToListAsync(ct);
 
         var followUps = apps
@@ -122,7 +123,7 @@ public sealed class GetActionCenterQueryHandler(JobsDbContext db, TimeProvider c
             or ApplicationStatus.Interview or ApplicationStatus.Offer);
         // ★ F-09:与 TrackerStats 同口径 —— 登记过轮次也算有面试活动。
         var interviewed = apps.Count(a => a.Status is ApplicationStatus.Interview or ApplicationStatus.Offer
-            or ApplicationStatus.Accepted || a.Rounds.Count > 0);
+            or ApplicationStatus.Accepted || a.History.Any(h => h.Status is ApplicationStatus.Interview or ApplicationStatus.Offer or ApplicationStatus.Accepted));
         var offers = apps.Count(a => a.Status is ApplicationStatus.Offer or ApplicationStatus.Accepted);
 
         return Result.Success(new ActionCenterDto(
@@ -196,7 +197,7 @@ public sealed class BulkImportApplicationsCommandHandler(JobsDbContext db)
             index++;
             if (string.IsNullOrWhiteSpace(row.Company) || string.IsNullOrWhiteSpace(row.Role))
             {
-                errors.Add($"第 {index} 行:公司或岗位为空,已跳过");
+                errors.Add(JobsMessages.Get("jobs.import.rowMissingFields", index));
                 skipped++;
                 continue;
             }

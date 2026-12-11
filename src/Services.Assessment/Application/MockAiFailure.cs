@@ -1,4 +1,5 @@
 using YourInterview.SharedContracts.Ai;
+using Msg = YourInterview.Services.Assessment.Localization.AssessmentMessages;
 
 namespace YourInterview.Services.Assessment.Application;
 
@@ -30,27 +31,28 @@ public static class MockAiFailure
     public const int NotConfiguredStatusCode = 503;
 
     public const string NotConfiguredCode = "Mock.AiNotConfigured";
-    public const string NotConfiguredTitle = "AI 未配置";
-    public const string NotConfiguredDetail = "AI 服务尚未配置凭据,请先在设置里保存 LLM 密钥后再试。";
-
     public const string GenerationFailedCode = "Mock.AiGenerationFailed";
-    public const string GenerationFailedTitle = "AI 出题失败";
-    public const string GenerationFailedDetail = "AI 出题失败:暂时无法完成出题,请稍后重试。";
-
     public const string ScoringFailedCode = "Mock.AiScoringFailed";
-    public const string ScoringFailedTitle = "AI 评分失败";
-    public const string ScoringFailedDetail = "AI 评分失败:暂时无法完成评分,请稍后重试。";
+
+    // S29:title/detail 改为消息键,按请求语言(Accept-Language)解析;code 与状态码不变。
+    // 下列属性每次读取都按当前请求语言渲染(zh-CN 文案与改前定版逐字一致)。
+    public static string NotConfiguredTitle => Msg.Get("assessment.mockAi.notConfiguredTitle");
+    public static string NotConfiguredDetail => Msg.Get("assessment.mockAi.notConfiguredDetail");
+    public static string GenerationFailedTitle => Msg.Get("assessment.mockAi.generationFailedTitle");
+    public static string GenerationFailedDetail => Msg.Get("assessment.mockAi.generationFailedDetail");
+    public static string ScoringFailedTitle => Msg.Get("assessment.mockAi.scoringFailedTitle");
+    public static string ScoringFailedDetail => Msg.Get("assessment.mockAi.scoringFailedDetail");
 
     /// <summary>对外 ProblemDetails 口径(status/code/title/detail 四元组)。</summary>
     public sealed record Problem(int StatusCode, string Code, string Title, string Detail);
 
-    public static readonly Problem NotConfiguredProblem =
+    public static Problem NotConfiguredProblem =>
         new(NotConfiguredStatusCode, NotConfiguredCode, NotConfiguredTitle, NotConfiguredDetail);
 
-    public static readonly Problem GenerationFailedProblem =
+    public static Problem GenerationFailedProblem =>
         new(UpstreamStatusCode, GenerationFailedCode, GenerationFailedTitle, GenerationFailedDetail);
 
-    public static readonly Problem ScoringFailedProblem =
+    public static Problem ScoringFailedProblem =>
         new(UpstreamStatusCode, ScoringFailedCode, ScoringFailedTitle, ScoringFailedDetail);
 
     /// <summary>

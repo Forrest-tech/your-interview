@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -106,10 +107,10 @@ public sealed class ParseJdCommandHandler(
     {
         var raw = request.Raw ?? string.Empty;
         if (raw.Trim().Length == 0)
-            return Result.Failure<ParsedJdDto>(Error.Validation("Parse.Empty", "粘贴内容为空"));
+            return Result.Failure<ParsedJdDto>(Error.Validation("Parse.Empty", JobsMessages.Get("jobs.parse.empty")));
 
         if (raw.Length > 200_000)
-            return Result.Failure<ParsedJdDto>(Error.Validation("Parse.TooLong", "内容过长,请先截取 JD 正文"));
+            return Result.Failure<ParsedJdDto>(Error.Validation("Parse.TooLong", JobsMessages.Get("jobs.parse.jdTooLong")));
 
         var kind = JdPasteParser.DetectKind(raw);
 
@@ -258,9 +259,9 @@ public sealed class SmartAddApplicationCommandHandler(JobsDbContext db)
         var role = (request.Role ?? string.Empty).Trim();
 
         if (companyName.Length == 0)
-            return Result.Failure<SmartAddResultDto>(Error.Validation("SmartAdd.NoCompany", "公司名不能为空"));
+            return Result.Failure<SmartAddResultDto>(Error.Validation("SmartAdd.NoCompany", JobsMessages.Get("jobs.smartAdd.companyRequired")));
         if (role.Length == 0)
-            return Result.Failure<SmartAddResultDto>(Error.Validation("SmartAdd.NoRole", "职位不能为空"));
+            return Result.Failure<SmartAddResultDto>(Error.Validation("SmartAdd.NoRole", JobsMessages.Get("jobs.smartAdd.roleRequired")));
 
         // 公司按名大小写不敏感匹配 —— "Shopify" 与 "shopify" 是同一家,
         // 不这样做会在看板上出现两条同名的公司列。
@@ -324,7 +325,7 @@ public sealed class SmartAddApplicationCommandHandler(JobsDbContext db)
         if (request.SectionsJson is not null)
         {
             if (!JdSectionJson.IsValid(request.SectionsJson))
-                return Result.Failure<SmartAddResultDto>(Error.Validation("SmartAdd.SectionsInvalid", "小节列表格式无效"));
+                return Result.Failure<SmartAddResultDto>(Error.Validation("SmartAdd.SectionsInvalid", JobsMessages.Get("jobs.application.sectionsInvalid")));
             var canonical = JdSectionJson.Canonicalize(request.SectionsJson);
             var sections = canonical is null
                 ? new List<JdSection>()
@@ -379,9 +380,9 @@ public sealed class ParseInviteCommandHandler(IAiGatewayClient ai)
     {
         var raw = request.Raw ?? string.Empty;
         if (raw.Trim().Length == 0)
-            return Result.Failure<ParsedInviteDto>(Error.Validation("Parse.Empty", "粘贴内容为空"));
+            return Result.Failure<ParsedInviteDto>(Error.Validation("Parse.Empty", JobsMessages.Get("jobs.parse.empty")));
         if (raw.Length > 100_000)
-            return Result.Failure<ParsedInviteDto>(Error.Validation("Parse.TooLong", "邮件内容过长"));
+            return Result.Failure<ParsedInviteDto>(Error.Validation("Parse.TooLong", JobsMessages.Get("jobs.parse.inviteTooLong")));
 
         var draft = InvitePasteParser.Parse(raw);
         var usedAi = false;
@@ -420,35 +421,37 @@ public sealed class ParseInviteCommandHandler(IAiGatewayClient ai)
 
 /// <summary>
 /// 一键关联:把解析出的邀请落到某条投递上 —— 登记轮次 + 推进到面试中。
-/// 走聚合的 AddRound 而不是直接改状态:轮次是邀请的载体,
-/// 而且 AddRound 会自动发出"邀请已登记"事件去建机经草稿(既有链路,不重复实现)。
+/// 走聚合的 RegisterInvitation:S10 起轮次只归 Interviews 持有,Jobs 不再建轮次投影;
+/// 聚合只推进投递状态并发出"邀请已登记"事件,由 Interviews 消费后建条目与轮次。
 /// </summary>
 public sealed record LinkInviteCommand(
     Guid UserId, Guid ApplicationId, string? Stage, DateOnly? ScheduledDate, string? Interviewer,
     string? Format, string? Notes)
     : IRequest<Result<LinkInviteResultDto>>;
 
-public sealed record LinkInviteResultDto(Guid ApplicationId, Guid RoundId, int RoundNo, string Status);
+public sealed record LinkInviteResultDto(Guid ApplicationId, int RoundNo, string Status);
 
 public sealed class LinkInviteCommandHandler(JobsDbContext db)
     : IRequestHandler<LinkInviteCommand, Result<LinkInviteResultDto>>
 {
     public async Task<Result<LinkInviteResultDto>> Handle(LinkInviteCommand request, CancellationToken ct)
     {
-        var app = await db.Applications.Include(x => x.Rounds)
+        var app = await db.Applications.Include(x => x.History)
             .FirstOrDefaultAsync(x => x.Id == request.ApplicationId && x.UserId == request.UserId, ct);
-        if (app is null) return Result.Failure<LinkInviteResultDto>(Error.NotFound("投递记录"));
+        if (app is null) return Result.Failure<LinkInviteResultDto>(JobsMessages.ApplicationNotFound());
 
         var stage = string.IsNullOrWhiteSpace(request.Stage) ? "面试" : request.Stage.Trim();
 
         // 已在终局状态(已拒/失联/已录用)时不再推进状态 —— 但轮次照记,
         // 用户明确点"关联"就说明这条信息要留下,不该因为状态机被吞掉。
-        // 是否真的推进由聚合内的 AddRound 判断(只有 已投递/初筛 会转面试中)。
-        var round = app.AddRound(stage, request.ScheduledDate, NullIfBlank(request.Interviewer),
+        // 是否真的推进由聚合内的 RegisterInvitation 判断(只有 已投递/初筛 会转面试中)。
+        // notes 随邀请事件(InterviewInviteRecorded.Notes)交给 Interviews,由其写入新建轮次的 Notes;
+        // Jobs 侧不落库(轮次只归 Interviews 持有)。
+        var roundNo = app.RegisterInvitation(stage, request.ScheduledDate, NullIfBlank(request.Interviewer),
             NullIfBlank(request.Format), NullIfBlank(request.Notes));
 
         await db.SaveChangesAsync(ct);
-        return Result.Success(new LinkInviteResultDto(app.Id, round.Id, round.Order, app.Status.ToString()));
+        return Result.Success(new LinkInviteResultDto(app.Id, roundNo, app.Status.ToString()));
     }
 
     private static string? NullIfBlank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();

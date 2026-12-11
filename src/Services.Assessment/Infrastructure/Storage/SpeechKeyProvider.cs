@@ -1,25 +1,21 @@
-using Microsoft.EntityFrameworkCore;
-using YourInterview.Services.Assessment.Infrastructure.Persistence;
+using System.Collections.Concurrent;
+using YourInterview.SharedContracts.Ai;
 
 namespace YourInterview.Services.Assessment.Infrastructure.Storage;
 
 /// <summary>
-/// 语音密钥的解析入口 —— 一处定优先级,全局一致。
+/// 语音密钥的解析入口(module-review 2026-12 · S03:密钥统一由 AiGateway 保管)。
 /// </summary>
 /// <remarks>
-/// 为什么需要这层(2026-09-15 第十七轮发现的设计漏洞):
-///   PronunciationAssessor 是**单例**,而 EF 的 DbContext 是 **Scoped**。
-///   单例直接依赖 Scoped 会抛出 "Cannot consume scoped service from singleton",
-///   也会把 DbContext 长期持有导致连接不释放 / 缓存脏数据。
+/// 解析口径:
+///   · 正常路径:经 <see cref="IAiGatewayClient.GetCredentialAsync"/> 以服务账号向 AiGateway 取该用户的 speech 凭据;
+///   · 每用户内存缓存 5 分钟,只缓存"已配置"的结果;"未配置"不缓存,用户保存密钥后下一次解析立即生效;
+///   · 不再读 AZURE_SPEECH_KEY / appsettings 作为生产兜底。仅当 Speech:AllowEnvFallback=true
+///     且运行在 Development 时,才允许回落到环境变量 AZURE_SPEECH_KEY(本机开发用)。
 ///
-///   但 key 又必须支持"界面上保存后立即生效" —— 所以要能查到数据库。
-///
-///   解法:单例只依赖这个**窄接口**,实现内部用 IServiceScopeFactory
-///   每次调用开一个短命 scope 查库,查完即释放。
-///   这是"单例需要读 Scoped 数据"的标准做法。
-///
-/// 优先级(与 GetSpeechSettingQuery 保持一致,别分叉):
-///   数据库(界面配的) > 环境变量 > appsettings(部署时注入的)
+/// 为什么仍是 <c>ISpeechKeyProvider</c> 窄接口 + IServiceScopeFactory:
+///   PronunciationAssessor 是单例,而 IAiGatewayClient 是 Transient 的 typed client;
+///   每次调用开短命 scope 解析,避免单例长期持有。
 /// </remarks>
 public interface ISpeechKeyProvider
 {
@@ -34,57 +30,68 @@ public sealed record SpeechKeySnapshot(string? Key, string Region, string? Endpo
 public sealed class SpeechKeyProvider(
     IServiceScopeFactory scopeFactory,
     IConfiguration config,
-    ILogger<SpeechKeyProvider> logger) : ISpeechKeyProvider
+    IHostEnvironment env,
+    ILogger<SpeechKeyProvider> logger,
+    TimeProvider? clock = null) : ISpeechKeyProvider
 {
+    /// <summary>缓存时长:AiGateway 中的改动最迟 5 分钟生效。</summary>
+    public static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
+
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly ConcurrentDictionary<Guid, (DateTimeOffset Expires, SpeechKeySnapshot Value)> _cache = new();
+
     public async Task<SpeechKeySnapshot> ResolveAsync(Guid userId, CancellationToken ct)
     {
         var fallbackRegion = config["AzureSpeech:Region"];
         if (string.IsNullOrWhiteSpace(fallbackRegion)) fallbackRegion = "canadacentral";
         fallbackRegion = fallbackRegion.Trim();
-        // ⚠️ 默认用 **区域 STT 主机** —— 与 PronunciationAssessor.ResolveSttBase 保持一致。
-        //    旧代码给的是 api.cognitive.microsoft.com(旧主机),与新的 .stt. 主机不同;
-        //    而且空串不会被 `??` 拦住,会抛出相对地址异常。这里一律产出完整绝对地址。
-        var fallbackEndpoint = config["AzureSpeech:Endpoint"];
-        if (string.IsNullOrWhiteSpace(fallbackEndpoint))
-            fallbackEndpoint = $"https://{fallbackRegion}.stt.speech.microsoft.com";
 
-        // 1) 数据库里界面保存的配置优先
-        if (userId != Guid.Empty)
+        if (userId == Guid.Empty)
+            return EnvFallbackOr(fallbackRegion);
+
+        var now = _clock.GetUtcNow();
+        if (_cache.TryGetValue(userId, out var hit) && hit.Expires > now)
+            return hit.Value;
+
+        SpeechKeySnapshot snapshot;
+        try
         {
-            try
-            {
-                using var scope = scopeFactory.CreateScope();
-                var db = scope.ServiceProvider.GetRequiredService<AssessmentDbContext>();
-                var row = await db.SpeechSettings.AsNoTracking()
-                    .FirstOrDefaultAsync(x => x.UserId == userId, ct);
-
-                if (row is not null && !string.IsNullOrWhiteSpace(row.Key))
-                {
-                    // 空 Endpoint 不能原样传出 —— 下游会拼成相对地址。
-                    var ep = string.IsNullOrWhiteSpace(row.Endpoint)
-                        ? $"https://{row.Region}.stt.speech.microsoft.com"
-                        : row.Endpoint.Trim();
-                    return new SpeechKeySnapshot(row.Key, row.Region, ep);
-                }
-            }
-            catch (Exception ex)
-            {
-                // 查库失败不该让评分功能整体挂掉 —— 降级到配置来源,但如实记录
-                logger.LogWarning(ex, "读取数据库中的语音设置失败,降级到配置文件");
-            }
+            using var scope = scopeFactory.CreateScope();
+            var gateway = scope.ServiceProvider.GetRequiredService<IAiGatewayClient>();
+            var cred = await gateway.GetCredentialAsync("speech", userId, ct);
+            snapshot = cred.HasKey
+                ? new SpeechKeySnapshot(cred.ApiKey, cred.Region ?? fallbackRegion,
+                    string.IsNullOrWhiteSpace(cred.Endpoint)
+                        ? $"https://{cred.Region ?? fallbackRegion}.stt.speech.microsoft.com"
+                        : cred.Endpoint.Trim())
+                : EnvFallbackOr(fallbackRegion);
+        }
+        catch (AiGatewayException ex)
+        {
+            // 不缓存失败结果:网关恢复后下一次立即生效。
+            logger.LogWarning(ex, "无法从 AiGateway 解析用户语音凭据(网关不可用或凭据读取失败)");
+            throw;
         }
 
-        // 2) 环境变量(容器/CI 注入)
-        var envKey = Environment.GetEnvironmentVariable("AZURE_SPEECH_KEY");
-        if (!string.IsNullOrWhiteSpace(envKey))
-        {
-            return new SpeechKeySnapshot(envKey,
-                Environment.GetEnvironmentVariable("AZURE_SPEECH_REGION") ?? fallbackRegion,
-                fallbackEndpoint);
-        }
+        // 只缓存"已配置"结果:未配置不缓存,用户补存密钥后不必等 TTL
+        if (snapshot.HasKey)
+            _cache[userId] = (now + CacheTtl, snapshot);
+        return snapshot;
+    }
 
-        // 3) appsettings(本地开发用 appsettings.Development.json)
-        var cfgKey = config["AzureSpeech:Key"];
-        return new SpeechKeySnapshot(cfgKey, fallbackRegion, fallbackEndpoint);
+    /// <summary>仅开发环境且显式允许时,才回落到环境变量 AZURE_SPEECH_KEY。</summary>
+    private SpeechKeySnapshot EnvFallbackOr(string region)
+    {
+        var allow = string.Equals(config["Speech:AllowEnvFallback"], "true", StringComparison.OrdinalIgnoreCase);
+        if (allow && env.IsDevelopment())
+        {
+            var envKey = Environment.GetEnvironmentVariable("AZURE_SPEECH_KEY");
+            if (!string.IsNullOrWhiteSpace(envKey))
+            {
+                logger.LogWarning("Speech:AllowEnvFallback 已开启(Development),使用环境变量 AZURE_SPEECH_KEY");
+                return new SpeechKeySnapshot(envKey, region, $"https://{region}.stt.speech.microsoft.com");
+            }
+        }
+        return new SpeechKeySnapshot(null, region, $"https://{region}.stt.speech.microsoft.com");
     }
 }

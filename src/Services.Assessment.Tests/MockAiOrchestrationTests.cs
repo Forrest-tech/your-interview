@@ -1,3 +1,4 @@
+using NSubstitute;
 using FluentAssertions;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -19,15 +20,16 @@ namespace YourInterview.Services.Assessment.Tests;
 public sealed class MockAiOrchestrationTests : IAsyncLifetime
 {
     private static readonly string Cs =
-        Environment.GetEnvironmentVariable("T95_TEST_CS")
-        ?? "Host=localhost;Port=5432;Database=yi_t95;Username=postgres;Password=postgres";
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? Environment.GetEnvironmentVariable("T95_TEST_CS")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
     private bool _available;
 
     public async Task InitializeAsync()
     {
         await using var db = NewDb();
-        try { _available = await db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
@@ -63,7 +65,7 @@ public sealed class MockAiOrchestrationTests : IAsyncLifetime
             object? result = request switch
             {
                 AddQuestionsCommand c => await new AddQuestionsCommandHandler(db).Handle(c, ct),
-                ScoreQuestionCommand c => await new ScoreQuestionCommandHandler(db).Handle(c, ct),
+                ScoreQuestionCommand c => await new ScoreQuestionCommandHandler(db, Substitute.For<MassTransit.IPublishEndpoint>()).Handle(c, ct),
                 _ => throw new NotSupportedException(request.GetType().Name)
             };
             return (TResponse)result!;
@@ -117,7 +119,7 @@ public sealed class MockAiOrchestrationTests : IAsyncLifetime
         var user = Guid.NewGuid(); var sid = await CreateSessionAsync(user);
         var ai = new FakeAi { Text = ThreeQuestions };
         await using var db = NewDb();
-        var r = await new GenerateQuestionsCommandHandler(db, ai, new DispatchSender())
+        var r = await new GenerateQuestionsCommandHandler(db, ai, new DispatchSender(), new NoMockContextGatherer())
             .Handle(new GenerateQuestionsCommand(sid, user), default);
         r.IsSuccess.Should().BeTrue();
         r.Value.Should().Be(3);
@@ -133,7 +135,7 @@ public sealed class MockAiOrchestrationTests : IAsyncLifetime
         var user = Guid.NewGuid(); var sid = await CreateSessionAsync(user);
         var ai = new FakeAi { Text = ThreeQuestions };
         await using var db = NewDb();
-        var h = new GenerateQuestionsCommandHandler(db, ai, new DispatchSender());
+        var h = new GenerateQuestionsCommandHandler(db, ai, new DispatchSender(), new NoMockContextGatherer());
         (await h.Handle(new GenerateQuestionsCommand(sid, user), default)).IsSuccess.Should().BeTrue();
         (await h.Handle(new GenerateQuestionsCommand(sid, user), default)).IsSuccess.Should().BeTrue();
         ai.Calls.Should().Be(1, "已出满时幂等返回,不重复调 AI/出题");
@@ -147,7 +149,7 @@ public sealed class MockAiOrchestrationTests : IAsyncLifetime
         var user = Guid.NewGuid(); var sid = await CreateSessionAsync(user);
         var ai = new FakeAi { Text = "no json here" };
         await using var db = NewDb();
-        var r = await new GenerateQuestionsCommandHandler(db, ai, new DispatchSender())
+        var r = await new GenerateQuestionsCommandHandler(db, ai, new DispatchSender(), new NoMockContextGatherer())
             .Handle(new GenerateQuestionsCommand(sid, user), default);
         r.IsFailure.Should().BeTrue();
         r.Error.Code.Should().Be("Mock.AiInvalidResponse");
@@ -163,10 +165,64 @@ public sealed class MockAiOrchestrationTests : IAsyncLifetime
         var user = Guid.NewGuid(); var sid = await CreateSessionAsync(user);
         var ai = new FakeAi { Throw = new AiGatewayException("Ai.NotConfigured", true) };
         await using var db = NewDb();
-        var act = async () => await new GenerateQuestionsCommandHandler(db, ai, new DispatchSender())
+        var act = async () => await new GenerateQuestionsCommandHandler(db, ai, new DispatchSender(), new NoMockContextGatherer())
             .Handle(new GenerateQuestionsCommand(sid, user), default);
         var ex = await act.Should().ThrowAsync<AiGatewayException>();
         ex.Which.IsConfigurationError.Should().BeTrue("控制器据此映射 503 Mock.AiNotConfigured");
+    }
+
+    private sealed class StubContextGatherer(MockContext ctx) : IMockContextGatherer
+    {
+        public Task<MockContext> GatherAsync(MockSession session, CancellationToken ct) => Task.FromResult(ctx);
+    }
+
+    [Fact]
+    public async Task CreateWithApplication_SnapshotPersistedEvenWhenGenerationFails()
+    {
+        if (!_available) return;
+        var user = Guid.NewGuid();
+        var appId = Guid.NewGuid();
+        var gathered = new MockContext
+        {
+            Budget = MockPromptBuilder.DefaultBudget,
+            CompanyName = "Geotab",
+            Role = "Backend Engineer",
+            JdText = "Build telemetry services",
+            Sources = [new("jd", "used"), new("resume", "empty")],
+        };
+
+        Guid sid;
+        await using (var db = NewDb())
+        {
+            var created = await new CreateSessionCommandHandler(db, new StubContextGatherer(gathered)).Handle(
+                new CreateSessionCommand(user, "s24-" + Guid.NewGuid().ToString("N")[..8],
+                    SessionMode.CompanyStyle, null, "Geotab", 3, "en", appId), default);
+            created.IsSuccess.Should().BeTrue();
+            sid = created.Value;
+        }
+
+        // 生成失败(网关抛错):快照已在建会话时落库,不依赖出题成功
+        var ai = new FakeAi { Throw = new AiGatewayException("Ai.Unavailable", false) };
+        await using (var db = NewDb())
+        {
+            var act = async () => await new GenerateQuestionsCommandHandler(db, ai, new DispatchSender(),
+                    new StubContextGatherer(gathered))
+                .Handle(new GenerateQuestionsCommand(sid, user), default);
+            await act.Should().ThrowAsync<AiGatewayException>();
+        }
+
+        await using (var db = NewDb())
+        {
+            var ctx = await new GetSessionContextQueryHandler(db).Handle(new GetSessionContextQuery(sid, user), default);
+            ctx.IsSuccess.Should().BeTrue();
+            ctx.Value.ApplicationId.Should().Be(appId);
+            ctx.Value.Snapshot.Should().NotBeNull("绑定投递的会话创建时即应有快照");
+            var snap = ctx.Value.Snapshot!.Value;
+            snap.GetProperty("company").GetString().Should().Be("Geotab");
+            snap.GetProperty("role").GetString().Should().Be("Backend Engineer");
+            snap.GetProperty("jdText").GetString().Should().Be("Build telemetry services");
+            snap.GetProperty("sources").GetArrayLength().Should().Be(2);
+        }
     }
 
     [Fact]
@@ -175,7 +231,7 @@ public sealed class MockAiOrchestrationTests : IAsyncLifetime
         if (!_available) return;
         var ai = new FakeAi { Text = ThreeQuestions };
         await using var db = NewDb();
-        var r = await new GenerateQuestionsCommandHandler(db, ai, new DispatchSender())
+        var r = await new GenerateQuestionsCommandHandler(db, ai, new DispatchSender(), new NoMockContextGatherer())
             .Handle(new GenerateQuestionsCommand(Guid.NewGuid(), Guid.NewGuid()), default);
         r.IsFailure.Should().BeTrue();
         ai.Calls.Should().Be(0);

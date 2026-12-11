@@ -26,11 +26,6 @@ public sealed record FetchCompanyProfileResult(string? CandidateText, string? So
 
 public sealed record StatusChangeDto(string Status, string? Note, DateTimeOffset ChangedAt);
 
-public sealed record InterviewRoundDto(Guid Id, int Order, string Stage, DateOnly? ScheduledDate,
-    string? Interviewer, string? Format, string Outcome, string? Notes, string? Feedback,
-    // 票101:读时 xmin(轮次更新回传钉版;0 = 未填充)。
-    uint Version = 0);
-
 public sealed record ApplicationDto(
     Guid Id, Guid CompanyId, string CompanyName, string? CompanyLogoUrl, string Role, string? Location, string? Link,
     string? Salary, string? WorkMode, string? Source, string? JdSummary,
@@ -55,10 +50,12 @@ public sealed record ApplicationDto(
     DateTimeOffset? NextFollowUpAt, int? ResumeScore, string? PassRateEstimate, string? MatchKeywords,
     string? Notes, string? PosterName, bool NeedsConnectFirst, string? OutreachMessage,
     DateTimeOffset? OutreachSentAt, string? RejectionReason,
-    IReadOnlyList<StatusChangeDto> History, IReadOnlyList<InterviewRoundDto> Rounds,
+    IReadOnlyList<StatusChangeDto> History,
     DateTimeOffset CreatedAt, DateTimeOffset? UpdatedAt,
     // 票101:读时 xmin 乐观并发版本(更新回传钉版;0 = 未填充)。
-    uint Version = 0);
+    uint Version = 0,
+    // 票73 / S16:最近活动时间 = max(UpdatedAt, 最近状态变更, 最近沟通)。仅列表接口填充;其它接口为 null。
+    DateTimeOffset? LastActivityAt = null);
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize)
 {

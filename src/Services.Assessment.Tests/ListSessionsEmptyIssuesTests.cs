@@ -1,3 +1,4 @@
+using NSubstitute;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using YourInterview.Services.Assessment.Application;
@@ -29,15 +30,16 @@ namespace YourInterview.Services.Assessment.Tests;
 /// </summary>
 public sealed class ListSessionsEmptyIssuesTests : IAsyncLifetime
 {
-    private const string Cs =
-        "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=postgres";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
     private bool _available;
 
     public async Task InitializeAsync()
     {
         await using var db = NewDb();
-        try { _available = await db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
@@ -115,7 +117,7 @@ public sealed class ListSessionsEmptyIssuesTests : IAsyncLifetime
         {
             var create = await new CreateSessionCommandHandler(db).Handle(
                 new CreateSessionCommand(user, "t23-handler-chain", SessionMode.FullLoop,
-                    null, null, 5, "en"), default);
+                    null, null, 5, "en", Guid.NewGuid()), default);
             create.IsSuccess.Should().BeTrue();
             sid = create.Value;
             var add = await new AddQuestionsCommandHandler(db).Handle(
@@ -129,7 +131,7 @@ public sealed class ListSessionsEmptyIssuesTests : IAsyncLifetime
             var ans = await new AnswerQuestionCommandHandler(db).Handle(
                 new AnswerQuestionCommand(sid, qid, user, "t23 answer", null, null, null), default);
             ans.IsSuccess.Should().BeTrue();
-            var score = await new ScoreQuestionCommandHandler(db).Handle(
+            var score = await new ScoreQuestionCommandHandler(db, Substitute.For<MassTransit.IPublishEndpoint>()).Handle(
                 new ScoreQuestionCommand(sid, qid, user, 80, 80, 80, 80, 80, 80,
                     "ok", null, null, null, Array.Empty<IssueDraftIn>()), default);
             score.IsSuccess.Should().BeTrue("评分端点允许 Issues 为空集(本票前提)");

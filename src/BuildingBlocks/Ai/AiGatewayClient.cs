@@ -1,8 +1,10 @@
+using YourInterview.BuildingBlocks.Localization;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using YourInterview.BuildingBlocks.Security;
 using YourInterview.SharedContracts.Ai;
 
 namespace YourInterview.BuildingBlocks.Ai;
@@ -31,9 +33,29 @@ namespace YourInterview.BuildingBlocks.Ai;
 public sealed class AiGatewayClient(
     HttpClient http,
     IHttpContextAccessor httpContextAccessor,
-    ILogger<AiGatewayClient> logger) : IAiGatewayClient
+    ILogger<AiGatewayClient> logger,
+    YourInterview.BuildingBlocks.Security.ServiceAccountTokenProvider? serviceTokens = null) : IAiGatewayClient
 {
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
+
+    /// <summary>
+    /// 以服务账号解析凭据(S03)。走服务令牌而非用户 JWT:用户自己没有 ai.credentials.resolve 权限,
+    /// 且 Assessment 解析的是"代为调用"的用户凭据。路径 /api/ai/internal/** 对网关不可达。
+    /// </summary>
+    public async Task<ResolvedCredentialDto> GetCredentialAsync(string kind, Guid ownerUserId, CancellationToken ct)
+    {
+        if (serviceTokens is null)
+            throw new AiGatewayException("未注册服务账号令牌提供者,无法解析凭据。", false, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiGatewayTokenProviderMissingForCredentials));
+
+        var path = $"/api/ai/internal/credentials/{Uri.EscapeDataString(kind)}?ownerUserId={ownerUserId:D}";
+        using var req = new HttpRequestMessage(HttpMethod.Get, path);
+        if (!await serviceTokens.AuthorizeAsync(req, ct))
+            throw new AiGatewayException("无法获取服务账号令牌,凭据解析失败。", false, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiGatewayTokenUnavailableForCredentials));
+
+        var raw = await ExecuteAsync(req, path, ct);
+        return JsonSerializer.Deserialize<ResolvedCredentialDto>(raw, JsonOpts)
+            ?? throw new AiGatewayException("AiGateway 返回了空的凭据结果。", false, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiGatewayEmptyCredentialResult));
+    }
 
     public async Task<AiCompletionResult> CompleteAsync(string purpose, string prompt, string? systemPrompt,
         double? temperature, int? maxTokens, CancellationToken ct)
@@ -52,6 +74,7 @@ public sealed class AiGatewayClient(
             Content = new StringContent(JsonSerializer.Serialize(body, JsonOpts), Encoding.UTF8, "application/json")
         };
 
+        ForwardAcceptLanguage(req);
         // 透传调用者 JWT —— AiGateway 靠它识别用户并取该用户的凭据
         var auth = httpContextAccessor.HttpContext?.Request.Headers.Authorization.ToString();
         if (!string.IsNullOrWhiteSpace(auth))
@@ -64,38 +87,69 @@ public sealed class AiGatewayClient(
         }
         catch (HttpRequestException ex)
         {
-            throw new AiGatewayException($"无法连接 AiGateway:{ex.Message}", false, ex);
+            throw new AiGatewayException($"无法连接 AiGateway:{ex.Message}", false, ex, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiGatewayUnreachable, ex.Message));
         }
         catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
         {
             // 生成 Cover Letter 是长请求(几十秒),这里给出明确提示而不是泛泛的超时
-            throw new AiGatewayException("AI 生成超时。可稍后重试,或在设置里换更快的模型。", false, ex);
+            throw new AiGatewayException("AI 生成超时。可稍后重试,或在设置里换更快的模型。", false, ex, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiGatewayGenerationTimeout));
         }
 
         var raw = await resp.Content.ReadAsStringAsync(ct);
 
         if (!resp.IsSuccessStatusCode)
         {
-            var msg = ExtractProblemDetail(raw) ?? $"AiGateway 返回 {(int)resp.StatusCode}。";
+            var detail = ExtractProblemDetail(raw);
+            var msg = detail ?? $"AiGateway 返回 {(int)resp.StatusCode}。";
             // 404/501 = 没配置凭据(网关侧报 Ai.NotConfigured 时是 400,这里按语义归类)
             var isConfig = raw.Contains("Ai.NotConfigured", StringComparison.OrdinalIgnoreCase)
                         || msg.Contains("尚未配置", StringComparison.Ordinal);
             logger.LogWarning("AiGateway 补全失败({Status}):{Msg}", (int)resp.StatusCode, msg);
-            throw new AiGatewayException(msg, isConfig);
+            throw new AiGatewayException(msg, isConfig,
+                userMessage: detail ?? MessageCatalog.ForCurrentRequest(MessageKeys.AiGatewayUpstreamStatus, (int)resp.StatusCode));
         }
 
         var dto = JsonSerializer.Deserialize<AiCompletionResult>(raw, JsonOpts);
         if (dto is null || string.IsNullOrWhiteSpace(dto.Text))
-            throw new AiGatewayException("AI 返回了空内容。请重试,或检查所选模型是否可用。", false);
+            throw new AiGatewayException("AI 返回了空内容。请重试,或检查所选模型是否可用。", false, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiGatewayEmptyText));
 
         return dto;
+    }
+
+    /// <summary>服务侧补全(S20):服务令牌 + ownerUserId,不透传用户 JWT(后台任务无 HttpContext)。</summary>
+    public async Task<AiCompletionResult> CompleteForUserAsync(Guid ownerUserId, string purpose, string prompt,
+        string? systemPrompt, double? temperature, int? maxTokens, CancellationToken ct)
+    {
+        if (serviceTokens is null)
+            throw new AiGatewayException("未注册服务账号令牌提供者,无法服务侧补全。", false, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiGatewayTokenProviderMissingForComplete));
+
+        const string path = "/api/ai/internal/complete";
+        var body = new { ownerUserId, purpose, prompt, systemPrompt, temperature, maxTokens };
+        using var req = new HttpRequestMessage(HttpMethod.Post, path)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(body, JsonOpts), Encoding.UTF8, "application/json")
+        };
+        if (!await serviceTokens.AuthorizeAsync(req, ct))
+            throw new AiGatewayException("无法获取服务账号令牌,服务侧补全失败。", false, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiGatewayTokenUnavailableForComplete));
+
+        var raw = await ExecuteAsync(req, path, ct);
+        return JsonSerializer.Deserialize<AiCompletionResult>(raw, JsonOpts)
+            ?? throw new AiGatewayException("AiGateway 返回了空的补全结果。", false, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiGatewayEmptyCompletionResult));
+    }
+
+    /// <summary>S04:转发调用者 JWT 查询其语音密钥是否已配置。失败抛 AiGatewayException(由调用方映射)。</summary>
+    public async Task<bool> GetSpeechConfiguredAsync(CancellationToken ct)
+    {
+        var raw = await SendJsonAsync(HttpMethod.Get, "/api/ai/speech/status", null, ct);
+        using var doc = JsonDocument.Parse(raw);
+        return doc.RootElement.TryGetProperty("configured", out var c) && c.ValueKind == JsonValueKind.True;
     }
 
     public async Task<PrepSourceSettingsDto> GetPrepSourceSettingsAsync(CancellationToken ct)
     {
         var raw = await SendJsonAsync(HttpMethod.Get, "/api/ai/prep-sources/settings", null, ct);
         return JsonSerializer.Deserialize<PrepSourceSettingsDto>(raw, JsonOpts)
-            ?? throw new AiGatewayException("AiGateway 返回了空的备考数据源配置。", false);
+            ?? throw new AiGatewayException("AiGateway 返回了空的备考数据源配置。", false, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiGatewayEmptyPrepSettings));
     }
 
     public async Task<PrepSourceSearchDto> SearchPrepSourcesAsync(string source, string company,
@@ -104,7 +158,7 @@ public sealed class AiGatewayClient(
         var body = new { source, company, role, stage };
         var raw = await SendJsonAsync(HttpMethod.Post, "/api/ai/prep-sources/search", body, ct);
         return JsonSerializer.Deserialize<PrepSourceSearchDto>(raw, JsonOpts)
-            ?? throw new AiGatewayException("AiGateway 返回了空的检索结果。", false);
+            ?? throw new AiGatewayException("AiGateway 返回了空的检索结果。", false, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiGatewayEmptySearchResult));
     }
 
     /// <summary>带 JWT 透传的 JSON 请求(备考数据源端点共用)。失败抛 AiGatewayException。</summary>
@@ -117,6 +171,13 @@ public sealed class AiGatewayClient(
         if (!string.IsNullOrWhiteSpace(auth))
             req.Headers.TryAddWithoutValidation("Authorization", auth);
 
+        return await ExecuteAsync(req, path, ct);
+    }
+
+    /// <summary>发送已构造好的请求,统一错误映射(连不上 / 超时 / 非 2xx → AiGatewayException)。</summary>
+    private async Task<string> ExecuteAsync(HttpRequestMessage req, string path, CancellationToken ct)
+    {
+        ForwardAcceptLanguage(req);
         HttpResponseMessage resp;
         try
         {
@@ -124,21 +185,35 @@ public sealed class AiGatewayClient(
         }
         catch (HttpRequestException ex)
         {
-            throw new AiGatewayException($"无法连接 AiGateway:{ex.Message}", false, ex);
+            throw new AiGatewayException($"无法连接 AiGateway:{ex.Message}", false, ex, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiGatewayUnreachable, ex.Message));
         }
         catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
         {
-            throw new AiGatewayException("AiGateway 请求超时。", false, ex);
+            throw new AiGatewayException("AiGateway 请求超时。", false, ex, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiGatewayRequestTimeout));
         }
 
         var raw = await resp.Content.ReadAsStringAsync(ct);
         if (!resp.IsSuccessStatusCode)
         {
-            var msg = ExtractProblemDetail(raw) ?? $"AiGateway 返回 {(int)resp.StatusCode}。";
+            var detail = ExtractProblemDetail(raw);
+            var msg = detail ?? $"AiGateway 返回 {(int)resp.StatusCode}。";
             logger.LogWarning("AiGateway 请求失败({Path} {Status}):{Msg}", path, (int)resp.StatusCode, msg);
-            throw new AiGatewayException(msg, false);
+            throw new AiGatewayException(msg, false,
+                userMessage: detail ?? MessageCatalog.ForCurrentRequest(MessageKeys.AiGatewayUpstreamStatus, (int)resp.StatusCode));
         }
         return raw;
+    }
+
+    /// <summary>
+    /// 转发 Accept-Language(module-review S29 跟进):网关据此选择 AI 错误文案语言。
+    /// 优先取当前请求头;无 HttpContext(后台任务)时取请求语言(缺省 en)。
+    /// 错误码不随语言变化,调用方仍按 code / 原始体判定(如 Ai.NotConfigured)。
+    /// </summary>
+    private void ForwardAcceptLanguage(HttpRequestMessage req)
+    {
+        var header = httpContextAccessor.HttpContext?.Request.Headers.AcceptLanguage.ToString();
+        if (string.IsNullOrWhiteSpace(header)) header = RequestLanguage.Value;
+        req.Headers.TryAddWithoutValidation("Accept-Language", header);
     }
 
     /// <summary>从 ProblemDetails 里抠出人类可读消息。</summary>
@@ -169,6 +244,8 @@ public static class AiGatewayClientServiceCollectionExtensions
     public static IHttpClientBuilder AddAiGatewayClient(this IServiceCollection services, string? configuredBaseUrl)
     {
         var baseUrl = string.IsNullOrWhiteSpace(configuredBaseUrl) ? DefaultBaseUrl : configuredBaseUrl;
+        // S03:凭据解析需要服务账号令牌(幂等注册)
+        services.AddServiceAccountTokens();
         return services.AddHttpClient<IAiGatewayClient, AiGatewayClient>(http =>
         {
             http.BaseAddress = new Uri(baseUrl.EndsWith("/") ? baseUrl : baseUrl + "/");

@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using YourInterview.Services.Interviews.Api;
@@ -19,7 +20,9 @@ using YourInterview.Services.Interviews.Application;
 using YourInterview.Services.Interviews.Domain;
 using YourInterview.Services.Interviews.Infrastructure.Persistence;
 using YourInterview.Services.Interviews.Infrastructure.Services;
+using YourInterview.SharedContracts.Ai;
 using YourInterview.SharedContracts.Security;
+using YourInterview.BuildingBlocks.Localization;
 using Xunit;
 
 namespace YourInterview.Services.Interviews.Tests;
@@ -45,10 +48,12 @@ namespace YourInterview.Services.Interviews.Tests;
 ///  (code=面试条目.NotFound);无材料 409 ProblemDetails(code=Transcription.InvalidState)。
 /// 顺带同型:StartAssetTranscription(同命令同形态包装)成功转发 + 未知材料 409 两路。
 /// </summary>
+[Collection("InterviewsWafEnv")]
 public sealed class StartTranscriptionApiTests : IAsyncLifetime
 {
-    private const string Cs =
-        "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=<redacted>";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
     // 票 168:必须与 RemindersApiTests 的 SigningKey 取同一值。两类同属
     // Interviews.Tests 程序集、同进程,各自 Initialize/Dispose 都写/清进程级
     // Jwt__SigningKey;WAF 在 CreateClient 建厂时急切快照环境变量,xUnit 跨类并行
@@ -60,15 +65,20 @@ public sealed class StartTranscriptionApiTests : IAsyncLifetime
 
     private WebApplicationFactory<InterviewsController>? _factory;
     private HttpClient? _client;
+    /// <summary>S04:替换真实 AiGateway 客户端,让 Speech 密钥预检可控(默认已配置)。</summary>
+    private readonly FakeSpeechGateway _speech = new(configured: true);
     private InterviewsDbContext _db = null!;
     private bool _available;
 
     public async Task InitializeAsync()
     {
+        // 与 RemindersApiTests 同口径:WAF 必须读测试库,绝不回落到 appsettings 的 127.0.0.1:5432(真实库)
+        Environment.SetEnvironmentVariable("ConnectionStrings__InterviewsDb", Cs);
         var opts = new DbContextOptionsBuilder<InterviewsDbContext>().UseNpgsql(Cs).Options;
         _db = new InterviewsDbContext(opts, new TestCurrentUser());
-        try { _available = await _db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await _db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
+        if (_available) await TestDbMigrator.MigrateOnceAsync(_db);
         if (!_available) return;
 
         // WAF 两处按宿主进程定位文件,xunit console 宿主下都偏离测试 bin:
@@ -86,20 +96,36 @@ public sealed class StartTranscriptionApiTests : IAsyncLifetime
         // appsettings 的 true(实测真总线被注册);环境变量由 CreateBuilder 急切加载,两头都稳。
         Environment.SetEnvironmentVariable("Jwt__SigningKey", SigningKey);
         Environment.SetEnvironmentVariable("Messaging__Enabled", "false");
+        Environment.SetEnvironmentVariable("Mailbox__DataProtectionKeysDir",
+            Path.Combine(Path.GetTempPath(), "your-interview-tests", "starttranscription-mailbox-keys"));
+        // 票 242：密钥目录走本类临时目录，不依赖 Program 默认路径。
+        // 跨类并行下进程级环境变量可能被另一类覆盖/清空（见 SigningKey 注释），
+        // 但回落目标是主机可写默认目录，竞态也不会重现 /app 建目录失败。
 
+        var speech = _speech;
         _factory = new WebApplicationFactory<InterviewsController>()
             .WithWebHostBuilder(builder =>
             {
                 builder.ConfigureTestServices(services =>
                 {
+                    // S04:音频分析前的 Speech 密钥预检走 AiGateway;测试里以可控替身代替真实 HTTP。
+                    services.RemoveAll<IAiGatewayClient>();
+                    services.AddSingleton<IAiGatewayClient>(speech);
                     // EntryAssembly 扫描在测试宿主下扫不到 Interviews Handler,补注册本程序集。
                     services.AddMediatR(cfg =>
                         cfg.RegisterServicesFromAssembly(typeof(BeginTranscriptionCommand).Assembly));
-                    // 摘除后台巡检/派发,避免与断言竞态(派发本身非本票断言面)。
+                    // S29:同理补注册本程序集的校验器(生产由 EntryAssembly 扫描),
+                    // 让 ValidationBehavior 在测试宿主里真跑,校验失败的本地化文案才测得到。
+                    FluentValidation.ServiceCollectionExtensions.AddValidatorsFromAssembly(
+                        services, typeof(BeginTranscriptionCommand).Assembly);
+                    // 摘除全部后台巡检/派发:它们连的是共享测试库、跨用户全表扫描,会抢走或改写其它测试类的行
+                    // (复盘任务被认领、提醒被对账),造成别处偶发失败。派发本身非本票断言面。
                     var hosted = services.Where(d =>
                         d.ServiceType == typeof(IHostedService) &&
                         (d.ImplementationType == typeof(AnalysisJobDispatcher) ||
-                         d.ImplementationType == typeof(AudioIntegritySweepService))).ToList();
+                         d.ImplementationType == typeof(AudioIntegritySweepService) ||
+                         d.ImplementationType == typeof(QuestionReviewJobDispatcher) ||
+                         d.ImplementationType == typeof(ReminderDueDispatcher))).ToList();
                     foreach (var d in hosted) services.Remove(d);
                 });
             });
@@ -119,8 +145,10 @@ public sealed class StartTranscriptionApiTests : IAsyncLifetime
     {
         _client?.Dispose();
         _factory?.Dispose();
+        Environment.SetEnvironmentVariable("ConnectionStrings__InterviewsDb", null);
         Environment.SetEnvironmentVariable("Jwt__SigningKey", null);
         Environment.SetEnvironmentVariable("Messaging__Enabled", null);
+        Environment.SetEnvironmentVariable("Mailbox__DataProtectionKeysDir", null);
         await _db.DisposeAsync();
     }
 
@@ -142,6 +170,22 @@ public sealed class StartTranscriptionApiTests : IAsyncLifetime
         await _db.SaveChangesAsync();
         _db.ChangeTracker.Clear();
         return (e, audioId);
+    }
+
+    /// <summary>只实现 Speech 预检所需的方法;其余成员在本测试中不应被调用。</summary>
+    private sealed class FakeSpeechGateway(bool configured) : IAiGatewayClient
+    {
+        public bool Configured { get; set; } = configured;
+
+        public Task<bool> GetSpeechConfiguredAsync(CancellationToken ct) => Task.FromResult(Configured);
+
+        public Task<AiCompletionResult> CompleteAsync(string purpose, string prompt, string? systemPrompt,
+            double? temperature, int? maxTokens, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<PrepSourceSettingsDto> GetPrepSourceSettingsAsync(CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<PrepSourceSearchDto> SearchPrepSourcesAsync(string source, string company, string? role,
+            string? stage, CancellationToken ct) => throw new NotSupportedException();
     }
 
     private static string Token(params string[] permissions)
@@ -238,7 +282,7 @@ public sealed class StartTranscriptionApiTests : IAsyncLifetime
         body.GetProperty("type").GetString().Should()
             .Be("https://tools.ietf.org/html/rfc9110#section-15.5.5");
         body.GetProperty("status").GetInt32().Should().Be(404);
-        body.GetProperty("detail").GetString().Should().Be("面试条目 不存在");
+        body.GetProperty("detail").GetString().Should().Be("Interview entry not found."); // S29:未带 Accept-Language → en
         body.GetProperty("code").GetString().Should().Be("面试条目.NotFound");
     }
 
@@ -257,9 +301,78 @@ public sealed class StartTranscriptionApiTests : IAsyncLifetime
         body.GetProperty("type").GetString().Should()
             .Be("https://tools.ietf.org/html/rfc9110#section-15.5.10");
         body.GetProperty("status").GetInt32().Should().Be(409);
-        body.GetProperty("detail").GetString().Should().Be("还没有上传任何材料,无法开始转写");
+        body.GetProperty("detail").GetString().Should().Be("No materials have been uploaded yet, so transcription cannot start.");
         body.GetProperty("code").GetString().Should().Be("Transcription.InvalidState");
         (await ReloadStatusAsync(e.Id)).Should().Be(InterviewStatus.Draft);
+    }
+
+    // ---------------- S29:Accept-Language 本地化 detail ----------------
+
+    private Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, string token,
+        string acceptLanguage, HttpContent? content = null)
+    {
+        var req = new HttpRequestMessage(method, url) { Content = content };
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        req.Headers.AcceptLanguage.ParseAdd(acceptLanguage);
+        return _client!.SendAsync(req);
+    }
+
+    [Fact]
+    public async Task AcceptLanguageFr_NotFound_DetailIsFrench_CodeUnchanged()
+    {
+        if (!_available) return;
+
+        var resp = await SendAsync(HttpMethod.Post, $"/api/interviews/{Guid.NewGuid()}/transcription/start",
+            Token(Permissions.InterviewsWrite), "fr-FR,fr;q=0.9,en;q=0.5");
+
+        resp.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var body = await ProblemBodyAsync(resp);
+        body.GetProperty("detail").GetString().Should().Be("Entrée d’entretien introuvable.");
+        body.GetProperty("code").GetString().Should().Be("面试条目.NotFound");
+    }
+
+    [Fact]
+    public async Task AcceptLanguageFr_ResultValidationFailure_DetailIsFrench()
+    {
+        if (!_available) return;
+
+        var resp = await SendAsync(HttpMethod.Get, "/api/interviews/rounds?from=2026-13-01&to=x",
+            Token(Permissions.InterviewsRead), "fr");
+
+        resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var body = await ProblemBodyAsync(resp);
+        body.GetProperty("detail").GetString().Should()
+            .Be("from et to doivent être des dates au format yyyy-MM-dd.");
+        body.GetProperty("code").GetString().Should().Be("Rounds.RangeInvalid");
+    }
+
+    [Fact]
+    public async Task AcceptLanguageFr_FluentValidationFailure_MessagesAreFrench()
+    {
+        if (!_available) return;
+
+        var resp = await SendAsync(HttpMethod.Post, "/api/interviews", Token(Permissions.InterviewsWrite), "fr",
+            new StringContent("{\"companyName\":\"\",\"role\":\"Dev\"}", Encoding.UTF8, "application/json"));
+
+        resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        // 校验异常由 ServiceDefaults 写 ValidationProblemDetails(application/json),文案在 errors 里
+        var body = JsonDocument.Parse(await resp.Content.ReadAsStringAsync()).RootElement;
+        body.GetProperty("title").GetString().Should().Be(
+            MessageCatalog.Resolve(MessageKeys.CommonValidationFailed, MessageCatalog.French));
+        body.GetProperty("errors").GetProperty("CompanyName")[0].GetString().Should()
+            .Be("Le nom de l’entreprise est obligatoire.");
+    }
+
+    [Fact]
+    public async Task AcceptLanguageZh_NotFound_DetailIsChinese()
+    {
+        if (!_available) return;
+
+        var resp = await SendAsync(HttpMethod.Post, $"/api/interviews/{Guid.NewGuid()}/transcription/start",
+            Token(Permissions.InterviewsWrite), "zh-CN");
+
+        resp.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ProblemBodyAsync(resp)).GetProperty("detail").GetString().Should().Be("面试条目不存在");
     }
 
     // ---------------- StartAssetTranscription(同型包装,顺带) ----------------
@@ -296,7 +409,87 @@ public sealed class StartTranscriptionApiTests : IAsyncLifetime
         var body = await ProblemBodyAsync(resp);
         body.GetProperty("title").GetString().Should().Be("Conflict");
         body.GetProperty("status").GetInt32().Should().Be(409);
-        body.GetProperty("detail").GetString().Should().Be("材料不存在");
+        body.GetProperty("detail").GetString().Should().Be("Material not found.");
         body.GetProperty("code").GetString().Should().Be("Transcription.InvalidState");
+    }
+
+    // ---------------- S04:Speech 密钥预检(module-review 2026-12) ----------------
+
+    [Fact]
+    public async Task StartTranscription_WithAudioAndNoSpeechKey_Returns409_SpeechNotConfigured_AndQueuesNothing()
+    {
+        if (!_available) return;
+        _speech.Configured = false;
+        var (e, _) = await SeedEntryAsync(withAudio: true);
+
+        var resp = await PostAsync($"/api/interviews/{e.Id}/transcription/start",
+            Token(Permissions.InterviewsWrite));
+
+        resp.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        var body = await ProblemBodyAsync(resp);
+        body.GetProperty("code").GetString().Should().Be("speech.notConfigured");
+        body.GetProperty("status").GetInt32().Should().Be(409);
+        (await ReloadStatusAsync(e.Id)).Should().Be(InterviewStatus.AssetsUploaded, "预检失败不得推进状态");
+        var jobs = await _db.AnalysisJobs.IgnoreQueryFilters().AsNoTracking()
+            .Where(j => j.InterviewEntryId == e.Id).ToListAsync();
+        jobs.Should().BeEmpty("未配置密钥时不得排队转写任务");
+    }
+
+    [Fact]
+    public async Task StartAssetTranscription_WithAudioAndNoSpeechKey_Returns409_SpeechNotConfigured()
+    {
+        if (!_available) return;
+        _speech.Configured = false;
+        var (e, audioId) = await SeedEntryAsync(withAudio: true);
+
+        var resp = await PostAsync($"/api/interviews/{e.Id}/assets/{audioId}/transcribe",
+            Token(Permissions.InterviewsWrite));
+
+        resp.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await ProblemBodyAsync(resp)).GetProperty("code").GetString().Should().Be("speech.notConfigured");
+    }
+
+    [Fact]
+    public async Task Analyze_WithAudioAndNoSpeechKey_Returns409_SpeechNotConfigured()
+    {
+        if (!_available) return;
+        _speech.Configured = false;
+        var (e, _) = await SeedEntryAsync(withAudio: true);
+
+        var resp = await PostAsync($"/api/interviews/{e.Id}/analyze",
+            Token(Permissions.InterviewsAnalyze));
+
+        resp.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await ProblemBodyAsync(resp)).GetProperty("code").GetString().Should().Be("speech.notConfigured");
+        (await ReloadStatusAsync(e.Id)).Should().Be(InterviewStatus.AssetsUploaded);
+    }
+
+    [Fact]
+    public async Task Analyze_WithAudioAndSpeechKey_PassesPrecheck()
+    {
+        if (!_available) return;
+        _speech.Configured = true;
+        var (e, _) = await SeedEntryAsync(withAudio: true);
+
+        var resp = await PostAsync($"/api/interviews/{e.Id}/analyze",
+            Token(Permissions.InterviewsAnalyze));
+
+        // 预检放行后,由领域状态机拒绝(条目仍是草稿),错误码不是 speech.notConfigured
+        resp.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await ProblemBodyAsync(resp)).GetProperty("code").GetString().Should().NotBe("speech.notConfigured");
+    }
+
+    [Fact]
+    public async Task Analyze_TextOnlyEntry_WithoutSpeechKey_IsNotBlockedBySpeechPrecheck()
+    {
+        if (!_available) return;
+        _speech.Configured = false;
+        var (e, _) = await SeedEntryAsync(withAudio: false);
+
+        var resp = await PostAsync($"/api/interviews/{e.Id}/analyze",
+            Token(Permissions.InterviewsAnalyze));
+
+        // 纯文本条目不需要 Speech 密钥:预检不介入(错误来自状态机,与密钥无关)
+        (await ProblemBodyAsync(resp)).GetProperty("code").GetString().Should().NotBe("speech.notConfigured");
     }
 }

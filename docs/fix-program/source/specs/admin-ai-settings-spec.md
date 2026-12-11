@@ -1,5 +1,7 @@
 # Admin / AI 设置 现状规格
 
+> **2026-12-11 更新（S31 对账）**：凭据金库与语音设置迁入 AiGateway 由 S03（PR #41）实现，真库迁移待批。系统角色只读与管理员内容查看由 S09（PR #58）实现，查看器目前只覆盖 Tracker。
+
 > 现状规格（2026-10-22 按代码实查落档）— 票 33 / AUDIT REQ-16
 > 代码基线：`origin/develop-new-features` tip `f99cfdd`（只读 worktree 实查）
 > 性质：描述现状行为，不是目标设计。冲突见文末，汇总见 `replica/spec-conflicts-index.md`。

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Knowledge.Domain;
 using YourInterview.Services.Knowledge.Infrastructure.Persistence;
+using YourInterview.Services.Knowledge.Localization;
 
 namespace YourInterview.Services.Knowledge.Application;
 
@@ -101,7 +102,7 @@ public sealed class GetKnowledgeItemQueryHandler(KnowledgeDbContext db, TimeProv
             .Include(x => x.Relations)
             .FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
         if (k is null)
-            return Result.Failure<KnowledgeItemDto>(Error.NotFound("知识点"));
+            return Result.Failure<KnowledgeItemDto>(KnowledgeErrors.ItemNotFound());
 
         // 票70:读时 xmin 一并投影取出,作为 DTO.Version 交客户端在保存时回传校验。
         // 实体走 AsNoTracking + Include,影子属性不便从实体状态读,故单独一条投影查询。

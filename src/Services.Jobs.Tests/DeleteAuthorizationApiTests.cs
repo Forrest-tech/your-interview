@@ -36,9 +36,12 @@ namespace YourInterview.Services.Jobs.Tests;
 ///     (票03 跨用户隔离不变项 —— 归属由 Handler 按 UserId 校验,不靠权限点把关)。
 /// DB 不可达时 ② 整组跳过(同仓内先例)。
 /// </summary>
+[Collection("JobsWafEnv")]
 public sealed class DeleteAuthorizationApiTests : IAsyncLifetime
 {
-    private const string Cs = "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=<redacted>";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
     private const string SigningKey = "t68-host-test-signing-key-0123456789abcdef";
     private const string Issuer = "your-interview.identity";
     private const string Audience = "your-interview.api";
@@ -54,8 +57,8 @@ public sealed class DeleteAuthorizationApiTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _db = NewDb(Owner);
-        try { _available = await _db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await _db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
         if (!_available) return;
 
         // WAF 宿主定位适配同票115:deps.json 补拷到 runner 目录;建宿主期间 CWD 切测试 bin。

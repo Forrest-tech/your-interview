@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -51,7 +52,7 @@ public sealed class SaveResumeCommandHandler(JobsDbContext db)
     public async Task<Result<ResumeDto>> Handle(SaveResumeCommand request, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Content))
-            return Result.Failure<ResumeDto>(Error.Validation("Resume.Empty", "简历内容不能为空"));
+            return Result.Failure<ResumeDto>(Error.Validation("Resume.Empty", JobsMessages.Get("jobs.resume.empty")));
 
         var existing = await db.Resumes.FirstOrDefaultAsync(x => x.UserId == request.UserId, ct);
 
@@ -60,14 +61,23 @@ public sealed class SaveResumeCommandHandler(JobsDbContext db)
             var created = new UserResume(request.UserId, request.Content.Trim());
             db.Resumes.Add(created);
             await db.SaveChangesAsync(ct);
-            return Result.Success(new ResumeDto(created.Content, created.Version, created.UpdatedAt));
+            var rv1 = await ReadRowVersionAsync(request.UserId, ct);
+            return Result.Success(new ResumeDto(created.Content, created.Version, created.UpdatedAt, rv1));
         }
 
         ConcurrencyPin.Pin(db, existing, request.RowVersion);
         existing.Update(request.Content.Trim());
         await db.SaveChangesAsync(ct);
-        return Result.Success(new ResumeDto(existing.Content, existing.Version, existing.UpdatedAt));
+        // S17 修复:保存后回读新的 xmin，否则回传 0，下一次保存必 409。
+        var rv2 = await ReadRowVersionAsync(request.UserId, ct);
+        return Result.Success(new ResumeDto(existing.Content, existing.Version, existing.UpdatedAt, rv2));
     }
+
+    private async Task<uint> ReadRowVersionAsync(Guid userId, CancellationToken ct) =>
+        await db.Resumes.AsNoTracking()
+            .Where(x => x.UserId == userId)
+            .Select(x => EF.Property<uint>(x, "xmin"))
+            .FirstAsync(ct);
 }
 
 /// <summary>清空简历(回到未设置状态)。幂等:没有记录也算成功。</summary>

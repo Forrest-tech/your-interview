@@ -18,7 +18,10 @@ public sealed class SavePrepSourceSettingsValidatorTests
         User, true, true, true, false, "tavily", "sk-test");
 
     private static List<FluentValidation.Results.ValidationFailure> Errors(SavePrepSourceSettingsCommand cmd)
-        => new SavePrepSourceSettingsCommandValidator().Validate(cmd).Errors.ToList();
+    {
+        using var _ = new LanguageScope("zh-CN"); // S29:锁 zh 定稿文案
+        return new SavePrepSourceSettingsCommandValidator().Validate(cmd).Errors.ToList();
+    }
 
     [Fact]
     public void ValidCommand_Passes() => Assert.Empty(Errors(Valid()));

@@ -1,8 +1,11 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using NSubstitute;
 using YourInterview.BuildingBlocks.Security;
 using YourInterview.Services.Identity.Application.Admin;
 using YourInterview.Services.Identity.Application.Auth;
+using YourInterview.Services.Identity.Application.Logto;
 using YourInterview.Services.Identity.Domain;
 using YourInterview.Services.Identity.Infrastructure.Persistence;
 using Xunit;
@@ -30,8 +33,9 @@ public sealed class StubCurrentUser(Guid? userId) : ICurrentUser
 /// </summary>
 public sealed class Ticket101ConcurrencyTests : IAsyncLifetime
 {
-    private const string Cs =
-        "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=<redacted>";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
     private bool _available;
     private readonly List<Guid> _userIds = [];
     private readonly List<Guid> _roleIds = [];
@@ -39,8 +43,8 @@ public sealed class Ticket101ConcurrencyTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         await using var db = NewDb();
-        try { _available = await db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
     }
 
     public async Task DisposeAsync()
@@ -133,12 +137,15 @@ public sealed class Ticket101ConcurrencyTests : IAsyncLifetime
         v.Should().BeGreaterThan(0u);
         var cu = new StubCurrentUser(admin);
 
+        // 票241:双写 handler 的新依赖(本票用户未映射,双写路径不触发,仅补构造参数)。
+        var logto = Substitute.For<ILogtoManagementClient>();
+        var logtoOptions = Options.Create(new LogtoManagementOptions());
         await using (var dbA = NewDb())
-            (await new AdminUpdateUserCommandHandler(dbA, cu).Handle(
+            (await new AdminUpdateUserCommandHandler(dbA, cu, logto, logtoOptions).Handle(
                 new AdminUpdateUserCommand(target, "A Target", true, false, [], v), default))
                 .IsSuccess.Should().BeTrue();
         await using var dbB = NewDb();
-        var act = () => new AdminUpdateUserCommandHandler(dbB, cu).Handle(
+        var act = () => new AdminUpdateUserCommandHandler(dbB, cu, logto, logtoOptions).Handle(
             new AdminUpdateUserCommand(target, "B Target", true, false, [], v), default);
         await act.Should().ThrowAsync<DbUpdateConcurrencyException>();
 

@@ -5,26 +5,27 @@ using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Analytics.Domain;
 using YourInterview.Services.Analytics.Infrastructure.Persistence;
 
+using Msg = YourInterview.Services.Analytics.Localization.AnalyticsMessages;
+
 namespace YourInterview.Services.Analytics.Application;
 
 // =====================================================================================
 //  DTO —— 全部是"前端画图直接能用"的形状,不要求前端二次加工
+//  S21:雷达按来源分开({sources:[{source, points:[{dimension,current,best,hasData}]}]});
+//  维度只下发英文稳定 key,显示名由前端 i18n 翻译(后端不再有中文名)。
 // =====================================================================================
 
-/// <summary>雷达图的一个轴 + 当前值 + 历史最好值。</summary>
-public sealed record RadarAxisDto(string Dimension, string NameZh, int Current, int? Best,
-    int? Previous, int ChangeFromPrevious);
+/// <summary>一个维度的趋势序列。</summary>
+public sealed record DimensionTrendDto(string Dimension,
+    IReadOnlyList<TrendPointDto> Points, int? Latest, int? Earliest, int Delta);
 
 /// <summary>折线图上的一个点。</summary>
 public sealed record TrendPointDto(string Date, int Value);
 
-/// <summary>一个维度的趋势序列。</summary>
-public sealed record DimensionTrendDto(string Dimension, string NameZh,
-    IReadOnlyList<TrendPointDto> Points, int? Latest, int? Earliest, int Delta);
-
 /// <summary>仪表盘总览 —— 一次请求给全首屏需要的所有数据。</summary>
 public sealed record DashboardDto(
-    IReadOnlyList<RadarAxisDto> Radar,
+    RadarDto Radar,
+    string? TrendSource,
     IReadOnlyList<DimensionTrendDto> Trends,
     IReadOnlyList<PipelineTrendDto> Pipeline,
     IReadOnlyList<TopicMasteryDto> Mastery,
@@ -67,6 +68,7 @@ public static class InsightCodes
     public const string Stable = "Stable";
 }
 
+
 // =====================================================================================
 //  查询
 // =====================================================================================
@@ -85,23 +87,13 @@ public sealed class GetDashboardQueryValidator : AbstractValidator<GetDashboardQ
 public sealed class GetDashboardQueryHandler(AnalyticsDbContext db)
     : IRequestHandler<GetDashboardQuery, Result<DashboardDto>>
 {
-    /// <summary>六维的中文名(与 Assessment 的六维说明保持一致)。</summary>
-    private static readonly Dictionary<string, string> DimensionNames = new()
-    {
-        ["pronunciation"] = "发音",
-        ["fluency"] = "流利度",
-        ["sentenceIntegrity"] = "语句完整性",
-        ["structure"] = "结构",
-        ["technicalDepth"] = "技术深度",
-        ["relevance"] = "相关性"
-    };
-
     public async Task<Result<DashboardDto>> Handle(GetDashboardQuery r, CancellationToken ct)
     {
-        var since = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-r.TrendDays));
+        var end = DateOnly.FromDateTime(DateTime.UtcNow);
+        var since = AbilityTrendAggregation.WindowStart(end, r.TrendDays);
 
-        var snapshots = await db.AbilitySnapshots.AsNoTracking()
-            .Where(x => x.UserId == r.UserId && x.Date >= since)
+        var abilities = await db.AbilitySnapshots.AsNoTracking()
+            .Where(x => x.UserId == r.UserId)
             .OrderBy(x => x.Date)
             .ToListAsync(ct);
 
@@ -110,61 +102,38 @@ public sealed class GetDashboardQueryHandler(AnalyticsDbContext db)
             .OrderBy(x => x.Date)
             .ToListAsync(ct);
 
-        var mastery = await db.MasteryBreakdowns.AsNoTracking()
+        // S22:掌握度按分类取最新一行求和(旧口径跨日 Max,计数下降时不会反映)
+        var masteryRows = await db.MasteryBreakdowns.AsNoTracking()
             .Where(x => x.UserId == r.UserId)
-            .GroupBy(x => x.Topic)
-            .Select(g => new TopicMasteryDto(g.Key,
-                g.Max(x => x.Total), g.Max(x => x.Mastered), g.Max(x => x.Learning),
-                g.Max(x => x.Fresh), null))
             .ToListAsync(ct);
+        var mastery = MasteryReconciliation.LatestPerCategory(masteryRows)
+            .Select(m => new TopicMasteryDto(m.Topic, m.Total, m.Mastered, m.Learning, m.Fresh, null))
+            .ToList();
 
-        // ---------- 雷达:每维取最新值,并与"上一次的值"对比 ----------
-        var radar = new List<RadarAxisDto>();
-        var trends = new List<DimensionTrendDto>();
+        var radar = AbilityRadarBuilder.Build(abilities);
 
-        foreach (var dim in DimensionNames.Keys)
-        {
-            var series = snapshots.Where(s => s.Dimension == dim).OrderBy(s => s.Date).ToList();
-
-            int current = series.Count > 0 ? series[^1].Score : 0;
-            int? previous = series.Count > 1 ? series[^2].Score : null;
-            int? best = series.Count > 0 ? series.Max(s => s.Score) : null;
-
-            radar.Add(new RadarAxisDto(dim, DimensionNames[dim], current, best, previous,
-                previous is null ? 0 : current - previous.Value));
-
-            var points = series
-                .GroupBy(s => s.Date)
-                .Select(g => new TrendPointDto(g.Key.ToString("yyyy-MM-dd"), g.Max(x => x.Score)))
-                .ToList();
-
-            trends.Add(new DimensionTrendDto(dim, DimensionNames[dim], points,
-                points.Count > 0 ? points[^1].Value : null,
-                points.Count > 0 ? points[0].Value : null,
-                points.Count > 1 ? points[^1].Value - points[0].Value : 0));
-        }
+        // 趋势与洞察只用一个来源(主来源),永不混算
+        var trendSource = AbilityTrendAggregation.ResolveSource(abilities, end, r.TrendDays);
+        var trends = AbilityTrendAggregation.Build(abilities, end, r.TrendDays, trendSource);
+        var primaryPoints = trendSource is null
+            ? Array.Empty<RadarPointDto>()
+            : radar.Sources.Single(x => x.Source == trendSource).Points;
 
         var pipelineDtos = pipelines.Select(p => new PipelineTrendDto(
             p.Date.ToString("yyyy-MM-dd"), p.Saved, p.Applied, p.Screening, p.Interviewing,
             p.Offered, p.Rejected, p.AppliedToInterviewRate)).ToList();
 
-        var practiceDays = snapshots.Select(s => s.Date).Distinct().Count();
+        var practiceDays = abilities.Select(s => s.Date).Distinct().Count();
         var weekAgo = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-7));
         var activity = new ActivitySummaryDto(
             practiceDays,
-            snapshots.Count,
-            snapshots.Count > 0 ? snapshots[^1].Date.ToString("yyyy-MM-dd") : null,
-            snapshots.Count(s => s.Date >= weekAgo));
+            abilities.Count,
+            abilities.Count > 0 ? abilities[^1].Date.ToString("yyyy-MM-dd") : null,
+            abilities.Count(s => s.Date >= weekAgo));
 
-        return Result.Success(new DashboardDto(radar, trends, pipelineDtos, mastery,
-            activity, BuildInsight(radar, pipelineDtos, mastery, activity)));
+        return Result.Success(new DashboardDto(radar, trendSource, trends, pipelineDtos, mastery,
+            activity, InsightFactory.Build(primaryPoints, pipelineDtos, activity)));
     }
-
-    /// <summary>洞察生成见 <see cref="InsightFactory"/>(纯逻辑,单测直接覆盖)。</summary>
-    private static InsightDto BuildInsight(IReadOnlyList<RadarAxisDto> radar,
-        IReadOnlyList<PipelineTrendDto> pipeline, IReadOnlyList<TopicMasteryDto> mastery,
-        ActivitySummaryDto activity)
-        => InsightFactory.Build(radar, pipeline, activity);
 }
 
 /// <summary>
@@ -179,10 +148,13 @@ public static class InsightFactory
     private static IReadOnlyDictionary<string, string> P(params (string K, string V)[] items)
         => items.ToDictionary(x => x.K, x => x.V);
 
-    public static InsightDto Build(IReadOnlyList<RadarAxisDto> radar,
+    /// <summary>
+    /// points = 主来源的六轴(无数据轴 HasData=false)。pipeline/activity 与原口径一致。
+    /// </summary>
+    public static InsightDto Build(IReadOnlyList<RadarPointDto> points,
         IReadOnlyList<PipelineTrendDto> pipeline, ActivitySummaryDto activity)
     {
-        var scored = radar.Where(x => x.Current > 0).ToList();
+        var scored = points.Where(x => x.HasData && x.Current > 0).ToList();
 
         if (scored.Count == 0)
             return new InsightDto(InsightCodes.NoData, P(), "info");
@@ -196,16 +168,16 @@ public static class InsightFactory
                 ("dimension", regressing.Dimension),
                 ("drop", Math.Abs(regressing.ChangeFromPrevious).ToString()),
                 ("previous", (regressing.Previous ?? 0).ToString()),
-                ("current", regressing.Current.ToString())), "warning");
+                ("current", regressing.Current!.Value.ToString())), "warning");
         }
 
         // ② 最弱的一维(加权后影响力最大)
-        var weakest = scored.OrderBy(x => x.Current).First();
-        if (weakest.Current < 65)
+        var weakest = scored.OrderBy(x => x.Current!.Value).First();
+        if (weakest.Current!.Value < 65)
         {
             return new InsightDto(InsightCodes.Weakest, P(
                 ("dimension", weakest.Dimension),
-                ("current", weakest.Current.ToString())), "warning");
+                ("current", weakest.Current!.Value.ToString())), "warning");
         }
 
         // ③ 漏斗转化异常
@@ -225,53 +197,40 @@ public static class InsightFactory
         }
 
         // ⑤ 都正常
-        var strongest = scored.OrderByDescending(x => x.Current).First();
+        var strongest = scored.OrderByDescending(x => x.Current!.Value).First();
         return new InsightDto(InsightCodes.Stable, P(
             ("strongestDimension", strongest.Dimension),
-            ("strongestCurrent", strongest.Current.ToString()),
+            ("strongestCurrent", strongest.Current!.Value.ToString()),
             ("weakestDimension", weakest.Dimension),
-            ("weakestCurrent", weakest.Current.ToString())), "success");
+            ("weakestCurrent", weakest.Current!.Value.ToString())), "success");
     }
 }
 
-/// <summary>只取能力雷达(前端小组件用,不用拉整个仪表盘)。</summary>
+/// <summary>雷达(可按来源过滤;不给 source 则返回全部来源)。</summary>
 public sealed record GetRadarQuery(Guid UserId, string? Source = null)
-    : IRequest<Result<IReadOnlyList<RadarAxisDto>>>;
+    : IRequest<Result<RadarDto>>;
+
+public sealed class GetRadarQueryValidator : AbstractValidator<GetRadarQuery>
+{
+    public GetRadarQueryValidator()
+    {
+        RuleFor(x => x.Source).Must(s => s is null || AbilitySources.All.Contains(s))
+            .WithMessage(_ => Msg.Get("analytics.ability.unknownSource"));
+    }
+}
 
 public sealed class GetRadarQueryHandler(AnalyticsDbContext db)
-    : IRequestHandler<GetRadarQuery, Result<IReadOnlyList<RadarAxisDto>>>
+    : IRequestHandler<GetRadarQuery, Result<RadarDto>>
 {
-    public async Task<Result<IReadOnlyList<RadarAxisDto>>> Handle(GetRadarQuery r, CancellationToken ct)
+    public async Task<Result<RadarDto>> Handle(GetRadarQuery r, CancellationToken ct)
     {
-        var q = db.AbilitySnapshots.AsNoTracking().Where(x => x.UserId == r.UserId);
-        if (!string.IsNullOrWhiteSpace(r.Source))
-            q = q.Where(x => x.Source == r.Source);
+        var snapshots = await db.AbilitySnapshots.AsNoTracking()
+            .Where(x => x.UserId == r.UserId)
+            .OrderBy(x => x.Date)
+            .ToListAsync(ct);
 
-        var snapshots = await q.OrderBy(x => x.Date).ToListAsync(ct);
-
-        var names = GetDashboardQueryHandler_DimensionNames;
-        var result = names.Keys.Select(dim =>
-        {
-            var series = snapshots.Where(s => s.Dimension == dim).OrderBy(s => s.Date).ToList();
-            var current = series.Count > 0 ? series[^1].Score : 0;
-            var previous = series.Count > 1 ? series[^2].Score : (int?)null;
-            return new RadarAxisDto(dim, names[dim], current,
-                series.Count > 0 ? series.Max(s => s.Score) : null,
-                previous, previous is null ? 0 : current - previous.Value);
-        }).ToList();
-
-        return Result.Success<IReadOnlyList<RadarAxisDto>>(result);
+        return Result.Success(AbilityRadarBuilder.Build(snapshots, r.Source));
     }
-
-    private static readonly Dictionary<string, string> GetDashboardQueryHandler_DimensionNames = new()
-    {
-        ["pronunciation"] = "发音",
-        ["fluency"] = "流利度",
-        ["sentenceIntegrity"] = "语句完整性",
-        ["structure"] = "结构",
-        ["technicalDepth"] = "技术深度",
-        ["relevance"] = "相关性"
-    };
 }
 
 public sealed record GetPipelineTrendQuery(Guid UserId, int Days = 90)
@@ -342,7 +301,8 @@ public sealed class RecordAbilityCommandHandler(AnalyticsDbContext db)
 /// <summary>清空某用户的读模型 —— 用于"删库重放"验证。</summary>
 public sealed record ResetReadModelCommand(Guid UserId) : IRequest<Result<ResetResultDto>>;
 
-public sealed record ResetResultDto(int AbilityRows, int PipelineRows, int MasteryRows);
+public sealed record ResetResultDto(int AbilityRows, int PipelineRows, int MasteryRows,
+    int StageReachedRows = 0);
 
 public sealed class ResetReadModelCommandHandler(AnalyticsDbContext db)
     : IRequestHandler<ResetReadModelCommand, Result<ResetResultDto>>
@@ -355,13 +315,16 @@ public sealed class ResetReadModelCommandHandler(AnalyticsDbContext db)
         // 票34:单条目台账是 MasteryBreakdown 的计数依据,必须随快照一并清 ——
         // 只清快照留台账的话,重放/后续事件会按旧台账迁移不存在的行,再次分叉。
         var itemStates = await db.MasteryItemStates.Where(x => x.UserId == r.UserId).ToListAsync(ct);
+        var stages = await db.StageReachedRows.Where(x => x.UserId == r.UserId).ToListAsync(ct);
 
         db.AbilitySnapshots.RemoveRange(abilities);
         db.PipelineSnapshots.RemoveRange(pipelines);
         db.MasteryBreakdowns.RemoveRange(mastery);
         db.MasteryItemStates.RemoveRange(itemStates);
+        db.StageReachedRows.RemoveRange(stages);
 
         await db.SaveChangesAsync(ct);
-        return Result.Success(new ResetResultDto(abilities.Count, pipelines.Count, mastery.Count));
+        return Result.Success(new ResetResultDto(abilities.Count, pipelines.Count, mastery.Count,
+            stages.Count));
     }
 }

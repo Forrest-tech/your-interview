@@ -12,6 +12,7 @@ using YourInterview.Services.Interviews.Infrastructure.Persistence;
 using YourInterview.Services.Interviews.Infrastructure.Services;
 using YourInterview.Services.Interviews.Infrastructure.Storage;
 using YourInterview.SharedContracts.Ai;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Application;
 
@@ -42,7 +43,7 @@ public sealed class GenerateGuidanceCommandHandler(InterviewsDbContext db, IAiGa
             .Include(x => x.Rounds)
             .Include(x => x.Materials)
             .FirstOrDefaultAsync(x => x.Id == request.EntryId && x.UserId == request.UserId, ct);
-        if (e is null) return Result.Failure<GuidanceMaterialDto>(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure<GuidanceMaterialDto>(InterviewsErrors.EntryNotFound());
 
         var prompt = BuildPrompt(e, request);
 
@@ -55,7 +56,7 @@ public sealed class GenerateGuidanceCommandHandler(InterviewsDbContext db, IAiGa
         catch (AiGatewayException ex) when (ex.IsConfigurationError)
         {
             return Result.Failure<GuidanceMaterialDto>(
-                Error.Validation("Guidance.AiNotConfigured", "AI 未配置:请先在设置里配置模型凭据。"));
+                InterviewsErrors.Validation("Guidance.AiNotConfigured", "interviews.ai.notConfigured"));
         }
         catch (AiGatewayException ex)
         {
@@ -148,13 +149,13 @@ public sealed class GetGuidanceQueryHandler(InterviewsDbContext db)
     public async Task<Result<GuidanceMaterialDto>> Handle(GetGuidanceQuery request, CancellationToken ct)
     {
         if (!await OwnedEntry.ExistsAsync(db, request.EntryId, request.UserId, ct))
-            return Result.Failure<GuidanceMaterialDto>(Error.NotFound("面试条目"));
+            return Result.Failure<GuidanceMaterialDto>(InterviewsErrors.EntryNotFound());
 
         var q = db.GuidanceMaterials.Where(m => m.InterviewEntryId == request.EntryId);
         var m = request.Version.HasValue
             ? await q.FirstOrDefaultAsync(x => x.Version == request.Version.Value, ct)
             : await q.OrderByDescending(x => x.Version).FirstOrDefaultAsync(ct);
-        if (m is null) return Result.Failure<GuidanceMaterialDto>(Error.NotFound("指导材料"));
+        if (m is null) return Result.Failure<GuidanceMaterialDto>(InterviewsErrors.NotFound("指导材料", "interviews.guidance.notFound"));
         return Result.Success(m.ToDto());
     }
 }
@@ -166,7 +167,7 @@ public sealed class ListGuidanceVersionsQueryHandler(InterviewsDbContext db)
         ListGuidanceVersionsQuery request, CancellationToken ct)
     {
         if (!await OwnedEntry.ExistsAsync(db, request.EntryId, request.UserId, ct))
-            return Result.Failure<IReadOnlyList<GuidanceVersionDto>>(Error.NotFound("面试条目"));
+            return Result.Failure<IReadOnlyList<GuidanceVersionDto>>(InterviewsErrors.EntryNotFound());
 
         var list = await db.GuidanceMaterials
             .Where(m => m.InterviewEntryId == request.EntryId)
@@ -178,26 +179,4 @@ public sealed class ListGuidanceVersionsQueryHandler(InterviewsDbContext db)
 }
 
 // ============================ 问答候选(缺口3) ============================
-
-/// <summary>把该条目的问答转成候选列表,供前端勾选导入 TechStack。默认全选由前端做。</summary>
-public sealed record ListQuestionCandidatesQuery(Guid UserId, Guid EntryId)
-    : IRequest<Result<IReadOnlyList<QuestionCandidateDto>>>;
-
-public sealed class ListQuestionCandidatesQueryHandler(InterviewsDbContext db)
-    : IRequestHandler<ListQuestionCandidatesQuery, Result<IReadOnlyList<QuestionCandidateDto>>>
-{
-    public async Task<Result<IReadOnlyList<QuestionCandidateDto>>> Handle(
-        ListQuestionCandidatesQuery request, CancellationToken ct)
-    {
-        var exists = await db.Entries.AnyAsync(x => x.Id == request.EntryId && x.UserId == request.UserId, ct);
-        if (!exists) return Result.Failure<IReadOnlyList<QuestionCandidateDto>>(Error.NotFound("面试条目"));
-
-        var list = await db.Questions
-            .Where(q => q.InterviewEntryId == request.EntryId)
-            .OrderBy(q => q.Sequence)
-            .Select(q => q.ToCandidateDto())
-            .ToListAsync(ct);
-        return Result.Success<IReadOnlyList<QuestionCandidateDto>>(list);
-    }
-}
 

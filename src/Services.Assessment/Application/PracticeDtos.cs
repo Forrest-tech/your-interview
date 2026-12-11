@@ -23,7 +23,29 @@ public sealed record RecordingDto(
     string ContentType, DateTimeOffset CreatedAt, RecordingScoreDto? Score,
     // ★ 票111 段3(A11):录音行自身读时 xmin(区别于 Score.Version 评分行)——
     //   DELETE recordings/{id} 时 If-Match 回传钉版用。
-    uint? Version = null);
+    uint? Version = null,
+    // ★ 票258 S1:服务端跟读标识。前端只见 bool,不见 NULL(NULL 映射为 false)。
+    bool IsShadow = false,
+    // ★ 票259 S2:人声轨存在标识（VoiceStoragePath 非空）+ 双轨对齐参数。
+    //   NULL = 非跟读行或 S2 之前录的旧行；列表渲染据此决定是否可取人声轨，
+    //   不再每行多一次请求。
+    // ★ 票260 S3:混音存在标识（StoragePath 非空）。行 kind 派生（前后端同一公式）：
+    //   IsShadow=true 且 StoragePath 非空 → 跟读-混音行；
+    //   IsShadow=true 且 StoragePath 为空 且 VoiceStoragePath 非空 → 跟读-only 行；
+    //   IsShadow=true 且两路径皆空 → 未完成行；其余 → 普通行。
+    bool HasVoiceTrack = false,
+    bool HasMixTrack = false,
+    double? TakeRate = null,
+    double? LaneShiftSec = null,
+    // ★ 票269:一句话模式标识 + 选区文本。
+    //   NULL = 269 之前录的历史行；列表渲染据此决定是否显示“一句话”标注，
+    //   评分时 referenceText 取行上选区文本（M-A）。
+    bool IsSentence = false,
+    string? SentenceText = null);
+
+/// <summary>票 259(S3-S2)：人声轨上传/读取结果（行 + 文件三元组 + 对齐参数）。</summary>
+public sealed record VoiceTrackDto(Guid RecordingId, string ContentType, long SizeBytes,
+    double? TakeRate, double? LaneShiftSec);
 
 /// <summary>
 /// 发音评分结果。

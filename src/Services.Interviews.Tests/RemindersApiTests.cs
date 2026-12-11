@@ -29,9 +29,12 @@ namespace YourInterview.Services.Interviews.Tests;
 /// 种子走真实聚合(Entry.AddRound/UpdateRound),用户为随机 Guid 的 Owner/Other,
 /// 直连库上下文带参数化当前用户。无沙盒 DB 时整组跳过(同仓内先例)。
 /// </summary>
+[Collection("InterviewsWafEnv")]
 public sealed class RemindersApiTests : IAsyncLifetime
 {
-    private const string Cs = "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=postgres";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
     // 票 168:必须与 StartTranscriptionApiTests 的 SigningKey 取同一值(见该文件注释)。
     private const string SigningKey = "cal2-host-test-signing-key-0123456789abcdef";
     private const string Issuer = "your-interview.identity";
@@ -48,12 +51,10 @@ public sealed class RemindersApiTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _db = NewDb(Owner);
-        try { _available = await _db.Database.CanConnectAsync(); }
-        catch { _available = false; }
-        // DB 可达时迁移失败必须让测试红(不吞)。但多测试类并行 Initialize 时
-        // 并发 MigrateAsync 会抢同一条 DDL(23505 pg_type / 42P07),故先拿
-        // advisory lock 把「检查+迁移」串行化;已迁移时为 no-op。
-        if (_available) await MigrateUnderLockAsync();
+        try { _available = await _db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
+        // DB 可达时迁移失败必须让测试红(不吞)。并发迁移的串行化由 TestDbMigrator 统一负责。
+        if (_available) await TestDbMigrator.MigrateOnceAsync(_db);
         if (!_available) return;
 
         var testBin = Path.GetDirectoryName(typeof(RemindersApiTests).Assembly.Location)!;
@@ -64,6 +65,11 @@ public sealed class RemindersApiTests : IAsyncLifetime
         Environment.SetEnvironmentVariable("Jwt__SigningKey", SigningKey);
         Environment.SetEnvironmentVariable("Messaging__Enabled", "false");
         Environment.SetEnvironmentVariable("ConnectionStrings__InterviewsDb", Cs);
+        Environment.SetEnvironmentVariable("Mailbox__DataProtectionKeysDir",
+            Path.Combine(Path.GetTempPath(), "your-interview-tests", "reminders-mailbox-keys"));
+        // 票 242：密钥目录走本类临时目录，不依赖 Program 默认路径。
+        // 跨类并行下进程级环境变量可能被另一类覆盖/清空（见 SigningKey 注释），
+        // 但回落目标是主机可写默认目录，竞态也不会重现 /app 建目录失败。
 
         _factory = new WebApplicationFactory<InterviewsController>()
             .WithWebHostBuilder(builder =>
@@ -72,10 +78,14 @@ public sealed class RemindersApiTests : IAsyncLifetime
                 {
                     services.AddMediatR(cfg =>
                         cfg.RegisterServicesFromAssembly(typeof(GetRemindersQuery).Assembly));
+                    // 摘除全部后台巡检/派发:它们连的是共享测试库、跨用户全表扫描,会抢走或改写其它测试类的行
+                    // (复盘任务被认领、提醒被对账),造成别处偶发失败。
                     var hosted = services.Where(d =>
                         d.ServiceType == typeof(IHostedService) &&
                         (d.ImplementationType == typeof(AnalysisJobDispatcher) ||
-                         d.ImplementationType == typeof(AudioIntegritySweepService))).ToList();
+                         d.ImplementationType == typeof(AudioIntegritySweepService) ||
+                         d.ImplementationType == typeof(QuestionReviewJobDispatcher) ||
+                         d.ImplementationType == typeof(ReminderDueDispatcher))).ToList();
                     foreach (var d in hosted) services.Remove(d);
                 });
             });
@@ -98,6 +108,7 @@ public sealed class RemindersApiTests : IAsyncLifetime
         Environment.SetEnvironmentVariable("Jwt__SigningKey", null);
         Environment.SetEnvironmentVariable("Messaging__Enabled", null);
         Environment.SetEnvironmentVariable("ConnectionStrings__InterviewsDb", null);
+        Environment.SetEnvironmentVariable("Mailbox__DataProtectionKeysDir", null);
         if (_available)
         {
             var rems = await _db.RoundReminders.IgnoreQueryFilters()
@@ -113,21 +124,6 @@ public sealed class RemindersApiTests : IAsyncLifetime
 
     // ---------------- 工具 ----------------
 
-
-    /// <summary>advisory lock 串行化进程内并发迁移(见 InitializeAsync 注)。</summary>
-    private async Task MigrateUnderLockAsync()
-    {
-        await using var lockConn = new Npgsql.NpgsqlConnection(Cs);
-        await lockConn.OpenAsync();
-        await using (var lk = new Npgsql.NpgsqlCommand("SELECT pg_advisory_lock(90241023)", lockConn))
-            await lk.ExecuteNonQueryAsync();
-        try { await _db.Database.MigrateAsync(); }
-        finally
-        {
-            await using var un = new Npgsql.NpgsqlCommand("SELECT pg_advisory_unlock(90241023)", lockConn);
-            await un.ExecuteNonQueryAsync();
-        }
-    }
 
     private sealed class ParamUser(Guid id) : ICurrentUser
     {

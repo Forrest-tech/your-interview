@@ -10,6 +10,8 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <!-- S29:本地化 API 测试(WebApplicationFactory 真实宿主管线) -->
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="FluentAssertions" />
@@ -25,4 +27,7 @@
     <ProjectReference Include="..\Services.Analytics\YourInterview.Services.Analytics.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\TestShared\TestDbGate.cs" Link="TestShared\TestDbGate.cs" />
+  </ItemGroup>
 </Project>

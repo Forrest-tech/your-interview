@@ -6,6 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import {
   InterviewAsset, InterviewDetail, InterviewRound, KnowledgeItem
@@ -13,17 +14,21 @@ import {
 import { QaZoomComponent } from '../../../../core/qa-zoom/qa-zoom.component';
 import { QaZoomService } from '../../../../core/qa-zoom/qa-zoom.service';
 import { TtsPlayerService } from '../../../../core/tts/tts-player.service';
-import { PlaybookV2Api } from '../playbook-v2.api';
+import { InterviewsApiService } from '../../../../core/api/interviews-api.service';
+import { JobsApiService } from '../../../../core/api/jobs-api.service';
+import { KnowledgeApiService } from '../../../../core/api/knowledge-api.service';
+import { commFromJobs, isPending } from '../comm-items.helpers';
 import { serverFieldErrorSummary } from '../../../../core/api/validation-errors.helpers';
 import {
   PrepBlock, PrepQuestionItem, PrepReport, PrepSection, prepStdText, safeJson
 } from '../v2.models';
 import {
-  classifyPrepStage, prepFrameworkSectionIds, prepQuestionExportBlocks
+  classifyPrepStage, migrateLegacyPrepReport, prepFrameworkSectionIds, prepQuestionExportBlocks,
+  type PrepStageClass
 } from './prep-report.helpers';
 import { ExportDialogComponent, ExportDialogData } from '../export/export-dialog.component';
 import { I18nService } from '../../../../core/i18n/i18n.service';
-import { latestPrepInputAsset, makeV2Fmt, makeV2T, PREP_INPUT_EXPERIENCES, PREP_INPUT_RESUME, type PrepInputPurpose } from '../v2.helpers';
+import { formatSourceTag, latestPrepInputAsset, makeV2Fmt, makeV2T, normalizeThreadSubject, PREP_INPUT_EXPERIENCES, PREP_INPUT_RESUME, type PrepInputPurpose } from '../v2.helpers';
 import { ExportBlock, ExportDoc } from '../export/export-doc';
 
 /**
@@ -36,93 +41,50 @@ import { ExportBlock, ExportDoc } from '../export/export-doc';
 @Component({
   selector: 'app-prep-report',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatButtonModule, MatIconModule, QaZoomComponent],
+  imports: [CommonModule, FormsModule, MatButtonModule, MatIconModule, MatTooltipModule, QaZoomComponent],
   template: `
     <div class="prep" [style.--qa-scale]="zoom.scale()">
-      <div class="prep-head">
-        <div>
-          <div class="ph-title">{{ t('pb.v2.p.title') }}</div>
-          @if (report(); as r) {
-            <div class="ph-sub">
-              {{ fmt('pb.v2.p.generatedAt', { when: (r.generatedAt ?? '').slice(0, 16).replace('T', ' ') }) }}
-              · {{ t('pb.v2.p.sourcesLabel') }}:{{ t('pb.v2.p.srcJd') }} {{ r.sources?.jd ? '✓' : '—' }}
-              / {{ t('pb.v2.p.srcCompany') }} {{ r.sources?.company ? '✓' : '—' }}
-              / {{ t('pb.v2.p.srcExp') }} {{ r.sources?.experiences ? '✓' : '—' }}
-              / {{ t('pb.v2.p.srcResume') }} {{ r.sources?.resume ? '✓' : '—' }}
-              / {{ fmt('pb.v2.p.srcPast', { n: r.sources?.pastQuestions ?? 0 }) }}
-              / {{ fmt('pb.v2.p.srcWeak', { n: r.sources?.weaknesses ?? 0 }) }}
-            </div>
-            @if (r.sources?.details?.length) {
-              <div class="ph-sub src-details" data-testid="prep-source-details">
-                @for (d of r.sources!.details!; track d.key) {
-                  <span class="src-detail">{{ sourceLabel(d.key) }}: {{ t('pb.v2.srcst.' + d.status) }}@if (d.count != null) { ({{ d.count }}) }</span>
-                }
-              </div>
-            }
-          } @else {
-            <div class="ph-sub">{{ t('pb.v2.p.fwNote') }}</div>
-          }
-        </div>
-        <span class="spacer"></span>
-        <app-qa-zoom></app-qa-zoom>
-        @if (report()) {
-          <button mat-stroked-button (click)="openExport()">{{ t('pb.v2.p.exportPrep') }}</button>
-        }
-        <button mat-raised-button color="primary" (click)="generate()" [disabled]="busy()">
-          {{ busy() ? t('pb.v2.p.generating') : (report() ? t('pb.v2.p.regenerate') : t('pb.v2.p.generate')) }}
-        </button>
-      </div>
-      @if (notice()) { <p class="notice">{{ notice() }}</p> }
+      @if (notice() && noticeIsError()) { <p class="notice warn">{{ notice() }}</p> }
       @if (tts.error()) { <p class="notice warn">{{ tts.error() }}</p> }
 
-      <!-- 票159：Prep 两框删除，换为读回区——显示本轮当前备考输入资产原文；
-           读回与材料列表是同一资产（编辑/删除都在统一入口与材料列表完成）。 -->
-      <div class="readback">
-        @if (!hidePrepInputs) {
-        <div class="rb-block">
-          <div class="rb-head">
-            <span class="rb-title">{{ t('pb.v2.p.inputExpTitle') }}</span>
-            @if (expAsset(); as ea) {
-              <button mat-stroked-button [disabled]="!expLoaded()" (click)="editInput.emit({ purpose: 'experiences', assetId: ea.id, text: expText() })">{{ t('pb.v2.p.editInput') }}</button>
-            } @else {
-              <button mat-stroked-button (click)="editInput.emit({ purpose: 'experiences', assetId: null, text: '' })">{{ t('pb.v2.p.addInput') }}</button>
-            }
-          </div>
-          @if (expAsset()) {
-            <pre class="rb-text">{{ expLoaded() ? expText() : t('pb.v2.d.loading') }}</pre>
-          } @else {
-            <p class="rb-empty">{{ t('pb.v2.p.noInputExp') }}</p>
-          }
-        </div>
-        <div class="rb-block">
-          <div class="rb-head">
-            <span class="rb-title">{{ t('pb.v2.p.inputResumeTitle') }}</span>
-            @if (resumeAsset(); as ra) {
-              <button mat-stroked-button [disabled]="!resumeLoaded()" (click)="editInput.emit({ purpose: 'resume', assetId: ra.id, text: resumeText() })">{{ t('pb.v2.p.editInput') }}</button>
-            } @else {
-              <button mat-stroked-button (click)="editInput.emit({ purpose: 'resume', assetId: null, text: '' })">{{ t('pb.v2.p.addInput') }}</button>
-            }
-          </div>
-          @if (resumeAsset()) {
-            <pre class="rb-text">{{ resumeLoaded() ? resumeText() : t('pb.v2.d.loading') }}</pre>
-          } @else {
-            <p class="rb-empty">{{ t('pb.v2.p.noInputResume') }}</p>
-          }
-        </div>
-        }
-        <p class="hint">{{ t('pb.v2.p.genHint') }}</p>
-      </div>
         <div class="prep-body">
           <nav class="toc">
             @for (s of displayReport()!.sections; track s.id) {
               <button type="button" class="toc-item" [class.on]="activeSec() === s.id"
-                      (click)="jumpTo(s.id)">{{ s.title }}</button>
+                      (click)="jumpTo(s.id)">{{ s.title }}@if (s.scaffold) { <span class="sec-tag">{{ t('pb.v2.p.scaffoldTag') }}</span> }@if (s.unmapped) { <span class="sec-tag">{{ t('pb.v2.p.legacyTag') }}</span> }</button>
             }
           </nav>
           <div class="sections">
+            <!-- 票203：标题行整体移入正文列顶部（不再横跨整宽压在菜单上方）——标题即正文列第一行，与下方 Warm-up 等小节 h4 同一竖列左沿对齐；菜单列与该行顶部齐平（同 grid 行起始）。正文首节 h4 仍不渲染，防重复；按钮一字不动。 -->
+            <div class="prep-head">
+              <div class="ph-title">{{ firstSecTitle() }}@if (firstSecScaffold()) { <span class="sec-tag">{{ t('pb.v2.p.scaffoldTag') }}</span> }@if (firstSecUnmapped()) { <span class="sec-tag">{{ t('pb.v2.p.legacyTag') }}</span> }</div>
+              <span class="spacer"></span>
+              <div class="ph-actions">
+                <app-qa-zoom [compact]="true"></app-qa-zoom>
+                @if (displayReport()?.sections?.length) {
+                  <button mat-icon-button (click)="openExport()" [matTooltip]="t('pb.v2.p.exportPrep')" [attr.aria-label]="t('pb.v2.p.exportPrep')"><mat-icon>download</mat-icon></button>
+                }
+                @if (hasHistory()) {
+                  <button mat-icon-button (click)="restorePrev()" [disabled]="busy()"
+                          [matTooltip]="t('pb.v2.p.restorePrev')" [attr.aria-label]="t('pb.v2.p.restorePrev')"><mat-icon>history</mat-icon></button>
+                }
+                <button mat-icon-button (click)="generate()" [disabled]="busy()"
+                        [matTooltip]="report() ? t('pb.v2.p.regenerate') : t('pb.v2.p.generate')"
+                        [attr.aria-label]="report() ? t('pb.v2.p.regenerate') : t('pb.v2.p.generate')">
+                  <mat-icon>auto_awesome</mat-icon>
+                </button>
+              </div>
+            </div>
+            @if (displayReport()?.sources?.details?.length) {
+              <div class="src-row">
+                @for (d of displayReport()!.sources!.details!; track d.key) {
+                  <span class="src-detail">{{ sourceLabel(d.key) }} · {{ sourceStatusText(d.status) }}@if (d.count != null) { · {{ d.count }} }@if (d.note) { — {{ d.note }} }</span>
+                }
+              </div>
+            }
             @for (s of displayReport()!.sections; track s.id) {
               <section class="psec" [id]="'prep-sec-' + s.id" data-testid="prep-section">
-                <h4>{{ s.title }}</h4>
+                @if (!$first) { <h4>{{ s.title }}@if (s.scaffold) { <span class="sec-tag">{{ t('pb.v2.p.scaffoldTag') }}</span> }@if (s.unmapped) { <span class="sec-tag">{{ t('pb.v2.p.legacyTag') }}</span> }</h4> }
                 @for (b of s.blocks ?? []; track $index) {
                   @if (b.type === 'script') {
                     <div class="script-box">
@@ -147,7 +109,8 @@ import { ExportBlock, ExportDoc } from '../export/export-doc';
                     </div>
                   } @else if (b.type === 'points' || b.type === 'list') {
                     @if (b.title) { <div class="sb-title">{{ b.title }}</div> }
-                    <ul class="pts">
+                    @if (b.provenance) { <div class="prov-tag">{{ t('pb.v2.p.addedTag') }} · {{ provDate(b.provenance) }}</div> }
+                    <ul class="pts pts-scale">
                       @for (it of b.items ?? []; track $index) { <li>{{ it }}</li> }
                     </ul>
                   } @else if (b.text) {
@@ -227,7 +190,7 @@ import { ExportBlock, ExportDoc } from '../export/export-doc';
                         <button mat-stroked-button (click)="joinStack(s, q)" [disabled]="busy()">
                           {{ t('pb.v2.p.joinStack') }}
                         </button>
-                        <span class="join-note">{{ fmt('pb.v2.p.sourceAuto', { company: entry().companyName, n: round().order, date: round().scheduledDate ?? '' }) }}</span>
+                        <span class="join-note">{{ fmt('pb.v2.p.sourceAuto', { tag: sourceTag() }) }}</span>
                       </div>
                     }
                   </article>
@@ -252,8 +215,25 @@ import { ExportBlock, ExportDoc } from '../export/export-doc';
     .prep { padding: 4px 2px; }
     .qa-text { font-size: calc(15px * var(--qa-scale, 1)); line-height: 1.65; }
     .pre { white-space: pre-wrap; }
-    .prep-head { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
-    .ph-title { font-size: 16px; font-weight: 600; }
+    .prep-head { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; } /* 票203：标题行现为正文列首行，下边距取 h4 同款 8px，使首节要点与标题间距同其他小节一致。 */
+    /* 票190：三个控件成组，窄屏整组落到标题下一行、不散不溢出。 */
+    .ph-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    /* 票205:页头图标按钮统一成 196 三按钮基准（原 Material 默认 48px 圆钮 + 24px 图标 + 生成钮 primary 蓝，与顶部三按钮不一致）。
+       只统一样式：图标字形、顺序、tooltip、点击行为、busy disabled 一字不动；百分比数字 .zpct 不是图标、不动。 */
+    .ph-actions button { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+      width: 36px; height: 36px; padding: 0; border: 1px solid var(--yi-border, #e2e8f0); border-radius: 10px;
+      background: #ffffff; color: var(--yi-text-muted, #475569); cursor: pointer;
+      transition: background .15s ease, border-color .15s ease, color .15s ease; }
+    .ph-actions button:hover { background: #f6f8fb; border-color: var(--yi-border, #e2e8f0); color: var(--yi-text, #0f172a); }
+    .ph-actions button mat-icon { font-size: 19px; width: 19px; height: 19px; }
+    .ph-title { font-size: 16px; font-weight: 600; align-self: flex-end; } /* 票208：标题盒底沿与行底沿齐平，标题文字到首节要点的间距只剩 margin-bottom 8px 与首块 margin-top 4px 折叠后的 8px，与 h4 一致。203 的 8px 只对齐了 margin，漏了行高项：行高由 48px 图标按钮定、标题顶对齐时行内多出约 28px 空隙，本行只改这一项，不凑数。 */
+    /* 票207：脚手架/旧节标记与追加块标记（沿用 .tag pill 视觉，不引入新色板）。 */
+    .sec-tag { font-size: 12px; font-weight: 500; border: 1px solid var(--yi-border, #e2e8f0);
+               border-radius: 999px; padding: 1px 8px; color: var(--yi-text-muted, #475569);
+               margin-left: 6px; white-space: nowrap; }
+    .prov-tag { font-size: 12px; color: var(--yi-text-muted, #475569); margin: 2px 0 4px; }
+    .src-row { display: flex; gap: 2px 14px; flex-wrap: wrap; margin: 0 0 12px; }
+    .src-row .src-detail { font-size: 12px; color: var(--yi-text-muted, #475569); white-space: nowrap; }
     .ph-sub { font-size: 13px; color: var(--yi-text-muted, #475569); margin-top: 2px; max-width: 560px; }
     .ph-sub.src-details { display: flex; gap: 2px 14px; flex-wrap: wrap; max-width: none; }
     .src-detail { white-space: nowrap; }
@@ -261,7 +241,6 @@ import { ExportBlock, ExportDoc } from '../export/export-doc';
     .notice { font-size: 13px; color: var(--yi-text-muted, #475569); }
     .notice.warn { color: #dc2626; }
     /* 票159 读回区：两块输入原文 + 生成口径提示；窄屏自动单列（父级 pv-grid 模式复用）。 */
-    .readback { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; max-width: 720px; }
     .rb-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
     .rb-title { font-size: 14px; font-weight: 600; }
     .rb-text { font-size: 14px; line-height: 1.6; white-space: pre-wrap; word-break: break-word;
@@ -271,7 +250,7 @@ import { ExportBlock, ExportDoc } from '../export/export-doc';
            font-size: 14px; background: transparent; color: inherit; box-sizing: border-box; }
     .fld.sm { padding: 5px 8px; font-size: 14px; }
     .hint { font-size: 13px; color: var(--yi-text-muted, #475569); }
-    .prep-body { display: grid; grid-template-columns: 170px 1fr; gap: 20px; margin-top: 12px; }
+    .prep-body { display: grid; grid-template-columns: 170px 1fr; gap: 20px; margin-top: 0; } /* 票198：页头与正文间空白去掉（隐藏态下空 readback 已不渲染）。 */
     @media (max-width: 760px) { .prep-body { grid-template-columns: 1fr; } .toc { position: static !important; flex-direction: row !important; flex-wrap: wrap; } }
     .toc { position: sticky; top: 8px; align-self: start; display: flex; flex-direction: column; gap: 2px; }
     .toc-item { text-align: left; border: none; background: transparent; color: inherit; cursor: pointer;
@@ -283,6 +262,8 @@ import { ExportBlock, ExportDoc } from '../export/export-doc';
     .sb-title { font-size: 13px; font-weight: 700; color: var(--yi-text-muted, #475569); margin-bottom: 4px; }
     .script-box p { margin: 2px 0 8px; }
     .pts { margin: 4px 0 8px; padding-left: 20px; font-size: 14px; line-height: 1.65; }
+    /* 票184 修法 B：仅要点块跟随 Text size 缩放（guidance 文件名列表仍用 .pts 固定字号）。 */
+    .pts-scale { font-size: calc(14px * var(--qa-scale, 1)); }
     .row { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
     .mini-btn { border: 1px solid var(--yi-border, #e2e8f0); background: transparent; color: inherit;
                 border-radius: 999px; padding: 4px 11px; font-size: 14px; font-weight: 500; cursor: pointer; }
@@ -317,6 +298,9 @@ import { ExportBlock, ExportDoc } from '../export/export-doc';
 export class PrepReportComponent {
   readonly entry = input.required<InterviewDetail>();
   readonly round = input.required<InterviewRound>();
+  /** S12:展示编号(日期序位置),由轮次卡透传;缺省回落存储 order。 */
+  readonly displayNo = input<number | null>(null);
+  readonly shownNo = computed(() => this.displayNo() ?? this.round().order);
   readonly guidanceAssets = input<InterviewAsset[]>([]);
   /** 票159：本轮材料（由轮次卡按轮次过滤后传入），读回区据此取当前备考输入资产。 */
   readonly roundAssets = input<InterviewAsset[]>([]);
@@ -327,10 +311,10 @@ export class PrepReportComponent {
   @Output() readonly editInput = new EventEmitter<{ purpose: 'experiences' | 'resume'; assetId: string | null; text: string }>();
   /** 票159：生成请求已被消费（父级据此清零，避免切页签回来时重复触发）。 */
   @Output() readonly generateConsumed = new EventEmitter<void>();
-  /** 票174：Prep 页两读回区块暂隐藏（隐藏不是删除：资产、生成取用逻辑、统一入口、i18n 键一律保留；恢复时改回 false 即一处恢复）。 */
-  readonly hidePrepInputs = true;
 
-  private readonly api = inject(PlaybookV2Api);
+  private readonly interviewsApi = inject(InterviewsApiService);
+  private readonly jobsApi = inject(JobsApiService);
+  private readonly knowledgeApi = inject(KnowledgeApiService);
   private readonly snack = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
   private readonly i18n = inject(I18nService);
@@ -341,6 +325,9 @@ export class PrepReportComponent {
 
   readonly busy = signal(false);
   readonly notice = signal<string | null>(null);
+  // 票190：notice 原兼三用（本地聚合说明 / 生成成功 / 生成失败）；页头描述全删后，
+  // 渲染只留失败一种（错误反馈不能丢），故用本标志区分，说明类文本不再渲染。
+  readonly noticeIsError = signal(false);
   /** 票159：读回区当前资产原文（经 getTranscript 取回；列表 DTO 本身不带正文）。 */
   readonly expText = signal('');
   readonly resumeText = signal('');
@@ -378,7 +365,7 @@ export class PrepReportComponent {
     const loadedSig = isExp ? this.expLoadedFor : this.resumeLoadedFor;
     if (!asset) { textSig.set(''); loadedSig.set(null); return ''; }
     if (loadedSig() === asset.id) return textSig();
-    const text = await this.api.getTranscript(this.entry().id, asset.id).toPromise()
+    const text = await this.interviewsApi.getTranscript(this.entry().id, asset.id).toPromise()
       .then(t => t?.transcriptText ?? '').catch(() => '');
     const now = isExp ? this.expAsset() : this.resumeAsset();
     if (now?.id === asset.id) { textSig.set(text); loadedSig.set(asset.id); }
@@ -386,19 +373,54 @@ export class PrepReportComponent {
   }
 
   /**
-   * 展示用报告:已生成 → 用生成的;未生成 → 默认框架(票133 定稿 §4.1/§10.1)。
+   * 展示用报告:已生成 → 用生成的（票207：先过读侧迁移，旧版 8 节变规范结构，
+   * 存储一字不动）;未生成 → 默认框架(票133 定稿 §4.1/§10.1)。
    * 框架与生成报告同构(13 节位顺序 + 左目录 + 滚动高亮),分类走 §4.2 镜像表;
    * 文案全走核心字典 pb.v2 三语键,不调 AI、不落库;读回区(票159)保留在框架上方。
    */
-  readonly displayReport = computed<PrepReport | null>(
-    () => this.report() ?? this.frameworkReport());
-
-  private frameworkReport(): PrepReport {
+  readonly displayReport = computed<PrepReport | null>(() => {
+    const stored = this.report();
+    if (!stored) return this.frameworkReport();
     const cls = classifyPrepStage(this.round().stage);
+    return migrateLegacyPrepReport(stored, {
+      expectedIds: prepFrameworkSectionIds(cls),
+      scaffoldSection: id => this.frameworkSection(id, cls),
+    });
+  });
+
+  /** 票198：页头左标题 = 正文第一小节标题（正文首节 h4 不再渲染，防重复）；报告无小节时为空串。 */
+  readonly firstSecTitle = computed(() => {
+    const secs = this.displayReport()?.sections;
+    return secs && secs.length > 0 ? secs[0].title : '';
+  });
+
+  /** 票207：首节为脚手架/旧节时，页头标题旁同样打标记（首节 h4 本就不渲染）。 */
+  readonly firstSecScaffold = computed(() => !!this.displayReport()?.sections?.[0]?.scaffold);
+  readonly firstSecUnmapped = computed(() => !!this.displayReport()?.sections?.[0]?.unmapped);
+
+  /** 票207：当前存量报告是否有 Generate 前快照（有才渲染“恢复上一版”）。 */
+  readonly hasHistory = computed(() => (this.report()?.history?.length ?? 0) > 0);
+
+  /** S12:来源标注文案(公司 · Round N · 日期),只拼非空片段,无日期不留尾随 " · "。 */
+  sourceTag(): string {
+    return formatSourceTag({
+      company: this.entry().companyName,
+      roundNo: this.shownNo(),
+      date: this.round().scheduledDate ?? null
+    });
+  }
+
+  /** 票207：追加块标记的日期部分（ISO 取前 10 位）。 */
+  provDate(p: { at: string } | null | undefined): string {
+    return (p?.at ?? '').slice(0, 10);
+  }
+
+  /** 票207：单节框架内容（frameworkReport 与迁移脚手架共用同一组代码）。 */
+  private frameworkSection(id: string, cls: PrepStageClass): PrepSection | null {
     const pts = (keys: string[]): PrepBlock[] =>
       [{ type: 'points', items: keys.map(k => this.t(k)) }];
-    const sec = (id: string, name: string, keys: string[]): PrepSection => ({
-      id, title: this.t(`pb.v2.p.fw.${name}.title`), blocks: pts(keys), questions: []
+    const sec = (sid: string, name: string, keys: string[]): PrepSection => ({
+      id: sid, title: this.t(`pb.v2.p.fw.${name}.title`), blocks: pts(keys), questions: []
     });
     const p = (name: string, n: number): string[] =>
       Array.from({ length: n }, (_, i) => `pb.v2.p.fw.${name}.p${i + 1}`);
@@ -412,22 +434,27 @@ export class PrepReportComponent {
     const FW_POINTS: Record<string, number> = {
       greeting: 5, 'design-round': 7, 'weakness-plan': 5, closing: 7,
     };
+    if (id === 'tech-qa') {
+      const blocks = [...pts(p('techQa', 4))];
+      if (!cls.isDesign) {
+        blocks.push({
+          type: 'points', title: this.t('pb.v2.p.fw.designCard.title'),
+          items: p('designCard', 3).map(k => this.t(k))
+        });
+      }
+      return { id, title: this.t('pb.v2.p.fw.techQa.title'), blocks, questions: [] };
+    }
+    const name = group[id];
+    if (!name) return null;
+    return sec(id, name, p(name, FW_POINTS[id] ?? 4));
+  }
+
+  private frameworkReport(): PrepReport {
+    const cls = classifyPrepStage(this.round().stage);
     const sections: PrepSection[] = [];
     for (const id of prepFrameworkSectionIds(cls)) {
-      if (id === 'tech-qa') {
-        const blocks = [...pts(p('techQa', 4))];
-        if (!cls.isDesign) {
-          blocks.push({
-            type: 'points', title: this.t('pb.v2.p.fw.designCard.title'),
-            items: p('designCard', 3).map(k => this.t(k))
-          });
-        }
-        sections.push({
-          id, title: this.t('pb.v2.p.fw.techQa.title'), blocks, questions: []
-        });
-      } else {
-        sections.push(sec(id, group[id], p(group[id], FW_POINTS[id] ?? 4)));
-      }
+      const s = this.frameworkSection(id, cls);
+      if (s) sections.push(s);
     }
     return { sections };
   }
@@ -440,7 +467,37 @@ export class PrepReportComponent {
       case 'web': return this.t('pb.v2.p.srcWeb');
       case 'glassdoor': return this.t('pb.v2.p.srcGlassdoor');
       case 'manualExperiences': return this.t('pb.v2.p.srcManual');
+      case 'communications': return this.t('pb.v2.p.srcComm');
       default: return key;
+    }
+  }
+
+  /** 票207：Sources 明细行的状态词（后端旧口径 → 展示词）。 */
+  sourceStatusText(status: string): string {
+    switch (status) {
+      case 'fetched': return this.t('pb.v2.p.srcStIncluded');
+      case 'disabled': return this.t('pb.v2.p.srcStDisabled');
+      case 'notConfigured': return this.t('pb.v2.p.srcStNotConfigured');
+      case 'noData': return this.t('pb.v2.p.srcStNoData');
+      case 'failed': return this.t('pb.v2.p.srcStFailed');
+      default: return status;
+    }
+  }
+
+  /** 票207：恢复上一版（后端弹出最近一条 Generate 前快照；无快照时按钮不渲染）。 */
+  async restorePrev(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.notice.set(null);
+    this.noticeIsError.set(false);
+    try {
+      await this.interviewsApi.restorePrepReport(this.entry().id, this.round().id).toPromise();
+      this.changed.emit();
+    } catch (e) {
+      this.notice.set(this.fmt('pb.v2.p.generateFailed', { msg: e instanceof Error ? e.message : this.t('pb.v2.rec.unknownError') }));
+      this.noticeIsError.set(true);
+    } finally {
+      this.busy.set(false);
     }
   }
 
@@ -462,7 +519,7 @@ export class PrepReportComponent {
       // 拉全量 Tech Stack:分类候选 + 把备考题与已有条目按(来源条目+题面)对齐 ——
       // 对齐上的题就是同一条记录:显示「已在 Tech Stack」,答案读写都走那一份,
       // 并把 knowledgeId 回写进报告,之后不再重复匹配。
-      this.api.listKnowledge().subscribe({
+      this.knowledgeApi.listForEntry().subscribe({
         next: items => {
           const map = new Map<string, KnowledgeItem>();
           for (const it of items) map.set(it.id, it);
@@ -552,20 +609,76 @@ export class PrepReportComponent {
 
   // ---------------- 生成 ----------------
 
+  /**
+   * 票207：本条目沟通邮件的结构化摘录（只限本条目 jobApplicationId，绝不取其他条目；
+   * 摘录式原文截断，不经模型改写）。按 thread 分组（与 comm-log 同口径：meta.threadKey
+   * 优先，存量无 threadKey 的按主题现场归一化兜底），组内按发生时间正序。
+   * 读取失败 → status failed（后端如实标注、其余来源继续，绝不静默缺失）；
+   * 未关联投递 → status none。
+   */
+  private async loadCommExcerpts(): Promise<{
+    text: string | null; status: 'ok' | 'failed' | 'none'; count: number;
+  }> {
+    const appId = this.entry().jobApplicationId;
+    if (!appId) return { text: null, status: 'none', count: 0 };
+    try {
+      const rows = await this.jobsApi.listCommunications(appId).toPromise();
+      const items = (rows ?? []).map(c => commFromJobs(c));
+      const groups = new Map<string, { subject: string; items: typeof items }>();
+      for (const it of items) {
+        const key = it.meta.threadKey
+          ? 'th:' + it.meta.threadKey
+          : it.subject
+            ? 'th:' + normalizeThreadSubject(it.subject).key
+            : 'solo:' + it.id;
+        const g = groups.get(key) ?? { subject: it.subject ?? '', items: [] };
+        g.items.push(it);
+        groups.set(key, g);
+      }
+      const trunc = (s: string, n: number) => (s.length > n ? s.slice(0, n) : s);
+      const lines: string[] = [];
+      for (const g of groups.values()) {
+        const sorted = [...g.items].sort((a, b) => (a.occurredAt ?? '').localeCompare(b.occurredAt ?? ''));
+        if (g.subject) lines.push(`Thread: ${g.subject}`);
+        for (const it of sorted) {
+          const arr = it.meta.arrangement;
+          const arrText = arr
+            ? [arr.date, arr.time, arr.format, arr.interviewers].filter(Boolean).join(' ')
+            : '';
+          lines.push(`- [${it.type}] ${it.contactName ?? ''} @ ${it.occurredAt ?? ''}`
+            + (arrText ? ` | arrangement: ${arrText}` : '')
+            + (it.subject ? ` | subject: ${it.subject}` : '')
+            + ` | ${trunc((it.content ?? '').replace(/\s+/g, ' ').trim(), 500)}`);
+        }
+      }
+      return { text: lines.length ? lines.join('\n') : null, status: 'ok', count: items.length };
+    } catch {
+      return { text: null, status: 'failed', count: 0 };
+    }
+  }
+
   async generate(): Promise<void> {
     this.busy.set(true);
     this.notice.set(null);
+    this.noticeIsError.set(false);
     try {
       // 票159：入参取自已归档的当前资产原文（空 → null，留空仍只用 JD 与题库生成，
       // 与旧两框行为一致）；loadPrepText 自保证新鲜，不读展示层可能滞后的缓存。
       const experiences = await this.loadPrepText(PREP_INPUT_EXPERIENCES);
       const resumeText = await this.loadPrepText(PREP_INPUT_RESUME);
-      const r = await this.api.generatePrepReport(this.entry().id, this.round().id, {
+      // 票207：沟通邮件默认接入（开关默认开：请求级默认 true；读不到/未关联时
+      // 状态如实进 sources.details，绝不静默缺失）。
+      const comm = await this.loadCommExcerpts();
+      const r = await this.interviewsApi.generatePrepReport(this.entry().id, this.round().id, {
         jdText: this.entry().jdText ?? null,
         resumeText: resumeText.trim() || null,
         experiences: experiences.trim() || null,
         // 生成语言跟随系统语言(账号 preferredLanguage 决定界面语言,同一口径)
-        language: this.i18n.lang()
+        language: this.i18n.lang(),
+        communications: comm.text,
+        communicationsStatus: comm.status,
+        communicationsCount: comm.count,
+        includeCommunications: true
       }).toPromise();
       const parsed = safeJson<PrepReport>(r?.prepReportJson);
       this.notice.set(parsed?.generatedBy === 'local-aggregation'
@@ -574,6 +687,7 @@ export class PrepReportComponent {
       this.changed.emit();
     } catch (e) {
       this.notice.set(this.fmt('pb.v2.p.generateFailed', { msg: e instanceof Error ? e.message : this.t('pb.v2.rec.unknownError') }));
+      this.noticeIsError.set(true);
     } finally {
       this.busy.set(false);
     }
@@ -631,9 +745,9 @@ export class PrepReportComponent {
     if (!q.knowledgeId) return;
     this.busy.set(true);
     try {
-      await this.api.updateKnowledgeAnswer(q.knowledgeId,
+      await this.knowledgeApi.updateAnswer(q.knowledgeId,
         { betterAnswer: this.syncDraft() }).toPromise();
-      const fresh = await this.api.getKnowledge(q.knowledgeId).toPromise();
+      const fresh = await this.knowledgeApi.getItem(q.knowledgeId).toPromise();
       if (fresh) {
         const map = new Map(this.knowledge());
         map.set(fresh.id, fresh);
@@ -661,11 +775,11 @@ export class PrepReportComponent {
     this.busy.set(true);
     try {
       const std = prepJoinAnswer(q);
-      const res = await this.api.importCandidates({
+      const res = await this.knowledgeApi.importCandidates({
         entryId: this.entry().id,
         company: this.entry().companyName,
         date: this.round().scheduledDate ?? undefined,
-        roundNo: this.round().order,
+        roundNo: this.shownNo(),
         roundStage: this.round().stage,
         applicationId: this.entry().jobApplicationId ?? undefined,
         items: [{
@@ -679,7 +793,7 @@ export class PrepReportComponent {
       if (newId) {
         // 把新建条目并回本地题库映射:同步区读的是这份 map,不刷新就会把
         // 刚带答案加入的题显示成「题库里还没有答案」(2026-10-21 审计 X3)。
-        const fresh = await this.api.getKnowledge(newId).toPromise().catch(() => null);
+        const fresh = await this.knowledgeApi.getItem(newId).toPromise().catch(() => null);
         if (fresh) {
           const map = new Map(this.knowledge());
           map.set(fresh.id, fresh);
@@ -706,7 +820,7 @@ export class PrepReportComponent {
   }
 
   private async persist(next: PrepReport): Promise<void> {
-    await this.api.setPrepReport(this.entry().id, this.round().id, JSON.stringify(next)).toPromise();
+    await this.interviewsApi.setPrepReport(this.entry().id, this.round().id, JSON.stringify(next)).toPromise();
     this.changed.emit();
   }
 
@@ -718,8 +832,8 @@ export class PrepReportComponent {
     const date = new Date().toISOString().slice(0, 10);
     const data: ExportDialogData = {
       title: this.t('pb.v2.p.exportPrep'),
-      subtitle: `${e.companyName} — Round ${r.order} ${r.stage}`,
-      fileBase: `${e.companyName}-Round${r.order}-${this.t('pb.v2.p.fileSuffix')}-${date}`,
+      subtitle: `${e.companyName} — Round ${this.shownNo()} ${r.stage}`,
+      fileBase: `${e.companyName}-Round${this.shownNo()}-${this.t('pb.v2.p.fileSuffix')}-${date}`,
       storageKey: 'prep',
       toggles: [
         { key: 'flow', label: this.t('pb.v2.p.tgFlow'), defaultOn: true },
@@ -733,13 +847,19 @@ export class PrepReportComponent {
   private buildExportDoc(sel: Set<string>): ExportDoc {
     const e = this.entry();
     const r = this.round();
-    const rep = this.report();
+    // 票207：导出取数由 report() 改为 displayReport()——读侧迁移后的规范结构、
+    // 从未生成的框架轮次也能导出；框架节标注“未生成框架”。
+    const rep = this.displayReport();
+    const isFramework = !this.report();
     const blocks: ExportBlock[] = [];
     for (const s of rep?.sections ?? []) {
       const isQaSection = (s.questions?.length ?? 0) > 0;
       if (isQaSection && !sel.has('qa')) continue;
       if (!isQaSection && !sel.has('flow')) continue;
-      blocks.push({ kind: 'heading', text: s.title });
+      blocks.push({
+        kind: 'heading',
+        text: s.title + (s.scaffold || isFramework ? this.t('pb.v2.p.exportFwSuffix') : '')
+      });
       for (const b of s.blocks ?? []) {
         if (b.type === 'script') {
           if (b.title) blocks.push({ kind: 'subheading', text: b.title });
@@ -758,8 +878,20 @@ export class PrepReportComponent {
         }));
       }
     }
+    // 票207：导出含 sources.details 明细（每源一条：标签 + 状态 + 数量 + 备注）。
+    const details = rep?.sources?.details;
+    if (details?.length) {
+      blocks.push({ kind: 'heading', text: this.t('pb.v2.p.srcTitle') });
+      blocks.push({
+        kind: 'list',
+        items: details.map(d =>
+          `${this.sourceLabel(d.key)}：${this.sourceStatusText(d.status)}`
+          + (d.count != null ? `（${d.count}）` : '')
+          + (d.note ? ` — ${d.note}` : ''))
+      });
+    }
     return {
-      title: this.fmt('pb.v2.p.docTitle', { company: e.companyName, n: r.order, stage: r.stage }),
+      title: this.fmt('pb.v2.p.docTitle', { company: e.companyName, n: this.shownNo(), stage: r.stage }),
       subtitle: `${e.role}${r.scheduledDate ? ' · ' + r.scheduledDate : ''}`,
       blocks
     };

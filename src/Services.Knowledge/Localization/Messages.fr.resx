@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"></xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="knowledge.item.notFound" xml:space="preserve">
+    <value>Fiche de connaissance introuvable.</value>
+  </data>
+  <data name="knowledge.item.keepNotFound" xml:space="preserve">
+    <value>La fiche de connaissance à conserver est introuvable.</value>
+  </data>
+  <data name="knowledge.item.mergeNotFound" xml:space="preserve">
+    <value>La fiche de connaissance à fusionner est introuvable.</value>
+  </data>
+  <data name="knowledge.card.categoryInvalid" xml:space="preserve">
+    <value>La catégorie sélectionnée est introuvable.</value>
+  </data>
+  <data name="knowledge.category.notFound" xml:space="preserve">
+    <value>Catégorie introuvable.</value>
+  </data>
+  <data name="knowledge.category.protected" xml:space="preserve">
+    <value>La catégorie « Non classé » ne peut pas être supprimée.</value>
+  </data>
+  <data name="knowledge.category.nameEmpty" xml:space="preserve">
+    <value>Le nom de la catégorie ne peut pas être vide.</value>
+  </data>
+  <data name="knowledge.category.nameTooLong100" xml:space="preserve">
+    <value>Le nom de la catégorie ne doit pas dépasser 100 caractères.</value>
+  </data>
+  <data name="knowledge.category.exists" xml:space="preserve">
+    <value>Cette catégorie existe déjà.</value>
+  </data>
+  <data name="knowledge.category.existsUseMerge" xml:space="preserve">
+    <value>Une catégorie portant ce nom existe déjà. Utilisez plutôt la fusion.</value>
+  </data>
+  <data name="knowledge.category.mergeIntoSelf" xml:space="preserve">
+    <value>Une catégorie ne peut pas être fusionnée avec elle-même.</value>
+  </data>
+  <data name="knowledge.category.nameRequired" xml:space="preserve">
+    <value>Le nom de la catégorie est obligatoire.</value>
+  </data>
+  <data name="knowledge.category.nameMaxLength" xml:space="preserve">
+    <value>Le nom de la catégorie ne doit pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="knowledge.category.createConflict" xml:space="preserve">
+    <value>La création de la catégorie est entrée en conflit avec une requête simultanée. Actualisez puis réessayez.</value>
+  </data>
+  <data name="knowledge.category.tooManyImported" xml:space="preserve">
+    <value>Trop de catégories dans une seule importation.</value>
+  </data>
+  <data name="knowledge.review.invalidResult" xml:space="preserve">
+    <value>Résultat de révision invalide.</value>
+  </data>
+  <data name="knowledge.review.resultOptions" xml:space="preserve">
+    <value>Le résultat de révision doit être Again, Hard, Good ou Easy.</value>
+  </data>
+  <data name="knowledge.review.tooManyDays" xml:space="preserve">
+    <value>Trop de jours de révision dans une seule importation.</value>
+  </data>
+  <data name="knowledge.review.invalidDate" xml:space="preserve">
+    <value>La date doit être un jour réel au format AAAA-MM-JJ.</value>
+  </data>
+  <data name="knowledge.review.dailyCountRange" xml:space="preserve">
+    <value>Le nombre de révisions par jour doit être compris entre 1 et 100000.</value>
+  </data>
+  <data name="knowledge.mastery.invalid" xml:space="preserve">
+    <value>Niveau de maîtrise invalide.</value>
+  </data>
+  <data name="knowledge.relation.self" xml:space="preserve">
+    <value>Une fiche ne peut pas être liée à elle-même.</value>
+  </data>
+  <data name="knowledge.relation.targetNotFound" xml:space="preserve">
+    <value>La fiche de connaissance liée n’existe pas.</value>
+  </data>
+  <data name="knowledge.relation.invalidType" xml:space="preserve">
+    <value>Type de relation invalide.</value>
+  </data>
+  <data name="knowledge.import.empty" xml:space="preserve">
+    <value>Rien à importer.</value>
+  </data>
+  <data name="knowledge.import.tooMany500" xml:space="preserve">
+    <value>Vous pouvez importer au maximum 500 éléments à la fois.</value>
+  </data>
+  <data name="knowledge.import.noQuestions" xml:space="preserve">
+    <value>Aucune question à importer.</value>
+  </data>
+  <data name="knowledge.import.tooMany300" xml:space="preserve">
+    <value>Vous pouvez importer au maximum 300 éléments à la fois.</value>
+  </data>
+  <data name="knowledge.merge.self" xml:space="preserve">
+    <value>Une fiche ne peut pas être fusionnée avec elle-même.</value>
+  </data>
+  <data name="knowledge.suggestion.badStatus" xml:space="preserve">
+    <value>status doit valoir pending, accepted, dismissed ou all.</value>
+  </data>
+  <data name="knowledge.suggestion.notFound" xml:space="preserve">
+    <value>Suggestion de connaissance introuvable.</value>
+  </data>
+  <data name="knowledge.suggestion.alreadyDecided" xml:space="preserve">
+    <value>Cette suggestion a déjà été traitée.</value>
+  </data>
+  <data name="knowledge.candidate.companyTooLong" xml:space="preserve">
+    <value>Le nom de l’entreprise ne doit pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="knowledge.candidate.stageTooLong" xml:space="preserve">
+    <value>L’étape du tour ne doit pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="knowledge.candidate.titleTooLong" xml:space="preserve">
+    <value>Le titre ne doit pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="knowledge.candidate.topicTooLong" xml:space="preserve">
+    <value>La catégorie ne doit pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="knowledge.candidate.subTopicTooLong" xml:space="preserve">
+    <value>La sous-catégorie ne doit pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="knowledge.candidate.questionTooLong" xml:space="preserve">
+    <value>La question ne doit pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="knowledge.candidate.tagsTooLong" xml:space="preserve">
+    <value>Les étiquettes ne doivent pas dépasser {MaxLength} caractères.</value>
+  </data>
+  <data name="knowledge.candidate.clientKeyTooLong" xml:space="preserve">
+    <value>La clé d’importation ne doit pas dépasser {MaxLength} caractères.</value>
+  </data>
+</root>

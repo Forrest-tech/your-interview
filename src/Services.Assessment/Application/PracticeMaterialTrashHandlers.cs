@@ -3,6 +3,8 @@ using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Assessment.Domain;
 using YourInterview.Services.Assessment.Infrastructure.Persistence;
 
+using Msg = YourInterview.Services.Assessment.Localization.AssessmentMessages;
+
 namespace YourInterview.Services.Assessment.Application;
 
 // ============================================================
@@ -237,7 +239,7 @@ public sealed class RestoreMaterialCommandHandler(AssessmentDbContext db)
         var target = await db.Materials.IgnoreQueryFilters()
             .FirstOrDefaultAsync(x => x.Id == r.MaterialId && x.UserId == r.UserId && x.IsDeleted, ct);
         if (target is null)
-            return Result.Failure<RestoreMaterialsResult>(Error.NotFound("material"));
+            return Result.Failure<RestoreMaterialsResult>(Msg.NotFound("material", "assessment.notFound.material"));
 
         var all = await db.Materials.IgnoreQueryFilters()
             .Where(x => x.UserId == r.UserId)

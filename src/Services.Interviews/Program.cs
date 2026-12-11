@@ -1,4 +1,7 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Serilog;
 using YourInterview.BuildingBlocks.Ai;
 using YourInterview.BuildingBlocks.Hosting;
@@ -44,15 +47,42 @@ builder.Services.AddHttpContextAccessor();
 // 票38:注册口径下沉 BuildingBlocks.AddAiGatewayClient(回落 5268、超时 3 分钟,原口径不变)。
 builder.Services.AddAiGatewayClient(builder.Configuration["AiGateway:BaseUrl"]);
 
+// ---------- 票 240：邮箱直连导入(OAuth 只读、token 加密存储、手动刷新) ----------
+// Secret 一律走配置（appsettings 空占位 + 环境变量注入），绝不硬编码、不进日志。
+builder.Services.Configure<MailboxOptions>(builder.Configuration.GetSection(MailboxOptions.Section));
+// 票 242：密钥目录解析抽纯函数（见 MailboxKeysDirectory；单服务账号假设见其注释）。
+// 显式配置 > INTERVIEW_STORAGE_DIR > 主机可写默认；旧 /app 默认在 CI 非 root runner 上建目录失败。
+var mailboxKeysDir = MailboxKeysDirectory.Resolve(
+    builder.Configuration["Mailbox:DataProtectionKeysDir"],
+    Environment.GetEnvironmentVariable("INTERVIEW_STORAGE_DIR"));
+Directory.CreateDirectory(mailboxKeysDir);
+builder.Services.AddDataProtection()
+    .SetApplicationName("your-interview")
+    .PersistKeysToFileSystem(new DirectoryInfo(mailboxKeysDir));
+builder.Services.AddHttpClient<GmailMailboxProvider>();
+builder.Services.AddHttpClient<GraphMailboxProvider>();
+builder.Services.AddSingleton<MailboxProtection>();
+builder.Services.AddScoped<MailboxOAuthResolver>();
+builder.Services.AddSingleton<IMailboxProviderFactory, MailboxProviderFactory>();
+builder.Services.AddSingleton<MailboxRefreshJobTracker>(); // 票 296：刷新任务跟踪（内存态）
+
 // ---------- 消息总线:转写完成 → 触发分析流水线 ----------
 builder.Services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
 {
     // 邀请登记 → 自动建 Playbook 草稿(M1.4);消费幂等,总线重试/重投安全
     x.AddConsumer<InterviewInviteRecordedConsumer>();
+    // S08:账号删除的跨服务清理(面试条目 / 文件 / 邮箱同步数据)
+    x.AddConsumer<YourInterview.Services.Interviews.Application.InterviewsUserDataPurgeConsumer>();
 });
+
+// ---------- S15:轮次提醒到期派发(每分钟;每条提醒只发布一次 RoundReminderDue,邮件副本由 Identity 入队) ----------
+builder.Services.AddScoped<IRoundReminderPublisher, MassTransitRoundReminderPublisher>();
+builder.Services.AddHostedService<ReminderDueDispatcher>();
 
 // ---------- 分析任务派发器:台账(Pending)→ RabbitMQ,至少一次投递 + 卡单补发 ----------
 builder.Services.AddHostedService<AnalysisJobDispatcher>();
+// S20:逐题自动复盘(有 LLM 凭据的分析完成后)→ 弱技术题发布 WeakQuestionsIdentified
+builder.Services.AddHostedService<QuestionReviewJobDispatcher>();
 
 // ---------- 录音完整性巡检:文件在不在/大小/摘要,结论回写供前端警示 ----------
 builder.Services.AddHostedService<AudioIntegritySweepService>();
@@ -72,5 +102,15 @@ app.MapControllers();
 
 // COD-14/票02:迁移失败即启动失败(fail-fast,共享处置见 ServiceDefaults)—— 不再带病启动假健康
 await app.RunStartupMigrationsOrFailAsync("interviews-api", InterviewsDbSeeder.MigrateAndSeedAsync);
+
+// S10 数据对账:仅当 Migrations:ReconcileJobsRounds=true 时执行(幂等、默认关闭)。
+// 生产执行前须先备份库并经 Forrest 同意,见 docs/plans/2026-12-module-review/S10-rounds-single-owner.md §3。
+if (app.Configuration.GetValue<bool>(JobsRoundsReconciler.ConfigKey))
+{
+    using var reconcileScope = app.Services.CreateScope();
+    await JobsRoundsReconciler.RunAsync(
+        reconcileScope.ServiceProvider.GetRequiredService<InterviewsDbContext>(),
+        reconcileScope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("S10ReconcileRounds"));
+}
 
 app.Run();

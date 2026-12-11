@@ -14,9 +14,10 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { AuthApiService } from '../../core/api/auth-api.service';
 import { fieldErrorFromServer } from '../../core/api/validation-errors.helpers';
-import { PracticeApi, StorageSettingDto } from '../../core/api/practice-api.service';
+import { PracticeApiService, StorageSettingDto } from '../../core/api/practice-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { AuthService } from '../../core/auth/auth.service';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { AuthUser } from '../../core/models/api.models';
 
 /** 一个权限分组 —— 权限字符串本身形如 "admin.users.read",按前缀分组比平铺一长串更好读。 */
@@ -46,7 +47,7 @@ interface TzOption { id: string; label: string; }
   imports: [
     CommonModule, FormsModule, RouterLink, MatCardModule, MatIconModule,
     MatButtonModule, MatChipsModule, MatProgressBarModule, MatTooltipModule,
-    MatFormFieldModule, MatInputModule, MatSelectModule
+    MatFormFieldModule, MatInputModule, MatSelectModule, MatSlideToggleModule
   ],
   templateUrl: './profile.component.html',
   styleUrl: './profile.component.scss'
@@ -54,7 +55,7 @@ interface TzOption { id: string; label: string; }
 export class ProfileComponent implements OnInit {
   private readonly authApi = inject(AuthApiService);
   /** 录音存储目录的接口在 Assessment 服务上(不是 Identity),所以走练习页那套 API 层。 */
-  private readonly practice = inject(PracticeApi);
+  private readonly practice = inject(PracticeApiService);
   /** ★ 2026-09-23:页面 tooltip 接入全站语言设置。 */
   private readonly i18n = inject(I18nService);
   private readonly router = inject(Router);
@@ -134,6 +135,9 @@ export class ProfileComponent implements OnInit {
   readonly savingPrefs = signal(false);
   langDraft = 'zh';
   tzDraft = 'America/Toronto';
+  /** S15:面试前提醒邮件开关草稿(切换即保存)。 */
+  reminderEmailDraft = true;
+  readonly savingReminder = signal(false);
 
   /** 简历已移至独立页面 /resume(ResumeComponent),数据键不变,老数据无缝沿用。 */
 
@@ -307,6 +311,7 @@ export class ProfileComponent implements OnInit {
     if (!this.editingName()) this.nameDraft = u.displayName;
     this.langDraft = u.preferredLanguage || this.i18n.lang();
     this.tzDraft = u.timeZone || 'America/Toronto';
+    this.reminderEmailDraft = u.reminderEmailEnabled ?? true;
   }
 
   // ---------- 显示名称 ----------
@@ -348,6 +353,23 @@ export class ProfileComponent implements OnInit {
   }
 
   // ---------- 偏好 ----------
+
+  /** S15:面试前提醒邮件开关,切换即保存;失败回滚草稿。 */
+  saveReminderEmail(enabled: boolean): void {
+    if (this.savingReminder()) return;
+    this.savingReminder.set(true);
+    this.reminderEmailDraft = enabled;
+    this.auth.saveProfile({ reminderEmailEnabled: enabled }).subscribe({
+      next: (u) => {
+        this.me.set(u);
+        this.savingReminder.set(false);
+      },
+      error: () => {
+        this.reminderEmailDraft = !enabled;
+        this.savingReminder.set(false);
+      }
+    });
+  }
 
   savePrefs(): void {
     if (this.savingPrefs()) return;
@@ -439,6 +461,40 @@ export class ProfileComponent implements OnInit {
     });
   }
 
+  // ---------- S08:账号删除 ----------
+
+  readonly deleteOpen = signal(false);
+  readonly deleteBusy = signal(false);
+  readonly deleteError = signal<string | null>(null);
+  deletePassword = '';
+  deleteEmail = '';
+  deleteConfirmed = false;
+
+  /**
+   * 申请删除(30 天宽限期)。密码或邮箱二选一即可(见 Blocked/conflicts:后端无账号类型标记)。
+   * 成功 → 清本地会话,回登录页并显示到期日。
+   */
+  submitAccountDeletion(): void {
+    if (this.deleteBusy() || !this.deleteConfirmed) return;
+    const body = this.deletePassword
+      ? { password: this.deletePassword }
+      : { confirmEmail: this.deleteEmail.trim() };
+    this.deleteBusy.set(true);
+    this.deleteError.set(null);
+    this.authApi.requestAccountDeletion(body).subscribe({
+      next: (r) => {
+        this.deleteBusy.set(false);
+        this.auth.logout();
+        void this.router.navigate(['/login'],
+          { queryParams: { accountDeletionScheduled: r.scheduledFor } });
+      },
+      error: (e: Error) => {
+        this.deleteBusy.set(false);
+        this.deleteError.set(e?.message || this.t('account.delete.failed'));
+      }
+    });
+  }
+
   copyMountSnippet(): void {
     const text = this.storageMountSnippet();
     navigator.clipboard?.writeText(text).then(
@@ -488,7 +544,7 @@ export class ProfileComponent implements OnInit {
         // 再莫名被踢,诚实且清晰得多。
         this.auth.clearSession();
         this.router.navigate(['/login'], {
-          queryParams: { notice: this.t('profile.pwdChanged'), returnUrl: '/settings/profile' }
+          queryParams: { notice: this.t('profile.pwdChanged'), returnUrl: '/profile' }
         });
       },
       error: (e: Error) => {

@@ -1,0 +1,48 @@
+<div class="verify-page">
+  <div class="verify-card">
+    <div class="verify-head">
+      <h2>{{ t('auth.verify.title') }}</h2>
+    </div>
+
+    @switch (state()) {
+      @case ('verifying') {
+        <p class="verify-text">{{ t('auth.verify.verifying') }}</p>
+        <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+      }
+      @case ('expired') {
+        <p class="verify-err" role="alert">
+          <mat-icon>schedule</mat-icon>
+          <span>{{ t('auth.verify.expired') }}</span>
+        </p>
+      }
+      @case ('invalid') {
+        <p class="verify-err" role="alert">
+          <mat-icon>error_outline</mat-icon>
+          <span>{{ t('auth.verify.invalid') }}</span>
+        </p>
+      }
+      @case ('missing') {
+        <p class="verify-err" role="alert">
+          <mat-icon>link_off</mat-icon>
+          <span>{{ t('auth.verify.noToken') }}</span>
+        </p>
+      }
+    }
+
+    @if (state() !== 'verifying') {
+      <div class="resend-block">
+        <mat-form-field appearance="outline" class="full">
+          <mat-label>{{ t('auth.fieldEmail') }}</mat-label>
+          <input matInput type="email" name="resendEmail" [(ngModel)]="resendEmail"
+                 autocomplete="username" placeholder="you@example.com">
+          <mat-icon matPrefix>mail_outline</mat-icon>
+        </mat-form-field>
+        <app-resend-verification [email]="resendEmail"></app-resend-verification>
+      </div>
+      <p class="verify-back">
+        <a routerLink="/login">{{ t('auth.verify.backToLogin') }}</a>
+      </p>
+    }
+  </div>
+  <app-legal-links class="auth-legal"></app-legal-links>
+</div>

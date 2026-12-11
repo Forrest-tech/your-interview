@@ -36,7 +36,9 @@
     <!-- 折叠按钮属于素材树这一栏自己,固定贴该栏右边缘;放在 @if 之外,
          所以收起后依然存在(折叠态该栏收成 34px 细竖条)。 -->
     <button class="side-toggle" (click)="toggleTree()"
-            [matTooltip]="treeOpen() ? t('practice.collapseTree') : t('practice.expandTree')">
+            [matTooltip]="treeOpen() ? t('practice.collapseTree') : t('practice.expandTree')"
+            [attr.aria-label]="treeOpen() ? t('practice.collapseTree') : t('practice.expandTree')"
+            [attr.aria-expanded]="treeOpen()">
       <mat-icon>{{ treeOpen() ? 'chevron_left' : 'chevron_right' }}</mat-icon>
     </button>
 
@@ -297,11 +299,26 @@
             @if (readonlyText()) {
               <!-- ★ 第十三轮(Forrest):标记属于素材本身,不再给正文涂色 -->
               <!-- 票119:篇章点词查词典 —— token 化渲染(分隔符为显式 token,模板内不留游离空白节点) -->
-              <p class="read-text dict-passage" (keydown)="dict.onPassageKeydown($event)">@for (tok of dict.tokens(); track $index) {@if (tok.kind === 'word') {<span class="dict-word" [attr.data-wi]="tok.wordIndex" [attr.tabindex]="dict.roving() === tok.wordIndex ? 0 : -1" aria-haspopup="dialog" [attr.aria-expanded]="dict.openWordIndex() === tok.wordIndex" (click)="dict.onWordClick(tok, $event)">{{ tok.text }}</span>} @else {{{ tok.text }}}}</p>
+              <p class="read-text dict-passage" [class.sentence-mode]="sentence.sentenceMode()" (keydown)="dict.onPassageKeydown($event)" (mouseup)="dict.onPassageMouseUp()" (touchend)="dict.onPassageTouchEnd($event)">@for (tok of dict.tokens(); track $index) {@if (tok.kind === 'word') {<span class="dict-word" [class.sentence-sel]="sentence.inSentenceRange(tok.wordIndex)" [attr.data-wi]="tok.wordIndex" [attr.tabindex]="dict.roving() === tok.wordIndex ? 0 : -1" aria-haspopup="dialog" [attr.aria-expanded]="dict.openWordIndex() === tok.wordIndex" (click)="dict.onWordClick(tok, $event)">{{ tok.text }}</span>} @else {{{ tok.text }}}}</p>
               <!-- 票126 §6:词典卡改 popup 浮层(见文末 #dictPopupTpl),篇章文档流内不再有卡节点 -->
             } @else {
               <p class="readonly-empty">{{ t('practice.emptyContent') }}</p>
             }
+          }
+          <!-- 票 269：一句话模式计数行（选区非空时常驻，role=status 宣告变化；
+               录音中置灰 = 选区锁定；模板内 10 与 SENTENCE_MIN_WORDS 同值）。 -->
+          @if (sentence.sentenceMode() && sentence.sentenceRange()) {
+            <div class="sentence-count" role="status" [class.locked]="recorder.recording()">
+              <span>{{ t('practice.sentence.selectedCount').replace('{n}', '' + sentence.sentenceWordCount()) }}</span>
+              @if (sentence.sentenceWordCount() < 10) {
+                <span class="sentence-need">{{ t('practice.sentence.needMoreWords').replace('{m}', '' + (10 - sentence.sentenceWordCount())) }}</span>
+              }
+            </div>
+          }
+          <!-- 票 285：拖选不足 10 词被驳回后的重选提示（选区已取消，计数行不出现，
+               故提示独立成行、紧贴计数行位置，模式关闭/成功选区/清选区时消失）。 -->
+          @if (sentence.sentenceMode() && sentence.tooShortHint()) {
+            <div class="sentence-hint" role="status">{{ t('practice.sentence.tooShortHint') }}</div>
           }
         </div>
 
@@ -367,6 +384,8 @@
 
             <!-- 未配 Azure Key → 置灰不可播;点它会直接展开上面的配置浮层
                  (见 speak():没配 Key 时先展开设置,再 return)。 -->
+            <!-- 票 261 §4：跟读开关已移出播放条，见卡片底部导航栏 Previous 左侧。 -->
+
             <button class="play-round" [class.is-off]="!azureReady()"
                     (click)="speak()"
                     [matTooltip]="azureReady()
@@ -421,28 +440,33 @@
                    点列表行中间按钮又跟着变 —— 录音键和回放键被绑在同一个
                    activeTake 上。行业标准(语音练习类应用):主录音键恒为
                    麦克风/停止,回放只属于列表每行自己的播放键。 -->
-              @if (recorder.recording()) {
+              <!-- 票 261 §5：绿色录音键是全页唯一录音入口 —— 跟读模式下
+                   它启动/停止跟读采集，常规模式下走常规录音。 -->
+              @if (recorder.recording() || shadow.shadowRecording()) {
                 <button class="big-round recording" (click)="stopRecording()"
                         [matTooltip]="t('practice.stopRec')">
                   <span class="outer"><span class="rec-dot"></span></span>
                 </button>
               } @else {
+                <!-- 票 269：一句话模式内选区不足 10 词时录音键禁用 + tooltip 说明原因。 -->
                 <button class="big-round" (click)="startRecording()"
-                        [matTooltip]="t('practice.record')">
+                        [disabled]="sentence.recordDisabled()"
+                        [matTooltip]="sentence.recordDisabled()
+                          ? t('practice.sentence.needMoreWords').replace('{m}', '' + (10 - sentence.sentenceWordCount()))
+                          : t('practice.record')">
                   <span class="outer"><mat-icon>mic</mat-icon></span>
                 </button>
               }
             </div>
 
-            <!-- ★ 第三十轮:实时波形 —— 录音时在胶囊内显示跳动的音量柱。
-                 纯视觉增强,失败不影响录音;liveWave 为空时不占位。 -->
-            @if (recorder.recording() && recorder.liveWave().length) {
+            <!-- ★ 第三十轮:实时波形 —— 录音时在胶囊内显示跳动的音量线。
+                 纯视觉增强,失败不影响录音;liveWave 为空时不占位。
+                 票 261 §6：画线不画柱（与原柱形同数据）。 -->
+            @if (recorder.recording() && liveWaveLinePoints(); as pts) {
               <div class="live-wave" aria-hidden="true">
-                @for (v of recorder.liveWave(); track $index) {
-                  <span class="lw-bar"
-                        [style.height.%]="8 + v * 92"
-                        [style.opacity]="0.45 + v * 0.55"></span>
-                }
+                <svg class="live-line" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+                  <polyline [attr.points]="pts" />
+                </svg>
               </div>
             }
 
@@ -452,6 +476,167 @@
           </div>
 
         </div>
+
+        <!-- 票 250：跟读面板（仅跟读模式在席；倍速录制中锁定，见 PLAN-PATCHED3 §2）。 -->
+        @if (shadow.shadowMode()) {
+          <div class="shadow-panel" data-testid="shadow-panel">
+            <div class="shadow-hint" role="note">
+              <mat-icon>headphones</mat-icon>
+              <span>{{ t('practice.shadow.headphonesHint') }}</span>
+            </div>
+
+            <!-- 票 263：麦克风选择已移出跟读面板（用户令：面板内不再反复选设备；
+                 设备配置改放 Settings → 语音设置，与跟读录音共享同一 yi-mic-device 键）。 -->
+            @if (shadow.shadowAecWarning()) {
+              <div class="shadow-alert" role="alert">
+                <mat-icon>warning_amber</mat-icon>
+                <span>{{ t('practice.shadow.aecWarning') }}</span>
+              </div>
+            }
+
+            <!-- 票 291 A：AEC 生效状态常显（警告只在未生效时弹，状态行始终显示）。 -->
+            <div class="shadow-hint" data-testid="shadow-aec-state" role="note">
+              <mat-icon>graphic_eq</mat-icon>
+              @if (shadow.shadowAecState() === 'applied') {
+                <span>{{ t('practice.shadow.aecOn') }}</span>
+              } @else if (shadow.shadowAecState() === 'not-applied') {
+                <span>{{ t('practice.shadow.aecOff') }}</span>
+              } @else {
+                <span>{{ t('practice.shadow.aecUnknown') }}</span>
+              }
+            </div>
+
+            <!-- 票 292：录前麦克风校准 → 冻结增益（扬声器模式；耳机模式按钮禁用，
+                 状态行显示无需校准；未校准时行为与现状一致，校准不是新门禁）。
+                 票 293（仅表现层）：按钮改为图标化 + tooltip（与本文件既有
+                 mat-icon-button + matTooltip 口径一致），状态行改成人话句子
+                 （仍含增益值与校准日期）；行为、testid、禁用规则一字不动。 -->
+            <div class="shadow-hint" data-testid="mic-calibrate-block" role="note">
+              <button mat-icon-button data-testid="mic-calibrate"
+                      [disabled]="shadow.shadowRecording() || shadow.micCalibrating() || shadow.isEarphoneMode()"
+                      (click)="shadow.startMicCalibration()"
+                      [matTooltip]="t(shadow.micCalibrated() ? 'practice.shadow.recalibrateMic' : 'practice.shadow.calibrateMic')"
+                      [attr.aria-label]="t(shadow.micCalibrated() ? 'practice.shadow.recalibrateMic' : 'practice.shadow.calibrateMic')">
+                <mat-icon>mic</mat-icon>
+              </button>
+              <span data-testid="mic-calibrate-state">
+                @if (shadow.micCalibrating()) {
+                  {{ shadow.micCalibratePhase() === 'silence' ? t('practice.shadow.micCalibrateSilence') : t('practice.shadow.micCalibrateSpeak') }}
+                } @else if (shadow.micCalibrateMessage()) {
+                  {{ shadow.micCalibrateMessage() }}
+                } @else if (shadow.isEarphoneMode()) {
+                  {{ t('practice.shadow.micCalibrateEarphone') }}
+                } @else if (shadow.micCalibrated()) {
+                  {{ tf('practice.shadow.micCalibratedSentence', { gain: shadow.micCalibratedGainText(), date: shadow.micCalibratedDate() }) }}
+                } @else {
+                  {{ t('practice.shadow.micUncalibrated') }}
+                }
+              </span>
+              @if (shadow.micCalibrating()) {
+                <div class="shadow-mic-meter" data-testid="mic-calibrate-meter">
+                  <span class="shadow-mic-meter-label">{{ t('practice.shadow.micLevel') }}</span>
+                  <div class="shadow-mic-meter-track">
+                    <span class="shadow-mic-meter-fill" [style.width.%]="shadow.micCalibrateLevel()"></span>
+                  </div>
+                  <span class="shadow-mic-meter-value">{{ shadow.micCalibrateLevel() }}%</span>
+                </div>
+              }
+            </div>
+
+            @if (shadow.shadowMeterWarning()) {
+              <div class="shadow-alert" role="note">
+                <mat-icon>warning_amber</mat-icon>
+                <span>{{ t('practice.shadow.liveMeterUnavailable') }}</span>
+              </div>
+            }
+
+            <!-- 票 265：跟读倍速行已删除——倍速只用示范条上的 x1（host.tts.rate），
+                 录音的开始/停止走绿色录音键，这里不再另设开始/停止键。 -->
+            @if (shadow.shadowRecording()) {
+              <div class="shadow-live" data-testid="shadow-live">
+                <!-- 票 261 §6：波形画线不画柱（与原柱顶同数据，只换画法）。 -->
+                <div class="shadow-lane">
+                  <span class="shadow-lane-label">{{ t('practice.shadow.liveRef') }}</span>
+                  <div class="shadow-track">
+                    @if (shadow.liveRefLinePoints(); as pts) {
+                      <svg class="shadow-line" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+                        <polyline [attr.points]="pts" />
+                      </svg>
+                    }
+                    <span class="shadow-playhead"
+                          [style.left.%]="shadow.shadowAxisLength() > 0 ? (shadow.shadowPlayhead() / shadow.shadowAxisLength() * 100) : 0"></span>
+                  </div>
+                </div>
+                <div class="shadow-lane">
+                  <span class="shadow-lane-label">{{ t('practice.shadow.liveVoice') }}</span>
+                  <div class="shadow-track">
+                    @if (shadow.liveVoiceLinePoints(); as pts) {
+                      <svg class="shadow-line voice" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+                        <polyline [attr.points]="pts" />
+                      </svg>
+                    }
+                    <span class="shadow-playhead"
+                          [style.left.%]="shadow.shadowAxisLength() > 0 ? (shadow.shadowPlayhead() / shadow.shadowAxisLength() * 100) : 0"></span>
+                  </div>
+                </div>
+                <div class="shadow-pitch" data-testid="shadow-pitch">
+                  <span>{{ t('practice.shadow.pitchVoice') }}: {{ shadow.shadowPitchVoice() === null ? '—' : shadow.shadowPitchVoice() }} Hz</span>
+                  <span>{{ t('practice.shadow.pitchRef') }}: {{ shadow.shadowPitchRef() === null ? '—' : shadow.shadowPitchRef() }} Hz</span>
+                </div>
+                <!-- 票 271 C：录音中麦克风音量表（只读显示，不改音频）。 -->
+                <div class="shadow-mic-meter" data-testid="shadow-mic-meter">
+                  <span class="shadow-mic-meter-label">{{ t('practice.shadow.micLevel') }}</span>
+                  <div class="shadow-mic-meter-track">
+                    <span class="shadow-mic-meter-fill" [style.width.%]="shadow.shadowMicLevel()"></span>
+                  </div>
+                  <span class="shadow-mic-meter-value">{{ shadow.shadowMicLevel() }}%</span>
+                </div>
+              </div>
+            }
+
+            @if (shadow.shadowError()) {
+              <div class="shadow-alert is-error" role="alert">
+                <mat-icon>error_outline</mat-icon>
+                <span>{{ shadow.shadowError() }}</span>
+                <!-- 票 266：Stop 写失败后的重试写（原待提交块里的按钮改挂此处；跟读已无待提交态）。 -->
+                @if (shadow.shadowStorageFailed()) {
+                  <button class="btn-mini" (click)="shadow.retryShadowWrite()">
+                    <span>{{ t('practice.shadow.retryWrite') }}</span>
+                  </button>
+                }
+              </div>
+            }
+
+            <!-- 票 271 C：人声过小提示（非阻塞 note，与 noVoice 错误互斥，见模块注）。
+                 票 292：提示块旁加校准入口（未校准 → 校准麦克风，已校准 →
+                 重新校准；点击滚动 + 聚焦面板内校准块按钮；耳机模式无按钮，
+                 避免通向禁用校准块的死胡同；原提示文案一字不动）。
+                 票 293（仅表现层）：按钮改为图标化 + tooltip，与面板校准按钮同口径。 -->
+            @if (shadow.shadowQuietHint()) {
+              <div class="shadow-alert" role="note">
+                <mat-icon>volume_down</mat-icon>
+                <span>{{ shadow.shadowQuietHint() }}</span>
+                @if (!shadow.isEarphoneMode()) {
+                  <button mat-icon-button data-testid="quiet-hint-calibrate"
+                          (click)="shadow.focusMicCalibration()"
+                          [matTooltip]="t(shadow.micCalibrated() ? 'practice.shadow.recalibrateMic' : 'practice.shadow.calibrateMic')"
+                          [attr.aria-label]="t(shadow.micCalibrated() ? 'practice.shadow.recalibrateMic' : 'practice.shadow.calibrateMic')">
+                    <mat-icon>mic</mat-icon>
+                  </button>
+                }
+              </div>
+            }
+
+            <!-- 票 274：待确认的跟读 take（停录后先挂起，Submit 才进列表；
+                 列表只认 IDB，pending 期间行不出现）。 -->
+            @if (shadow.shadowPendingTake()) {
+              <div class="shadow-alert shadow-confirm" role="note" data-testid="shadow-confirm">
+                <mat-icon>pending_actions</mat-icon>
+                <span>{{ t('practice.shadow.pendingConfirm') }}</span>
+              </div>
+            }
+          </div>
+        }
         </div><!-- /.practice-box-border -->
 
         <!-- ①-5 卡片底部导航控制栏:两端对齐 -->
@@ -467,11 +652,12 @@
               <span>{{ t('practice.submitTake') }}</span>
             </button>
 
-            <!-- 待提交时的次要动作:试听 + 丢弃 -->
-            @if (recorder.pendingTake()) {
+            <!-- 待提交时的次要动作:试听 + 丢弃（常规待提交 或 跟读待确认；
+                 跟读待确认时接影子处理，见 component 的 submit/preview/discard 路由）。 -->
+            @if (recorder.pendingTake() || shadow.shadowPendingTake()) {
               <button class="btn-mini" (click)="previewPending()"
                       [matTooltip]="t('practice.recPlay')">
-                <mat-icon>{{ previewingPending() ? 'pause' : 'play_arrow' }}</mat-icon>
+                <mat-icon>{{ (shadow.shadowPendingTake() ? shadow.shadowPendingPlaying() : previewingPending()) ? 'pause' : 'play_arrow' }}</mat-icon>
                 <span>{{ t('practice.previewTake') }}</span>
               </button>
               <button class="btn-mini danger" (click)="discardPending()"
@@ -483,6 +669,32 @@
           </div>
 
           <div class="cf-right">
+            <!-- 票 261 §4：跟读开关 —— 开关式按钮，放在 Previous 左侧；
+                 不再放在播放条里（播放条只负责播放）。
+                 票 287：一句话模式开着时跟读开关禁用（[disabled]），悬停提示
+                 sentenceLockedTip；点它不做任何事，须先关一句话模式。 -->
+            <mat-slide-toggle class="shadow-switch"
+                    labelPosition="before"
+                    [checked]="shadow.shadowMode()"
+                    (change)="shadow.toggleShadowMode()"
+                    [disabled]="sentence.sentenceMode()"
+                    [matTooltip]="sentence.sentenceMode() ? t('practice.shadow.sentenceLockedTip') : (shadow.shadowMode() ? t('practice.shadow.toggleOn') : t('practice.shadow.toggleOff'))"
+                    data-testid="shadow-toggle">
+              {{ t('practice.shadow.shadowBadge') }}
+            </mat-slide-toggle>
+            <!-- 票 277：一句话开关改成与跟读开关同形的 mat-slide-toggle（票 268 iPhone 样式）；
+                 票 273 的图文按钮作废；data-testid、禁用逻辑、tooltip、与跟读互斥均不动。 -->
+            <mat-slide-toggle class="sentence-switch"
+                    labelPosition="before"
+                    [checked]="sentence.sentenceMode()"
+                    (change)="sentence.toggleSentenceMode()"
+                    [disabled]="editing() || recorder.recording() || shadow.shadowRecording()"
+                    [matTooltip]="editing()
+                      ? t('practice.sentence.editDisabledTip')
+                      : (sentence.sentenceMode() ? t('practice.sentence.modeOn') : t('practice.sentence.modeOff'))"
+                    data-testid="sentence-toggle">
+              {{ t('practice.sentence.badge') }}
+            </mat-slide-toggle>
             <button class="nav-btn" [disabled]="!hasPrev()" (click)="prevItem()">
               <mat-icon>arrow_back</mat-icon>
               <span>{{ t('practice.prev') }}</span>
@@ -517,15 +729,157 @@
         <div class="hist-head">
           <mat-icon class="hh-icon">graphic_eq</mat-icon>
           <h3>{{ t('practice.recHistory') }}</h3>
-          <span class="hh-count">({{ myRecordings().length }})</span>
+          <!-- 票 250：跟读模式只计跟读行，常规模式只计非跟读行（P24）。 -->
+          <span class="hh-count">({{ shadow.shadowMode() ? shadow.shadowRows().length : shadow.nonShadowRecordings().length }})</span>
+          @if (shadow.shadowMode()) {
+            <span class="shadow-badge">{{ t('practice.shadow.shadowBadge') }}</span>
+          }
         </div>
 
-        @if (!myRecordings().length) {
+        <!-- 票 286：录音列表滚动容器 —— 标头留在容器外，行 + 展开区/报告区全部在容器内；
+             内容超高时容器内滚动、右侧出滚动条，卡片本身不再无限撑高。 -->
+        <div class="hist-list" data-testid="hist-list">
+        <!-- 票 250：跟读列表（仅跟读模式在席；无评分钮、无评分列，见 PLAN-PATCHED3 §7）。 -->
+        @if (shadow.shadowMode()) {
+          @if (!shadow.shadowRows().length) {
+            <p class="hist-empty">{{ t('practice.shadow.shadowEmpty') }}</p>
+          } @else {
+            @for (row of shadow.shadowRows(); track row.key) {
+              <div class="hist-item shadow-item" [class.active]="shadow.shadowExpandedId() === row.id"
+                   (click)="shadow.expandShadowRow(row)"
+                   tabindex="0"
+                   (keyup.enter)="shadow.expandShadowRow(row)"
+                   data-testid="shadow-row">
+                <button class="hi-play" (click)="$event.stopPropagation(); shadow.toggleShadowPlay(row)"
+                        [matTooltip]="shadow.shadowPlayingId() === row.id ? t('practice.stop') : t('practice.shadow.playTogether')">
+                  <mat-icon>{{ shadow.shadowPlayingId() === row.id ? 'pause' : 'play_arrow' }}</mat-icon>
+                </button>
+                <!-- 票 261 §1：号按时间先后（最早 #1），显示最新在上。 -->
+                <span class="hi-idx">{{ t('practice.shadow.shadowBadge') }} #{{ row.no }}</span>
+                <!-- 票 280：跟读行与常规 Take 行同版式——日期时间 + 时长 + 倍速；
+                     日期口径与常规行一致（fmtTime：MM-DD HH:mm）。 -->
+                <span class="hi-meta">{{ fmtTime(row.createdAt) }} · {{ fmtDuration(row.durationSec) }} · {{ row.rate }}x</span>
+                <div class="track hi-track" (click)="$event.stopPropagation(); shadow.seekShadowLane(row, $event)">
+                  <div class="track-bg"></div>
+                  <div class="track-fill" [style.width.%]="shadow.shadowPlayingId() === row.id ? (shadow.shadowPlayhead() / row.durationSec * 100) : 0"></div>
+                </div>
+                <!-- 票 281：跟读行时长与常规行同款“当前 / 总长”（常规行 playingTime 口径）；
+                     未播本行时 0:00，播本行时跟随 shadowPlayhead（与行内 track-fill 同信号）。 -->
+                <span class="hi-time">{{ shadowPlayTime(row) }} / {{ fmtDuration(row.durationSec) }}</span>
+                <span class="spacer"></span>
+                <!-- 票259 S2：人声轨上传失败时，行上只重传人声轨（绝不重传混音）。 -->
+                @if (shadow.voiceTrackFailedFor() !== null && shadow.voiceTrackFailedFor() === row.serverId) {
+                  <button class="hi-retry" [matTooltip]="t('practice.shadow.retryVoice')"
+                          (click)="$event.stopPropagation(); shadow.retryVoiceTrack(row)">
+                    <mat-icon>cloud_upload</mat-icon>
+                  </button>
+                }
+                <!-- 票 280：跟读行 View Report 开关——复用常规行 .hi-view 与
+                     viewReport/collapseReport 键；只开关展开区（expandShadowRow
+                     本身不起播），不用第二套展开态；无评分钮、无评分数字。 -->
+                <button class="hi-view" [class.on]="shadow.shadowExpandedId() === row.id"
+                        [attr.aria-expanded]="shadow.shadowExpandedId() === row.id"
+                        (click)="$event.stopPropagation(); shadow.expandShadowRow(row)"
+                        data-testid="shadow-view-report">
+                  <span>
+                    {{ shadow.shadowExpandedId() === row.id ? t('practice.collapseReport') : t('practice.viewReport') }}
+                  </span>
+                  <mat-icon>{{ shadow.shadowExpandedId() === row.id ? 'expand_less' : 'expand_more' }}</mat-icon>
+                </button>
+                <button class="hi-del" [matTooltip]="t('practice.discardTake')"
+                        (click)="$event.stopPropagation(); shadow.removeShadowRow(row)">
+                  <mat-icon>delete_outline</mat-icon>
+                </button>
+              </div>
+
+              @if (shadow.shadowExpandedId() === row.id) {
+                <section class="shadow-expanded" data-testid="shadow-expanded">
+                  <div class="shadow-lanes">
+                    <!-- 票 261 §6：波形画线不画柱（与原柱顶同数据，只换画法）。 -->
+                    <div class="shadow-lane">
+                      <span class="shadow-lane-label">{{ t('practice.shadow.liveRef') }}</span>
+                      @if (shadow.shadowRefMissing()) {
+                        <p class="shadow-lane-empty">{{ t('practice.shadow.refUnavailable') }}</p>
+                      } @else {
+                        <div class="shadow-track" (click)="shadow.seekShadowLane(row, $event)">
+                          @if (shadow.expandedRefLinePoints(); as pts) {
+                            <svg class="shadow-line" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+                              <polyline [attr.points]="pts" />
+                            </svg>
+                          }
+                          <span class="shadow-playhead"
+                                [style.left.%]="shadow.shadowExpandedAxis() > 0 ? (shadow.shadowPlayhead() / shadow.shadowExpandedAxis() * 100) : 0"></span>
+                        </div>
+                      }
+                    </div>
+                    <div class="shadow-lane">
+                      <span class="shadow-lane-label">{{ t('practice.shadow.liveVoice') }}</span>
+                      @if (shadow.shadowVoiceMissing()) {
+                        <p class="shadow-lane-empty">{{ t('practice.shadow.voiceUnavailable') }}</p>
+                      } @else {
+                        <div class="shadow-track" (click)="shadow.seekShadowLane(row, $event)">
+                          @if (shadow.expandedVoiceLinePoints(); as pts) {
+                            <svg class="shadow-line voice" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+                              <polyline [attr.points]="pts" />
+                            </svg>
+                          }
+                          <span class="shadow-playhead"
+                                [style.left.%]="shadow.shadowExpandedAxis() > 0 ? (shadow.shadowPlayhead() / shadow.shadowExpandedAxis() * 100) : 0"></span>
+                        </div>
+                      }
+                    </div>
+                  </div>
+                  <div class="shadow-expanded-actions">
+                    <!-- 票 272：展开区 Play together 已删——与行首播放钮同函数（toggleShadowPlay），
+                         播放/暂停只走行首钮；展开区只留 solo 三态 + 倍速菜单。 -->
+                    <!-- 票259 S2：人声轨上传失败时，展开区也可只重传人声轨。 -->
+                    @if (shadow.voiceTrackFailedFor() !== null && shadow.voiceTrackFailedFor() === row.serverId) {
+                      <button class="btn-mini" (click)="shadow.retryVoiceTrack(row)">
+                        <mat-icon>cloud_upload</mat-icon>
+                        <span>{{ t('practice.shadow.retryVoice') }}</span>
+                      </button>
+                    }
+                    <button class="btn-mini" [class.on]="shadow.shadowSolo() === 'voice'"
+                            [disabled]="shadow.shadowVoiceMissing()"
+                            (click)="shadow.toggleShadowSolo('voice')">
+                      <span>{{ t('practice.shadow.soloVoice') }}</span>
+                    </button>
+                    <button class="btn-mini" [class.on]="shadow.shadowSolo() === 'reference'"
+                            [disabled]="shadow.shadowRefMissing()"
+                            (click)="shadow.toggleShadowSolo('reference')">
+                      <span>{{ t('practice.shadow.soloRef') }}</span>
+                    </button>
+                    <button class="btn-mini" [class.on]="shadow.shadowSolo() === 'together'"
+                            (click)="shadow.setShadowSoloTogether()">
+                      <span>{{ t('practice.shadow.together') }}</span>
+                    </button>
+                    <!-- 票 261 §3：回放倍速与示范条同一套菜单，不再展开 pills。 -->
+                    <span class="shadow-rate-label">{{ t('practice.shadow.reviewRate') }}</span>
+                    <button class="shadow-rate-menu-btn" [matMenuTriggerFor]="shadowReviewMenu">
+                      <span>{{ shadow.shadowReviewRate() }}x</span>
+                      <mat-icon>expand_more</mat-icon>
+                    </button>
+                    <mat-menu #shadowReviewMenu="matMenu" class="app-menu zoom-menu" xPosition="before">
+                      @for (r of shadow.shadowRates; track r) {
+                        <button mat-menu-item class="zm-item rate-item"
+                                [class.on]="shadow.shadowReviewRate() === r"
+                                (click)="shadow.setReviewRate(r)">
+                          <span>{{ r }}x</span>
+                        </button>
+                      }
+                    </mat-menu>
+                  </div>
+                </section>
+              }
+            }
+          }
+        } @else if (!shadow.nonShadowRecordings().length) {
           <p class="hist-empty">{{ t('practice.noRecordings') }}</p>
         } @else {
           <!-- ②-2 单条录音:横向通栏
-               播放键 → Take #n + 时间/时长 → 进度条 → AI 评分 → 查看报告 → 删除 -->
-          @for (r of myRecordings(); track r.id) {
+               播放键 → Take #n + 时间/时长 → 进度条 → AI 评分 → 查看报告 → 删除
+               票 261 §1：显示最新在上（takeNo 本就时间先后，不动）。 -->
+          @for (r of shadow.orderedNonShadowRecordings(); track r.id) {
             <div class="hist-item" [class.active]="activeTakeId() === r.id"
                  [class.grading]="r.grading"
                  (click)="toggleTakeReport(r.id)"
@@ -542,6 +896,12 @@
               <!-- ★ 第四十九轮:Take 序号按时间先后(最早=#1),与显示顺序解耦 ——
                    新录的一条永远是最大号,不再把旧录音挤成 #1。 -->
               <span class="hi-idx">Take #{{ takeNo(r.id) }}</span>
+              <!-- 票 269：一句话 take 标注（仅 isSentence 为真时渲染；样式复用 .shadow-badge，
+                   tooltip = 选区文本前 N 字，全文放 title）。 -->
+              @if (r.isSentence) {
+                <span class="sentence-badge shadow-badge"
+                      [matTooltip]="sentence.badgeTipFor(r)" [attr.title]="r.sentenceText ?? ''">{{ t('practice.sentence.badge') }}</span>
+              }
               <span class="hi-meta">{{ fmtTime(r.createdAt) }} · {{ fmtDuration(r.duration) }}</span>
 
               @if (r.score) {
@@ -591,6 +951,16 @@
                 @if (activeTake()?.score; as sc) {
                   @if (reportOpen()) {
                     <div class="result-wrap">
+
+                      <!-- 票 269：一句话 take 的报告顶部：本次评的选区文本 + 仅评选区说明；
+                           普通 take 不渲染（报告一字不动）。 -->
+                      @if (r.isSentence && r.sentenceText) {
+                        <p class="sentence-graded-line" data-testid="sentence-graded-line">
+                          <mat-icon>format_quote</mat-icon>
+                          <span>{{ t('practice.sentence.scoreOnlyNote') }}</span>
+                          <span class="sentence-graded-text">“{{ r.sentenceText }}”</span>
+                        </p>
+                      }
 
                       <!-- ★ #3:Orai 模式 — 一次只给一个最关键的改进点 -->
                       @if (oneFix(); as fix) {
@@ -642,15 +1012,18 @@
                           @if (waveStatus() === 'loading') {
                             <mat-progress-bar mode="indeterminate"></mat-progress-bar>
                           } @else if (waveStatus() === 'ready') {
+                            <!-- 票 275：波形画单条线不画双线 —— 下沿锚定包络线
+                                 （用户选定的样式 1，跟读面板同款），已播部分用实绿
+                                 覆盖（与原中线对称两条线同数据、同 played 口径）。 -->
                             <div class="wave-strip"
                                  [class.wave-live]="activePlaying() || previewingPending()">
-                              <div class="ws-bars" [matTooltip]="t('practice.recPlay')">
-                                @for (b of waveBars(); track $index) {
-                                  <span class="ws-bar"
-                                        [style.height.%]="b"
-                                        [class.played]="wavePlayed($index)"></span>
-                                }
-                              </div>
+                              @if (waveLinePoints()) {
+                                <svg class="ws-line" viewBox="0 0 1000 100" preserveAspectRatio="none"
+                                     [matTooltip]="t('practice.recPlay')">
+                                  <polyline [attr.points]="waveLinePoints()" />
+                                  <polyline class="played" [attr.points]="waveLinePlayedPoints()" />
+                                </svg>
+                              }
                             </div>
                             @if (speechPace() || waveAvgHz() !== null) {
                               <div class="wave-metrics" data-testid="wave-metrics">
@@ -849,6 +1222,7 @@
             }
           }
         }
+        </div>
 
       </section>
     }
@@ -870,9 +1244,11 @@
   @if (dict.state(); as dictState) {
     <app-dictionary-card [state]="dictState"
                          [shadow]="dict.shadow.view()"
+                         [playStatus]="dict.playStatus()"
                          (closeRequested)="dict.close(true)"
                          (retryRequested)="dict.retry()"
                          (playRequested)="dict.play($event)"
+                         (retryPlayRequested)="dict.retryPlay()"
                          (shadowAction)="dict.shadowAction($event)"
                          (layoutChanged)="refreshDictPopupPosition()"></app-dictionary-card>
   }

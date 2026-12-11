@@ -146,7 +146,7 @@ public sealed class KnowledgeController(ISender sender, ICurrentUser currentUser
             body.SubTopic, body.Question, body.Difficulty, body.Importance, body.TagsJson,
             body.ConceptExplanation, body.MyAnswer, body.BetterAnswer, body.KeyPointsJson,
             body.CommonMistakesJson, body.FollowUpsJson, body.ReferencesJson, body.SourcesJson,
-            body.Version), ct);
+            body.Version, body.CategoryId), ct);
         return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
     }
 
@@ -195,7 +195,7 @@ public sealed class KnowledgeController(ISender sender, ICurrentUser currentUser
     }
 
     [HttpDelete("{id:guid}")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeDelete)]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
     public async Task<IResult> Delete(Guid id, CancellationToken ct,
         [FromHeader(Name = "If-Match")] string? ifMatch = null)
     {
@@ -228,6 +228,91 @@ public sealed class KnowledgeController(ISender sender, ICurrentUser currentUser
     {
         var r = await sender.Send(new DeleteTopicCommand(Me, name), ct);
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    // ---------------- 分类(S19) ----------------
+
+    /// <summary>分类列表(含空分类),带卡片计数。</summary>
+    [HttpGet("categories")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeRead)]
+    public async Task<IResult> ListCategories(CancellationToken ct)
+    {
+        var r = await sender.Send(new ListKnowledgeCategoriesQuery(Me), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>知识点建议列表(S20)。status: pending(默认) / accepted / dismissed / all。</summary>
+    [HttpGet("suggestions")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeRead)]
+    public async Task<IResult> ListSuggestions([FromQuery] string? status, CancellationToken ct)
+    {
+        var r = await sender.Send(new ListKnowledgeSuggestionsQuery(Me, status), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>接受一条建议:命中既有卡片则并入来源,否则新建卡片。</summary>
+    [HttpPost("suggestions/{id:guid}/accept")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
+    public async Task<IResult> AcceptSuggestion(Guid id, [FromBody] AcceptSuggestionBody? body, CancellationToken ct)
+    {
+        var r = await sender.Send(new AcceptKnowledgeSuggestionCommand(Me, id, body?.CategoryId, body?.Answer), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>忽略一条建议。</summary>
+    [HttpPost("suggestions/{id:guid}/dismiss")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
+    public async Task<IResult> DismissSuggestion(Guid id, CancellationToken ct)
+    {
+        var r = await sender.Send(new DismissKnowledgeSuggestionCommand(Me, id), ct);
+        return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
+    }
+
+    /// <summary>接受全部待确认建议(单次最多 200 条)。返回本次接受的条数。</summary>
+    [HttpPost("suggestions/accept-all")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
+    public async Task<IResult> AcceptAllSuggestions(CancellationToken ct)
+    {
+        var r = await sender.Send(new AcceptAllKnowledgeSuggestionsCommand(Me), ct);
+        return r.IsSuccess ? Results.Ok(new { accepted = r.Value }) : r.ToProblemDetails();
+    }
+
+    /// <summary>新建分类;同名(大小写不敏感)返回 409 category.exists。</summary>
+    [HttpPost("categories")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
+    public async Task<IResult> CreateCategory([FromBody] CategoryNameBody body, CancellationToken ct)
+    {
+        var r = await sender.Send(new CreateKnowledgeCategoryCommand(Me, body.Name ?? string.Empty), ct);
+        return r.IsSuccess
+            ? Results.Created($"/api/knowledge/categories/{r.Value}", new { id = r.Value })
+            : r.ToProblemDetails();
+    }
+
+    /// <summary>改名(允许仅改大小写);占用他人名字返回 409 category.exists(提示用合并)。</summary>
+    [HttpPut("categories/{id:guid}")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
+    public async Task<IResult> RenameCategory(Guid id, [FromBody] CategoryNameBody body, CancellationToken ct)
+    {
+        var r = await sender.Send(new RenameKnowledgeCategoryCommand(Me, id, body.Name ?? string.Empty), ct);
+        return r.IsSuccess ? Results.Ok(new { moved = r.Value }) : r.ToProblemDetails();
+    }
+
+    /// <summary>删除分类:卡片回落 Uncategorized;Uncategorized 本身不可删(409)。</summary>
+    [HttpDelete("categories/{id:guid}")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
+    public async Task<IResult> DeleteCategory(Guid id, CancellationToken ct)
+    {
+        var r = await sender.Send(new DeleteKnowledgeCategoryCommand(Me, id), ct);
+        return r.IsSuccess ? Results.Ok(new { moved = r.Value }) : r.ToProblemDetails();
+    }
+
+    /// <summary>合并分类:源分类卡片迁入目标,源分类软删。</summary>
+    [HttpPost("categories/merge")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
+    public async Task<IResult> MergeCategories([FromBody] MergeCategoriesBody body, CancellationToken ct)
+    {
+        var r = await sender.Send(new MergeKnowledgeCategoriesCommand(Me, body.SourceId, body.TargetId), ct);
+        return r.IsSuccess ? Results.Ok(new { moved = r.Value }) : r.ToProblemDetails();
     }
 
     /// <summary>记录一次复习 —— 会按 SM-2 算法重算下次复习时间。</summary>
@@ -306,26 +391,6 @@ public sealed class KnowledgeController(ISender sender, ICurrentUser currentUser
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
-    /// <summary>当前用户的全部复习活动(热力图/连击的后端真源,日期升序)。</summary>
-    [HttpGet("review-activity")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeRead)]
-    public async Task<IResult> GetReviewActivity(CancellationToken ct)
-    {
-        var r = await sender.Send(new GetReviewActivityQuery(Me), ct);
-        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
-    }
-
-    /// <summary>
-    /// 记录一次复习:前端按本地日历口径算好日期上报,后端按 (用户, 日期) 累加。
-    /// </summary>
-    [HttpPost("review-activity/record")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
-    public async Task<IResult> RecordReviewActivity([FromBody] RecordReviewActivityBody body, CancellationToken ct)
-    {
-        var r = await sender.Send(new RecordReviewActivityCommand(Me, body.Date ?? string.Empty), ct);
-        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
-    }
-
     /// <summary>
     /// 一次性导入本地复习记录(localStorage ts.reviewActivity)。幂等(同日取
     /// max 不虚增),返回对账 { imported, total }(total = 总天数)。
@@ -357,7 +422,9 @@ public sealed record UpdateKnowledgeBody(
     string? KeyPointsJson, string? CommonMistakesJson, string? FollowUpsJson, string? ReferencesJson,
     string? SourcesJson = null,
     // 票70:详情 GET 返回的 version 原样回传;缺省 null = 不做并发版本检查(老调用方兼容)。
-    uint? Version = null);
+    uint? Version = null,
+    // S19:可选分类 id;有值优先于 Topic,非本用户分类返回 400。
+    Guid? CategoryId = null);
 
 public sealed record ReviewBody(string Result, int? ConfidenceBefore = null,
     int? ConfidenceAfter = null, string? Note = null, int? DurationSeconds = null);
@@ -372,10 +439,11 @@ public sealed record ImportBody(List<ImportKnowledgeRow> Items);
 public sealed record MergeBody(Guid KeepId, Guid MergeId);
 
 public sealed record RenameTopicBody(string OldName, string NewName);
+public sealed record CategoryNameBody(string? Name);
+public sealed record MergeCategoriesBody(Guid SourceId, Guid TargetId);
 
 // COD-10c/票16 请求体
 public sealed record ImportCategoriesBody(List<string>? Names);
-public sealed record RecordReviewActivityBody(string? Date);
 public sealed record ImportReviewActivityBody(List<ReviewActivityImportItem>? Entries);
 
 /// <summary>
@@ -386,3 +454,6 @@ public sealed record ImportReviewActivityBody(List<ReviewActivityImportItem>? En
 public sealed record ImportCandidatesBody(
     Guid? EntryId, string? Company, DateOnly? Date, int? RoundNo, string? RoundStage,
     Guid? ApplicationId, List<InterviewCandidateRow>? Items);
+
+/// <summary>接受建议的请求体:categoryId 为空则用建议默认分类;answer 为空则用 AI 标准答案。</summary>
+public sealed record AcceptSuggestionBody(Guid? CategoryId, string? Answer);

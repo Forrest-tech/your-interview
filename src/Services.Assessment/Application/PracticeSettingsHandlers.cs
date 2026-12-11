@@ -6,180 +6,9 @@ using YourInterview.Services.Assessment.Domain;
 using YourInterview.Services.Assessment.Infrastructure.Persistence;
 using YourInterview.Services.Assessment.Infrastructure.Storage;
 
+using Msg = YourInterview.Services.Assessment.Localization.AssessmentMessages;
+
 namespace YourInterview.Services.Assessment.Application;
-
-// ============================================================
-// Azure Speech 设置(服务端托管,key 永不回传浏览器)
-// ============================================================
-
-/// <summary>
-/// 对外可见的设置状态 —— **只有**这三样,永远不含 key 本身。
-/// </summary>
-public sealed record SpeechSettingStatusDto(bool HasKey, string? Region, string? MaskedKey,
-    string Source, string? Endpoint);
-
-public sealed record GetSpeechSettingQuery(Guid UserId) : MediatR.IRequest<SpeechSettingStatusDto>;
-
-public sealed class GetSpeechSettingQueryHandler(AssessmentDbContext db, IConfiguration config)
-    : MediatR.IRequestHandler<GetSpeechSettingQuery, SpeechSettingStatusDto>
-{
-    public async Task<SpeechSettingStatusDto> Handle(GetSpeechSettingQuery r, CancellationToken ct)
-    {
-        // ⚠️ 2026-09-16(Forrest 第 1 条需求):
-        //    前端只认"用户在设置页保存到数据库里的 key"。
-        //
-        //    以前这里会回落到 appsettings 里的 AzureSpeech:Key,导致
-        //    `appsettings.Development.json` 中预置的一把开发 key 被当成
-        //    "已配置" 下发 —— 用户在界面上从没填过,却看到 hasKey=true、
-        //    还能直接朗读。这正是 Forrest 说的"你是不是把 key 写死在文件里了"。
-        //
-        //    现在:未在界面保存过 → hasKey=false、source="none"。
-        //    配置文件里的 key 只作为**服务端兜底**(见 SpeechKeyProvider),
-        //    不再影响界面的"已配置"判定 —— 界面与真实的用户配置一一对应。
-        var row = await db.SpeechSettings.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.UserId == r.UserId, ct);
-
-        if (row is not null && !string.IsNullOrWhiteSpace(row.Key))
-            return new SpeechSettingStatusDto(true, row.Region, Mask(row.Key), "database", row.Endpoint);
-
-        // 未在界面保存:区域给个默认值方便下拉预选,但明确 hasKey=false
-        var region = config["AzureSpeech:Region"];
-        if (string.IsNullOrWhiteSpace(region)) region = "canadacentral";
-        return new SpeechSettingStatusDto(false, region, null, "none", null);
-    }
-
-    /// <summary>只露头 4 位 + 尾 4 位 —— 够用户确认"是我那把 key",又不足以泄密。</summary>
-    private static string Mask(string key) =>
-        key.Length <= 8 ? "••••••••" : key[..4] + "••••••••" + key[^4..];
-}
-
-/// <summary>
-/// 测试一把**尚未保存**的候选凭据(Forrest 第 1 条需求:先测后存)。
-///
-/// 为什么需要独立命令:
-///   用户希望"测试通过后才允许保存到数据库"。若沿用 /speech/test,
-///   它测的是"当前已保存的 key",无法验证输入框里那把新的。
-///   所以这里接受候选 Key/Region,真去 Azure 走一次最小请求,**不落库**。
-///
-/// 返回:ok=true 表示凭据可用,可以保存;false = 不可用,附原因。
-/// </summary>
-public sealed record TestSpeechCredentialCommand(string Key, string Region)
-    : MediatR.IRequest<Result<TestSpeechCredentialResult>>;
-
-public sealed record TestSpeechCredentialResult(bool Ok, string Message);
-
-public sealed class TestSpeechCredentialCommandHandler(PronunciationAssessor assessor,
-    ILogger<TestSpeechCredentialCommandHandler> logger)
-    : MediatR.IRequestHandler<TestSpeechCredentialCommand, Result<TestSpeechCredentialResult>>
-{
-    public async Task<Result<TestSpeechCredentialResult>> Handle(
-        TestSpeechCredentialCommand r, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(r.Key))
-            return Result.Failure<TestSpeechCredentialResult>(
-                Error.Validation("Speech.KeyEmpty", "请先填写 Azure Speech Key。"));
-        if (string.IsNullOrWhiteSpace(r.Region))
-            return Result.Failure<TestSpeechCredentialResult>(
-                Error.Validation("Speech.RegionEmpty", "请先选择区域(Region)。"));
-
-        try
-        {
-            // 直接拿候选值去 Azure 验证 —— 不读库、不写库
-            var ok = await assessor.PingWithAsync(r.Key.Trim(), r.Region.Trim(), ct);
-            return ok
-                ? Result.Success(new TestSpeechCredentialResult(true, "连接正常,密钥可用。"))
-                : Result.Failure<TestSpeechCredentialResult>(
-                    Error.Unexpected("Azure 未按预期响应,请核对密钥与区域。"));
-        }
-        catch (AzureAuthException ex)
-        {
-            // 领域错误不假装成功;由控制器映射为 502(绝不能是 401/403)
-            // ★ 票117:Description 改 SpeechAiFailure 固定脱敏文案 —— ex.Message
-            // 拼有 Azure 上游响应 body,原文只进服务端日志(票47/116 定版)。
-            logger.LogWarning(ex, "测试候选语音凭据被 Azure 拒绝");
-            return Result.Failure<TestSpeechCredentialResult>(
-                new Error(SpeechAiFailure.InvalidCredentialCode,
-                    SpeechAiFailure.InvalidCredentialDetail, ErrorType.Failure));
-        }
-    }
-}
-
-/// <summary>保存 Azure key / 区域(服务端保管)。</summary>
-public sealed record SaveSpeechSettingCommand(Guid UserId, string Key, string Region, string? Endpoint)
-    : MediatR.IRequest<Result<SpeechSettingStatusDto>>;
-
-/// <summary>
-/// 保存 Azure Speech 凭据。
-///
-/// ⚠️ 2026-09-16(Forrest 第 1 条)关键修复:保存前**必须先去 Azure 真测一次**,
-///    不通就拒绝入库。
-///
-///    旧实现只查了"长度 >= 16"就写库 —— 于是 32 个 0 也能存进去,
-///    用户看到"已保存",到练习页才炸。这正是他说的"要测试通过后才可以保存"。
-///
-///    现在后端自己把关,不依赖前端是否老实调了 test-credential。
-///    前端门禁是体验,后端校验是底线 —— 两道都要有。
-/// </summary>
-public sealed class SaveSpeechSettingCommandHandler(AssessmentDbContext db, PronunciationAssessor assessor,
-    ILogger<SaveSpeechSettingCommandHandler> logger)
-    : MediatR.IRequestHandler<SaveSpeechSettingCommand, Result<SpeechSettingStatusDto>>
-{
-    public async Task<Result<SpeechSettingStatusDto>> Handle(SaveSpeechSettingCommand r, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(r.Key))
-            return Result.Failure<SpeechSettingStatusDto>(Error.Validation("Speech.KeyEmpty", "密钥不能为空。"));
-        if (r.Key.Trim().Length < 16)
-            return Result.Failure<SpeechSettingStatusDto>(Error.Validation("Speech.KeyTooShort",
-                "密钥长度明显不足,请核对 Azure 门户里的密钥。"));
-        if (string.IsNullOrWhiteSpace(r.Region))
-            return Result.Failure<SpeechSettingStatusDto>(Error.Validation("Speech.RegionEmpty", "区域不能为空。"));
-
-        // ★ 核心门禁:拿这把候选 key 真去 Azure 验一次,不通就不写库。
-        //   与 TestSpeechCredentialCommandHandler 走同一条路径,行为一致。
-        try
-        {
-            var ok = await assessor.PingWithAsync(r.Key.Trim(), r.Region.Trim(), ct);
-            if (!ok)
-            {
-                return Result.Failure<SpeechSettingStatusDto>(new Error(
-                    "Speech.ProbeUnexpected",
-                    "Azure 未按预期响应,凭据未保存,请核对密钥与区域。",
-                    ErrorType.Failure));
-            }
-        }
-        catch (AzureAuthException ex)
-        {
-            // 凭据被上游拒绝 → 不写库。领域错误用 Failure 类型,
-            // 由控制器映射为 502(网关类),绝不用 401/403 ——
-            // 那会被前端拦截器当成"会话失效"把用户踢回登录页。
-            // ★ 票117:Description 改固定脱敏文案(沿用改前自有前缀、去掉其后
-            // 拼接的 ex.Message —— 其含 Azure 上游响应 body),原文只进日志。
-            logger.LogWarning(ex, "保存语音凭据被 Azure 拒绝,未写库");
-            return Result.Failure<SpeechSettingStatusDto>(new Error(
-                SpeechAiFailure.CredentialRejectedCode,
-                SpeechAiFailure.CredentialRejectedDetail,
-                ErrorType.Failure));
-        }
-
-        var row = await db.SpeechSettings.FirstOrDefaultAsync(x => x.UserId == r.UserId, ct);
-        if (row is null)
-        {
-            row = new SpeechSetting(r.UserId, r.Key.Trim(), r.Region.Trim(), r.Endpoint);
-            db.SpeechSettings.Add(row);
-        }
-        else
-        {
-            row.Update(r.Key.Trim(), r.Region.Trim(), r.Endpoint);
-        }
-
-        await db.SaveChangesAsync(ct);
-
-        return Result.Success(new SpeechSettingStatusDto(
-            true, row.Region,
-            row.Key.Length <= 8 ? "••••••••" : row.Key[..4] + "••••••••" + row.Key[^4..],
-            "database", row.Endpoint));
-    }
-}
 
 // ============================================================
 // 本机录音存储目录(★ 2026-09-27 Forrest:在"我的账户"里自选)
@@ -260,11 +89,11 @@ public sealed class GetStorageSettingQueryHandler(IAudioStore store, IConfigurat
         var displayBase = roots.DesiredRoot
             ?? (string.IsNullOrWhiteSpace(hostDir) ? LocalStorageRules.TrimServiceFolder(roots.DefaultRoot) : hostDir);
 
-        var userPart = r.UserId.ToString("N")[..8];
+        var userPart = r.UserId.ToString("N");   // S08:完整 GUID
         // ⚠️ 格式串里的 / 要加单引号转义:否则 .NET 会把它当"日期分隔符"，
         //    某些区域设置下会渲染成 2026.09 或 2026-09。
         var layout = $"{displayBase}/{LocalStorageRules.ServiceFolder}/{userPart}/" +
-                     $"{DateTimeOffset.UtcNow:yyyy'/'MM}/{{录音ID}}.webm";
+                     $"{DateTimeOffset.UtcNow:yyyy'/'MM}/{Msg.Get("assessment.storage.recordingIdPlaceholder")}.webm";
 
         var canMigrate = roots.DesiredActive
             && !string.Equals(roots.ActiveRoot, roots.DefaultRoot, StringComparison.Ordinal)
@@ -320,20 +149,20 @@ public sealed class SaveStorageSettingCommandHandler(AssessmentDbContext db, Med
         //    录音 Mac 上根本看不到。所以这里不猜,直接让用户二选一:配 HOST_HOME 或填绝对路径。
         if (raw.StartsWith('~') && LocalStorageRules.RunningInContainer
             && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("HOST_HOME")))
-            return Result.Failure<StorageSettingDto>(Error.Validation("Storage.HomeShortcut",
-                "容器里识别不了 ~:请在 .env 里加 HOST_HOME=/Users/你的用户名 后重建 assessment 容器,或直接填写完整绝对路径。"));
+            return Result.Failure<StorageSettingDto>(Msg.Validation("Storage.HomeShortcut",
+                "assessment.storage.homeShortcut"));
 
         var normalized = LocalStorageRules.Normalize(raw);
 
         if (!normalized.StartsWith('/'))
-            return Result.Failure<StorageSettingDto>(Error.Validation("Storage.NotAbsolute",
-                "请填写本机绝对路径,例如 /Users/你的用户名/Documents/your-interview/recordings"));
+            return Result.Failure<StorageSettingDto>(Msg.Validation("Storage.NotAbsolute",
+                "assessment.storage.notAbsolute"));
         if (normalized == "/" || normalized.Split('/', StringSplitOptions.RemoveEmptyEntries).Length < 2)
-            return Result.Failure<StorageSettingDto>(Error.Validation("Storage.TooShallow",
-                "这个路径太浅(接近系统根目录),请指定一个专门的文件夹。"));
+            return Result.Failure<StorageSettingDto>(Msg.Validation("Storage.TooShallow",
+                "assessment.storage.tooShallow"));
         if (normalized.Contains("..", StringComparison.Ordinal))
-            return Result.Failure<StorageSettingDto>(Error.Validation("Storage.HasDotDot",
-                "路径里不能包含 .. 。"));
+            return Result.Failure<StorageSettingDto>(Msg.Validation("Storage.HasDotDot",
+                "assessment.storage.hasDotDot"));
 
         var row = await db.StorageSettings.FirstOrDefaultAsync(x => x.UserId == r.UserId, ct);
         if (row is null)
@@ -371,13 +200,15 @@ public sealed class MigrateStorageCommandHandler(IAudioStore store,
     {
         var roots = await store.ResolveRootsAsync(r.UserId, ct);
         if (!roots.DesiredActive)
-            return Result.Failure<StorageMigrationDto>(Error.Validation("Storage.NotActive",
-                "新目录当前不可用,先按提示挂载好再迁移。"));
+            return Result.Failure<StorageMigrationDto>(Msg.Validation("Storage.NotActive",
+                "assessment.storage.notActive"));
         if (string.Equals(roots.ActiveRoot, roots.DefaultRoot, StringComparison.Ordinal))
-            return Result.Failure<StorageMigrationDto>(Error.Validation("Storage.SameRoot",
-                "当前生效的就是默认目录,无需迁移。"));
+            return Result.Failure<StorageMigrationDto>(Msg.Validation("Storage.SameRoot",
+                "assessment.storage.sameRoot"));
 
-        var userPart = r.UserId.ToString("N")[..8];
+        // S08:只迁移本用户的完整 GUID 目录。旧的 8 位前缀目录可能属于他人,不再整目录搬动;
+        // 旧录音仍在原根目录,读取时按候选根查找,照常可播。
+        var userPart = r.UserId.ToString("N");
         var sourceDir = Path.Combine(roots.DefaultRoot, userPart);
         if (!Directory.Exists(sourceDir))
             return Result.Success(new StorageMigrationDto(0, 0, 0, roots.ActiveRoot));

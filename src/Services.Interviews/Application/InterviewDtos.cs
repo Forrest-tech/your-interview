@@ -46,6 +46,18 @@ public sealed record WeaknessDto(
     int Severity, string? Suggestion, int OccurrenceCount, string SourceType,
     DateTimeOffset CreatedAt);
 
+/// <summary>S10:Playbook 轮次摘要(Tracker 只读展示用)。</summary>
+public sealed record PlaybookRoundSummaryDto(
+    Guid Id, int Order, string Stage, DateOnly? ScheduledDate, string? Interviewers,
+    string? Format, string Outcome);
+
+/// <summary>S11:投递 → Playbook 条目 id 的映射(仅返回存在条目的投递)。</summary>
+public sealed record ApplicationEntryLinkDto(Guid ApplicationId, Guid EntryId);
+
+/// <summary>S10:按投递反查的 Playbook 条目 + 轮次摘要。</summary>
+public sealed record EntryByApplicationDto(
+    Guid EntryId, Guid JobApplicationId, IReadOnlyList<PlaybookRoundSummaryDto> Rounds);
+
 public sealed record RoundDto(
     Guid Id, int Order, string Stage, DateOnly? ScheduledDate, string? Interviewers,
     string? Format, string? Location, string Outcome, string? Notes, string? Feedback,
@@ -64,6 +76,12 @@ public sealed record UpcomingRoundDto(
     string? MeetingLink, string Outcome);
 
 public sealed record GetUpcomingRoundsQuery(Guid UserId, int Days = 30) : IRequest<Result<List<UpcomingRoundDto>>>;
+
+/// <summary>日历按月:[From, To] 闭区间内带日期的轮次(含过去、不限结果)。</summary>
+public sealed record GetRoundsInRangeQuery(Guid UserId, DateOnly From, DateOnly To) : IRequest<Result<List<UpcomingRoundDto>>>;
+
+/// <summary>日历「无日期轮次」侧栏:该用户全部未设日期的轮次。</summary>
+public sealed record GetUndatedRoundsQuery(Guid UserId) : IRequest<Result<List<UpcomingRoundDto>>>;
 
 public sealed record GuidanceMaterialDto(
     Guid Id, int Version, string ContentMarkdown, string Model,
@@ -106,6 +124,8 @@ public sealed record InterviewEntryDto(
     List<AssetDto> Assets, List<QuestionDto> Questions, List<WeaknessDto> Weaknesses,
     List<RoundDto> Rounds,
     DateTimeOffset CreatedAt, DateTimeOffset? UpdatedAt,
+    // 票186:最近一次进入 Active 的时刻(必填位,不得放在可选位之后)。
+    DateTimeOffset EnteredActiveAt,
     string? QuestionsToAskJson = null, int ActionCount = 0,
     List<ActionDto>? Actions = null, string? DebriefJson = null,
     // 票05(ARC-14):结构化结果 —— 后端按 DeriveOutcome 单一口径派生(值域与
@@ -121,9 +141,14 @@ public sealed record InterviewEntryListItemDto(
     int? OverallScore, int? PronunciationScore, int? FluencyScore, int? StructureScore,
     int? TechnicalDepthScore, int? RelevanceScore,
     int AssetCount, int QuestionCount, int WeaknessCount, bool HasTranscript,
-    DateTimeOffset CreatedAt, Guid? JobApplicationId = null,
+    DateTimeOffset CreatedAt,
+    // 票186:最近一次进入 Active 的时刻(必填位,不得放在可选位之后)。
+    DateTimeOffset EnteredActiveAt, Guid? JobApplicationId = null,
     // 票05(ARC-14):结构化结果,口径同 InterviewEntryDto.Outcome(见 DeriveOutcome)。
-    string? Outcome = null);
+    string? Outcome = null,
+    // 票253:列表页卡片/列表行需展示的对应字段(详情 DTO 早已有,列表 DTO 补齐;
+    // 追加为可选尾参,既有位置调用一字不动)。
+    string? Interviewers = null, string? Location = null);
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize)
 {

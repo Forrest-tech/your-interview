@@ -5,6 +5,12 @@
     <InternalsVisibleTo Include="YourInterview.Services.Jobs.Tests" />
   </ItemGroup>
 
+  <!-- 票249 R1:内置开源 logo 数据(EmbeddedResource 随程序集发布;Content 侧排除,避免重复项)。 -->
+  <ItemGroup>
+    <EmbeddedResource Include="Infrastructure\LogoData\*.json" />
+    <Content Remove="Infrastructure\LogoData\*.json" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
@@ -29,6 +35,26 @@
   <ItemGroup>
     <ProjectReference Include="..\BuildingBlocks\YourInterview.BuildingBlocks.csproj" />
     <ProjectReference Include="..\SharedContracts\YourInterview.SharedContracts.csproj" />
+  </ItemGroup>
+
+  <!--
+    S29:服务专属消息目录(Localization/Messages*.resx)。与 BuildingBlocks 同一口径:
+    关闭文化识别并固定清单名,否则带 ICU 的 SDK 会把 zh-CN / fr 打进卫星程序集,
+    JobsMessages 用 GetManifestResourceStream 就找不到它们。
+  -->
+  <ItemGroup>
+    <EmbeddedResource Update="Localization\Messages.resx">
+      <WithCulture>false</WithCulture>
+      <LogicalName>YourInterview.Services.Jobs.Localization.Messages.resources</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Localization\Messages.zh-CN.resx">
+      <WithCulture>false</WithCulture>
+      <LogicalName>YourInterview.Services.Jobs.Localization.Messages.zh-CN.resources</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Localization\Messages.fr.resx">
+      <WithCulture>false</WithCulture>
+      <LogicalName>YourInterview.Services.Jobs.Localization.Messages.fr.resources</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 
 </Project>

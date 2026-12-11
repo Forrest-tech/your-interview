@@ -1,3 +1,4 @@
+using NSubstitute;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using YourInterview.Services.Assessment.Application;
@@ -22,15 +23,16 @@ namespace YourInterview.Services.Assessment.Tests;
 /// </summary>
 public sealed class AddQuestionsHandlerTests : IAsyncLifetime
 {
-    private const string Cs =
-        "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=postgres";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
     private bool _available;
 
     public async Task InitializeAsync()
     {
         await using var db = NewDb();
-        try { _available = await db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
@@ -47,7 +49,7 @@ public sealed class AddQuestionsHandlerTests : IAsyncLifetime
         await using var db = NewDb();
         var r = await new CreateSessionCommandHandler(db).Handle(
             new CreateSessionCommand(userId, "t69-" + Guid.NewGuid().ToString("N")[..8],
-                SessionMode.FullLoop, null, null, target, "en"), default);
+                SessionMode.FullLoop, null, null, target, "en", Guid.NewGuid()), default);
         r.IsSuccess.Should().BeTrue();
         return r.Value;
     }
@@ -126,7 +128,7 @@ public sealed class AddQuestionsHandlerTests : IAsyncLifetime
         }
         await using (var db = NewDb())
         {
-            var score = await new ScoreQuestionCommandHandler(db).Handle(
+            var score = await new ScoreQuestionCommandHandler(db, Substitute.For<MassTransit.IPublishEndpoint>()).Handle(
                 new ScoreQuestionCommand(sid, qid, user, 80, 80, 80, 80, 80, 80,
                     "ok", null, null, null,
                     new[] { new IssueDraftIn("结构", "chain issue", null, null, null, 3) }), default);

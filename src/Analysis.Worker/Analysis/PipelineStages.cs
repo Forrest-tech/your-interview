@@ -207,7 +207,7 @@ public sealed class AudioPrepareStage(ILogger<AudioPrepareStage> logger) : IPipe
 /// (文本 marker 解析 / 可信标签保留 / 无 marker 全文候选人)。
 /// 之前 DiagnoseStage 里的文本长度启发式已被移除 —— 它错得离谱,见 SpeakerLabelStage 注释。
 /// </summary>
-public sealed class TranscribeStage(AzureSpeechClient speech,
+public sealed class TranscribeStage(ISpeechRecognizer speech,
     IConfiguration config, ILogger<TranscribeStage> logger) : IPipelineStage
 {
     public string Name => "Transcribe";
@@ -224,6 +224,7 @@ public sealed class TranscribeStage(AzureSpeechClient speech,
         var sw = Stopwatch.StartNew();
         try
         {
+            var cred = context.Speech ?? throw new InvalidOperationException("Speech credential missing (required for audio analysis)");
             var wav = state.NormalizedWavPath!;
             var chunks = SplitBySilence(wav, state.DurationSeconds);
 
@@ -237,7 +238,7 @@ public sealed class TranscribeStage(AzureSpeechClient speech,
 
                 try
                 {
-                    var segs = await speech.TranscribeAsync(path, i, offset, context.Language, ct);
+                    var segs = await speech.TranscribeAsync(path, cred, i, offset, context.Language, ct);
                     all.AddRange(segs);
 
                     // 免费层有速率限制,段间稍作停顿避免连续 429
@@ -343,7 +344,7 @@ public sealed class TranscribeStage(AzureSpeechClient speech,
 /// 发音评估需要"参考文本"—— 用转写出来的文本自身作为参考
 /// (这叫 self-reference assessment,能测出清晰度/流利度,但测不出用词错误)。
 /// </summary>
-public sealed class MeasureStage(AzureSpeechClient speech, ILogger<MeasureStage> logger)
+public sealed class MeasureStage(ISpeechRecognizer speech, ILogger<MeasureStage> logger)
     : IPipelineStage
 {
     public string Name => "Measure";
@@ -401,7 +402,8 @@ public sealed class MeasureStage(AzureSpeechClient speech, ILogger<MeasureStage>
                     if (candidateWav is not null)
                     {
                         pronunciations = (await speech.AssessPronunciationAsync(
-                            candidateWav, candidateReference, context.Language, ct)).ToList();
+                            candidateWav, context.Speech ?? throw new InvalidOperationException("Speech credential missing"),
+                            candidateReference, context.Language, ct)).ToList();
                     }
                 }
                 else

@@ -6,8 +6,9 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { MatMenuModule } from '@angular/material/menu';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { AuthService } from '../../core/auth/auth.service';
 import { InterviewsApiService } from '../../core/api/interviews-api.service';
 import { JobsApiService } from '../../core/api/jobs-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -16,15 +17,22 @@ import {
 } from '../../core/models/api.models';
 import { computeMatch, MatchResult } from '../../core/match/resume-match';
 import { PdfContentViewerComponent } from '../../shared/pdf-viewer/pdf-content-viewer.component';
-import { PlaybookV2Api } from './redesign/playbook-v2.api';
+import { commFromJobs, isPending } from './redesign/comm-items.helpers';
 import { RoundReview, safeJson } from './redesign/v2.models';
-import { IntakePanelComponent, IntakeType } from './redesign/intake/intake-panel.component';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { IntakeType } from './redesign/intake/intake-panel.component';
 import {
-  entryEndKey, entryResultOutcome, entryStatusBadgeKey, formatLabel, htmlToPlainText, latestPrepInputAsset, makeV2Fmt, makeV2T,
-  PREP_INPUT_EXPERIENCES, PREP_INPUT_RESUME, resolveActionDoneState, resolveScoreJd, roundDisplayNo, scoreTierKey, sortRoundsByDate
+  IntakeDialogData, IntakeDialogHostComponent, IntakeDialogMode, IntakeDialogResult
+} from './redesign/intake/intake-dialog-host.component';
+import {
+  entryEndKey, entryResultOutcome, entryStatusBadgeKey, formatEnteredDate, formatLabel, htmlToPlainText, latestPrepInputAsset, makeV2Fmt, makeV2T,
+  PREP_INPUT_EXPERIENCES, PREP_INPUT_RESUME, resolveRoundNodeStatus, resolveScoreJd, roundDisplayNo, roundDisplayState, scoreTierKey, sortRoundsByDate, todayInTimeZone
 } from './redesign/v2.helpers';
+import { derivedCompanyFromJd } from '../tracker/jd-sections.helpers';
 import { RoundCardComponent } from './redesign/round/round-card.component';
-import { CommLogComponent } from './redesign/round/comm-log.component';
+import { PasteJdDialogComponent, PasteJdDialogData, PasteJdDialogResult } from './redesign/info-strip/paste-jd-dialog.component';
+import { AttachResumeMenuComponent } from './redesign/info-strip/attach-resume-menu.component';
+import { LinkApplicationPickerComponent, LinkPickerData, LinkPickerResult } from './redesign/info-strip/link-application-picker.component';
 
 interface ResumeFileItem {
   id: string;
@@ -50,9 +58,10 @@ interface ResumeFileItem {
   standalone: true,
   imports: [
     CommonModule, FormsModule, RouterLink,
-    MatButtonModule, MatIconModule, MatMenuModule,
-    IntakePanelComponent, RoundCardComponent, CommLogComponent,
-    PdfContentViewerComponent
+    MatButtonModule, MatIconModule, MatTooltipModule, MatDialogModule,
+    RoundCardComponent,
+    PdfContentViewerComponent,
+    AttachResumeMenuComponent
   ],
   templateUrl: './playbook-detail.component.html',
   styleUrl: './playbook-detail.component.scss'
@@ -63,9 +72,10 @@ export class PlaybookDetailComponent implements OnDestroy {
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly interviewsApi = inject(InterviewsApiService);
   private readonly jobsApi = inject(JobsApiService);
-  private readonly v2 = inject(PlaybookV2Api);
   private readonly snack = inject(MatSnackBar);
+  private readonly dialog = inject(MatDialog);
   readonly i18n = inject(I18nService);
+  private readonly auth = inject(AuthService);
   readonly t = makeV2T(this.i18n);
   readonly fmt = makeV2Fmt(this.i18n);
 
@@ -78,6 +88,26 @@ export class PlaybookDetailComponent implements OnDestroy {
   // 导航只是切换路由(/playbook/:id),不整页刷新。
   readonly navEntries = signal<InterviewEntry[]>([]);
   readonly navCompletedOpen = signal(false);
+  // 票180：In Progress 组折叠与 Completed 组同一套机制，默认展开（现状）只多一个可点收起的按钮
+  readonly navActiveOpen = signal(true);
+  /** 票 181：左栏整列折叠状态，记 localStorage（默认展开）。 */
+  readonly navCollapsed = signal(
+    (() => {
+      try {
+        return typeof localStorage !== 'undefined' && localStorage.getItem('ui.navCollapsed.entryNav') === '1';
+      } catch { return false; }
+    })());
+  /** 票 181：窄屏（≤820px）下整列折叠不生效——沿用已有顶部横向条形态，回到宽屏时按存值恢复。 */
+  readonly isNavNarrow = signal(false);
+  private navMql: MediaQueryList | null = null;
+  private readonly onNavMqlChange = (e: MediaQueryListEvent): void => { this.isNavNarrow.set(e.matches); };
+
+  /** 票 181：翻转左栏折叠并写回 localStorage。 */
+  toggleNav(): void {
+    const next = !this.navCollapsed();
+    this.navCollapsed.set(next);
+    try { localStorage.setItem('ui.navCollapsed.entryNav', next ? '1' : '0'); } catch { /* ignore */ }
+  }
   readonly navActive = computed(() =>
     this.navEntries().filter(e => entryResultOutcome(e.outcome) === null));
   readonly navCompleted = computed(() =>
@@ -87,6 +117,11 @@ export class PlaybookDetailComponent implements OnDestroy {
   private navLoaded = false;
 
   navOutcome(e: InterviewEntry) { return entryResultOutcome(e.outcome); }
+
+  /** 票186:进入 Active 日期(账号时区,仅日期)—— 缺失值由模板 @if 守卫不渲染,绝不回落 createdAt。 */
+  enteredDate(e: InterviewEntry): string {
+    return formatEnteredDate(e.enteredActiveAt, this.auth.user()?.timeZone ?? 'America/Toronto', this.i18n.locale());
+  }
 
   goEntry(entryId: string): void {
     if (entryId === this.id()) return;
@@ -123,21 +158,82 @@ export class PlaybookDetailComponent implements OnDestroy {
   readonly loading = signal(true);
   readonly loadError = signal<string | null>(null);
 
-  readonly pageTab = signal<'rounds' | 'comm'>('rounds');
   readonly selectedRoundId = signal<string | null>(null);
   /** 票159：统一入口“保存并生成”的单次生成请求（透传给轮次卡，token 递增）。 */
   readonly prepGenRequest = signal<{ roundId: string; token: number } | null>(null);
   private prepGenToken = 0;
   readonly pendingComm = signal(0);
+
+  // ---------------- 票 240：条目级邮箱匹配规则（方案 §2.3：规则随条目走，只在此处维护） ----------------
+  // 懒取：点开匹配区时才取；保存为逗号分隔三输入 + 排除列表可删。设置页绝不放规则。
+  readonly mailRulesOpen = signal(false);
+  readonly mailRules = signal<import('../../core/api/interviews-api.service').MailMatchRulesDto | null>(null);
+  readonly mailRulesFor = signal<string | null>(null);
+  readonly mailRulesSaving = signal(false);
+  readonly mailRulesDomains = signal('');
+  readonly mailRulesContacts = signal('');
+  readonly mailRulesKeywords = signal('');
+
+  toggleMailRules(): void {
+    const next = !this.mailRulesOpen();
+    this.mailRulesOpen.set(next);
+    if (next && this.mailRulesFor() !== this.id()) {
+      this.mailRulesFor.set(this.id());
+      this.interviewsApi.getMailMatchRules(this.id()).subscribe({
+        next: (r) => {
+          this.mailRules.set(r);
+          this.mailRulesDomains.set(r.domains.join(', '));
+          this.mailRulesContacts.set(r.contacts.join(', '));
+          this.mailRulesKeywords.set(r.keywords.join(', '));
+        },
+        error: () => { /* 规则取数失败时展开空表单，用户仍可填写保存 */ }
+      });
+    }
+  }
+
+  saveMailRules(): void {
+    const split = (s: string): string[] =>
+      s.split(',').map((x) => x.trim().toLowerCase()).filter((x) => x.length > 0);
+    const current = this.mailRules();
+    this.mailRulesSaving.set(true);
+    this.interviewsApi.updateMailMatchRules(this.id(), {
+      entryId: this.id(),
+      domains: [...new Set(split(this.mailRulesDomains()))],
+      contacts: [...new Set(split(this.mailRulesContacts()))],
+      keywords: [...new Set(split(this.mailRulesKeywords()))],
+      exclusions: current?.exclusions ?? []
+    }).subscribe({
+      next: (r) => {
+        this.mailRules.set(r);
+        this.mailRulesSaving.set(false);
+        this.snack.open(this.i18n.t('mailbox.rulesSaved'), undefined, { duration: 3000 });
+      },
+      error: (err) => {
+        this.mailRulesSaving.set(false);
+        const e = err as { error?: { detail?: string }; message?: string };
+        this.snack.open(e?.error?.detail || e?.message || '保存失败', undefined, { duration: 5000 });
+      }
+    });
+  }
+
+  removeMailExclusion(excluded: string): void {
+    const current = this.mailRules();
+    if (!current) return;
+    this.interviewsApi.updateMailMatchRules(this.id(), {
+      ...current,
+      exclusions: current.exclusions.filter((x) => x !== excluded)
+    }).subscribe({
+      next: (r) => this.mailRules.set(r),
+      error: () => { /* 排除删除失败不阻塞页面 */ }
+    });
+  }
+
   readonly expandedCell = signal<'jd' | 'company' | 'resume' | 'score' | null>(null);
   readonly editingBasic = signal(false);
   readonly confirmDelete = signal(false);
-  readonly newActionTitle = signal('');
-  readonly debriefDraft = signal('');
-  // 票 166：Review & to-dos 区块暂隐藏（隐藏不是删除：数据模型、saveDebrief()、debriefJson、i18n 键一律保留；恢复时改回 false 即一处恢复）。
-  readonly hideReviewTodos = true;
 
-  readonly intake = viewChild(IntakePanelComponent);
+  /** 票188：详情卡铅笔按钮上移至页签行（viewChild 接线；卡片未渲染时为空，按钮侧以 @if (selectedRound()) 守门）。 */
+  readonly roundCard = viewChild(RoundCardComponent);
 
   // 基本信息编辑草稿
   readonly bCompany = signal('');
@@ -195,14 +291,23 @@ export class PlaybookDetailComponent implements OnDestroy {
     return full ? full.slice(0, 90) + '…' : '';
   });
   /**
-   * 四格条公司格:条目公司介绍 → 投递的公司介绍 → Jobs Company 情报(Profile)。
+   * 四格条公司格:条目公司介绍 → 投递的公司介绍 → Jobs Company 情报(Profile)
+   * → 票 204 第四层兜底派生 derivedCompanyFromJd(JD 全文)。
    * 第三层是 2026-10-21 补的同源:公司情报在 Tracker 里维护在 Company 记录上,
    * 此前详情页只看前两处,情报明明存在却显示「暂无公司介绍」。
+   * 第四层是存量即时兜底:前三层任一有值派生即不可见;逐条 Re-parse 填上字段值后
+   * 派生自动退位（派生是 jd-sections.helpers.ts 里后端判定的近似实现，非同口径）。
+   * 渲染与收起态 teaser 截断逻辑不动（两处都复用本 computed）。
    */
   readonly companyCellText = computed(() =>
     htmlToPlainText(this.entry()?.companyProfile)
     || htmlToPlainText(this.application()?.companyDescription)
-    || htmlToPlainText(this.companyProfileText()));
+    || htmlToPlainText(this.companyProfileText())
+    || derivedCompanyFromJd(this.jdFullText())
+    // 末尾 || ''：派生返回 null 时仍保持 computed 为 string（与改动前一致），
+    // 模板 169 行对 companyCellText() 的多次调用在严格模板检查下不做跨调用收窄，
+    // 若留 string | null 会报 NG1；'' 与 null 在两处模板分支里同为 falsy，行为一致。
+    || '');
 
   /**
    * Resume Score —— 与 Tracker 同源同值(2026-10-21):
@@ -284,19 +389,23 @@ export class PlaybookDetailComponent implements OnDestroy {
     return (future ?? rs[rs.length - 1]).id;
   });
 
-  /** 某轮的材料数(与轮次工作卡的口径一致:按 roundId 归属)。 */
-  roundAssetsCount(r: InterviewRound): number {
-    return (this.entry()?.assets ?? []).filter(a => a.roundId === r.id).length;
-  }
+  /** S12:账号时区的今天(YYYY-MM-DD);无时区回落 America/Toronto,与其它页面同口径。 */
+  readonly todayYmd = computed(() => todayInTimeZone(this.auth.user()?.timeZone ?? 'America/Toronto'));
 
-  /** 结果文案(与轮次工作卡同一套取值)。 */
-  outcomeLabel(o: string): string {
-    switch (o) {
-      case 'Pending': return this.t('pb.v2.r.ocPending');
-      case 'Passed': return this.t('outcome.Passed');
-      case 'Failed': return this.t('outcome.Failed');
-      case 'Cancelled': return this.t('pb.v2.r.ocCancelled');
-      default: return o;
+  /** 票 183:轨道节点状态 → 文案键 + 颜色类(定稿 §4.2 映射表)。S12:待填结果 / 今天 优先于日期态。 */
+  roundNodeStatus(r: InterviewRound): { key: string; cls: string } {
+    const state = roundDisplayState(r, this.todayYmd());
+    if (state === 'awaitingResult') return { key: 'pb.v2.state.awaiting', cls: 'awaiting' };
+    if (state === 'today') return { key: 'pb.v2.state.today', cls: 'today' };
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    switch (resolveRoundNodeStatus(r.outcome, r.scheduledDate ?? undefined, today)) {
+      case 'passed': return { key: 'outcome.Passed', cls: 'go' };
+      case 'failed': return { key: 'outcome.Failed', cls: 'stop' };
+      case 'cancelled': return { key: 'pb.v2.r.ocCancelled', cls: 'cancelled' };
+      case 'unscheduled': return { key: 'pb.v2.r.stUnscheduled', cls: 'tbd' };
+      case 'scheduled': return { key: 'pb.v2.r.stScheduled', cls: '' };
+      case 'completed': return { key: 'pb.v2.r.stCompleted', cls: '' };
     }
   }
 
@@ -343,7 +452,12 @@ export class PlaybookDetailComponent implements OnDestroy {
     if (this.pendingComm() > 0) {
       return { title: this.fmt('pb.v2.d.nextPendingComm', { n: this.pendingComm() }), lines: [] as string[] };
     }
-    const today = new Date().toISOString().slice(0, 10);
+    const today = this.todayYmd();
+    // S12:已过日期且无结果 = 待填结果,是要做的一件事(优先于备考下一轮)。
+    const awaiting = this.rounds().find(r => roundDisplayState(r, today) === 'awaitingResult');
+    if (awaiting) {
+      return { title: this.fmt('pb.v2.recordResult.nextTitle', { n: this.roundNo(awaiting) }), lines: [] as string[] };
+    }
     const upcoming = this.rounds().find(r =>
       r.outcome === 'Pending' && (!r.scheduledDate || r.scheduledDate >= today));
     if (upcoming) {
@@ -369,6 +483,12 @@ export class PlaybookDetailComponent implements OnDestroy {
   });
 
   constructor() {
+    // 票 181：窄屏监听（≤820px 时整列折叠不生效）。
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      this.navMql = window.matchMedia('(max-width: 820px)');
+      this.isNavNarrow.set(this.navMql.matches);
+      this.navMql.addEventListener('change', this.onNavMqlChange);
+    }
     this.route.paramMap.subscribe(pm => {
       const id = pm.get('id');
       if (id && id !== this.id()) {
@@ -397,7 +517,6 @@ export class PlaybookDetailComponent implements OnDestroy {
       const e = await this.interviewsApi.getEntry(this.id()).toPromise();
       if (!e) throw new Error('empty');
       this.entry.set(e);
-      this.debriefDraft.set(parseDebrief(e.debriefJson));
       if (e.jobApplicationId) {
         this.loadApplication(e.jobApplicationId);
         void this.refreshPendingComm(e.jobApplicationId);
@@ -475,6 +594,7 @@ export class PlaybookDetailComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.setResumePdfUrl(null);
+    this.navMql?.removeEventListener('change', this.onNavMqlChange);
   }
 
   /**
@@ -515,10 +635,10 @@ export class PlaybookDetailComponent implements OnDestroy {
 
   private async refreshPendingComm(appId: string): Promise<void> {
     try {
-      const rows = await this.v2.listCommunications(appId).toPromise();
-      const items = (rows ?? []).map(r => PlaybookV2Api.commFromJobs(r));
+      const rows = await this.jobsApi.listCommunications(appId).toPromise();
+      const items = (rows ?? []).map(r => commFromJobs(r));
       this.pendingComm.set(items.filter(c =>
-        !c.meta.movedToRoundId && PlaybookV2Api.isPending(c)).length);
+        !c.meta.movedToRoundId && isPending(c)).length);
     } catch { /* 红点统计失败不阻塞页面 */ }
   }
 
@@ -535,15 +655,36 @@ export class PlaybookDetailComponent implements OnDestroy {
 
   // ---------------- 头部动作 ----------------
 
-  openIntake(type: IntakeType = 'email', roundId?: string): void {
-    this.intake()?.openPanel(type, roundId);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  /** 票 199：统一入口改弹窗承载（MatDialog，站内 Admin/素材对话框同款写法）。
+   * 页内不再渲染面板，页面结构与滚动位置不再被展开顶动；关弹窗即回原样。
+   * Esc / 点击遮罩按 MatDialog 默认关闭（站内对话框均未设 disableClose，与此一致）。
+   * 尺寸：宽 min(760px, 100vw-16px)（360px 下近全宽贴边）、高封顶 92vh，
+   * 超高内容由宿主 :host 内部滚动，解析预览不得把弹窗顶出视口。 */
+  private openIntakeDialog(mode: IntakeDialogMode): void {
+    const entry = this.entry();
+    if (!entry) return;
+    const data: IntakeDialogData = { entry, mode };
+    const ref = this.dialog.open(IntakeDialogHostComponent, {
+      data,
+      panelClass: 'intake-dialog',
+      width: 'min(760px, calc(100vw - 16px))',
+      maxWidth: 'calc(100vw - 16px)',
+      maxHeight: '92vh',
+    });
+    ref.afterClosed().subscribe((res?: IntakeDialogResult) => {
+      if (res?.saved) void this.onChildChanged();
+      else if (res?.prepGenerate) void this.onPrepGenerate(res.prepGenerate);
+    });
+  }
+
+  /** 票 185：presetNew 为真时面板打开即预置新建轮次目标（触发行「加一轮」按钮用）。 */
+  openIntake(type: IntakeType = 'email', roundId?: string, presetNew = false): void {
+    this.openIntakeDialog({ kind: 'panel', type, roundId, presetNew });
   }
 
   /** 票159：Prep 页读回区“编辑输入” / “添加输入”——打开统一对话框并预填。 */
   openPrepInput(roundId: string, purpose: 'experiences' | 'resume', assetId: string | null, text: string): void {
-    this.intake()?.openPrepInput(purpose, roundId, text, assetId ?? undefined);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    this.openIntakeDialog({ kind: 'prepInput', purpose, roundId, text, assetId: assetId ?? undefined });
   }
 
   /**
@@ -558,7 +699,6 @@ export class PlaybookDetailComponent implements OnDestroy {
    */
   async onPrepGenerate(ev: { roundId: string }): Promise<void> {
     await this.onChildChanged();
-    this.pageTab.set('rounds');
     const entry = this.entry();
     if (!entry) return;
     if (this.selectedRound()?.id === ev.roundId) {
@@ -569,12 +709,12 @@ export class PlaybookDetailComponent implements OnDestroy {
     const res = latestPrepInputAsset(entry.assets ?? [], ev.roundId, PREP_INPUT_RESUME);
     try {
       const expText = exp
-        ? await this.v2.getTranscript(entry.id, exp.id).toPromise().then(t => t?.transcriptText ?? '').catch(() => '')
+        ? await this.interviewsApi.getTranscript(entry.id, exp.id).toPromise().then(t => t?.transcriptText ?? '').catch(() => '')
         : '';
       const resText = res
-        ? await this.v2.getTranscript(entry.id, res.id).toPromise().then(t => t?.transcriptText ?? '').catch(() => '')
+        ? await this.interviewsApi.getTranscript(entry.id, res.id).toPromise().then(t => t?.transcriptText ?? '').catch(() => '')
         : '';
-      await this.v2.generatePrepReport(entry.id, ev.roundId, {
+      await this.interviewsApi.generatePrepReport(entry.id, ev.roundId, {
         jdText: entry.jdText ?? null,
         resumeText: resText.trim() || null,
         experiences: expText.trim() || null,
@@ -594,6 +734,58 @@ export class PlaybookDetailComponent implements OnDestroy {
     });
   }
 
+  /**
+   * S13:条目当前关联的 Tracker 投递 id(投递已加载优先,否则条目自身的关联字段)。
+   * 为空 = 未关联:粘贴 JD / 添加简历前须先经「关联投递」选择器。
+   */
+  readonly linkedAppId = computed<string | null>(() =>
+    this.application()?.id ?? this.entry()?.jobApplicationId ?? null);
+
+  /** S13:主简历是否可用(主简历文本或有效简历即基础文件)。 */
+  readonly hasMasterResume = computed(() =>
+    !!this.baseResumeText() || this.resumeFile()?.kind === 'base');
+
+  /** S13:粘贴 JD —— 已关联直接开弹窗;未关联先选投递(关联后用户再点一次)。 */
+  pasteJd(): void {
+    const appId = this.linkedAppId();
+    if (appId) { this.openPasteJd(appId); return; }
+    this.openLinkPicker();
+  }
+
+  /** S13:关联投递选择器。选定(关联或新建)后刷新整页,两边同源数据立即可见。 */
+  openLinkPicker(): void {
+    const e = this.entry();
+    if (!e) return;
+    const data: LinkPickerData = { entryId: e.id, companyName: e.companyName, role: e.role };
+    const ref = this.dialog.open(LinkApplicationPickerComponent, {
+      data,
+      width: 'min(560px, calc(100vw - 16px))',
+      maxWidth: 'calc(100vw - 16px)',
+      maxHeight: '92vh',
+    });
+    ref.afterClosed().subscribe((res?: LinkPickerResult) => {
+      if (res?.applicationId) void this.onChildChanged();
+    });
+  }
+
+  private openPasteJd(appId: string): void {
+    const data: PasteJdDialogData = { applicationId: appId };
+    const ref = this.dialog.open(PasteJdDialogComponent, {
+      data,
+      width: 'min(640px, calc(100vw - 16px))',
+      maxWidth: 'calc(100vw - 16px)',
+      maxHeight: '92vh',
+    });
+    ref.afterClosed().subscribe((res?: PasteJdDialogResult) => {
+      if (res?.saved) void this.onChildChanged();
+    });
+  }
+
+  /** S13:简历上传成功后只刷新简历格(有效简历 + 预览 + 分数由 computed 自动重算)。 */
+  onResumeChanged(appId: string): void {
+    this.loadResumeFile(appId);
+  }
+
   openJd(): void {
     const link = this.application()?.link;
     if (link) { window.open(link, '_blank', 'noopener'); return; }
@@ -611,6 +803,7 @@ export class PlaybookDetailComponent implements OnDestroy {
   roundStateIcon(r: InterviewRound): string {
     if (r.outcome === 'Passed') return '✓';
     if (r.outcome === 'Failed') return '✗';
+    if (r.outcome === 'Rejected') return '✗'; // 票216:入库值 Rejected 即 Failed 别名
     if (r.outcome === 'Cancelled') return '—';
     return '·';
   }
@@ -667,90 +860,6 @@ export class PlaybookDetailComponent implements OnDestroy {
     }
   }
 
-  // ---------------- 复盘与待办 ----------------
-
-  async addAction(): Promise<void> {
-    const title = this.newActionTitle().trim();
-    if (!title) return;
-    try {
-      await this.interviewsApi.createAction(this.id(), title).toPromise();
-      this.newActionTitle.set('');
-      await this.load();
-    } catch {
-      this.snack.open(this.t('pb.v2.d.addFailed'), this.t('common.close'), { duration: 3000 });
-    }
-  }
-
-  async toggleAction(actionId: string, ev?: Event): Promise<void> {
-    const action = this.entry()?.actions?.find(a => a.id === actionId);
-    if (!action) return;
-    const beforeDone = action.isDone;
-    let failed = false;
-    try {
-      await this.interviewsApi.updateAction(this.id(), actionId, !beforeDone).toPromise();
-    } catch {
-      failed = true;
-      this.snack.open(this.t('pb.v2.d.toggleFailed'), this.t('common.close'), { duration: 3000 });
-    }
-    await this.load();
-    if (failed) {
-      // 票116 F-H1:点击已由浏览器原生翻转 checkbox DOM,而失败后 load() 载回的
-      // isDone 与点前同值,[checked] 单向绑定不会重写 DOM —— 显式按回读后的
-      // 服务端真值回写该 checkbox,使勾选态/标签(done 类同源真值)/服务端三方一致。
-      const box = ev?.target as HTMLInputElement | null;
-      if (box) box.checked = resolveActionDoneState(this.entry()?.actions, actionId, beforeDone);
-    }
-  }
-
-  async deleteAction(actionId: string): Promise<void> {
-    // 票116 O-H4(票80 同项):改前 .catch(() => undefined) 静默吞错,删除失败
-    // 用户无感、列表与服务端真值可不一致。对齐票12/75 族与本文件 deleteEntry
-    // 先例:失败 snack 明示(pb.v2.d.deleteFailed 既有键),成败都 load() 以
-    // 服务端真值刷新;成功路径(请求→load)逐字守恒。
-    try {
-      await this.interviewsApi.deleteAction(this.id(), actionId).toPromise();
-    } catch {
-      this.snack.open(this.t('pb.v2.d.deleteFailed'), this.t('common.close'), { duration: 3000 });
-    }
-    await this.load();
-  }
-
-  async saveDebrief(): Promise<void> {
-    const e = this.entry();
-    if (!e) return;
-    try {
-      await this.interviewsApi.updateEntry(e.id, {
-        companyName: e.companyName,
-        role: e.role,
-        companyProfile: e.companyProfile ?? null,
-        jdText: e.jdText ?? null,
-        jdSummary: e.jdSummary ?? null,
-        roundNo: e.roundNo,
-        interviewDate: e.interviewDate ?? null,
-        interviewFormat: e.interviewFormat ?? null,
-        interviewers: e.interviewers ?? null,
-        location: e.location ?? null,
-        result: e.result ?? null,
-        notes: e.notes ?? null,
-        questionsToAskJson: e.questionsToAskJson ?? null,
-        debriefJson: JSON.stringify({ text: this.debriefDraft() }),
-        version: e.version ?? null
-      }).toPromise();
-      this.snack.open(this.t('pb.v2.d.debriefSaved'), this.t('common.close'), { duration: 2000 });
-    } catch {
-      this.snack.open(this.t('pb.v2.d.saveFailed'), this.t('common.close'), { duration: 3000 });
-    }
-  }
-}
-
-function parseDebrief(json: string | null | undefined): string {
-  if (!json) return '';
-  try {
-    const j = JSON.parse(json) as { text?: string; notes?: string };
-    return j.text ?? j.notes ?? '';
-  } catch {
-    return json;
-  }
 }
 
 function countPendingFromAssets(e: InterviewDetail): number {

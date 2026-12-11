@@ -1,3 +1,5 @@
+using Msg = YourInterview.Services.Assessment.Localization.AssessmentMessages;
+
 namespace YourInterview.Services.Assessment.Application;
 
 /// <summary>
@@ -32,36 +34,33 @@ public static class SpeechAiFailure
 
     public const string InvalidCredentialCode = "Speech.InvalidCredential";
     public const string CredentialRejectedCode = "Speech.CredentialRejected";
-    public const string InvalidCredentialTitle = "密钥或区域无效";
-    public const string InvalidCredentialDetail =
-        "Azure 拒绝了该密钥或区域,请核对密钥与区域后重试。";
+
+    // S29:title/detail 改为消息键,按请求语言(Accept-Language)解析;状态码与 code 不变。
+    // 下列属性每次读取都按当前请求语言渲染(zh-CN 文案与改前定版逐字一致)。
+    public static string InvalidCredentialTitle => Msg.Get("assessment.speech.invalidCredentialTitle");
+    public static string InvalidCredentialDetail => Msg.Get("assessment.speech.invalidCredentialDetail");
 
     /// <summary>保存凭据被拒专用 detail:沿用改前自有定稿前缀,去掉其后拼接的异常原文。</summary>
-    public const string CredentialRejectedDetail =
-        "Azure 拒绝了该密钥或区域,凭据未保存。";
+    public static string CredentialRejectedDetail => Msg.Get("assessment.speech.credentialRejectedDetail");
 
     // ---------- 发音评估失败(InvalidOperationException:重试聚合等) ----------
-
-    public const string PronunciationFailedTitle = "发音评估失败";
-    public const string PronunciationFailedDetail =
-        "发音评估失败:暂时无法完成评分,请稍后重试。";
+    public static string PronunciationFailedTitle => Msg.Get("assessment.speech.pronunciationFailedTitle");
+    public static string PronunciationFailedDetail => Msg.Get("assessment.speech.pronunciationFailedDetail");
 
     // ---------- 语音合成失败(InvalidOperationException:Azure 非成功状态等) ----------
-
-    public const string SynthesisFailedTitle = "语音合成失败";
-    public const string SynthesisFailedDetail =
-        "语音合成失败:暂时无法完成合成,请稍后重试。";
+    public static string SynthesisFailedTitle => Msg.Get("assessment.speech.synthesisFailedTitle");
+    public static string SynthesisFailedDetail => Msg.Get("assessment.speech.synthesisFailedDetail");
 
     /// <summary>对外 ProblemDetails 口径(status/title/detail 三元组;本面改前无 code 扩展点位不新增)。</summary>
     public sealed record Problem(int StatusCode, string Title, string Detail);
 
-    public static readonly Problem InvalidCredentialProblem =
+    public static Problem InvalidCredentialProblem =>
         new(UpstreamStatusCode, InvalidCredentialTitle, InvalidCredentialDetail);
 
-    public static readonly Problem PronunciationFailedProblem =
+    public static Problem PronunciationFailedProblem =>
         new(UpstreamStatusCode, PronunciationFailedTitle, PronunciationFailedDetail);
 
-    public static readonly Problem SynthesisFailedProblem =
+    public static Problem SynthesisFailedProblem =>
         new(UpstreamStatusCode, SynthesisFailedTitle, SynthesisFailedDetail);
 
     /// <summary>speech 面失败类(只按异常通道区分,绝不读取异常 Message)。</summary>

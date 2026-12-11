@@ -1,3 +1,4 @@
+using YourInterview.BuildingBlocks.Localization;
 using YourInterview.Services.Interviews.Application;
 using Xunit;
 
@@ -29,6 +30,7 @@ public sealed class ValidatorMessageSplitTests
     [Fact]
     public void EntryCompanyName_TwoWays()
     {
+        RequestLanguage.Value = MessageCatalog.ChineseSimplified; // S29:本组钉中文文案
         var v = new CreateEntryCommandValidator();
         Assert.Equal(new[] { "公司名不能为空" }, ErrorsFor(v.Validate(Entry(company: "")), "CompanyName"));
         Assert.Equal(new[] { "公司名长度不能超过 300 个字符" },
@@ -38,22 +40,11 @@ public sealed class ValidatorMessageSplitTests
     [Fact]
     public void EntryRole_TwoWays()
     {
+        RequestLanguage.Value = MessageCatalog.ChineseSimplified; // S29:本组钉中文文案
         var v = new CreateEntryCommandValidator();
         Assert.Equal(new[] { "岗位名不能为空" }, ErrorsFor(v.Validate(Entry(role: "")), "Role"));
         Assert.Equal(new[] { "岗位名长度不能超过 300 个字符" },
             ErrorsFor(v.Validate(Entry(role: S('岗', 301))), "Role"));
-    }
-
-    // ---------- CreateAction.Title(500,B 组) ----------
-
-    [Fact]
-    public void ActionTitle_TwoWays()
-    {
-        var v = new CreateActionCommandValidator();
-        Assert.Equal(new[] { "待办标题不能为空" },
-            ErrorsFor(v.Validate(new CreateActionCommand(User, Guid.NewGuid(), "")), "Title"));
-        Assert.Equal(new[] { "待办标题长度不能超过 500 个字符" },
-            ErrorsFor(v.Validate(new CreateActionCommand(User, Guid.NewGuid(), S('待', 501))), "Title"));
     }
 
     // ---------- UploadAssetFile.FileName(500) ----------
@@ -64,6 +55,7 @@ public sealed class ValidatorMessageSplitTests
     [Fact]
     public void UploadFileName_TwoWays()
     {
+        RequestLanguage.Value = MessageCatalog.ChineseSimplified; // S29:本组钉中文文案
         var v = new UploadAssetFileCommandValidator();
         Assert.Equal(new[] { "请选择要上传的录音文件" }, ErrorsFor(v.Validate(Upload("")), "FileName"));
         Assert.Equal(new[] { "文件名长度不能超过 500 个字符" },
@@ -78,6 +70,7 @@ public sealed class ValidatorMessageSplitTests
     [Fact]
     public void StarStory_ClientIdAndTitle_TwoWays()
     {
+        RequestLanguage.Value = MessageCatalog.ChineseSimplified; // S29:本组钉中文文案
         var v = new UpsertStarStoryCommandValidator();
         Assert.Equal(new[] { "故事 id 必填" }, ErrorsFor(v.Validate(Story(clientId: "")), "Story.ClientId"));
         Assert.Equal(new[] { "故事 id 长度不能超过 100 个字符" },
@@ -92,6 +85,7 @@ public sealed class ValidatorMessageSplitTests
     [Fact]
     public void LegacyDebriefEntryId_TwoWays()
     {
+        RequestLanguage.Value = MessageCatalog.ChineseSimplified; // S29:本组钉中文文案
         var v = new ImportLegacyDebriefsCommandValidator();
         Assert.Equal(new[] { "复盘必须带归档键" }, ErrorsContaining(
             v.Validate(new ImportLegacyDebriefsCommand(User,
@@ -104,6 +98,7 @@ public sealed class ValidatorMessageSplitTests
     [Fact]
     public void LegacyPastedEntryId_TwoWays()
     {
+        RequestLanguage.Value = MessageCatalog.ChineseSimplified; // S29:本组钉中文文案
         var v = new ImportLegacyPastedCommandValidator();
         Assert.Equal(new[] { "粘贴材料必须带归档键" }, ErrorsContaining(
             v.Validate(new ImportLegacyPastedCommand(User,
@@ -111,5 +106,18 @@ public sealed class ValidatorMessageSplitTests
         Assert.Equal(new[] { "归档键长度不能超过 500 个字符" }, ErrorsContaining(
             v.Validate(new ImportLegacyPastedCommand(User,
                 new[] { new LegacyPastedImportItem(S('k', 501), "c") })), "EntryId"));
+    }
+
+    // ---------- S29:同一规则随请求语言切换 ----------
+
+    [Theory]
+    [InlineData("en", "Company name is required.", "Company name must be 300 characters or fewer.")]
+    [InlineData("fr", "Le nom de l’entreprise est obligatoire.", "Le nom de l’entreprise ne doit pas dépasser 300 caractères.")]
+    public void EntryCompanyName_FollowsRequestLanguage(string lang, string required, string tooLong)
+    {
+        RequestLanguage.Value = lang;
+        var v = new CreateEntryCommandValidator();
+        Assert.Equal(new[] { required }, ErrorsFor(v.Validate(Entry(company: "")), "CompanyName"));
+        Assert.Equal(new[] { tooLong }, ErrorsFor(v.Validate(Entry(company: S('公', 301))), "CompanyName"));
     }
 }

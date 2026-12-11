@@ -20,6 +20,7 @@ public sealed class AnalyticsDbContext(DbContextOptions<AnalyticsDbContext> opti
     public DbSet<MasteryBreakdown> MasteryBreakdowns => Set<MasteryBreakdown>();
     public DbSet<MasteryItemState> MasteryItemStates => Set<MasteryItemState>();
     public DbSet<ProcessedEvent> ProcessedEvents => Set<ProcessedEvent>();
+    public DbSet<StageReached> StageReachedRows => Set<StageReached>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -59,6 +60,15 @@ public sealed class AnalyticsDbContext(DbContextOptions<AnalyticsDbContext> opti
             e.Property(x => x.Bucket).HasMaxLength(20).IsRequired();
             // 一个用户的一条知识条目只有一行台账 —— 消费者据此迁移桶计数
             e.HasIndex(x => new { x.UserId, x.KnowledgeItemId }).IsUnique();
+        });
+
+        b.Entity<StageReached>(e =>
+        {
+            e.ToTable("application_stage_reached");
+            // 复合主键:同一投递的同一阶段只能有一行 —— "曾到达"只增不减、幂等的数据库层保障
+            e.HasKey(x => new { x.UserId, x.ApplicationId, x.Stage });
+            e.Property(x => x.Stage).HasMaxLength(20).IsRequired();
+            e.HasIndex(x => new { x.UserId, x.Stage });
         });
 
         b.Entity<ProcessedEvent>(e =>

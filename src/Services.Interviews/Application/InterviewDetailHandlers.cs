@@ -12,6 +12,7 @@ using YourInterview.Services.Interviews.Infrastructure.Persistence;
 using YourInterview.Services.Interviews.Infrastructure.Services;
 using YourInterview.Services.Interviews.Infrastructure.Storage;
 using YourInterview.SharedContracts.Ai;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Application;
 
@@ -32,7 +33,7 @@ public sealed class DeleteAssetCommandHandler(InterviewsDbContext db)
     public async Task<Result> Handle(DeleteAssetCommand request, CancellationToken ct)
     {
         var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
         try { e.RemoveAsset(request.AssetId); }
         catch (InvalidOperationException ex) { return Result.Failure(Error.Conflict("Asset.Delete", ex.Message)); }
         await db.SaveChangesAsync(ct);
@@ -46,7 +47,7 @@ public sealed class ReassignAssetCommandHandler(InterviewsDbContext db)
     public async Task<Result> Handle(ReassignAssetCommand request, CancellationToken ct)
     {
         var e = await LoadFull(db, request.EntryId, request.UserId, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
         // 票101:钉版对象是材料行本身。
         if (request.Version is { } av)
         {
@@ -59,10 +60,16 @@ public sealed class ReassignAssetCommandHandler(InterviewsDbContext db)
         return Result.Success();
     }
 
-    internal static async Task<InterviewEntry?> LoadFull(InterviewsDbContext db, Guid id, Guid userId, CancellationToken ct)
-        => await db.Entries.Include(x => x.Assets).Include(x => x.Questions)
+    /// <param name="ownerUserId">服务侧(后台任务)归属覆盖:有值时以它为归属并跳过用户过滤器;无值走当前用户。</param>
+    internal static async Task<InterviewEntry?> LoadFull(InterviewsDbContext db, Guid id, Guid userId, CancellationToken ct,
+        Guid? ownerUserId = null)
+    {
+        var expected = ownerUserId ?? userId;
+        IQueryable<InterviewEntry> q = ownerUserId is null ? db.Entries : db.Entries.IgnoreQueryFilters();
+        return await q.Include(x => x.Assets).Include(x => x.Questions)
             .Include(x => x.Weaknesses).Include(x => x.Rounds)
-            .FirstOrDefaultAsync(x => x.Id == id && x.UserId == userId, ct);
+            .FirstOrDefaultAsync(x => x.Id == id && x.UserId == expected, ct);
+    }
 }
 
 /// <summary>更新材料元数据 JSON(解析字段/AI 摘要/提取安排/处理状态)。</summary>
@@ -75,7 +82,7 @@ public sealed class UpdateAssetMetaCommandHandler(InterviewsDbContext db)
     public async Task<Result> Handle(UpdateAssetMetaCommand request, CancellationToken ct)
     {
         var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
         if (request.Version is { } av)
         {
             var x0 = e.Assets.FirstOrDefault(x => x.Id == request.AssetId);
@@ -98,7 +105,7 @@ public sealed class SetQuestionReviewCommandHandler(InterviewsDbContext db)
     public async Task<Result> Handle(SetQuestionReviewCommand request, CancellationToken ct)
     {
         var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
         if (request.Version is { } qv)
         {
             var x0 = e.Questions.FirstOrDefault(x => x.Id == request.QuestionId);
@@ -121,7 +128,7 @@ public sealed class SetRoundReviewCommandHandler(InterviewsDbContext db)
     public async Task<Result> Handle(SetRoundReviewCommand request, CancellationToken ct)
     {
         var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
         if (request.Version is { } rv)
         {
             var x0 = e.Rounds.FirstOrDefault(x => x.Id == request.RoundId);
@@ -131,6 +138,28 @@ public sealed class SetRoundReviewCommandHandler(InterviewsDbContext db)
         catch (InvalidOperationException ex) { return Result.Failure(Error.Conflict("Round.Review", ex.Message)); }
         await db.SaveChangesAsync(ct);
         return Result.Success();
+    }
+}
+
+/// <summary>票207：恢复上一版——弹出最近一条 Generate 前快照（无快照则失败）。</summary>
+public sealed record RestorePrepReportCommand(Guid UserId, Guid EntryId, Guid RoundId)
+    : IRequest<Result<string>>;
+
+public sealed class RestorePrepReportCommandHandler(InterviewsDbContext db)
+    : IRequestHandler<RestorePrepReportCommand, Result<string>>
+{
+    public async Task<Result<string>> Handle(RestorePrepReportCommand request, CancellationToken ct)
+    {
+        var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct);
+        if (e is null) return Result.Failure<string>(InterviewsErrors.EntryNotFound());
+        var round = e.Rounds.FirstOrDefault(r => r.Id == request.RoundId);
+        if (round is null) return Result.Failure<string>(InterviewsErrors.RoundNotFound());
+        var restored = PrepReportHistory.RestoreLatest(round.PrepReportJson ?? "");
+        if (restored is null) return Result.Failure<string>(InterviewsErrors.Validation("PrepReport.History", "interviews.prepReport.noHistory"));
+        try { e.SetRoundPrepReport(request.RoundId, restored); }
+        catch (InvalidOperationException ex) { return Result.Failure<string>(Error.Conflict("Round.PrepReport", ex.Message)); }
+        await db.SaveChangesAsync(ct);
+        return Result.Success(restored);
     }
 }
 
@@ -144,7 +173,7 @@ public sealed class SetRoundPrepReportCommandHandler(InterviewsDbContext db)
     public async Task<Result> Handle(SetRoundPrepReportCommand request, CancellationToken ct)
     {
         var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
         if (request.Version is { } rv)
         {
             var x0 = e.Rounds.FirstOrDefault(x => x.Id == request.RoundId);
@@ -167,7 +196,7 @@ public sealed class RenameSpeakerCommandHandler(InterviewsDbContext db)
     public async Task<Result<int>> Handle(RenameSpeakerCommand request, CancellationToken ct)
     {
         var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct);
-        if (e is null) return Result.Failure<int>(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure<int>(InterviewsErrors.EntryNotFound());
         try
         {
             var n = e.RenameSpeakerInRound(request.RoundId, request.From, request.To);
@@ -179,22 +208,25 @@ public sealed class RenameSpeakerCommandHandler(InterviewsDbContext db)
 }
 
 /// <summary>生成整轮复盘:逐题四维分析 + 整轮汇总(含通过概率,AI 估计)。</summary>
-public sealed record GenerateRoundReviewCommand(Guid UserId, Guid EntryId, Guid RoundId) : IRequest<Result<string>>;
+/// <param name="OwnerUserId">后台任务代用户执行时的归属(走服务侧补全);null = 当前用户(JWT 路径)。</param>
+/// <param name="Purpose">LLM 调用用途标签(call_logs 计量)。S20 自动复盘用 question-review-auto。</param>
+public sealed record GenerateRoundReviewCommand(Guid UserId, Guid EntryId, Guid RoundId,
+    Guid? OwnerUserId = null, string Purpose = "round-review") : IRequest<Result<string>>;
 
 public sealed class GenerateRoundReviewCommandHandler(InterviewsDbContext db, IAiGatewayClient ai)
     : IRequestHandler<GenerateRoundReviewCommand, Result<string>>
 {
     public async Task<Result<string>> Handle(GenerateRoundReviewCommand request, CancellationToken ct)
     {
-        var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct);
-        if (e is null) return Result.Failure<string>(Error.NotFound("面试条目"));
+        var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct, request.OwnerUserId);
+        if (e is null) return Result.Failure<string>(InterviewsErrors.EntryNotFound());
         var round = e.Rounds.FirstOrDefault(r => r.Id == request.RoundId);
-        if (round is null) return Result.Failure<string>(Error.NotFound("轮次"));
+        if (round is null) return Result.Failure<string>(InterviewsErrors.RoundNotFound());
 
         var questions = e.Questions.Where(q => q.RoundId == round.Id).OrderBy(q => q.Sequence).ToList();
         if (questions.Count == 0)
-            return Result.Failure<string>(Error.Validation("Review.NoQuestions",
-                "本轮还没有题目,请先从转写抽取问答或手工添加题目。"));
+            return Result.Failure<string>(InterviewsErrors.Validation("Review.NoQuestions",
+                "interviews.review.noQuestions"));
 
         var hasAudio = e.Assets.Any(a => a.RoundId == round.Id && a.Kind == AssetKind.Audio);
         var transcript = RoundTranscript(e, round);
@@ -224,12 +256,12 @@ public sealed class GenerateRoundReviewCommandHandler(InterviewsDbContext db, IA
         AiCompletionResult completion;
         try
         {
-            completion = await ai.CompleteAsync("round-review", sb.ToString(), system, 0.4, 6000, ct);
+            completion = await CompleteAsync(ai, request.OwnerUserId, request.Purpose, sb.ToString(), system, 0.4, 6000, ct);
         }
         catch (AiGatewayException ex) when (ex.IsConfigurationError)
         {
-            return Result.Failure<string>(Error.Validation("Review.AiNotConfigured",
-                "AI 未配置:请先在设置里配置模型凭据。"));
+            return Result.Failure<string>(InterviewsErrors.Validation("Review.AiNotConfigured",
+                "interviews.ai.notConfigured"));
         }
         catch (AiGatewayException ex)
         {
@@ -238,7 +270,7 @@ public sealed class GenerateRoundReviewCommandHandler(InterviewsDbContext db, IA
 
         var json = ExtractJson(completion.Text);
         if (json is null)
-            return Result.Failure<string>(Error.Validation("Review.BadAiJson", "AI 返回内容无法解析为 JSON,请重试。"));
+            return Result.Failure<string>(InterviewsErrors.Validation("Review.BadAiJson", "interviews.ai.badJson"));
 
         try
         {
@@ -268,12 +300,22 @@ public sealed class GenerateRoundReviewCommandHandler(InterviewsDbContext db, IA
         }
         catch (JsonException)
         {
-            return Result.Failure<string>(Error.Validation("Review.BadAiJson", "AI 返回 JSON 结构不完整,请重试。"));
+            return Result.Failure<string>(InterviewsErrors.Validation("Review.BadAiJson", "interviews.ai.incompleteJson"));
         }
 
         await db.SaveChangesAsync(ct);
         return Result.Success(round.ReviewJson ?? "{}");
     }
+
+    /// <summary>
+    /// LLM 补全的唯一分派点:有 ownerUserId(后台任务)走服务侧补全(服务令牌 + 凭据归属用户),
+    /// 否则走用户 JWT 透传路径。两条路径的用途标签与计量口径一致。
+    /// </summary>
+    internal static Task<AiCompletionResult> CompleteAsync(IAiGatewayClient ai, Guid? ownerUserId, string purpose,
+        string prompt, string? system, double? temperature, int? maxTokens, CancellationToken ct)
+        => ownerUserId is null
+            ? ai.CompleteAsync(purpose, prompt, system, temperature, maxTokens, ct)
+            : ai.CompleteForUserAsync(ownerUserId.Value, purpose, prompt, system, temperature, maxTokens, ct);
 
     internal static string RoundTranscript(InterviewEntry e, InterviewRound round)
     {
@@ -296,22 +338,87 @@ public sealed class GenerateRoundReviewCommandHandler(InterviewsDbContext db, IA
     private static string Trunc(string s, int max) => s.Length <= max ? s : s[..max];
 }
 
+/// <summary>
+/// 票227：抽取结果的会议元数据过滤（纯函数，公开静态以便测试直接断言——Interviews 程序集无 InternalsVisibleTo）。
+/// 判定对象是抽取出的“题目”本身：纯会议元数据（会议链接/会议号/密码/拨入号/Join 参会指令）或提问人
+/// 为会议标识（Join 等）时返回 true（应丢弃）；真实题目一律返回 false。
+/// 只认结构性物流标识，不因单个词误杀真实提问——“Have you used Zoom meetings before?”、
+/// “How do I join the team?”、无问号的中文真实提问均须通过。
+/// </summary>
+public static class QuestionExtractFilter
+{
+    // 会议平台域名：题目含此类链接即为会议元数据（文档/代码链接不在此列）。
+    private static readonly string[] MeetingHosts =
+        ["teams.microsoft.com", "teams.live.com", "zoom.us", "meet.google.com",
+         "webex.com", "gotomeeting.com", "chime.aws", "skype.com", "whereby.com"];
+
+    // 强物流标识：出现即为会议元数据（会议号/密码/拨入/参会链接类，不含通用问句）。
+    // 注意：“passcode”不作裸子串命中——“How do you handle passcodes in production?”是真实安全提问，
+    // 只有“Passcode: 000000”这类标签+取值形态才算物流；故 passcode 走第 3b 条正则，不进本表。
+    private static readonly string[] LogisticsMarkers =
+        ["meeting id", "meeting passcode", "dial-in", "dial in",
+         "会议号", "会议密码", "参会密码", "入会密码", "电话拨入", "参会链接", "会议链接", "join link"];
+
+    public static bool IsMeetingMetadata(string question, string? askedBy)
+    {
+        var q = question.Trim();
+        if (q.Length == 0) return false;
+
+        // 1）提问人是会议标识而非真人：精确为 Join/加入会议（含后缀），或提问人本身含链接。
+        var asker = (askedBy ?? "").Trim();
+        if (asker.Length > 0)
+        {
+            var lowerAsker = asker.ToLowerInvariant();
+            if (lowerAsker is "join" or "加入会议" || lowerAsker.StartsWith("加入会议")) return true;
+            if (lowerAsker.StartsWith("join ", StringComparison.Ordinal) &&
+                (lowerAsker.Contains("meeting") || lowerAsker.Contains("teams") ||
+                 lowerAsker.Contains("zoom") || lowerAsker.Contains("会议"))) return true;
+            if (asker.Contains("http://", StringComparison.OrdinalIgnoreCase) ||
+                asker.Contains("https://", StringComparison.OrdinalIgnoreCase)) return true;
+        }
+
+        var lower = q.ToLowerInvariant();
+
+        // 2）题目含会议平台链接。MatchCollection 是非泛型枚举，须显式写 Match，否则 m 被推断为 object。
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(q, @"https?://[^\s]+"))
+        {
+            var url = m.Value.ToLowerInvariant();
+            if (MeetingHosts.Any(h => url.Contains(h))) return true;
+        }
+
+        // 3）强物流标识。
+        if (LogisticsMarkers.Any(m => lower.Contains(m))) return true;
+
+        // 3b）passcode 仅标签+取值形态算物流（“Passcode: 000000”/“passcode 123456”）；
+        // 裸词出现在真实提问中（如 passcode 安全策略）不得误杀。
+        if (System.Text.RegularExpressions.Regex.IsMatch(lower, @"passcode\s*[:：]\s*\d") ||
+            System.Text.RegularExpressions.Regex.IsMatch(lower, @"passcode\s+\d{4,}")) return true;
+
+        // 4）以 Join 开头的参会指令（“Join Microsoft Teams Meeting”类）；“How do I join …”等问句不在此列。
+        if (System.Text.RegularExpressions.Regex.IsMatch(q, @"^\s*join\b.*(meeting|teams|zoom|会议)",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
+
+        return false;
+    }
+}
+
 /// <summary>从本轮转写抽取问答对 → 生成本轮题目(提问人逐人标注)。</summary>
-public sealed record ExtractRoundQuestionsCommand(Guid UserId, Guid EntryId, Guid RoundId) : IRequest<Result<int>>;
+public sealed record ExtractRoundQuestionsCommand(Guid UserId, Guid EntryId, Guid RoundId,
+    Guid? OwnerUserId = null) : IRequest<Result<int>>;
 
 public sealed class ExtractRoundQuestionsCommandHandler(InterviewsDbContext db, IAiGatewayClient ai)
     : IRequestHandler<ExtractRoundQuestionsCommand, Result<int>>
 {
     public async Task<Result<int>> Handle(ExtractRoundQuestionsCommand request, CancellationToken ct)
     {
-        var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct);
-        if (e is null) return Result.Failure<int>(Error.NotFound("面试条目"));
+        var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct, request.OwnerUserId);
+        if (e is null) return Result.Failure<int>(InterviewsErrors.EntryNotFound());
         var round = e.Rounds.FirstOrDefault(r => r.Id == request.RoundId);
-        if (round is null) return Result.Failure<int>(Error.NotFound("轮次"));
+        if (round is null) return Result.Failure<int>(InterviewsErrors.RoundNotFound());
 
         var transcript = GenerateRoundReviewCommandHandler.RoundTranscript(e, round);
         if (string.IsNullOrWhiteSpace(transcript))
-            return Result.Failure<int>(Error.Validation("Extract.NoTranscript", "本轮还没有转写材料可抽取。"));
+            return Result.Failure<int>(InterviewsErrors.Validation("Extract.NoTranscript", "interviews.extract.noTranscript"));
 
         // 已有本轮题目时不重复抽取(幂等保护)
         if (e.Questions.Any(q => q.RoundId == round.Id))
@@ -323,9 +430,9 @@ public sealed class ExtractRoundQuestionsCommandHandler(InterviewsDbContext db, 
             var prompt =
                 $"下面是 {e.CompanyName} {e.Role} Round {round.Order}({round.Stage})的面试转写,面试官:{round.Interviewers}。\n" +
                 "抽取全部问答对,只输出 JSON 数组:[{\"question\":\"面试官原话\",\"answer\":\"候选人回答原话\",\"askedBy\":\"提问人真名,分不清写 面试官 1/面试官 2\",\"category\":\"Technical|SystemDesign|Behavioral|Coding|Culture|Other\"}]\n" +
-                "闲聊寒暄不要抽。转写:\n" + (transcript.Length > 12000 ? transcript[..12000] : transcript);
-            var completion = await ai.CompleteAsync("round-qa-extract", prompt,
-                "只输出 JSON 数组,不要其它文字。", 0.2, 6000, ct);
+                "闲聊寒暄不要抽。会议邀约/会议元数据（Join、会议链接、会议号、密码、时间地点、参会方式）不要抽，只抽面试官向候选人提出的真实问题。转写:\n" + (transcript.Length > 12000 ? transcript[..12000] : transcript);
+            var completion = await GenerateRoundReviewCommandHandler.CompleteAsync(ai, request.OwnerUserId,
+                "round-qa-extract", prompt, "只输出 JSON 数组,不要其它文字。", 0.2, 6000, ct);
             extracted = ParseExtracted(completion.Text);
         }
         catch (AiGatewayException)
@@ -338,6 +445,8 @@ public sealed class ExtractRoundQuestionsCommandHandler(InterviewsDbContext db, 
         foreach (var (question, answer, askedBy, category) in extracted)
         {
             if (string.IsNullOrWhiteSpace(question)) continue;
+            // 票227：抽取后统一过滤（AI 与规则两路同过）——纯会议元数据不得成题。
+            if (QuestionExtractFilter.IsMeetingMetadata(question, askedBy)) continue;
             var cat = Enum.TryParse<QuestionCategory>(category, true, out var c) ? c : QuestionCategory.Technical;
             e.AddQuestion(question.Trim(), answer, cat, 3, round.Id, askedBy);
             created++;
@@ -416,7 +525,10 @@ public sealed class ExtractRoundQuestionsCommandHandler(InterviewsDbContext db, 
 /// 经网关检索后才进提示词,状态如实写进报告 sources.details,绝不编造面经。</summary>
 public sealed record GeneratePrepReportCommand(
     Guid UserId, Guid EntryId, Guid RoundId, string? JdText = null, string? ResumeText = null,
-    string? Experiences = null, string? Language = null) : IRequest<Result<string>>;
+    string? Experiences = null, string? Language = null,
+    // 票207：沟通邮件摘录（前端按 thread 分组、原文截断）+ 读取状态 + 开关（默认开）。
+    string? Communications = null, string? CommunicationsStatus = null, int CommunicationsCount = 0,
+    bool IncludeCommunications = true) : IRequest<Result<string>>;
 
 /// <summary>一次生成实际用到的数据源上下文(配置开关 + 外部检索结果)。</summary>
 internal sealed record PrepSourceContext(
@@ -429,46 +541,114 @@ public sealed class GeneratePrepReportCommandHandler(InterviewsDbContext db, IAi
     public async Task<Result<string>> Handle(GeneratePrepReportCommand request, CancellationToken ct)
     {
         var e = await ReassignAssetCommandHandler.LoadFull(db, request.EntryId, request.UserId, ct);
-        if (e is null) return Result.Failure<string>(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure<string>(InterviewsErrors.EntryNotFound());
         var round = e.Rounds.FirstOrDefault(r => r.Id == request.RoundId);
-        if (round is null) return Result.Failure<string>(Error.NotFound("轮次"));
+        if (round is null) return Result.Failure<string>(InterviewsErrors.RoundNotFound());
 
         var lang = NormalizeLanguage(request.Language);
         var ctx = await LoadSourceContext(e, round, ct);
         var sources = BuildSources(e, request, ctx);
+        var oldRaw = round.PrepReportJson;
+        var stored = TryStoredReport(oldRaw);
 
         string reportJson;
+        if (stored is null)
+        {
+            // 首轮 Generate = 创建（整份 AI 新写、结构规范；框架要点只作显示 fallback，
+            // 从不带入存储）——与旧行为一致。
+            try
+            {
+                var data = BuildSourceData(e, round, request, ctx);
+                var cls = PrepReportClassifier.Classify(round.Stage);
+                var t = PrepReportLocalTexts.For(lang);
+                var prompt = PrepReportPrompts.UserPrompt(data, lang, cls);
+                var completion = await ai.CompleteAsync("round-prep-report", prompt, PrepReportPrompts.SystemPrompt(lang), 0.5, 16000, ct);
+                var json = GenerateRoundReviewCommandHandler.ExtractJson(completion.Text);
+                if (json is null) throw new AiGatewayException("AI 返回内容无法解析为 JSON");
+                using var doc = JsonDocument.Parse(json); // 校验合法性
+                if (JsonNode.Parse(json) is not JsonObject root)
+                    throw new JsonException("AI 返回 JSON 不是对象");
+                root = PrepReportNormalizer.Normalize(root, data, lang, t, cls);
+                root["generatedAt"] = DateTimeOffset.UtcNow.ToString("o");
+                root["generatedBy"] = completion.Model;
+                root["sources"] = sources;
+                reportJson = root.ToJsonString();
+            }
+            catch (AiGatewayException)
+            {
+                // AI 未配置/失败:本地聚合兜底(JD/简历/历史原题/短板都是真实输入,只是不经 LLM 组织)
+                reportJson = BuildLocalReport(e, round, request, ctx, lang, sources);
+            }
+            catch (JsonException)
+            {
+                reportJson = BuildLocalReport(e, round, request, ctx, lang, sources);
+            }
+        }
+        else
+        {
+            // 票207：已有报告 → 真增量追加。已有节与已生成块一字不改；只填充空节、
+            // 向 Q&A 节新增题目、向已有节追加要点（归一化去重）；追加块打 provenance。
+            reportJson = await GenerateIncremental(e, round, request, ctx, lang, sources, stored, ct);
+        }
+
+        // 票207：落库前包上快照（旧根非空即入栈；首轮创建无旧根，不包）。
+        reportJson = PrepReportHistory.WithHistory(reportJson, oldRaw);
+        e.SetRoundPrepReport(round.Id, reportJson);
+        await db.SaveChangesAsync(ct);
+        return Result.Success(reportJson);
+    }
+
+    /// <summary>已存报告判定：可解析为带 sections 数组的对象才算已存；框架轮次无存储，返回 null。</summary>
+    private static JsonObject? TryStoredReport(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
         try
         {
-            var data = BuildSourceData(e, round, request, ctx);
-            var cls = PrepReportClassifier.Classify(round.Stage);
-            var t = PrepReportLocalTexts.For(lang);
-            var prompt = PrepReportPrompts.UserPrompt(data, lang, cls);
+            if (JsonNode.Parse(raw) is JsonObject root && root["sections"] is JsonArray)
+                return root;
+        }
+        catch { /* 损坏的存量按未生成处理（快照仍会原样保存旧串，供恢复） */ }
+        return null;
+    }
+
+    /// <summary>票207：增量 Generate。AI 路输出增量 JSON 后合并；AI 失败/增量不可解析时
+    /// 本地全量报告转增量形态后合并（同一合并口径，绝不整份覆盖）。</summary>
+    private async Task<string> GenerateIncremental(InterviewEntry e, InterviewRound round,
+        GeneratePrepReportCommand request, PrepSourceContext ctx, string lang, JsonObject sources,
+        JsonObject stored, CancellationToken ct)
+    {
+        var data = BuildSourceData(e, round, request, ctx);
+        var cls = PrepReportClassifier.Classify(round.Stage);
+        var merged = stored.DeepClone().AsObject();
+        var at = DateTimeOffset.UtcNow.ToString("o");
+        JsonObject? delta = null;
+        string provenance = "generate";
+        try
+        {
+            var prompt = PrepReportPrompts.IncrementalPrompt(data, lang, cls, stored);
             var completion = await ai.CompleteAsync("round-prep-report", prompt, PrepReportPrompts.SystemPrompt(lang), 0.5, 16000, ct);
             var json = GenerateRoundReviewCommandHandler.ExtractJson(completion.Text);
             if (json is null) throw new AiGatewayException("AI 返回内容无法解析为 JSON");
             using var doc = JsonDocument.Parse(json); // 校验合法性
             if (JsonNode.Parse(json) is not JsonObject root)
-                throw new JsonException("AI 返回 JSON 不是对象");
-            root = PrepReportNormalizer.Normalize(root, data, lang, t, cls);
-            root["generatedAt"] = DateTimeOffset.UtcNow.ToString("o");
-            root["generatedBy"] = completion.Model;
-            root["sources"] = sources;
-            reportJson = root.ToJsonString();
+                throw new JsonException("AI 返回增量 JSON 不是对象");
+            delta = root;
+            merged["generatedBy"] = completion.Model;
         }
-        catch (AiGatewayException)
+        catch (Exception ex) when (ex is AiGatewayException or JsonException)
         {
-            // AI 未配置/失败:本地聚合兜底(JD/简历/历史原题/短板都是真实输入,只是不经 LLM 组织)
-            reportJson = BuildLocalReport(e, round, request, ctx, lang, sources);
+            // 本地兜底：全量本地报告转增量形态再合并（script 叙事块不进追加）。
+            var localJson = BuildLocalReport(e, round, request, ctx, lang, sources);
+            if (JsonNode.Parse(localJson) is JsonObject localRoot)
+                delta = PrepReportIncremental.ToDelta(localRoot);
+            provenance = "local";
+            merged["generatedBy"] = "local-aggregation";
         }
-        catch (JsonException)
-        {
-            reportJson = BuildLocalReport(e, round, request, ctx, lang, sources);
-        }
-
-        e.SetRoundPrepReport(round.Id, reportJson);
-        await db.SaveChangesAsync(ct);
-        return Result.Success(reportJson);
+        if (delta is not null)
+            PrepReportIncremental.Merge(merged, delta, provenance, at);
+        merged["generatedAt"] = at;
+        merged["sources"] = sources;
+        return merged.ToJsonString();
     }
 
     // ---------------- 语言 ----------------
@@ -490,18 +670,24 @@ public sealed class GeneratePrepReportCommandHandler(InterviewsDbContext db, IAi
             ? e.Weaknesses.Select(w => new PrepWeaknessInput(
                 w.Category, w.Title, w.Detail, w.Suggestion, w.Severity)).ToList()
             : new List<PrepWeaknessInput>();
-        var fetched = new List<(string Title, string Url)>();
+        var fetched = new List<(string Title, string Url, string Snippet)>();
         foreach (var s in new[] { ctx.Web, ctx.Glassdoor })
         {
             if (s is null || s.Status != "fetched") continue;
-            foreach (var r in s.Results.Take(5)) fetched.Add((r.Title, r.Url));
+            // 票207：机经 Snippet 透传进提示词（只透传搜索摘要，绝不抓正文）。
+            foreach (var r in s.Results.Take(5)) fetched.Add((r.Title, r.Url, r.Snippet ?? ""));
         }
+        // 票207：沟通邮件只在开关开时进提示词（默认开）；关时按无沟通邮件处理。
+        var commText = req.IncludeCommunications ? req.Communications : null;
+        var commStatus = req.IncludeCommunications ? (req.CommunicationsStatus ?? "none") : "disabled";
+        var commCount = req.IncludeCommunications ? req.CommunicationsCount : 0;
         return new PrepReportSourceData(
             e.CompanyName, e.Role, e.CompanyProfile,
             round.Order, round.Stage, round.Interviewers, round.Format, round.ScheduledDate,
             req.JdText, e.JdText, e.JdSummary, req.ResumeText, req.Experiences,
             ctx.QuestionBankEnabled, ctx.CompanyBackgroundEnabled,
-            fetched, questions, weaknesses);
+            fetched, questions, weaknesses,
+            commText, commStatus, commCount);
     }
 
     // ---------------- 数据源上下文 ----------------
@@ -543,6 +729,16 @@ public sealed class GeneratePrepReportCommandHandler(InterviewsDbContext db, IAi
     {
         var pastCount = ctx.QuestionBankEnabled ? e.Questions.Count : 0;
         var companyUsed = ctx.CompanyBackgroundEnabled && !string.IsNullOrWhiteSpace(e.CompanyProfile);
+        // 票207：沟通邮件明细（每源一条，失败/未关联如实标注，绝不静默缺失）。
+        var (commStatus, commNote) = !req.IncludeCommunications
+            ? ("disabled", "未启用")
+            : (req.CommunicationsStatus ?? "none") switch
+            {
+                "failed" => ("failed", "读取失败，已用其余来源继续"),
+                "none" => ("noData", "未关联投递"),
+                _ => (req.CommunicationsCount > 0 ? "fetched" : "noData",
+                    req.CommunicationsCount > 0 ? "仅本条目" : null),
+            };
         var details = new JsonArray
         {
             Detail("questionBank",
@@ -550,11 +746,13 @@ public sealed class GeneratePrepReportCommandHandler(InterviewsDbContext db, IAi
             Detail("company",
                 !ctx.CompanyBackgroundEnabled ? "disabled" : companyUsed ? "fetched" : "noData", null),
             Detail("web", ctx.Web?.Status ?? "disabled", ctx.Web?.Results.Count,
-                ctx.Web?.Results.Select(r => r.Url)),
+                ctx.Web?.Results.Select(r => r.Url), ctx.Web?.Message),
             Detail("glassdoor", ctx.Glassdoor?.Status ?? "disabled", ctx.Glassdoor?.Results.Count,
-                ctx.Glassdoor?.Results.Select(r => r.Url)),
+                ctx.Glassdoor?.Results.Select(r => r.Url), ctx.Glassdoor?.Message),
             Detail("manualExperiences",
-                !string.IsNullOrWhiteSpace(req.Experiences) ? "fetched" : "noData", null)
+                !string.IsNullOrWhiteSpace(req.Experiences) ? "fetched" : "noData", null),
+            Detail("communications", commStatus,
+                req.IncludeCommunications ? req.CommunicationsCount : null, null, commNote)
         };
         return new JsonObject
         {
@@ -569,9 +767,10 @@ public sealed class GeneratePrepReportCommandHandler(InterviewsDbContext db, IAi
         };
     }
 
-    private static JsonObject Detail(string key, string status, int? count, IEnumerable<string>? links = null)
+    /// <summary>票207：details 机制扩展——每源一条 {type, status, count, note}（type 与 key 同值）。</summary>
+    private static JsonObject Detail(string key, string status, int? count, IEnumerable<string>? links = null, string? note = null)
     {
-        var o = new JsonObject { ["key"] = key, ["status"] = status };
+        var o = new JsonObject { ["key"] = key, ["type"] = key, ["status"] = status };
         if (count is not null) o["count"] = count.Value;
         if (links is not null)
         {
@@ -579,6 +778,7 @@ public sealed class GeneratePrepReportCommandHandler(InterviewsDbContext db, IAi
             foreach (var l in links) arr.Add(l);
             o["links"] = arr;
         }
+        if (!string.IsNullOrWhiteSpace(note)) o["note"] = note;
         return o;
     }
 

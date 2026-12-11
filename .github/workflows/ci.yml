@@ -2,9 +2,9 @@
 # CI(票 88 / 系统提升 A1)
 #
 # 仓库此前零 CI。本流水线只做守护,不改产品代码:
-#   - 触发:push / PR 到 develop-new-features(**不是 main** —— main 合并另需 Forrest 点头)
-#   - 后端:build + 全量测试(7 个测试项目)+ 覆盖率门(只升不降)
-#   - 前端:tsc --noEmit + ng build
+#   - 触发:push / PR 到 develop-new-features 与 main（main 合并须 CI 全绿，见 PROTOCOL v1.1 §8）
+#   - 后端:build + 全量测试(9 个测试项目)+ 覆盖率门(只升不降)
+#   - 前端:tsc --noEmit + check-templates + Jest + ng build(票 315 补 check-templates 与 Jest)
 #
 # 覆盖率口径复用票 28 已落地的基建,不另立一套:
 #   - 各 *.Tests.csproj 已接入 coverlet.msbuild(中央版本 Directory.Packages.props)
@@ -22,9 +22,9 @@ name: CI
 
 on:
   push:
-    branches: [develop-new-features]
+    branches: [develop-new-features, main]
   pull_request:
-    branches: [develop-new-features]
+    branches: [develop-new-features, main]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -114,23 +114,56 @@ jobs:
           Services.AiGateway aigateway
           EOF
 
-      - name: 全量测试 + 覆盖率采集(7 个测试项目)
+      - name: 全量测试 + 覆盖率采集(9 个测试项目)
+        env:
+          # 测试项目读 TEST_DB_CONNECTION（S00 / P2）；CI 库是本 job 的 postgres 服务（5432）
+          TEST_DB_CONNECTION: 'Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=postgres'
+          # 测试库不可达必须失败,不得静默跳过(本 PR 起)
+          REQUIRE_TEST_DB: '1'
         run: |
           set -euo pipefail
           mkdir -p coverage
           for p in \
+            Services.Identity.Tests \
+            Services.AiGateway.Tests \
             Services.Jobs.Tests \
             Services.Interviews.Tests \
             Services.Knowledge.Tests \
             Services.Assessment.Tests \
             Services.Analytics.Tests \
+            Services.Gateway.Tests \
             BuildingBlocks.Tests \
             Analysis.Worker.Tests; do
-            dotnet test "src/$p" -c Debug --no-build --nologo \
-              /p:CollectCoverage=true \
-              /p:CoverletOutputFormat=opencover \
-              /p:CoverletOutput="$PWD/coverage/$p/"
+            case "$p" in
+              Services.Assessment.Tests)
+                # 票 238:StartupBudget 已拆独立类 DictionaryStartupBudgetTests,全量 run 排除本例,
+                # 改由下方隔离单跑步骤单独跑,避免并发建 store 计入进程级堆 delta;
+                # 本体(2000ms/320MB/断言)零改动,Load 路径覆盖由其余四例经 Lazy 真 store 承担。
+                dotnet test "src/$p" -c Debug --no-build --nologo \
+                  --filter "FullyQualifiedName!=YourInterview.Services.Assessment.Tests.DictionaryStartupBudgetTests.StartupBudget_LoadUnder2s_MemoryUnder320MB" \
+                  /p:CollectCoverage=true \
+                  /p:CoverletOutputFormat=opencover \
+                  /p:CoverletOutput="$PWD/coverage/$p/"
+                ;;
+              *)
+                dotnet test "src/$p" -c Debug --no-build --nologo \
+                  /p:CollectCoverage=true \
+                  /p:CoverletOutputFormat=opencover \
+                  /p:CoverletOutput="$PWD/coverage/$p/"
+                ;;
+            esac
           done
+
+      - name: StartupBudget 隔离单跑(票 238:独立类 + CI 单独跑)
+        run: |
+          set -euo pipefail
+          # 单独进程、仅跑本例,无并行兄弟测试建 store 污染堆度量;不采集覆盖率,
+          # 覆盖率口径仍以全量 run 为准(不覆盖/不改写 coverage/Services.Assessment.Tests/)。
+          # 过滤器匹配 0 例时 dotnet test 也返回 0,必须显式拒绝(否则改名后"假绿")
+          dotnet test "src/Services.Assessment.Tests" -c Debug --no-build --nologo \
+            --filter "FullyQualifiedName=YourInterview.Services.Assessment.Tests.DictionaryStartupBudgetTests.StartupBudget_LoadUnder2s_MemoryUnder320MB" \
+            | tee budget.log
+          grep -q "Passed!  - Failed:     0, Passed:     1, " budget.log || { echo "::error::预算隔离单跑未恰好执行 1 例"; exit 1; }
 
       - name: 合并覆盖率 + 门(只升不降)
         run: |
@@ -170,6 +203,22 @@ jobs:
         working-directory: web
         run: npx tsc --noEmit
 
+      - name: 模板结构检查 check-templates(票 315)
+        working-directory: web
+        run: node tools/check-templates.mjs
+
+      - name: Jest 单元测试(票 315)
+        working-directory: web
+        # 此前 CI 不跑 Jest(票 311a 账本更正);本步与本机 `npm test` 同口径
+        run: npm test -- --ci
+
+      - name: mail-html 信任旁路静态门禁(票 309 测试 23)
+        working-directory: web
+        run: node tools/check-mail-html-bypass.mjs
+
+      - name: Custom JWT 回归 harness(票 257,node --test)
+        run: node --test docs/logto/custom-jwt.test.js
+
       - name: ng build
         working-directory: web
         # pdfjs-dist 是 CommonJS 会产生 optimization bailout warning —— warning 不算红
@@ -203,7 +252,17 @@ jobs:
           PG_USER=postgres
           ADMIN_PASSWORD=Admin@2026
           DEMO_PASSWORD=Admin@2026
+          # S09:Identity 播种服务账号(Service 角色),Jobs 凭它核验管理员内容查看授权
+          SERVICE_ACCOUNT_EMAIL=service.analysis@your-interview.local
+          SERVICE_ACCOUNT_PASSWORD=ServiceAcct@2026
           JWT_SIGNING_KEY=${{ secrets.JWT_SIGNING_KEY || 'ci-jwt-signing-key-at-least-32-characters-long' }}
+          # E2E 在同一 runner IP 上多次登录，放宽网关认证限流（默认 20/分钟，见 S01）
+          GATEWAY_AUTH_PERMIT_PER_MINUTE=1000
+          # S05:验证邮件走 Log 发信器(绝不真发);E2E 需读开发态出站表端点,故网关放开 /api/auth/dev/**
+          EMAIL_PROVIDER=Log
+          GATEWAY_ALLOW_DEV_ROUTES=true
+          # S03:CI 无真实凭据主密钥,仅在 Development 派生固定开发密钥(生产不设此项)
+          Credentials__AllowDevKey=true
           EOF
 
       - name: 起全套后端（容器）

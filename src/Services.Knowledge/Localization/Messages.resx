@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"></xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="knowledge.item.notFound" xml:space="preserve">
+    <value>Knowledge item not found.</value>
+  </data>
+  <data name="knowledge.item.keepNotFound" xml:space="preserve">
+    <value>The knowledge item to keep was not found.</value>
+  </data>
+  <data name="knowledge.item.mergeNotFound" xml:space="preserve">
+    <value>The knowledge item to merge was not found.</value>
+  </data>
+  <data name="knowledge.card.categoryInvalid" xml:space="preserve">
+    <value>The selected category does not exist.</value>
+  </data>
+  <data name="knowledge.category.notFound" xml:space="preserve">
+    <value>Category not found.</value>
+  </data>
+  <data name="knowledge.category.protected" xml:space="preserve">
+    <value>The Uncategorized category cannot be deleted.</value>
+  </data>
+  <data name="knowledge.category.nameEmpty" xml:space="preserve">
+    <value>Category name cannot be empty.</value>
+  </data>
+  <data name="knowledge.category.nameTooLong100" xml:space="preserve">
+    <value>Category name must be 100 characters or fewer.</value>
+  </data>
+  <data name="knowledge.category.exists" xml:space="preserve">
+    <value>This category already exists.</value>
+  </data>
+  <data name="knowledge.category.existsUseMerge" xml:space="preserve">
+    <value>A category with this name already exists. Use merge instead.</value>
+  </data>
+  <data name="knowledge.category.mergeIntoSelf" xml:space="preserve">
+    <value>A category cannot be merged into itself.</value>
+  </data>
+  <data name="knowledge.category.nameRequired" xml:space="preserve">
+    <value>Category name is required.</value>
+  </data>
+  <data name="knowledge.category.nameMaxLength" xml:space="preserve">
+    <value>Category name must be {MaxLength} characters or fewer.</value>
+  </data>
+  <data name="knowledge.category.createConflict" xml:space="preserve">
+    <value>Creating the category conflicted with a concurrent request. Refresh and try again.</value>
+  </data>
+  <data name="knowledge.category.tooManyImported" xml:space="preserve">
+    <value>Too many categories in one import.</value>
+  </data>
+  <data name="knowledge.review.invalidResult" xml:space="preserve">
+    <value>Invalid review result.</value>
+  </data>
+  <data name="knowledge.review.resultOptions" xml:space="preserve">
+    <value>The review result must be Again, Hard, Good or Easy.</value>
+  </data>
+  <data name="knowledge.review.tooManyDays" xml:space="preserve">
+    <value>Too many review days in one import.</value>
+  </data>
+  <data name="knowledge.review.invalidDate" xml:space="preserve">
+    <value>The date must be a real calendar day in YYYY-MM-DD format.</value>
+  </data>
+  <data name="knowledge.review.dailyCountRange" xml:space="preserve">
+    <value>Daily review count must be between 1 and 100000.</value>
+  </data>
+  <data name="knowledge.mastery.invalid" xml:space="preserve">
+    <value>Invalid mastery level.</value>
+  </data>
+  <data name="knowledge.relation.self" xml:space="preserve">
+    <value>An item cannot be related to itself.</value>
+  </data>
+  <data name="knowledge.relation.targetNotFound" xml:space="preserve">
+    <value>The related knowledge item does not exist.</value>
+  </data>
+  <data name="knowledge.relation.invalidType" xml:space="preserve">
+    <value>Invalid relation type.</value>
+  </data>
+  <data name="knowledge.import.empty" xml:space="preserve">
+    <value>Nothing to import.</value>
+  </data>
+  <data name="knowledge.import.tooMany500" xml:space="preserve">
+    <value>You can import at most 500 items at a time.</value>
+  </data>
+  <data name="knowledge.import.noQuestions" xml:space="preserve">
+    <value>There are no questions to import.</value>
+  </data>
+  <data name="knowledge.import.tooMany300" xml:space="preserve">
+    <value>You can import at most 300 items at a time.</value>
+  </data>
+  <data name="knowledge.merge.self" xml:space="preserve">
+    <value>An item cannot be merged with itself.</value>
+  </data>
+  <data name="knowledge.suggestion.badStatus" xml:space="preserve">
+    <value>status must be pending, accepted, dismissed or all.</value>
+  </data>
+  <data name="knowledge.suggestion.notFound" xml:space="preserve">
+    <value>Knowledge suggestion not found.</value>
+  </data>
+  <data name="knowledge.suggestion.alreadyDecided" xml:space="preserve">
+    <value>This suggestion has already been handled.</value>
+  </data>
+  <data name="knowledge.candidate.companyTooLong" xml:space="preserve">
+    <value>Company name must be {MaxLength} characters or fewer.</value>
+  </data>
+  <data name="knowledge.candidate.stageTooLong" xml:space="preserve">
+    <value>Round stage must be {MaxLength} characters or fewer.</value>
+  </data>
+  <data name="knowledge.candidate.titleTooLong" xml:space="preserve">
+    <value>Title must be {MaxLength} characters or fewer.</value>
+  </data>
+  <data name="knowledge.candidate.topicTooLong" xml:space="preserve">
+    <value>Category must be {MaxLength} characters or fewer.</value>
+  </data>
+  <data name="knowledge.candidate.subTopicTooLong" xml:space="preserve">
+    <value>Subcategory must be {MaxLength} characters or fewer.</value>
+  </data>
+  <data name="knowledge.candidate.questionTooLong" xml:space="preserve">
+    <value>Question must be {MaxLength} characters or fewer.</value>
+  </data>
+  <data name="knowledge.candidate.tagsTooLong" xml:space="preserve">
+    <value>Tags must be {MaxLength} characters or fewer.</value>
+  </data>
+  <data name="knowledge.candidate.clientKeyTooLong" xml:space="preserve">
+    <value>Import key must be {MaxLength} characters or fewer.</value>
+  </data>
+</root>

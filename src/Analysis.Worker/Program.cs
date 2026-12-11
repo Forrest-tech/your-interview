@@ -4,6 +4,8 @@ using Polly.Extensions.Http;
 using Serilog;
 using YourInterview.Analysis.Worker.Analysis;
 using YourInterview.Analysis.Worker.Consumers;
+using YourInterview.BuildingBlocks.Ai;
+using YourInterview.BuildingBlocks.Security;
 using YourInterview.SharedContracts;
 
 var builder = Host.CreateApplicationBuilder(args);
@@ -30,7 +32,14 @@ builder.Services.AddSerilog((sp, cfg) => cfg
         "[{Timestamp:HH:mm:ss} {Level:u3}] [analysis-worker] {Message:lj}{NewLine}{Exception}"));
 
 // ---------- 管线阶段(顺序由 AnalysisPipeline 显式决定,不依赖注册顺序) ----------
-builder.Services.AddSingleton<AzureSpeechClient>();
+// Azure Speech:无全局密钥(S04)。每次调用由 SpeechCredentialResolver 解析录音所属用户的凭据。
+// S21 模拟模式:Speech:Provider=Fake 时用假识别(无需密钥);默认走 Azure,生产行为不变。
+var speechFake = YourInterview.Analysis.Worker.Analysis.SpeechProviderSelection.IsFake(builder.Configuration);
+if (speechFake)
+    builder.Services.AddSingleton<ISpeechRecognizer, FakeSpeechRecognizer>();
+else
+    builder.Services.AddSingleton<ISpeechRecognizer, AzureSpeechClient>();
+builder.Services.AddSingleton<SpeechCredentialResolver>();
 builder.Services.AddSingleton<IPipelineStage, AudioPrepareStage>();
 builder.Services.AddSingleton<IPipelineStage, TranscribeStage>();
 builder.Services.AddSingleton<IPipelineStage, SpeakerLabelStage>();
@@ -39,7 +48,11 @@ builder.Services.AddSingleton<IPipelineStage, DiagnoseStage>();
 builder.Services.AddSingleton<AnalysisPipeline>();
 
 // 服务间调用的令牌(Worker 用服务账号正常登录,不绕过权限模型)
-builder.Services.AddSingleton<ServiceTokenProvider>();
+builder.Services.AddServiceAccountTokens();
+
+// 凭据解析走 AiGateway 内部端点(S03),AiGatewayClient 需要 IHttpContextAccessor(Worker 中无 HttpContext,服务令牌兜底)
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddAiGatewayClient(builder.Configuration["AiGateway:BaseUrl"]);
 
 // ---------- 回写用的 HTTP 客户端(带重试 + 熔断) ----------
 // 为什么要重试:分析跑了 5 分钟,回写时对方正好重启 —— 不能因此丢掉整场分析。
@@ -65,21 +78,16 @@ builder.Services.AddHttpClient("identity", c => c.Timeout = TimeSpan.FromSeconds
         .HandleTransientHttpError()
         .WaitAndRetryAsync(3, attempt => TimeSpan.FromSeconds(Math.Pow(2, attempt))));
 
-builder.Services.AddHttpClient("analytics", c => c.Timeout = TimeSpan.FromSeconds(15))
-    .AddPolicyHandler(HttpPolicyExtensions
-        .HandleTransientHttpError()
-        .WaitAndRetryAsync(3, attempt => TimeSpan.FromSeconds(Math.Pow(2, attempt))));
-
 // ---------- 消息总线 ----------
 builder.Services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
 {
+    // S08:面试条目被账号清理时,删除其 scratch 目录并回报 worker
+    x.AddConsumer<YourInterview.Analysis.Worker.Consumers.InterviewEntriesPurgedConsumer>();
     x.AddConsumer<InterviewAnalysisRequestedConsumer>(cfg =>
     {
         // 分析很慢(几分钟),并发度要限制 —— 同时跑太多会打满 CPU 和 Azure 配额
         cfg.UseConcurrentMessageLimit(2);
     });
-
-    x.AddConsumer<InterviewAnalysisCompletedConsumer>();
 });
 
 // ---------- 优雅关闭:分析中途收到 SIGTERM 时,等当前任务收尾 ----------
@@ -89,5 +97,7 @@ var host = builder.Build();
 
 var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("startup");
 logger.LogInformation("Analysis.Worker 已启动,等待分析任务…");
+if (speechFake)
+    logger.LogWarning("Speech:Provider=Fake:音频分析使用假语音识别(模拟模式),不会调用 Azure。");
 
 await host.RunAsync();

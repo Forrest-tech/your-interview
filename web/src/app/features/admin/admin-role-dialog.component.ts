@@ -60,7 +60,7 @@ interface PermGroup {
 
       <mat-form-field appearance="outline" class="full">
         <mat-label>{{ t('admin.fieldRoleDesc') }}</mat-label>
-        <input matInput name="roleDesc" [(ngModel)]="description"
+        <input matInput name="roleDesc" [disabled]="systemRole" [(ngModel)]="description"
                (ngModelChange)="clearFieldError('description')" autocomplete="off">
       </mat-form-field>
       @if (fieldErrors().description) {
@@ -68,14 +68,14 @@ interface PermGroup {
       }
 
       @if (systemRole) {
-        <p class="sys-note"><mat-icon>lock</mat-icon> {{ t('admin.systemRoleReadonly') }}</p>
+        <p class="sys-note" data-testid="system-role-hint"><mat-icon>lock</mat-icon> {{ t('admin.roles.systemReadOnly') }}</p>
       }
 
       <div class="perm-head">
         <span class="perm-title">{{ tn('admin.permCount', selected().length) }}</span>
         <span class="spacer"></span>
-        <button mat-button type="button" (click)="selectAll()">{{ t('admin.selectAll') }}</button>
-        <button mat-button type="button" (click)="clearAll()">{{ t('admin.clearAll') }}</button>
+        <button mat-button type="button" [disabled]="systemRole" (click)="selectAll()">{{ t('admin.selectAll') }}</button>
+        <button mat-button type="button" [disabled]="systemRole" (click)="clearAll()">{{ t('admin.clearAll') }}</button>
       </div>
 
       <div class="perm-groups">
@@ -86,14 +86,14 @@ interface PermGroup {
               <span class="group-meta">
                 {{ pickedIn(g) }} / {{ g.items.length }}
               </span>
-              <button mat-button type="button" class="mini"
+              <button mat-button type="button" class="mini" [disabled]="systemRole"
                       (click)="toggleGroup(g)">
                 {{ pickedIn(g) === g.items.length ? t('admin.clearAll') : t('admin.selectAll') }}
               </button>
             </div>
             <div class="perm-items">
               @for (p of g.items; track p.key) {
-                <mat-checkbox [checked]="selected().includes(p.key)"
+                <mat-checkbox [checked]="selected().includes(p.key)" [disabled]="systemRole"
                               (change)="toggle(p.key, $any($event).checked)"
                               [matTooltip]="p.description">
                   <span class="perm-key">{{ p.key }}</span>
@@ -111,9 +111,11 @@ interface PermGroup {
 
     <mat-dialog-actions align="end">
       <button mat-button mat-dialog-close>{{ t('common.cancel') }}</button>
-      <button mat-raised-button color="primary" [disabled]="!canSave()" (click)="save()">
-        {{ isEdit ? t('common.save') : t('common.create') }}
-      </button>
+      @if (!systemRole) {
+        <button mat-raised-button color="primary" [disabled]="!canSave()" (click)="save()">
+          {{ isEdit ? t('common.save') : t('common.create') }}
+        </button>
+      }
     </mat-dialog-actions>
   `,
   styles: [`
@@ -223,7 +225,8 @@ export class AdminRoleDialogComponent {
   }
 
   canSave(): boolean {
-    return this.name.trim().length > 0;
+    // S09:系统角色只读,不提供保存
+    return !this.systemRole && this.name.trim().length > 0;
   }
 
   save(): void {
@@ -235,6 +238,7 @@ export class AdminRoleDialogComponent {
     if (textLengthError(this.description?.trim(), this.ROLE_DESC_MAX)) {
       preErrors.description = this.i18n.tf('validation.tooLong', { max: this.ROLE_DESC_MAX });
     }
+    if (this.systemRole) return;
     if (Object.keys(preErrors).length > 0) { this.fieldErrors.set(preErrors); return; }
     this.fieldErrors.set({});
     if (!this.canSave()) {

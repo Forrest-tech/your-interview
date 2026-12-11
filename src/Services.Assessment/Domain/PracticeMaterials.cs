@@ -222,6 +222,9 @@ public sealed class PracticeRecording
 
     /// <summary>
     /// 建一条录音。
+    /// 行 kind 派生（前后端同一公式）：IsShadow=true 且 StoragePath 非空 → 跟读-混音行；
+    /// IsShadow=true 且 StoragePath 为空 且 VoiceStoragePath 非空 → 跟读-only 行；
+    /// IsShadow=true 且两路径皆空 → 未完成行；其余 → 普通行。
     /// </summary>
     /// <param name="id">
     /// 显式传入 Id —— 因为**磁盘文件名用的就是它**,两边必须一致
@@ -229,10 +232,20 @@ public sealed class PracticeRecording
     /// 若不显式传,实体自己 NewGuid() 就会和文件名对不上,
     /// "录音 id → 找文件"这条链路就断了。
     /// </param>
-    public PracticeRecording(Guid id, Guid userId, Guid materialId, string storagePath,
-        string contentType, long sizeBytes, double durationSeconds, string sourceLanguage = "en-US")
+    public PracticeRecording(Guid id, Guid userId, Guid materialId, string? storagePath,
+        string contentType, long sizeBytes, double durationSeconds, string sourceLanguage = "en-US",
+        // ★ 票258 S1:跟读标识(可空)。NULL = S1 之前录的历史行,语义"未知",
+        //   过滤时按非跟读处理;新上传由 SaveRecordingCommand 显式传(缺省 false)。
+        bool? isShadow = null,
+        // ★ 票269:一句话模式标识 + 选区文本(可空)。NULL = 269 之前录的历史行,语义"未知",
+        //   DTO 映射为 false/null,按普通 take 处理;新上传由 SaveRecordingCommand 显式传。
+        bool? isSentence = null, string? sentenceText = null)
     {
-        if (string.IsNullOrWhiteSpace(storagePath))
+        // ★ 票260 S3：仅普通行必填 StoragePath；跟读行（IsShadow=true）可空——
+        //   跟读-only 行无混音文件（两步创建的第一步连人声轨也还没有），
+        //   命令层按 kind 校验（普通行 StoragePath 必填；跟读-only 行完成态
+        //   才有人声轨），此处不替命令层把跟读行也卡死。
+        if (isShadow != true && string.IsNullOrWhiteSpace(storagePath))
             throw new ArgumentException("存储路径不能为空", nameof(storagePath));
 
         Id = id;
@@ -243,6 +256,9 @@ public sealed class PracticeRecording
         SizeBytes = sizeBytes;
         DurationSeconds = durationSeconds;
         SourceLanguage = sourceLanguage;
+        IsShadow = isShadow;
+        IsSentence = isSentence;
+        SentenceText = sentenceText;
         CreatedAt = DateTimeOffset.UtcNow;
     }
 
@@ -250,13 +266,45 @@ public sealed class PracticeRecording
     public Guid UserId { get; private set; }
     /// <summary>所属素材文件 —— 换素材就换录音列表。</summary>
     public Guid MaterialId { get; private set; }
-    /// <summary>音频文件相对路径(相对 Storage:RootDirectory),不存绝对路径 —— 换机器也能用。</summary>
-    public string StoragePath { get; private set; } = string.Empty;
+    /// <summary>音频文件相对路径(相对 Storage:RootDirectory),不存绝对路径 —— 换机器也能用。
+    /// 票260 S3：可空 —— 跟读-only 行无混音文件（StoragePath 为空）；普通行与跟读-混音行非空。
+    /// 行 kind 派生（前后端同一公式）：IsShadow=true 且 StoragePath 非空 → 跟读-混音行；
+    /// IsShadow=true 且 StoragePath 为空 且 VoiceStoragePath 非空 → 跟读-only 行；
+    /// IsShadow=true 且两路径皆空 → 未完成行；其余 → 普通行。</summary>
+    public string? StoragePath { get; private set; }
     public string ContentType { get; private set; } = "audio/webm";
     public long SizeBytes { get; private set; }
     public double DurationSeconds { get; private set; }
     /// <summary>语言(默认 en-US,练北美面试)。</summary>
     public string SourceLanguage { get; private set; } = "en-US";
+    /// <summary>
+    /// ★ 票258 S1:服务端跟读标识(可空)。true = 跟读上传的混音行;
+    /// NULL = S1 之前录的历史行(未知),DTO 映射为 false,过滤时按非跟读处理。
+    /// </summary>
+    public bool? IsShadow { get; private set; }
+    /// <summary>
+    /// ★ 票269:一句话模式标识(可空)。true = 一句话模式录的 take;
+    /// NULL = 269 之前录的历史行(未知),DTO 映射为 false,按普通 take 处理。
+    /// </summary>
+    public bool? IsSentence { get; private set; }
+    /// <summary>
+    /// ★ 票269:一句话 take 的选区文本（存文本而非起止下标——篇章可编辑，
+    /// 文本比下标抗编辑漂移；评分时 referenceText 即此文本）。
+    /// NULL = 非一句话 take 或历史行。
+    /// </summary>
+    public string? SentenceText { get; private set; }
+
+    // ---- 票 259(S3-S2)：跨设备跟读 — 人声轨文件三元组 + 双轨对齐参数 ----
+    /// <summary>人声轨相对路径（NULL = 无人声轨；旧行与仅混音行均为 NULL）。</summary>
+    public string? VoiceStoragePath { get; private set; }
+    /// <summary>人声轨 ContentType（audio/*；与文件一同写入）。</summary>
+    public string? VoiceContentType { get; private set; }
+    /// <summary>人声轨字节数（写时校验 &gt; 0 的依据）。</summary>
+    public long? VoiceSizeBytes { get; private set; }
+    /// <summary>跟读倍速（take 率；NULL = 非跟读行或旧行）。</summary>
+    public double? TakeRate { get; private set; }
+    /// <summary>墙钟 laneShift（秒；NULL = 非跟读行或旧行）。</summary>
+    public double? LaneShiftSec { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public bool IsDeleted { get; private set; }
 
@@ -264,6 +312,33 @@ public sealed class PracticeRecording
     public PracticeRecordingScore? Score { get; private set; }
 
     public void AttachScore(PracticeRecordingScore score) => Score = score;
+
+    /// <summary>
+    /// 票 259(S3-S2)：挂接/覆盖人声轨。路径/类型/字节数总是整体覆盖；
+    /// 倍速与 laneShift 仅当调用方传值时覆盖（缺省保留既有值——首次上传写，
+    /// 重传不带参数时不抹掉旧对齐参数）。调用方须先完成安全顺序：
+    /// 新文件落盘并校验 size &gt; 0 后才调用本方法、再删旧文件。
+    /// </summary>
+    public void AttachVoiceTrack(string path, string contentType, long sizeBytes,
+        double? takeRate, double? laneShiftSec)
+    {
+        VoiceStoragePath = path;
+        VoiceContentType = contentType;
+        VoiceSizeBytes = sizeBytes;
+        if (takeRate.HasValue) TakeRate = takeRate.Value;
+        if (laneShiftSec.HasValue) LaneShiftSec = laneShiftSec.Value;
+    }
+
+    /// <summary>
+    /// 票260 S3：只写双轨对齐参数，不动人声轨三元组。
+    /// 两步创建的第一步用：行落库时即带 TakeRate/LaneShiftSec，
+    /// VoiceStoragePath 保持 NULL（未完成行），不等第二步人声轨。
+    /// </summary>
+    public void SetAlignment(double takeRate, double laneShiftSec)
+    {
+        TakeRate = takeRate;
+        LaneShiftSec = laneShiftSec;
+    }
 
     /// <summary>重新评分时替换旧结果(可重跑是硬要求)。</summary>
     public void ReplaceScore(PracticeRecordingScore score)

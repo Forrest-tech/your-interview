@@ -2,12 +2,15 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
+using YourInterview.BuildingBlocks.Localization;
 using YourInterview.BuildingBlocks.Security;
 using YourInterview.BuildingBlocks.Web;
 using YourInterview.Services.Assessment.Application;
 using YourInterview.Services.Assessment.Domain;
+using YourInterview.Services.Assessment.Infrastructure.Speech;
 using YourInterview.SharedContracts.Ai;
 using YourInterview.SharedContracts.Security;
+using Msg = YourInterview.Services.Assessment.Localization.AssessmentMessages;
 
 namespace YourInterview.Services.Assessment.Api;
 
@@ -59,20 +62,29 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
             return Results.ValidationProblem(
                 new Dictionary<string, string[]>
                 {
-                    ["Mode"] = [$"不支持的练习模式 '{body.Mode}'。合法值:{SessionModeParsing.ValidNames}。"]
+                    ["Mode"] = [Msg.Get("assessment.session.invalidMode", body.Mode, SessionModeParsing.ValidNames)]
                 },
                 title: "Validation failure",
                 statusCode: StatusCodes.Status400BadRequest);
 
         var r = await sender.Send(new CreateSessionCommand(Me, body.Title, mode, body.Topic,
-            body.CompanyStyle, body.TargetQuestionCount, body.Language ?? "en"), ct);
+            body.CompanyStyle, body.TargetQuestionCount, body.Language ?? "en", body.ApplicationId), ct);
         return r.IsSuccess
             ? Results.Created($"/api/assessment/sessions/{r.Value}", new { id = r.Value })
             : r.ToProblemDetails();
     }
 
+    /// <summary>S24:会话的投递与生成时使用的上下文快照(前端"Based on"与上下文预览)。</summary>
+    [HttpGet("sessions/{id:guid}/context")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockAnswer)]
+    public async Task<IResult> GetContext(Guid id, CancellationToken ct)
+    {
+        var r = await sender.Send(new GetSessionContextQuery(id, Me), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
     [HttpDelete("sessions/{id:guid}")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockManage)]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockAnswer)]
     public async Task<IResult> Delete(Guid id, CancellationToken ct,
         [FromHeader(Name = "If-Match")] string? ifMatch = null)
     {
@@ -119,7 +131,7 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
             var r = await sender.Send(new GenerateQuestionsCommand(id, Me), ct);
             if (r.IsSuccess) return Results.Ok(new { questionCount = r.Value });
             if (r.Error.Code == "Mock.AiInvalidResponse")
-                return AiProblem(502, "Mock.AiGenerationFailed", "AI 出题失败", r.Error.Description);
+                return AiProblem(502, "Mock.AiGenerationFailed", Msg.Get("assessment.mockAi.generationFailedTitle"), r.Error.Description);
             return r.ToProblemDetails();
         }
         catch (AiGatewayException ex) { return MapAiError(ex, scoring: false); }
@@ -135,7 +147,7 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
             var r = await sender.Send(new ScoreQuestionWithAiCommand(id, questionId, Me), ct);
             if (r.IsSuccess) return Results.Ok(new { scored = true });
             if (r.Error.Code == "Mock.AiInvalidResponse")
-                return AiProblem(502, "Mock.AiScoringFailed", "AI 评分失败", r.Error.Description);
+                return AiProblem(502, "Mock.AiScoringFailed", Msg.Get("assessment.mockAi.scoringFailedTitle"), r.Error.Description);
             return r.ToProblemDetails();
         }
         catch (AiGatewayException ex) { return MapAiError(ex, scoring: true); }
@@ -156,6 +168,7 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
 
     /// <summary>作答:提交文本或音频。</summary>
     [HttpPost("sessions/{id:guid}/questions/{questionId:guid}/answer")]
+    [Consumes("application/json")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockAnswer)]
     public async Task<IResult> Answer(Guid id, Guid questionId, [FromBody] AnswerBody body,
         CancellationToken ct)
@@ -163,6 +176,61 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
         var r = await sender.Send(new AnswerQuestionCommand(id, questionId, Me, body.AnswerText,
             body.AudioPath, body.DurationSeconds, body.TranscriptJson, body.Version), ct);
         return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
+    }
+
+    /// <summary>
+    /// 口述作答(S23):multipart/form-data 上传录音 + durationSeconds + version。
+    /// 转写与规则评分在服务端用用户自己的 Speech key 完成;无密钥 409 speech.notConfigured。
+    /// </summary>
+    [HttpPost("sessions/{id:guid}/questions/{questionId:guid}/answer")]
+    [Consumes("multipart/form-data")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockAnswer)]
+    public async Task<IResult> AnswerVoice(Guid id, Guid questionId, IFormFile audio,
+        [FromForm] double durationSeconds, [FromForm] uint? version, CancellationToken ct)
+    {
+        if (audio is null || audio.Length == 0)
+            return AiProblem(400, "speech.audioMissing", Msg.Get("assessment.voice.audioMissingTitle"),
+                Msg.Get("assessment.voice.audioMissing"));
+        if (audio.Length > VoiceAnswerLimits.MaxAudioBytes)
+            return AiProblem(413, "speech.tooLarge", Msg.Get("assessment.voice.tooLargeTitle"),
+                Msg.Get("assessment.voice.tooLarge"));
+        var contentType = VoiceAnswerLimits.NormalizeContentType(audio.ContentType);
+        if (contentType is null)
+            return AiProblem(415, "speech.unsupportedFormat", Msg.Get("assessment.voice.unsupportedFormatTitle"),
+                Msg.Get("assessment.voice.unsupportedFormat"));
+        if (!(durationSeconds > 0) || durationSeconds > VoiceAnswerLimits.MaxDurationSeconds)
+            return AiProblem(422, "speech.tooLong", Msg.Get("assessment.voice.tooLongTitle"),
+                Msg.Get("assessment.voice.tooLong",
+                    VoiceAnswerLimits.MaxDurationSeconds.ToString("0", System.Globalization.CultureInfo.InvariantCulture)));
+
+        byte[] bytes;
+        await using (var ms = new MemoryStream())
+        {
+            await audio.CopyToAsync(ms, ct);
+            bytes = ms.ToArray();
+        }
+
+        try
+        {
+            var r = await sender.Send(new AnswerVoiceQuestionCommand(id, questionId, Me, bytes,
+                contentType, durationSeconds, version), ct);
+            if (r.IsSuccess) return Results.NoContent();
+            return r.Error.Code switch
+            {
+                AnswerVoiceQuestionCommandHandler.NotConfiguredCode =>
+                    AiProblem(409, AnswerVoiceQuestionCommandHandler.NotConfiguredCode, Msg.Get("assessment.voice.notConfiguredTitle"), r.Error.Description),
+                AnswerVoiceQuestionCommandHandler.NoSpeechCode =>
+                    AiProblem(422, AnswerVoiceQuestionCommandHandler.NoSpeechCode, Msg.Get("assessment.voice.noSpeechTitle"), r.Error.Description),
+                _ => r.ToProblemDetails()
+            };
+        }
+        catch (SpeechUpstreamException ex)
+        {
+            logger.LogWarning(ex, "口述作答转写/评估上游失败");
+            return AiProblem(502, "speech.upstreamFailed", Msg.Get("assessment.voice.upstreamFailedTitle"),
+                Msg.Get("assessment.voice.upstreamFailed"));
+        }
+        catch (AiGatewayException ex) { return MapAiError(ex, scoring: false); }
     }
 
     /// <summary>评分:写回六维分数 + 明细问题 + 推荐答案。</summary>
@@ -211,7 +279,9 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockRead)]
     public async Task<IResult> Suggest([FromQuery] int questionCount = 5, [FromQuery] string? lang = null, CancellationToken ct = default)
     {
-        var r = await sender.Send(new SuggestSessionCommand(Me, questionCount, lang ?? "zh"), ct);
+        // S29:显式 ?lang= 仍优先(兼容旧前端);缺省时跟随 Accept-Language(此前缺省为 zh)。
+        var effectiveLang = lang ?? (RequestLanguage.Value == "zh-CN" ? "zh" : RequestLanguage.Value);
+        var r = await sender.Send(new SuggestSessionCommand(Me, questionCount, effectiveLang), ct);
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
@@ -233,8 +303,8 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
     {
         if (!await assessor.IsAvailableAsync(Me, ct))
             return Results.Problem(
-                title: "Azure Speech 未配置",
-                detail: "服务端缺少可用的 AzureSpeech key,发音评估不可用。请先在 AI 语音设置里保存密钥。",
+                title: Msg.Get("assessment.speech.notConfiguredTitle"),
+                detail: Msg.Get("assessment.pronunciation.notConfigured"),
                 statusCode: StatusCodes.Status503ServiceUnavailable);
 
         // ★ 第四十九轮修复:此处原先只检查 Samples,导致 WavBase64 分支永远不可达
@@ -244,8 +314,8 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
         var hasWavBase64 = !string.IsNullOrWhiteSpace(body.WavBase64);
 
         if (!hasSamples && !hasWavBase64)
-            return Results.Problem(title: "音频为空",
-                detail: "请先录音再提交评分。",
+            return Results.Problem(title: Msg.Get("assessment.pronunciation.audioEmptyTitle"),
+                detail: Msg.Get("assessment.pronunciation.audioEmpty"),
                 statusCode: StatusCodes.Status400BadRequest);
 
         // 前端已解码成 Float32 PCM,这里装成 16k 单声道 WAV
@@ -254,8 +324,8 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
             : PcmWav.FromFloat32(body.Samples!, body.SampleRate ?? 48000);
 
         if (!PcmWav.IsWav(wav))
-            return Results.Problem(title: "音频格式不支持",
-                detail: "需要 PCM WAV,或改传 Float32 PCM 样本由服务端封装。",
+            return Results.Problem(title: Msg.Get("assessment.pronunciation.audioFormatTitle"),
+                detail: Msg.Get("assessment.pronunciation.audioFormat"),
                 statusCode: StatusCodes.Status400BadRequest);
 
         try
@@ -304,7 +374,7 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
             // 消息拼有 Azure 上游响应 body,原文只进服务端日志(票47/116 定版)。
             logger.LogWarning(ex, "发音评估被 Azure 拒绝凭据");
             var p = SpeechAiFailure.For(SpeechAiFailure.Kind.InvalidCredential);
-            return Results.Problem(title: "Azure 密钥/区域无效", detail: p.Detail,
+            return Results.Problem(title: p.Title, detail: p.Detail,
                 statusCode: StatusCodes.Status502BadGateway);
         }
         catch (InvalidOperationException ex)
@@ -517,7 +587,7 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
 
     /// <summary>删除类别;素材由数据库 SetNull 自动回"未分类",数据零丢失。</summary>
     [HttpDelete("categories/{categoryId:guid}")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockManage)]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockAnswer)]
     public async Task<IResult> DeleteCategory(Guid categoryId, CancellationToken ct,
         [FromHeader(Name = "If-Match")] string? ifMatch = null)
     {
@@ -556,23 +626,50 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
     /// <summary>
     /// 上传一次录音(音频 + 元数据一步到位)。
     /// multipart/form-data:file=音频,durationSeconds/contentType 作表单字段。
+    /// ★ 票258 S1:可选字段 isShadow(缺省 false)——跟读混音上传传 true,普通上传不传。
+    /// ★ 票269:可选字段 isSentence(缺省 false) + sentenceText——一句话上传传，普通上传不传。
     /// </summary>
     [HttpPost("materials/{materialId:guid}/recordings")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockAnswer)]
     [RequestSizeLimit(26 * 1024 * 1024)]
     public async Task<IResult> SaveRecording(Guid materialId,
         [FromForm] double durationSeconds, [FromForm] string? contentType,
-        [FromForm] string? language, IFormFile file, CancellationToken ct)
+        [FromForm] string? language, IFormFile file, [FromForm] bool? isShadow,
+        [FromForm] bool? isSentence, [FromForm] string? sentenceText, CancellationToken ct)
     {
         var userId = currentUser.RequireUserId();
         if (file is null || file.Length == 0)
-            return Results.Problem(title: "没有收到音频", detail: "请先录音再上传。",
+            return Results.Problem(title: Msg.Get("assessment.recording.noAudioTitle"),
+                detail: Msg.Get("assessment.recording.noAudio"),
                 statusCode: StatusCodes.Status400BadRequest);
 
         await using var stream = file.OpenReadStream();
         var result = await sender.Send(new SaveRecordingCommand(userId, materialId, file.FileName,
-            contentType ?? file.ContentType, durationSeconds, language ?? "en-US", stream), ct);
+            contentType ?? file.ContentType, durationSeconds, language ?? "en-US", stream,
+            isShadow ?? false, isSentence ?? false, sentenceText), ct);
 
+        return result.IsSuccess
+            ? Results.Created($"/api/assessment/recordings/{result.Value.Id}", result.Value)
+            : result.ToProblemDetails();
+    }
+
+    /// <summary>
+    /// 票260 S3：创建跟读-only 行（两步创建的第一步，纯元数据，无文件）。
+    /// P29b 修订后非 1x 行上服务端的唯一合法入口；普通上传流程一字不动
+    /// （POST materials/{id}/recordings 仍要求 file 非空，单传人声 blob 仍被禁止）。
+    /// JSON: durationSeconds（§5 联合时长，客户端算、服务端如实存）、
+    /// takeRate（有限 double，(0, 2]，超出 → 400）、laneShiftSec（有限 double）。
+    /// 返回新 GUID，行状态 = 未完成（无人声轨、无混音）；第二步经
+    /// POST recordings/{id}/voice-track 传人声轨，成功后行 = 完整跟读行。
+    /// </summary>
+    [HttpPost("materials/{materialId:guid}/shadow-rows")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockManage)]
+    public async Task<IResult> CreateShadowRow(Guid materialId,
+        [FromBody] CreateShadowRowBody body, CancellationToken ct)
+    {
+        var userId = currentUser.RequireUserId();
+        var result = await sender.Send(new CreateShadowRowCommand(userId, materialId,
+            body.DurationSeconds, body.TakeRate, body.LaneShiftSec), ct);
         return result.IsSuccess
             ? Results.Created($"/api/assessment/recordings/{result.Value.Id}", result.Value)
             : result.ToProblemDetails();
@@ -594,13 +691,54 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
 
     /// <summary>删除一条录音(元数据软删 + 尽力删文件)。</summary>
     [HttpDelete("recordings/{id:guid}")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockManage)]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockAnswer)]
     public async Task<IResult> DeleteRecording(Guid id, CancellationToken ct,
         [FromHeader(Name = "If-Match")] string? ifMatch = null)
     {
         var userId = currentUser.RequireUserId();
         var result = await sender.Send(new DeleteRecordingCommand(userId, id, ConcurrencyPin.ParseIfMatch(ifMatch)), ct);
         return result.IsSuccess ? Results.NoContent() : result.ToProblemDetails();
+    }
+
+    /// <summary>
+    /// 票 259(S3-S2)：上传/覆盖一条录音的人声轨（跟读跨设备：人声跟人走）。
+    /// 行归属口径与混音读/删一致：非本人行 = 404。重传整体覆盖（最后写入胜出）。
+    /// </summary>
+    [HttpPost("recordings/{id:guid}/voice-track")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockManage)]
+    [RequestSizeLimit(26 * 1024 * 1024)]
+    public async Task<IResult> UploadVoiceTrack(Guid id,
+        [FromForm] double? takeRate, [FromForm] double? laneShiftSec,
+        IFormFile file, CancellationToken ct)
+    {
+        var userId = currentUser.RequireUserId();
+        if (file is null || file.Length == 0)
+            return Results.Problem(title: Msg.Get("assessment.recording.noAudioTitle"),
+                detail: Msg.Get("assessment.recording.noAudio"),
+                statusCode: StatusCodes.Status400BadRequest);
+
+        await using var stream = file.OpenReadStream();
+        var result = await sender.Send(new UploadVoiceTrackCommand(userId, id, file.FileName,
+            file.ContentType, stream, takeRate, laneShiftSec), ct);
+
+        return result.IsSuccess ? Results.Ok(result.Value) : result.ToProblemDetails();
+    }
+
+    /// <summary>
+    /// 票 259(S3-S2)：取一条录音的人声轨（另一设备打开时取回人声）。
+    /// 无人声轨 → 404，调用方回落 S1 降级态（本设备无此人声道），绝不 500。
+    /// </summary>
+    [HttpGet("recordings/{id:guid}/voice-track")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockRead)]
+    public async Task<IResult> GetVoiceTrack(Guid id, CancellationToken ct)
+    {
+        var userId = currentUser.RequireUserId();
+        var result = await sender.Send(new GetVoiceTrackQuery(userId, id), ct);
+        if (!result.IsSuccess) return result.ToProblemDetails();
+
+        var (stream, contentType, fileName) = result.Value;
+        // 与混音回放一致：enableRangeProcessing 让浏览器音频控件能拖动进度条。
+        return Results.File(stream, contentType, fileName, enableRangeProcessing: true);
     }
 
     /// <summary>
@@ -640,79 +778,27 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
         return result.IsSuccess ? Results.Ok(result.Value) : result.ToProblemDetails();
     }
 
-    // ---------- Azure Speech 设置 ----------
+    // ---------- Azure Speech 设置:已迁入 AiGateway(module-review 2026-12 · S03) ----------
+    // 保留一个版本的 410 回执(ProblemDetails code = moved),前端改调 /api/ai/speech/*。下一版本删除。
 
-    /// <summary>
-    /// 查询语音服务配置状态。
-    /// ⚠️ **只返回** hasKey / region / 掩码,永远不下发 key 本身。
-    /// </summary>
     [HttpGet("speech/settings")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockRead)]
-    public async Task<IResult> GetSpeechSettings(CancellationToken ct)
-    {
-        var userId = currentUser.RequireUserId();
-        var status = await sender.Send(new GetSpeechSettingQuery(userId), ct);
-        return Results.Ok(status);
-    }
+    public IResult GetSpeechSettings() => SpeechSettingsMoved();
 
-    /// <summary>保存 Azure Speech key / 区域(服务端保管,不进浏览器)。</summary>
     [HttpPut("speech/settings")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockManage)]
-    public async Task<IResult> SaveSpeechSettings([FromBody] SpeechSettingsBody body, CancellationToken ct)
-    {
-        var userId = currentUser.RequireUserId();
-        var result = await sender.Send(new SaveSpeechSettingCommand(
-            userId, body.Key, body.Region, body.Endpoint), ct);
-        if (result.IsSuccess) return Results.Ok(result.Value);
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.SettingsWrite)]
+    public IResult SaveSpeechSettings() => SpeechSettingsMoved();
 
-        // ⚠️ 2026-09-16(Forrest 第 1 条):保存前会先去 Azure 真测。
-        //    凭据被拒时必须回 **502**(上游拒收我们的凭据),
-        //    不能让它落到 ToProblemDetails 的默认分支变成 500 ——
-        //    更不能是 401/403(前端会当成会话失效而登出)。
-        var code = result.Error?.Code ?? string.Empty;
-        if (code is "Speech.CredentialRejected" or "Speech.ProbeUnexpected")
-        {
-            return Results.Problem(
-                title: "密钥或区域无效",
-                detail: result.Error?.Description ?? "凭据验证失败,未保存。",
-                statusCode: StatusCodes.Status502BadGateway,
-                extensions: new Dictionary<string, object?> { ["code"] = code });
-        }
-
-        return result.ToProblemDetails();
-    }
-
-    /// <summary>
-    /// 测试一把**尚未保存**的候选凭据(Forrest 第 1 条需求:先测后存)。
-    ///
-    /// 与 /speech/test 的区别:
-    ///   · /speech/test        → 测"当前已保存的 key"
-    ///   · /speech/test-credential → 测请求体里这把候选 key,**不落库**
-    /// 前端流程:先在输入框填 key → 调本端点 → 通过才调 PUT /speech/settings 保存。
-    ///
-    /// 失败一律映射为 **502**(上游 Azure 拒收我们的凭据),
-    /// 绝不用 401/403 —— 那些码在前端意味着"会话失效",会把用户踢回登录页。
-    /// </summary>
     [HttpPost("speech/test-credential")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockManage)]
-    public async Task<IResult> TestSpeechCredential([FromBody] SpeechCredentialBody body,
-        CancellationToken ct)
-    {
-        var r = await sender.Send(new TestSpeechCredentialCommand(body.Key, body.Region), ct);
-        if (r.IsSuccess)
-            return Results.Ok(new { ok = true, message = r.Value.Message });
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.SettingsWrite)]
+    public IResult TestSpeechCredential() => SpeechSettingsMoved();
 
-        // 区分"参数没填"(400)与"Azure 拒收"(502):
-        // 前者是用户输入问题,后者是凭据问题,前端提示不同。
-        var code = r.Error?.Code ?? string.Empty;
-        var isValidation = code is "Speech.KeyEmpty" or "Speech.RegionEmpty";
-        return Results.Problem(
-            title: isValidation ? "填写不完整" : "密钥或区域无效",
-            detail: r.Error?.Description ?? "凭据验证失败。",
-            statusCode: isValidation
-                ? StatusCodes.Status400BadRequest
-                : StatusCodes.Status502BadGateway);
-    }
+    private static IResult SpeechSettingsMoved() => Results.Problem(
+        title: Msg.Get("assessment.speech.movedTitle"),
+        detail: Msg.Get("assessment.speech.moved"),
+        statusCode: StatusCodes.Status410Gone,
+        extensions: new Dictionary<string, object?> { ["code"] = "moved" });
+
 
     /// <summary>
     /// 真连通性测试 —— 拿当前 key 去 Azure 走一次最小请求。
@@ -726,16 +812,17 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
     public async Task<IResult> TestSpeech(CancellationToken ct)
     {
         if (!await assessor.IsAvailableAsync(Me, ct))
-            return Results.Problem(title: "Azure Speech 未配置",
-                detail: "服务端还没有可用的密钥,请先在 AI 语音设置里保存密钥。",
+            return Results.Problem(title: Msg.Get("assessment.speech.notConfiguredTitle"),
+                detail: Msg.Get("assessment.speech.testNotConfigured"),
                 statusCode: StatusCodes.Status503ServiceUnavailable);
 
         try
         {
             var ok = await assessor.PingAsync(ct, Me);
             return ok
-                ? Results.Ok(new { ok = true, message = "连接正常,密钥可用。" })
-                : Results.Problem(title: "连接失败", detail: "Azure 未按预期响应。",
+                ? Results.Ok(new { ok = true, message = Msg.Get("assessment.speech.testOk") })
+                : Results.Problem(title: Msg.Get("assessment.speech.connectionFailedTitle"),
+                    detail: Msg.Get("assessment.speech.unexpectedResponse"),
                     statusCode: StatusCodes.Status502BadGateway);
         }
         catch (AzureAuthException ex)
@@ -753,7 +840,7 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
             // ★ 票117:detail 改固定脱敏文案,Azure 原文只进日志(同 pronunciation/assess)。
             logger.LogWarning(ex, "语音连通性测试被 Azure 拒绝凭据");
             var p = SpeechAiFailure.For(SpeechAiFailure.Kind.InvalidCredential);
-            return Results.Problem(title: "密钥或区域无效", detail: p.Detail,
+            return Results.Problem(title: p.Title, detail: p.Detail,
                 statusCode: StatusCodes.Status502BadGateway);
         }
     }
@@ -779,7 +866,8 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
     public async Task<IResult> Synthesize([FromBody] TtsBody body, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(body.Text))
-            return Results.Problem(title: "文本为空", detail: "请先选择要朗读的素材内容。",
+            return Results.Problem(title: Msg.Get("assessment.tts.textEmptyTitle"),
+                detail: Msg.Get("assessment.tts.textEmpty"),
                 statusCode: StatusCodes.Status400BadRequest);
 
         try
@@ -792,7 +880,7 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
                 // "未配 key"是**环境尚未就绪**(503),不是上游拒绝凭据(502)
                 var code = r.Error?.Code ?? string.Empty;
                 if (code == "Tts.NotConfigured")
-                    return Results.Problem(title: "Azure 语音未配置",
+                    return Results.Problem(title: Msg.Get("assessment.speech.notConfiguredTitle"),
                         detail: r.Error?.Description, statusCode: StatusCodes.Status503ServiceUnavailable);
                 return r.ToProblemDetails();
             }
@@ -823,7 +911,9 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
         }
         catch (InvalidOperationException ex) when (ex.Message.Contains("未配置"))
         {
-            return Results.Problem(title: "Azure 语音未配置", detail: ex.Message,
+            // S29:异常原文(中文内部消息)不下发,detail 换成按请求语言的固定文案。
+            return Results.Problem(title: Msg.Get("assessment.speech.notConfiguredTitle"),
+                detail: Msg.Get("assessment.tts.notConfigured"),
                 statusCode: StatusCodes.Status503ServiceUnavailable);
         }
         catch (AzureAuthException ex)
@@ -834,7 +924,7 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
             // ★ 票117:detail 改固定脱敏文案,Azure 原文(消息含上游 body)只进日志。
             logger.LogWarning(ex, "语音合成被 Azure 拒绝凭据");
             var p = SpeechAiFailure.For(SpeechAiFailure.Kind.InvalidCredential);
-            return Results.Problem(title: "密钥或区域无效", detail: p.Detail,
+            return Results.Problem(title: p.Title, detail: p.Detail,
                 statusCode: StatusCodes.Status502BadGateway);
         }
         catch (InvalidOperationException ex)
@@ -896,7 +986,10 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
 // ---------------- 请求体 ----------------
 
 public sealed record CreateSessionBody(string Title, string Mode, string? Topic,
-    string? CompanyStyle, int TargetQuestionCount = 5, string? Language = null);
+    string? CompanyStyle, int TargetQuestionCount = 5, string? Language = null, Guid? ApplicationId = null);
+
+/// <summary>票260 S3：跟读-only 行创建体（两步创建的第一步）。</summary>
+public sealed record CreateShadowRowBody(double DurationSeconds, double TakeRate, double LaneShiftSec);
 
 public sealed record CompleteBody(string? OverallSummary, string? PriorityAction);
 
@@ -907,7 +1000,7 @@ public sealed record AnswerBody(string? AnswerText, string? AudioPath, double? D
     // ★ 票108 A09:题目行读时 xmin 回传钉版(不传 = 不钉,兼容旧调用方)。
     uint? Version = null);
 
-public sealed record ScoreBody(int Pronunciation, int Fluency, int SentenceIntegrity, int Structure,
+public sealed record ScoreBody(int? Pronunciation, int? Fluency, int? SentenceIntegrity, int Structure,
     int TechnicalDepth, int Relevance, string? Comment, string? RecommendedAnswer,
     string? BetterStructure, string? FillerWordsJson, IReadOnlyList<IssueDraftIn>? Issues,
     // ★ 票108 A09:同 AnswerBody。
@@ -934,19 +1027,11 @@ public sealed record AssessPronunciationBody(
 /// <summary>整树提交的根。★ 票111 段2:TreeVersion = 读树时摘要回传(缺省 null = 不校验兼容)。</summary>
 public sealed record SaveTreeBody(IReadOnlyList<YourInterview.Services.Assessment.Application.MaterialNodeIn>? Nodes, bool Force = false, string? TreeVersion = null);
 
-/// <summary>Azure Speech 设置提交。⚠️ 只入不出 —— 保存后绝不回传 key。</summary>
-public sealed record SpeechSettingsBody(string Key, string Region, string? Endpoint);
-
 /// <summary>本机存储目录提交。RootPath 为空串 = 恢复部署默认目录。</summary>
 public sealed record StorageSettingsBody(string? RootPath,
     // ★ 票108 A13:设置行读时 xmin 回传钉版(不传 = 不钉,兼容旧调用方)。
     uint? Version = null);
 
-/// <summary>
-/// 测试一把**尚未保存**的候选凭据(先测后存)。
-/// 与 /speech/settings 的 body 同形,但语义完全不同:这里只验证,不写库。
-/// </summary>
-public sealed record SpeechCredentialBody(string Key, string Region);
 
 /// <summary>
 /// 评分落库请求体。

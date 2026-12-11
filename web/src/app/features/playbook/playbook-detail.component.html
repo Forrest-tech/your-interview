@@ -1,20 +1,39 @@
 <div class="page content-in">
   <!-- 左侧条目导航(定稿第八节):分组口径与列表页同一套 helper;点击只切路由不整页刷新 -->
-  <aside class="entry-nav" data-testid="entry-nav">
+  <aside class="entry-nav" data-testid="entry-nav" [class.collapsed]="navCollapsed() && !isNavNarrow()">
+    @if (!isNavNarrow()) {
+      <!-- 票 181：整列折叠按钮（在 @if 之外，收起后仍可点开；窄屏下隐藏，沿用顶部横向条形态） -->
+      <button type="button" class="entry-nav-toggle" data-testid="entry-nav-toggle"
+              [matTooltip]="navCollapsed() ? t('common.expand') : t('common.collapse')"
+              [attr.aria-label]="navCollapsed() ? t('common.expand') : t('common.collapse')"
+              [attr.aria-expanded]="!navCollapsed()"
+              (click)="toggleNav()">
+        <mat-icon>{{ navCollapsed() ? 'chevron_right' : 'chevron_left' }}</mat-icon>
+      </button>
+    }
+    @if (!navCollapsed() || isNavNarrow()) {
     <div class="nav-group">
-      <div class="nav-group-title">
+      <button type="button" class="nav-group-toggle" data-testid="nav-active-toggle"
+              [attr.aria-expanded]="navActiveOpen()"
+              (click)="navActiveOpen.set(!navActiveOpen())">
+        <mat-icon>{{ navActiveOpen() ? 'expand_less' : 'expand_more' }}</mat-icon>
         <span>{{ t('pb.section.active') }}</span>
         <span class="count-badge">{{ navActive().length }}</span>
-      </div>
-      <div class="nav-items">
-        @for (e of navActive(); track e.id) {
-          <button type="button" class="nav-item" [class.on]="e.id === id()"
-                  (click)="goEntry(e.id)">
-            <span class="nav-company">{{ e.companyName }}</span>
-            <span class="nav-role">{{ e.role }}</span>
-          </button>
-        }
-      </div>
+      </button>
+      @if (navActiveOpen()) {
+        <div class="nav-items">
+          @for (e of navActive(); track e.id) {
+            <button type="button" class="nav-item" [class.on]="e.id === id()"
+                    (click)="goEntry(e.id)">
+              <span class="nav-company">{{ e.companyName }}</span>
+              <span class="nav-role">{{ e.role }}</span>
+              @if (e.enteredActiveAt) {
+                <span class="nav-entered">{{ t('pb.section.enteredInProgress') }} {{ enteredDate(e) }}</span>
+              }
+            </button>
+          }
+        </div>
+      }
     </div>
     <div class="nav-group">
       <button type="button" class="nav-group-toggle" data-testid="nav-completed-toggle"
@@ -39,12 +58,22 @@
         </div>
       }
     </div>
+    }
   </aside>
 
   <div class="page-main">
+  <!-- 票 232：三按钮已由 Back to list 行移至卡片头行右侧（编辑铅笔左侧），本行只剩 Back 链接。 -->
+  <div class="back-row">
   <a mat-button class="back" routerLink="/playbook">
     <mat-icon>arrow_back</mat-icon> {{ t('pb.v2.d.back') }}
   </a>
+  @if (entry()?.jobApplicationId; as appId) {
+    <a mat-stroked-button class="start-mock" [routerLink]="['/mock']"
+       [queryParams]="{ applicationId: appId, mode: 'CompanyStyle' }">
+      <mat-icon>record_voice_over</mat-icon>{{ t('tracker.dStartMock') }}
+    </a>
+  }
+  </div>
 
   @if (loading() && !entry()) {
     <p class="state">{{ t('pb.v2.d.loading') }}</p>
@@ -54,7 +83,7 @@
   }
   @if (entry(); as e) {
 
-    <!-- 上区:条目信息(头 + 四格条 + 按钮行,单一边框容器) -->
+    <!-- 上区:条目信息(头 + 四格条,单一边框容器；按钮行已于票 232 移至卡片头行右侧) -->
     <section class="zone zone-entry">
       <!-- ① 条目头 -->
       <header class="ehead" data-testid="entry-header">
@@ -62,9 +91,10 @@
         <div class="ehead-main">
           <div class="ehead-titles">
             <!-- 票 171：状态胶囊移到职位标题上方（原在标题/公司名之后），胶囊自身样式一字不动 -->
-            <span class="status-badge">{{ statusText() }}</span>
             <div class="ehead-name">
-              <h1>{{ e.role }}</h1>
+              <div class="ehead-title-row">
+                <h1>{{ e.role }}</h1>
+              </div>
               <div class="ehead-company">{{ e.companyName }}</div>
             </div>
           </div>
@@ -150,7 +180,16 @@
         @if (expandedCell(); as cell) {
           <section class="strip-detail">
             @switch (cell) {
-              @case ('jd') { <pre class="full-text">{{ jdFullText() || t('pb.v2.d.jdFullEmpty') }}</pre> }
+              @case ('jd') {
+                @if (jdFullText()) {
+                  <pre class="full-text">{{ jdFullText() }}</pre>
+                } @else {
+                  <p class="full-note">{{ t('pb.v2.d.jdFullEmpty') }}</p>
+                  <div class="strip-action">
+                    <button mat-stroked-button type="button" data-testid="paste-jd" (click)="pasteJd()">{{ t('pb.v2.strip.pasteJd') }}</button>
+                  </div>
+                }
+              }
               @case ('company') { <pre class="full-text">{{ companyCellText() || t('pb.v2.d.companyFullEmpty') }}</pre> }
               @case ('resume') {
                 <p class="full-note resume-title">{{ resumeFile()?.fileName || t('pb.v2.d.resumeUnlinked') }}</p>
@@ -158,6 +197,15 @@
                   <app-pdf-content-viewer [pdfUrl]="resumePdfUrl()" frameHeightCap="var(--strip-detail-max)"></app-pdf-content-viewer>
                 } @else if (resumeFile()?.textContent || baseResumeText()) {
                   <pre class="full-text">{{ resumeFile()?.textContent || baseResumeText() }}</pre>
+                }
+                @if (resumeFile()?.kind !== 'tailored') {
+                  <div class="strip-action">
+                    @if (linkedAppId(); as appId) {
+                      <app-attach-resume-menu [applicationId]="appId" [hasMaster]="hasMasterResume()" (changed)="onResumeChanged(appId)" />
+                    } @else {
+                      <button mat-stroked-button type="button" data-testid="attach-resume-link" (click)="openLinkPicker()">{{ t('pb.v2.strip.attachResume') }}</button>
+                    }
+                  </div>
                 }
               }
               @case ('score') {
@@ -170,87 +218,68 @@
           </section>
         }
       </div>
-      <!-- 按钮行(上区最后一行) -->
-      <div class="ehead-actions">
-        <button mat-raised-button color="primary" (click)="openIntake('email')">
-          {{ t('pb.v2.d.addMaterial') }}
-        </button>
-        <button mat-stroked-button (click)="goMock()">{{ t('pb.v2.d.mock') }}</button>
-        <button mat-stroked-button (click)="openJd()">{{ t('pb.v2.d.openJd') }}</button>
-        <button mat-icon-button [matMenuTriggerFor]="moreMenu" [attr.aria-label]="t('pb.v2.d.moreActions')">
-          <mat-icon>more_vert</mat-icon>
-        </button>
-        <mat-menu #moreMenu="matMenu">
-          <button mat-menu-item (click)="startEditBasic()">{{ t('pb.v2.d.editBasic') }}</button>
-          <button mat-menu-item (click)="openIntake('note')">{{ t('pb.v2.d.addNote') }}</button>
-          <button mat-menu-item (click)="deleteEntry()" class="danger-item">
-            {{ confirmDelete() ? t('pb.v2.d.confirmDeleteEntry') : t('pb.v2.d.deleteEntry') }}
-          </button>
-        </mat-menu>
-      </div>
     </section>
-
-    <!-- ② 统一入口 -->
-    <app-intake-panel [entry]="e" (saved)="onChildChanged()" (prepGenerate)="onPrepGenerate($event)" />
 
     <!-- 下区:轮次工作区(页签 + stepper + Round + 复盘与待办,单一边框容器) -->
     <section class="zone zone-work">
-      <!-- ③ 页面页签:轮次 / 沟通记录 -->
-      <nav class="page-tabs" role="tablist">
-        <button type="button" role="tab" class="ptab" [class.on]="pageTab() === 'rounds'"
-                (click)="pageTab.set('rounds')">{{ t('pb.v2.d.tabRounds') }}</button>
-        <button type="button" role="tab" class="ptab" [class.on]="pageTab() === 'comm'"
-                (click)="pageTab.set('comm')" data-testid="comm-tab">
-          {{ t('pb.v2.d.tabComm') }}
-          @if (pendingComm() > 0) {
-            <span class="red-dot" data-testid="comm-red-dot">{{ pendingComm() }}</span>
-          }
-        </button>
+      <!-- 票 233：轨道行已上移至卡片头行内（见行内注释），与按钮组同行齐平。 -->
+      <nav class="page-tabs">
+        @if (rounds().length) {
+          <!-- 票 233：轮次轨道行上移至此，与功能按钮组同处一行带（左为轨道、右为按钮组），两者顶边齐平；滚动容器与行内结构一字不动，135 轨道内部不动。卡片头行 = 轨道 + 三按钮 + 编辑铅笔。 -->
+          <div class="rtrack-scroll" data-testid="round-track">
+            <div class="rtrack-row">
+              @for (r of rounds(); track r.id) {
+                <!-- 票214 方案 C：相邻节点间的极简圆点线（细线 + 小圆点），只在非首节点前渲染；
+                     颜色认左侧轮 roundIsDone（已有结果或日期已过）为真则绿、否则灰；纯装饰，不可聚焦。 -->
+                @if (!$first) {
+                  <span class="rconn" [class.done]="roundIsDone(rounds()[$index - 1])" aria-hidden="true"></span>
+                }
+                <button type="button" class="rnode"
+                        [class.selected]="r.id === selectedRoundId()"
+                        [attr.aria-pressed]="r.id === selectedRoundId()"
+                        (click)="selectRound(r.id)">
+                  <span class="rhead">
+                    <span class="rlabel">{{ fmt('pb.v2.r.roundLabel', { n: roundNo(r) }) }}</span>
+                    <span class="stagechip">{{ r.stage }}</span>
+                  </span>
+                  <span class="rwhen" [class.tbd]="!r.scheduledDate">{{ r.scheduledDate ?? t('pb.v2.d.dateTbd') }}</span>
+                  <span class="rstate">
+                    <span class="st" [ngClass]="roundNodeStatus(r).cls">{{ t(roundNodeStatus(r).key) }}</span>
+                    @if (roundScore(r) != null) {
+                      <span class="sk">{{ t('pb.v2.r.overall') }}</span>
+                      <span class="sv">{{ roundScore(r) }}</span>
+                    }
+                  </span>
+                </button>
+              }
+
+            </div>
+          </div>
+        }
+        <!-- 票 232：三按钮整组由 Back to list 行移至此（卡片头行右侧、编辑铅笔左侧；三行按钮原文一字不动，顺序/接线/tooltip/aria-label 全保留）。本行只在 entry 下渲染，与旧 Back 行 @if (entry()) 门控等价。 -->
+        <div class="zone-actions">
+          <button mat-icon-button [matTooltip]="t('pb.v2.d.addMaterial')" [attr.aria-label]="t('pb.v2.d.addMaterial')" (click)="openIntake('email')"><mat-icon>upload_file</mat-icon></button>
+          <button mat-icon-button [matTooltip]="t('pb.v2.d.addRoundTip')" [attr.aria-label]="t('pb.v2.d.addRoundTip')" (click)="openIntake('email', undefined, true)"><mat-icon>playlist_add</mat-icon></button>
+          <button mat-icon-button [matTooltip]="t('pb.v2.d.mock')" [attr.aria-label]="t('pb.v2.d.mock')" (click)="goMock()"><mat-icon>record_voice_over</mat-icon></button>
+        </div>
+        @if (selectedRound()) {
+          <!-- 票188:详情卡铅笔按钮上移至此（原在详情卡 .rc-head；跨组件 viewChild 接线，功能与编辑态图标与今天一致）。 -->
+          <button type="button" class="ptab-edit" [matTooltip]="t('pb.v2.r.editRound')" [attr.aria-label]="t('pb.v2.r.editRound')" (click)="roundCard()?.toggleEdit()">
+            <mat-icon>{{ roundCard()?.editing() ? 'close' : 'edit' }}</mat-icon>
+          </button>
+        }
       </nav>
 
-      @if (pageTab() === 'rounds') {
-        @if (pendingComm() > 0) {
-          <button type="button" class="comm-banner" (click)="pageTab.set('comm')"
-                  data-testid="rounds-comm-banner">
+      @if (pendingComm() > 0) {
+        <button type="button" class="comm-banner" (click)="roundCard()?.selectTab('comm')"
+                data-testid="rounds-comm-banner">
             {{ fmt('pb.v2.d.commBanner', { n: pendingComm() }) }}
           </button>
         }
 
         <!-- ④ 轮次选择(票164:紧凑可选单元横向排列;点选即切换下方详情卡) -->
+        <!-- 票 233：轨道行已上移至卡片头行（见上）；此处只剩详情卡。 -->
         @if (rounds().length) {
-          <div class="rtrack" data-testid="round-track">
-            <div class="rtrack-scroll">
-              <div class="rtrack-row">
-                @for (r of rounds(); track r.id) {
-                  <button type="button" class="rnode"
-                          [class.selected]="r.id === selectedRoundId()"
-                          [attr.aria-pressed]="r.id === selectedRoundId()"
-                          (click)="selectRound(r.id)">
-                    <span class="rhead">
-                      <span class="rlabel">{{ fmt('pb.v2.r.roundLabel', { n: roundNo(r) }) }}</span>
-                      <span class="stagechip">{{ r.stage }}</span>
-                    </span>
-                    <span class="rwhen">{{ r.scheduledDate ?? t('pb.v2.d.dateTbd') }}</span>
-                    <span class="rfacts">
-                      <span class="rfact">
-                        <span class="k">{{ t('pb.v2.r.outcomeLabel') }}</span>
-                        <span class="v" [class.go]="r.outcome === 'Passed'" [class.stop]="r.outcome === 'Failed'">{{ outcomeLabel(r.outcome) }}</span>
-                      </span>
-                      <span class="rfact">
-                        <span class="k">{{ t('pb.v2.r.assetsCountLabel') }}</span>
-                        <span class="v">{{ roundAssetsCount(r) }}</span>
-                      </span>
-                    </span>
-                  </button>
-                }
-
-                <!-- 「加一轮」收为行末紧凑按钮:行为与旧宽卡一致(开 intake 面板) -->
-                <button type="button" class="radd" (click)="openIntake('email')">
-                  {{ t('pb.v2.d.addRound') }}
-                </button>
-              </div>
-            </div>
-
             <!-- 选中轮详情卡:轨道下方全宽展开,绑定选中轮。
                  ★ 票123 C-4.3:展开用 var(--dur)/var(--ease) 淡入一次。 -->
             @if (selectedRound(); as sr) {
@@ -259,48 +288,64 @@
                                 [prepGenRequest]="prepGenRequest()"
                                 (changed)="onChildChanged()"
                                 (addMaterialHere)="openIntake('email', $event)"
+                                (addNoteHere)="openIntake('note')"
                                 (editPrepInput)="openPrepInput($event.roundId, $event.purpose, $event.assetId, $event.text)"
-                                (generateConsumed)="prepGenRequest.set(null)" />
+                                (generateConsumed)="prepGenRequest.set(null)"
+                                (pendingCount)="onCommPending($event)" />
               </div>
             }
-          </div>
         } @else {
           <p class="state">{{ t('pb.v2.d.noRounds') }}</p>
         }
 
+        <!-- 票 240：邮箱匹配规则区（紧凑，默认收起；规则随条目走，只在此处维护）。 -->
+        <section class="mail-rules">
+          <button type="button" class="mr-head" (click)="toggleMailRules()"
+                  [attr.aria-expanded]="mailRulesOpen()">
+            <mat-icon>mail</mat-icon>
+            <span>{{ t('mailbox.rulesTitle') }}</span>
+            <span class="chev" [class.open]="mailRulesOpen()">›</span>
+          </button>
+          @if (mailRulesOpen()) {
+            <div class="mr-body">
+              <p class="mr-note">{{ t('mailbox.rulesNote') }}</p>
+              <label class="mr-field">
+                <span>{{ t('mailbox.rulesDomains') }}</span>
+                <input type="text" [ngModel]="mailRulesDomains()" (ngModelChange)="mailRulesDomains.set($event)"
+                       [placeholder]="t('mailbox.rulesDomainsHint')">
+              </label>
+              <label class="mr-field">
+                <span>{{ t('mailbox.rulesContacts') }}</span>
+                <input type="text" [ngModel]="mailRulesContacts()" (ngModelChange)="mailRulesContacts.set($event)"
+                       [placeholder]="t('mailbox.rulesContactsHint')">
+              </label>
+              <label class="mr-field">
+                <span>{{ t('mailbox.rulesKeywords') }}</span>
+                <input type="text" [ngModel]="mailRulesKeywords()" (ngModelChange)="mailRulesKeywords.set($event)"
+                       [placeholder]="t('mailbox.rulesKeywordsHint')">
+              </label>
+              @if (mailRules()?.exclusions?.length) {
+                <div class="mr-excl">
+                  <span class="mr-excl-title">{{ t('mailbox.rulesExclusions') }}</span>
+                  @for (ex of mailRules()!.exclusions; track ex) {
+                    <span class="mr-chip">{{ ex }}
+                      <button type="button" class="mr-x" (click)="removeMailExclusion(ex)"
+                              [attr.aria-label]="t('mailbox.removeExclusion')">×</button>
+                    </span>
+                  }
+                </div>
+              }
+              <button type="button" class="mr-save" [disabled]="mailRulesSaving()" (click)="saveMailRules()">
+                {{ mailRulesSaving() ? t('mailbox.saving') : t('mailbox.saveRules') }}
+              </button>
+            </div>
+          }
+        </section>
+
         <!-- ⑤ 复盘与待办(与 Round 同一区块,内部分隔线区分) -->
         <!-- 票 166：Review & to-dos 暂隐藏；weak-list 是另一功能，保留渲染；无短板且隐藏开启时整卡不渲染，不留空框。 -->
-        @if (!hideReviewTodos || e.weaknesses?.length) {
+        @if (e.weaknesses?.length) {
         <section class="tail-card">
-          @if (!hideReviewTodos) {
-          <h3>{{ t('pb.v2.d.tailTitle') }}</h3>
-          <div class="actions-list">
-            @for (a of e.actions ?? []; track a.id) {
-              <div class="action-row">
-                <input type="checkbox" [checked]="a.isDone" (change)="toggleAction(a.id, $event)">
-                <span [class.done]="a.isDone">{{ a.title }}</span>
-                @if (a.dueDate) { <span class="a-due">{{ a.dueDate.slice(0, 10) }}</span> }
-                <span class="spacer"></span>
-                <button type="button" class="icon-btn danger" (click)="deleteAction(a.id)">
-                  <mat-icon>delete_outline</mat-icon>
-                </button>
-              </div>
-            }
-            <div class="action-add">
-              <input class="fld" [placeholder]="t('pb.v2.d.actionPh')"
-                     [ngModel]="newActionTitle()" (ngModelChange)="newActionTitle.set($event)"
-                     (keyup.enter)="addAction()">
-              <button mat-stroked-button (click)="addAction()">{{ t('common.add') }}</button>
-            </div>
-          </div>
-          <label class="debrief-label">{{ t('pb.v2.d.debriefLabel') }}</label>
-          <textarea class="fld debrief" rows="4" [ngModel]="debriefDraft()"
-                    (ngModelChange)="debriefDraft.set($event)"
-                    [placeholder]="t('pb.v2.d.debriefPh')"></textarea>
-          <div class="debrief-actions">
-            <button mat-stroked-button (click)="saveDebrief()">{{ t('pb.v2.d.saveDebrief') }}</button>
-          </div>
-          }
           @if (e.weaknesses?.length) {
             <div class="weak-list">
               <div class="weak-title">{{ t('pb.v2.d.weaknessesTitle') }}</div>
@@ -315,10 +360,6 @@
           }
         </section>
         }
-      } @else {
-        <app-comm-log [entry]="e" (changed)="onChildChanged()"
-                      (pendingCount)="onCommPending($event)" />
-      }
     </section>
   }
   </div>

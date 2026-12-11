@@ -67,7 +67,9 @@ public sealed record CreateKnowledgeCommand(
     string? ReferencesJson = null, Guid? SourceInterviewEntryId = null,
     string? SourceCompanyName = null, DateOnly? SourceDate = null,
     int? SourceRoundNo = null, string? SourceRoundStage = null,
-    Guid? SourceJobApplicationId = null) : IRequest<Result<Guid>>;
+    Guid? SourceJobApplicationId = null,
+    // S19:可选分类 id。有值则优先(同属本用户,否则 400);无值走 topic 解析/新建(老客户端兼容)。
+    Guid? CategoryId = null) : IRequest<Result<Guid>>;
 
 public sealed record UpdateKnowledgeCommand(
     Guid UserId, Guid Id, string Title, string Topic, string? SubTopic, string Question,
@@ -77,7 +79,9 @@ public sealed record UpdateKnowledgeCommand(
     // 票70:客户端读详情时拿到的 xmin 版本回传。有值 → Handler 设为 xmin OriginalValue,
     // 过期(已被他人先存)时 SaveChanges 抛 DbUpdateConcurrencyException → 全局映射 409。
     // null = 老调用方/脚本,不做版本检查(向后兼容,行为与票70前一致)。
-    uint? Version = null) : IRequest<Result>;
+    uint? Version = null,
+    // S19:可选分类 id,语义同 CreateKnowledgeCommand.CategoryId。
+    Guid? CategoryId = null) : IRequest<Result>;
 
 /// <summary>只更新我的回答(Playbook Q&A 页签用,避免全量 PUT 误清空)。</summary>
 public sealed record UpdateMyAnswerCommand(Guid UserId, Guid Id, string? MyAnswer, uint? Version = null) : IRequest<Result>; // 票101 Version:读时 xmin

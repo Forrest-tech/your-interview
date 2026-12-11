@@ -17,7 +17,7 @@
         <mat-icon>{{ editing() ? 'done' : 'edit' }}</mat-icon>
         {{ t(editing() ? 'common.done' : 'common.edit') }}
       </button>
-      <button mat-icon-button (click)="openCategoryManager()"
+      <button mat-icon-button data-testid="open-category-manager" (click)="openCategoryManager()"
               [matTooltip]="t('ts.cat.manage')"
       [attr.aria-label]="t('ts.cat.manage')">
         <mat-icon>category</mat-icon>
@@ -26,6 +26,14 @@
               [matTooltip]="t('ts.trash.title')"
       [attr.aria-label]="t('ts.trash.title')">
         <mat-icon>delete_outline</mat-icon>
+      </button>
+      <button mat-stroked-button class="suggest-btn" data-testid="suggestions-button"
+              (click)="openSuggestions()" [matTooltip]="t('ts.suggestions.sub')">
+        <mat-icon>lightbulb</mat-icon>
+        {{ t('ts.suggestions.button') }}
+        @if (suggestionCount() > 0) {
+          <span class="review-badge" data-testid="suggestions-badge">{{ suggestionBadge(suggestionCount()) }}</span>
+        }
       </button>
       @if (duplicateGroups().length > 0) {
         <button mat-stroked-button class="dup-btn" (click)="openDuplicates()">
@@ -102,46 +110,6 @@
           </div>
 
           <!-- ★ #4:FSRS 期望留存率 + 面试日复习量预测 -->
-          <!-- ★ #9:复习热力图 + 连击（票 138：先隐藏，showReviewHeatmap 改 true 即恢复） -->
-          @if (showReviewHeatmap) {
-          <div class="heatmap-panel">
-            <div class="heatmap-head">
-              <span class="heatmap-title">{{ t('ts.heatmap.title') }}</span>
-              @if (reviewStreak() > 0) {
-                <span class="streak-badge">{{ tn('ts.heatmap.streak', reviewStreak()) }}</span>
-              }
-            </div>
-            <div class="heatmap-grid">
-              @for (week of heatmapWeeks(); track $index) {
-                <div class="heatmap-week">
-                  @for (day of week; track day.date) {
-                    <div class="heatmap-day" [class]="'lv-' + day.level"
-                         [matTooltip]="day.count >= 0 ? tf('ts.heatmap.count', { date: day.date, n: day.count }) : ''"></div>
-                  }
-                </div>
-              }
-            </div>
-            <div class="heatmap-legend">
-              <span>{{ t('ts.heatmap.less') }}</span>
-              <div class="heatmap-day lv-0"></div>
-              <div class="heatmap-day lv-1"></div>
-              <div class="heatmap-day lv-2"></div>
-              <div class="heatmap-day lv-3"></div>
-              <div class="heatmap-day lv-4"></div>
-              <span>{{ t('ts.heatmap.more') }}</span>
-            </div>
-            <!-- 票123 R-10:窗口内一次复习都没有时,图例下面给出一次邀请 ——
-                 一句话说明这张图会怎么填起来,加一个进入既有复习流程的行动。
-                 startReview() 是复习流程的真实入口;没有到期项时它自己报
-                 techstack.reviewNoDue(既有行为,不是这里发明的)。 -->
-            @if (heatmapTotalCount() === 0) {
-              <div class="heatmap-invite">
-                <p>{{ t('ts.heatmap.empty') }}</p>
-                <button mat-button color="primary" (click)="startReview()">{{ t('ts.heatmap.startReview') }}</button>
-              </div>
-            }
-          </div>
-          }
         </div>
       }
       <div class="filter-header">
@@ -276,9 +244,20 @@
     </mat-card>
   }
 
-  <div class="split" id="concepts" [style.grid-template-columns]="listWidth() + 'px 8px minmax(0, 1fr)'">
+  <div class="split" id="concepts" [style.grid-template-columns]="isListNarrow() ? 'minmax(0, 1fr)' : (listCollapsed() ? '34px minmax(0, 1fr)' : listWidth() + 'px 8px minmax(0, 1fr)')">
     <!-- 左:条目列表 -->
-    <mat-card class="list-pane">
+    <mat-card class="list-pane" [class.collapsed]="listCollapsed() && !isListNarrow()">
+      @if (!isListNarrow()) {
+        <!-- 票 181：列表折叠按钮（在 @if 之外，收起后仍可点开；窄屏下隐藏，沿用单列形态） -->
+        <button type="button" class="tech-list-toggle" data-testid="tech-list-toggle"
+                [matTooltip]="listCollapsed() ? t('common.expand') : t('common.collapse')"
+                [attr.aria-label]="listCollapsed() ? t('common.expand') : t('common.collapse')"
+                [attr.aria-expanded]="!listCollapsed()"
+                (click)="toggleList()">
+          <mat-icon>{{ listCollapsed() ? 'chevron_right' : 'chevron_left' }}</mat-icon>
+        </button>
+      }
+      @if (!listCollapsed() || isListNarrow()) {
       <div class="list-head">
         <span>{{ tn('ts.list.total', total()) }}</span>
       </div>
@@ -328,10 +307,13 @@
           </button>
         </div>
       }
+      }
     </mat-card>
 
+    @if (!listCollapsed() || isListNarrow()) {
     <!-- 拖拽手柄:调整左列表宽度 -->
     <div class="split-handle" (mousedown)="startListResize($event)"></div>
+    }
 
     <!-- 右:九块详情 -->
     <mat-card class="detail-pane">

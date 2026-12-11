@@ -35,7 +35,7 @@ public sealed class InterviewActionTests
 
         var act = () => e.AddAction("   ", null, null);
 
-        act.Should().Throw<InvalidOperationException>().WithMessage("*标题不能为空*");
+        act.Should().Throw<InvalidOperationException>().WithMessage("*to-do title cannot be empty*");
     }
 
     [Fact]
@@ -96,23 +96,6 @@ public sealed class InterviewActionTests
 
         var act = () => e.RemoveAction(Guid.NewGuid());
 
-        act.Should().Throw<InvalidOperationException>().WithMessage("*待办不存在*");
-    }
-
-    [Fact]
-    public void Validator_BlankTitle_Invalid()
-    {
-        var cmd = new CreateActionCommand(Guid.Empty, Guid.NewGuid(), "  ");
-
-        new CreateActionCommandValidator().Validate(cmd).IsValid.Should().BeFalse();
-    }
-
-    [Fact]
-    public void Validator_ValidCommand_Passes()
-    {
-        var cmd = new CreateActionCommand(Guid.Empty, Guid.NewGuid(), "Review system design",
-            "Redo the photo-sharing design", DateTimeOffset.UtcNow.AddDays(3));
-
-        new CreateActionCommandValidator().Validate(cmd).IsValid.Should().BeTrue();
+        act.Should().Throw<InvalidOperationException>().WithMessage("*To-do not found*");
     }
 }

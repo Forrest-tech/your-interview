@@ -163,17 +163,60 @@ export function isRovingKey(key: string): boolean {
     || key === 'ArrowUp' || key === 'Home' || key === 'End';
 }
 
-/** 与后端 schema 对齐的音频选项(单个口音;票126 §8.1:kind 只余真人录音两档,无录音时为 null)。 */
+/** 与后端 schema 对齐的音频选项(单个口音;票254 起 kind 含带标注合成档，available 含合成能力)。 */
 export interface DictAudioOption {
-  kind?: 'oxford' | 'commons' | null;
+  kind?: 'oxford' | 'commons' | 'synthetic' | null;
   key?: string | null;
   available: boolean;
+  /** S25 署名（仅 Wikimedia 真人录音）。 */
+  license?: string | null;
+  artist?: string | null;
+  sourceFile?: string | null;
+  sourcePageUrl?: string | null;
 }
 
 export type DictAccent = 'us' | 'uk';
 
 /**
- * 口音播放钮渲染判定:available(有真人录音)的口音才渲染播放钮。
+ * 票254 §4 卡内播放状态（PracticeDictionary.playStatus 的值类型，卡组件只读）。
+ * playedKind/playedAccent 记录最近一次成功播放，供合成标签切换（回落合成后钮旁出“AI 朗读”）。
+ */
+export interface DictPlayStatus {
+  phase: 'idle' | 'synthesizing' | 'error';
+  targetType: 'accent' | 'form' | null;
+  targetAccent: DictAccent | null;
+  targetForm: string | null;
+  word: string | null;
+  accent: DictAccent | null;
+  failedKeys: string[];
+  playedKind: 'oxford' | 'commons' | 'synthetic' | null;
+  playedAccent: DictAccent | null;
+}
+
+export const IDLE_DICT_PLAY_STATUS: DictPlayStatus = {
+  phase: 'idle', targetType: null, targetAccent: null, targetForm: null,
+  word: null, accent: null, failedKeys: [], playedKind: null, playedAccent: null,
+};
+
+/**
+ * 票254 P3 词头显示规则：所点词形小写后等于词元 → 显示词元原样（句首大写点击不再变体）；
+ * 否则显示所点词形原文（大小写原样）。纯函数，Jest 钉住。
+ */
+export function displayHeadword(displayForm: string, lemma: string): string {
+  return displayForm.toLowerCase() === lemma.toLowerCase() ? lemma : displayForm;
+}
+
+/** 票254 P6：词性块有无中文——ZhLines 任一非空，或任一义项有 GlossZh。 */
+export function blockHasChinese(block: {
+  zhLines: string[];
+  senses: { glossZh?: string | null }[];
+}): boolean {
+  return block.zhLines.length > 0
+    || block.senses.some((s) => !!s.glossZh && s.glossZh.trim().length > 0);
+}
+
+/**
+ * 口音播放钮渲染判定:available（真人录音或带标注合成能力）的口音才渲染播放钮。
  * 两口音都不可用 → 不渲染任何播放钮,卡上只出「暂无发音」状态文案(票126 §8.3,S-2)。
  */
 export function accentButtonVisible(
@@ -304,7 +347,7 @@ export function dictPopupGeometry(input: DictPopupGeometryInput): DictPopupGeome
 /** 词典卡状态机(组件与卡共用):加载 / 命中 / 负结果 / 网络失败。 */
 export type DictCardState =
   | { status: 'loading'; query: string }
-  | { status: 'ok'; query: string; card: DictCardData }
+  | { status: 'ok'; query: string; card: DictCardData; displayForm: string }
   | { status: 'notfound'; query: string }
   | { status: 'error'; query: string };
 
@@ -315,6 +358,8 @@ export interface DictCardData {
   matchedVia: string;
   tier: 'oxford' | 'open';
   phonetics: { uk?: string | null; us?: string | null };
+  /** 票254 P3:所点词形本形音标（仅词形卡有；词元卡为 null，前端回落词元音标并标“原形音标”）。 */
+  formPhonetics?: { uk?: string | null; us?: string | null } | null;
   posBlocks: {
     pos: string;
     label: string;
@@ -335,4 +380,61 @@ export interface DictCardData {
  */
 export function negativeCardLines(query: string, noEntryText: string): string[] {
   return [query, noEntryText];
+}
+
+// ---------- S25 音频署名 ----------
+
+/** 许可证名 → 官方 deed 链接（规范化大小写与空白后匹配）。未知许可证不编造链接。 */
+const LICENSE_DEED_MAP: Readonly<Record<string, string>> = {
+  'cc by 2.0': 'https://creativecommons.org/licenses/by/2.0/',
+  'cc by 2.5': 'https://creativecommons.org/licenses/by/2.5/',
+  'cc by 3.0': 'https://creativecommons.org/licenses/by/3.0/',
+  'cc by 4.0': 'https://creativecommons.org/licenses/by/4.0/',
+  'cc by-sa 2.0': 'https://creativecommons.org/licenses/by-sa/2.0/',
+  'cc by-sa 2.5': 'https://creativecommons.org/licenses/by-sa/2.5/',
+  'cc by-sa 3.0': 'https://creativecommons.org/licenses/by-sa/3.0/',
+  'cc by-sa 4.0': 'https://creativecommons.org/licenses/by-sa/4.0/',
+  'cc0': 'https://creativecommons.org/publicdomain/zero/1.0/',
+};
+
+function normalizeLicenseKey(license: string): string {
+  return license.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/** 许可证 deed 链接；无法识别返回 null。 */
+export function licenseDeedUrl(license: string | null | undefined): string | null {
+  if (!license) return null;
+  return LICENSE_DEED_MAP[normalizeLicenseKey(license)] ?? null;
+}
+
+/** 是否公有领域（后端对 PD 文件给出 "Public domain"）。 */
+export function isPublicDomainLicense(license: string | null | undefined): boolean {
+  return !!license && normalizeLicenseKey(license) === 'public domain';
+}
+
+export interface AudioCreditView {
+  /** 有作者才给；合成/牛津音频恒无。 */
+  artist: string | null;
+  /** 原始许可证文本（非公有领域时展示）。 */
+  licenseLabel: string | null;
+  isPublicDomain: boolean;
+  /** 许可证 deed 链接；未知许可证为 null，不展示链接。 */
+  licenseHref: string | null;
+  /** Commons 文件页；无则不包链接。 */
+  pageHref: string | null;
+}
+
+/** 把后端音频选项转为署名视图；无作者也无许可证时返回 null（不渲染署名行）。 */
+export function audioCreditOf(option: DictAudioOption | null | undefined): AudioCreditView | null {
+  if (!option) return null;
+  const artist = option.artist?.trim() || null;
+  const license = option.license?.trim() || null;
+  if (!artist && !license) return null;
+  return {
+    artist,
+    licenseLabel: isPublicDomainLicense(license) ? null : license,
+    isPublicDomain: isPublicDomainLicense(license),
+    licenseHref: licenseDeedUrl(license),
+    pageHref: option.sourcePageUrl?.trim() || null,
+  };
 }

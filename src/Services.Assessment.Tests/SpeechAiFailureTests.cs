@@ -23,6 +23,7 @@ public sealed class SpeechAiFailureTests
     [Fact]
     public void InvalidCredential_maps_to_502_fixed_detail()
     {
+        using var _ = new LanguageScope("zh-CN"); // S29:锁 zh 定稿文案
         var p = SpeechAiFailure.For(SpeechAiFailure.Kind.InvalidCredential);
         p.StatusCode.Should().Be(502);
         p.Title.Should().Be("密钥或区域无效");
@@ -32,6 +33,7 @@ public sealed class SpeechAiFailureTests
     [Fact]
     public void Pronunciation_maps_to_502_fixed_detail()
     {
+        using var _ = new LanguageScope("zh-CN"); // S29:锁 zh 定稿文案
         var p = SpeechAiFailure.For(SpeechAiFailure.Kind.Pronunciation);
         p.StatusCode.Should().Be(502);
         p.Title.Should().Be("发音评估失败");
@@ -41,6 +43,7 @@ public sealed class SpeechAiFailureTests
     [Fact]
     public void Synthesis_maps_to_502_fixed_detail()
     {
+        using var _ = new LanguageScope("zh-CN"); // S29:锁 zh 定稿文案
         var p = SpeechAiFailure.For(SpeechAiFailure.Kind.Synthesis);
         p.StatusCode.Should().Be(502);
         p.Title.Should().Be("语音合成失败");
@@ -63,6 +66,7 @@ public sealed class SpeechAiFailureTests
     public void CredentialRejected_detail_is_fixed_wording_without_raw_suffix()
     {
         // 改前形态 = 自有前缀 + ":" + ex.Message(Azure body);改后只剩定稿文案
+        using var _ = new LanguageScope("zh-CN"); // S29:锁 zh 定稿文案
         SpeechAiFailure.CredentialRejectedDetail.Should().Be("Azure 拒绝了该密钥或区域,凭据未保存。");
         SpeechAiFailure.CredentialRejectedDetail.Should().NotContain(":");
         SpeechAiFailure.CredentialRejectedDetail.Should().NotContain("：");

@@ -104,7 +104,16 @@ export class PracticeMaterialTree {
    *    表现就是"左侧素材树没渲染"。任务书要求默认展开,故改为 true。
    *    折叠态仍可通过 ◀ 按钮随时收起。
    */
-  readonly treeOpen = signal(true);
+  /**
+   * 票 181：开合状态改为读写 localStorage（默认展开），与全系统左栏折叠行为对齐。
+   * 注意极性：存值记的是“收起”（'1' = 收起），与 treeOpen（展开 = true）相反。
+   */
+  readonly treeOpen = signal(
+    (() => {
+      try {
+        return !(typeof localStorage !== 'undefined' && localStorage.getItem('ui.navCollapsed.practiceTree') === '1');
+      } catch { return true; }
+    })());
 
   /**
    * 左侧素材板块宽度(px)—— Forrest 第十三轮要求可拖动调整。
@@ -549,7 +558,7 @@ export class PracticeMaterialTree {
   /**
    * 打开回收站:开对话框 + 拉清单。
    *
-   * ★ 契约 C2:恢复动作只经 PracticeMaterialTree / PracticeApi 的既有通道 ——
+   * ★ 契约 C2:恢复动作只经 PracticeMaterialTree / PracticeApiService 的既有通道 ——
    *   对话框是纯展示 + 抛事件的受控组件,自己不另起一套树状态,
    *   也不裸调 ApiClient;清单数据与开闭状态都在本状态域。
    */
@@ -616,7 +625,7 @@ export class PracticeMaterialTree {
       next: (r) => {
         this.trashRestoringId.set(null);
         this.host.toast(this.host.t('practice.trash.restored'));
-        // 契约 C1:以响应里的 nodes 重置本地树 + 采纳版本号(PracticeApi 已在 service 层写回)。
+        // 契约 C1:以响应里的 nodes 重置本地树 + 采纳版本号(PracticeApiService 已在 service 层写回)。
         this.adoptRestoredTree(r.nodes);
         // 清单即时移除该项(服务端已恢复它)—— 徽标随之更新。
         this.trashItems.update((list) => list.filter(x => x.id !== id));

@@ -47,6 +47,23 @@
   &::-webkit-scrollbar-thumb { background: #7d8797; border-radius: 5px; }
   &::-webkit-scrollbar-thumb:hover { background: #2563eb; }
 }
+/* 票 181：左栏整列折叠——收起态 34px 窄条仅含按钮（绝不压成 0），展开恢复 280px；
+   宽度过渡用全局 token；收起态按钮居中（flex 列内 align-self，与 AI 实战竖条居中同效果）。 */
+.entry-nav {
+  transition: flex-basis var(--dur) var(--ease), width var(--dur) var(--ease);
+}
+.entry-nav.collapsed {
+  flex-basis: 34px;
+  width: 34px;
+}
+.entry-nav-toggle {
+  align-self: flex-end;
+  border: none; background: transparent; cursor: pointer; color: #64748b;
+  border-radius: 6px; padding: 4px; display: inline-flex;
+}
+.entry-nav-toggle:hover { background: rgba(15, 23, 42, 0.06); }
+.entry-nav-toggle mat-icon { font-size: 20px; width: 20px; height: 20px; }
+.entry-nav.collapsed .entry-nav-toggle { align-self: center; }
 .nav-group-title {
   display: flex; align-items: center; gap: 6px;
   font-size: 15px; font-weight: 600; margin: 4px 0 12px; padding-left: 2px;
@@ -79,11 +96,15 @@
   }
 }
 .nav-company {
-  font-size: 16.5px; font-weight: 650; color: #0f172a;
+  font-size: 16.5px; font-weight: 400; color: #0f172a;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .nav-role {
   font-size: 13px; color: #475569;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.nav-entered {
+  font-size: 12px; color: #475569;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .entry-nav .result-badge {
@@ -116,10 +137,13 @@
   padding: 18px;
 }
 .zone-work { margin-top: 22px; }
-.zone-work .page-tabs { margin-top: 0; }
-.zone-entry .ehead-actions { margin-top: 16px; }
+/* 票 233：共享行顶边 = 卡片内边距 18px + 本行上边距 4px = 22px，恰与改前按钮顶边位置一致（改前为 18px 内边距 + 44px 行内居中 4px）；轨道顶与按钮顶同线。 */
+.zone-work .page-tabs { margin-top: 4px; }
 
 .back { margin-bottom: 6px; }
+/* 票 202：Back to list 行（票 232 起只剩返回链接，三按钮已移至卡片头行右侧；行与卡片间距沿用 .back 原 6px）。 */
+.back-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.back-row .back { margin-bottom: 0; }
 .state { color: var(--yi-text-muted, #475569); font-size: 14px; padding: 22px 0; }
 .state.err { color: #dc2626; }
 .spacer { flex: 1; }
@@ -151,11 +175,42 @@
 }
 /* 左列只剩标题/元信息块;右侧下一步卡独立一列、顶部对齐。
    四格条与按钮行已移出左列,作 .zone-entry 内 .ehead 之后的通栏行:
-   定稿顺序 头行 → 四格条(整行通栏) → 按钮行(上区最后一行)。 */
+   定稿顺序 头行 → 四格条 →（按钮行已于票 176 按上下文分散拆除）。 */
 .ehead-left { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ehead-titles { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
 .ehead-titles h1 { font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 600; line-height: 1.25; margin: 0; letter-spacing: -0.01em; }
 .ehead-company { font-size: 13.5px; color: var(--ink-2); margin-top: 3px; }
+/* 票176:上下文分散——页头唯一主按钮 / 标题行铅笔 / 四格条下文本链接 / 入口触发行 / 页脚危险操作。 */
+.ehead-mock { margin-top: 13px; }
+/* 票 230：176 §8-1 铅笔换行贴边钉死为行内固定位置——flex-start 使铅笔顶对齐标题首行（换行再长也不中途漂移），
+   gap 6px 固定间距（不贴标题字边），标题 min-width: 0 使长标题在行内换行、不把铅笔挤出。铅笔现被 193 藏起，恢复时此规则即生效。 */
+.ehead-title-row { display: flex; align-items: flex-start; gap: 6px; }
+.ehead-title-row h1 { min-width: 0; }
+/* 票205:标题旁铅笔统一成 196 三按钮基准（原 32px 无边框无底色，与顶部三按钮不一致；现虽被 193 藏起，统一样式后恢复时仍一致）。 */
+.edit-basic-btn { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; padding: 0; border: 1px solid var(--yi-border, #e2e8f0); border-radius: 10px;
+  background: #ffffff; color: var(--yi-text-muted, #475569); cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, color .15s ease; }
+.edit-basic-btn:hover { background: #f6f8fb; border-color: var(--yi-border, #e2e8f0); color: var(--yi-text, #0f172a); }
+.edit-basic-btn mat-icon { font-size: 19px; width: 19px; height: 19px; }
+.strip-foot { border-top: 1px solid var(--yi-border); padding: 10px 16px 12px; }
+/* 票 185：触发行双按钮横排（窄屏自动换行不断溢出）。 */
+.intake-head { margin: 18px 0 10px; display: flex; flex-wrap: wrap; gap: 8px; }
+/* 票 196：图标行（右对齐，gap 8px；三方框按钮 + 间距 124px，窄屏不溢出；票 232 起位于卡片头行右侧、编辑铅笔左侧）。
+   容器视觉照 .ptab-edit（票 188，照详情卡 .rc-icon-btn 票 177 原样）原文复制，不做跨组件共享类抽取；
+   另补 padding: 0 一行——mat-icon-button 默认内边距会把 19px 图标挤出 36px 框，此行只为框住图标，不改约定数值。 */
+.zone-actions { display: flex; justify-content: flex-end; gap: 8px; margin: 0 0 10px; }
+.zone-actions button { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; padding: 0; border: 1px solid var(--yi-border, #e2e8f0); border-radius: 10px;
+  background: #ffffff; color: var(--yi-text-muted, #475569); cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, color .15s ease; }
+.zone-actions button:hover { background: #f6f8fb; border-color: var(--yi-border, #e2e8f0); color: var(--yi-text, #0f172a); }
+.zone-actions button mat-icon { font-size: 19px; width: 19px; height: 19px; }
+.entry-foot { margin-top: 24px; border-top: 1px solid var(--yi-border); padding-top: 14px; }
+/* 票 230：176 §8-2 页脚 Delete 再弱化一档——危险色 #dc2626 不变，常态 opacity .72，悬停/聚焦回满；
+   仍一眼可辨为删除操作，两步确认流程不动。 */
+.foot-delete { color: #dc2626; opacity: .72; transition: opacity .15s ease; }
+.foot-delete:hover, .foot-delete:focus-visible { opacity: 1; }
 .status-badge {
   font-size: 12px; font-weight: 700;
   border: 1px solid var(--signal-soft); background: var(--signal-tint); color: var(--brand);
@@ -166,7 +221,6 @@
 .meta-k { font-size: 12px; font-weight: 500; color: var(--ink-2); }
 .meta-v { font-size: 13.5px; font-weight: 500; color: var(--ink); }
 .meta-v.missing { font-weight: 400; color: var(--ink-2); }
-.ehead-actions { display: flex; gap: 9px; align-items: center; margin-top: 13px; flex-wrap: wrap; }
 
 .basic-edit {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
@@ -226,13 +280,22 @@
 /* 票 173:分数档位小标签(与 Score 页圆环标签同文案,中性次字色,不引入新语义色)。 */
 .cell-tier { font-size: 12px; color: var(--yi-text-muted, #475569); }
 .cell-more { font-size: 12px; color: var(--brand); font-weight: 600; }
+/* S13：展开面板内的动作行（粘贴 JD / 添加简历）。 */
+.strip-action {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px 12px;
+}
+
 .strip-detail {
   /* 展开说明行是四格条容器内部的底部行,不再靠负 margin 贴在框外。 */
   border-top: 1px solid var(--yi-border);
   padding: 13px 16px;
   /* 票170:展开区高度唯一出处。文本面板与简历 PDF 框共用此值(简历框经
-     frameHeightCap 传入同一变量,两区显示高度一致,不再各写一份)。 */
-  --strip-detail-max: min(420px, 45vh);
+     frameHeightCap 传入同一变量,两区显示高度一致,不再各写一份)。
+     票201:用户令展开区高度增加 40%——420px × 1.4 = 588px,45vh × 1.4 = 63vh。 */
+  --strip-detail-max: min(588px, 63vh);
   /* 展开面板封顶 + 框内滚动(2026-10-21 设计稿确认参数):长 JD/公司介绍/简历与分数说明
      都在面板内部滚动,不再把整页撑长。滚动条纯 webkit 方案 —— 不要加
      scrollbar-width/scrollbar-color,Chrome 会因此忽略 ::-webkit-scrollbar 样式。 */
@@ -250,17 +313,36 @@
   .full-note.resume-title { font-weight: 600; margin-bottom: 10px; }
 }
 
-/* ---------- ③ 页面页签 ---------- */
+/* ---------- ③ 页面页签 ----------
+   票192:行高下限 44px——行高须大于 36px 的铅笔按钮，按钮在行内才有上下留白、真正居中，
+   而不是贴住底线；页签仍 stretch 撑满行高，下划线与容器底线重合关系一字不动。 */
 .page-tabs {
-  display: flex; gap: 4px; margin-top: 20px;
-  border-bottom: 1.5px solid var(--yi-border, #e2e8f0);
+  display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; min-height: 44px;
+  /* 票231重启：上排页签行下方的分隔线去掉（上排页签已删）。 */
+  /* 票 233：行内顶对齐——轨道顶边与按钮组顶边同一水平线。 */
+  align-items: flex-start;
 }
+/* 票 233：卡片头行内的轨道滚动容器——占剩余宽度、可缩小、内部横向滚动，按钮组永不被挤压。 */
+.page-tabs .rtrack-scroll { flex: 1 1 auto; min-width: 0; }
+/* 票 232：卡片头行内的按钮组——整组不压缩（flex: 0 0 auto，内部 gap 8px 不拆散），窄屏整组换行至下一行；
+   行内垂直居中与铅笔同款（align-self: center，行高下限 44px 内的留白与铅笔一致）。
+   票 233：顶对齐改为 flex-start，与轨道顶边同线。 */
+.page-tabs .zone-actions { flex: 0 0 auto; margin: 0; align-self: flex-start; }
 .ptab {
-  border: none; background: transparent; color: inherit; cursor: pointer;
-  font-size: 14px; font-weight: 500; padding: 9px 15px; border-bottom: 2.5px solid transparent; margin-bottom: -1.5px;
+  border: none; background: transparent; color: var(--yi-text-muted, #475569); cursor: pointer;
+  font-size: 16px; font-weight: 600; padding: 9px 15px; border-bottom: 2.5px solid transparent; margin-bottom: -1.5px;
   display: inline-flex; align-items: center; gap: 7px;
-  &.on { border-bottom-color: var(--yi-accent, #2563eb); font-weight: 700; }
+  &.on { border-bottom-color: var(--yi-accent, #2563eb); font-weight: 700; color: var(--yi-text, #0f172a); }
 }
+/* 票188:页签行最右侧铅笔按钮，视觉照详情卡 .rc-icon-btn（票177）原样；
+   票192:align-self: center + 行高下限 44px，按钮在行内上下居中、上下各约 3px 留白。
+   票 233：顶对齐改为 flex-start，与轨道顶边同线。 */
+.ptab-edit { flex: 0 0 auto; align-self: flex-start; display: inline-flex; align-items: center; justify-content: center;
+             width: 36px; height: 36px; border: 1px solid var(--yi-border, #e2e8f0); border-radius: 10px;
+             background: #ffffff; color: var(--yi-text-muted, #475569); cursor: pointer;
+             transition: background .15s ease, border-color .15s ease, color .15s ease; }
+.ptab-edit:hover { background: #f6f8fb; border-color: var(--yi-border, #e2e8f0); color: var(--yi-text, #0f172a); }
+.ptab-edit mat-icon { font-size: 19px; width: 19px; height: 19px; }
 .red-dot {
   background: #dc2626; color: #ffffff; font-size: 12px; font-weight: 800;
   border-radius: 999px; min-width: 20px; height: 20px; padding: 0 6px;
@@ -274,11 +356,8 @@
 }
 
 /* ---------- ④ 轮次选择(票164:紧凑可选单元横向排列;点选即切换下方详情卡) ---------- */
-.rtrack {
-  position: relative;
-  margin-top: 8px;
-  min-width: 0;
-}
+/* 票 233：.rtrack 包裹层已随轨道行上移删除（滚动容器现为卡片头行直属子项，见 .page-tabs .rtrack-scroll）；
+   滚动/行/节点规则均为顶层，一字未动。 */
 
 /* 横向滚动容器:内容超宽时横向滚动,未超宽不出现滚动条。 */
 .rtrack-scroll {
@@ -295,6 +374,16 @@
   gap: 12px;
   width: max-content;
 }
+
+/* 票214 方案 C：相邻节点间的极简圆点线。只含一条 1px 细线 + 一个 8px 小圆点，
+   除此之外什么都不加；完全静态，无动画、无过渡。颜色：左侧轮 roundIsDone 为真
+   则绿（全局 --go，与 Passed 同绿），否则灰；选中态不改变连接颜色。 */
+.rconn { flex: 0 0 auto; align-self: center; position: relative; width: 24px; height: 8px; }
+.rconn::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px;
+                 transform: translateY(-50%); background: #cbd5e1; }
+.rconn::after { content: ''; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px;
+                transform: translate(-50%, -50%); border-radius: 50%; background: #cbd5e1; }
+.rconn.done::before, .rconn.done::after { background: var(--go); }
 
 /* 轮次单元:原生 button(键盘可达,焦点环走全局 :focus-visible)。
    UA 默认按钮面(底色/边框/内边距/字形)在此全部复位,改走卡片口径。 */
@@ -324,9 +413,11 @@
   color: var(--brand);
 }
 
-/* ★ 票123 C-4.3:选中轮详情卡用 var(--dur)/var(--ease) 淡入一次。 */
+/* ★ 票123 C-4.3:选中轮详情卡用 var(--dur)/var(--ease) 淡入一次。
+   票192:上边距 16px → 8px，收紧节点行与详情卡之间的空白（与 .card、.rtabs 两处同改，合计 46px → 24px）。
+   票 233：上边距 8px → 0（轨道已与按钮组同行，详情卡紧贴共享行；下面间距链见 .card 注释）。 */
 .rexpand {
-  margin-top: 16px;
+  margin-top: 0;
   animation: contentIn var(--dur) var(--ease);
 }
 
@@ -357,19 +448,25 @@
   color: var(--ink-2);
 }
 
-/* 事实行:Outcome / Materials —— 与轮次工作卡的标签/值口径一致 */
-.rfacts {
+/* 状态行(票183):状态裸词 + 综合分(有值才显)—— 替换旧 .rfacts 两事实行 */
+.rstate {
   display: flex;
-  align-items: center;
-  gap: 16px;
+  align-items: baseline;
+  gap: 12px;
   margin-top: 6px;
   flex-wrap: wrap;
 }
-.rfact { display: flex; align-items: baseline; gap: 6px; }
-.rfact .k { font-size: 12px; font-weight: 500; color: var(--ink-2); }
-.rfact .v { font-size: 13px; font-weight: 500; color: var(--ink); }
-.rfact .v.go { color: var(--go); }
-.rfact .v.stop { color: var(--stop); }
+.rstate .st { font-size: 13px; font-weight: 500; color: var(--ink); }
+.rstate .st.go { color: var(--go); }
+.rstate .st.stop { color: var(--stop); }
+.rstate .st.cancelled { color: var(--ink-2); }
+/* S12:待填结果 / 今天 / 日期待定 的状态徽章色 */
+.rstate .st.awaiting { color: var(--stop); }
+.rstate .st.today { color: var(--go); }
+.rstate .st.tbd { color: var(--ink-2); }
+.rwhen.tbd { font-style: italic; }
+.rstate .sk { font-size: 12px; font-weight: 500; color: var(--ink-2); }
+.rstate .sv { font-size: 13px; font-weight: 500; color: var(--ink); }
 
 /* 「加一轮」收为行末紧凑按钮:行为与旧宽卡一致(开 intake 面板),只留主文案。 */
 .radd {
@@ -414,3 +511,63 @@
   &.s3 { border-color: #dc2626; color: #dc2626; }
 }
 .weak-cat { font-size: 13px; color: var(--yi-text-muted, #475569); }
+
+/* 票 240：条目级邮箱匹配规则区（紧凑，默认收起）。 */
+.mail-rules {
+  border: 1px solid var(--yi-border, #e2e8f0);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin: 12px 0;
+}
+.mr-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: inherit;
+  padding: 0;
+}
+.mr-head mat-icon { font-size: 19px; width: 19px; height: 19px; color: #2563eb; }
+.mr-head .chev { margin-left: auto; font-size: 18px; transition: transform 0.15s; }
+.mr-head .chev.open { transform: rotate(90deg); }
+.mr-body { margin-top: 12px; }
+.mr-note { margin: 0 0 10px; font-size: 12px; line-height: 1.6; color: #64748b; }
+.mr-field { display: block; margin-bottom: 10px; font-size: 13px; }
+.mr-field span { display: block; margin-bottom: 4px; font-weight: 500; }
+.mr-field input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--yi-border, #e2e8f0);
+  border-radius: 6px;
+  padding: 7px 10px;
+  font-size: 13px;
+  background: transparent;
+  color: inherit;
+}
+.mr-excl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 13px; }
+.mr-excl-title { font-weight: 500; }
+.mr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 2px 6px 2px 10px;
+  background: #f1f5f9;
+  font-size: 12px;
+}
+.mr-x { border: none; background: transparent; cursor: pointer; font-size: 15px; line-height: 1; color: #64748b; }
+.mr-save {
+  border: 1px solid var(--yi-border, #e2e8f0);
+  background: transparent;
+  color: inherit;
+  border-radius: 999px;
+  padding: 6px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}

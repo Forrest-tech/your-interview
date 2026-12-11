@@ -1,0 +1,42 @@
+# S08 活体验证专用的隔离栈(与 yi-test / 主栈互不干扰)。
+# 用法:docker compose -p yi-s08live -f docker-compose.s08-live.yml up -d --build
+# 拆除:docker compose -p yi-s08live -f docker-compose.s08-live.yml down   (不加 -v)
+# 端口全部绑定 127.0.0.1 且避开 4200 / 5200 / 5432 / 5672。
+# 只起 Identity + 其专属 Postgres;消息总线关闭(Messaging__Enabled=false),
+# 因此跨服务清理的确认链路不在本栈内验证,见 evidence/S08-live.md。
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: yourinterview
+    ports:
+      - "127.0.0.1:5440:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d yourinterview"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  identity:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args: { SERVICE: Services.Identity }
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: "http://+:8080"
+      ConnectionStrings__Identity: "Host=postgres;Port=5432;Database=yourinterview;Username=postgres;Password=postgres"
+      Jwt__SigningKey: "s08-live-local-signing-key-0123456789abcdef-not-a-secret"
+      Messaging__Enabled: "false"
+      Email__Provider: "Log"
+      App__PublicBaseUrl: "http://127.0.0.1:5210"
+      AccountDeletion__GracePeriodDays: "30"
+      AccountDeletion__SweepIntervalMinutes: "1"
+    ports:
+      - "127.0.0.1:5210:8080"

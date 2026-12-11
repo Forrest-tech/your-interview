@@ -27,7 +27,7 @@ public sealed class TranscriptionGuardBoundaryTests
 
         var act = () => e.StartTranscription();
 
-        act.Should().Throw<InvalidOperationException>().WithMessage("*还没有上传任何材料*");
+        act.Should().Throw<InvalidOperationException>().WithMessage("*No materials have been uploaded yet*");
         e.Status.Should().Be(InterviewStatus.Draft);
     }
 
@@ -130,6 +130,6 @@ public sealed class TranscriptionGuardBoundaryTests
 
         var act = () => e.StartTranscription(audio.Id);
 
-        act.Should().Throw<InvalidOperationException>().WithMessage("*不是可转写的录音*");
+        act.Should().Throw<InvalidOperationException>().WithMessage("*not a recording that can be transcribed*");
     }
 }

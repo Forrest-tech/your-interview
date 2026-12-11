@@ -38,7 +38,7 @@ public sealed class RoundEmailsTests
 
         var act = () => e.SetRoundEmails(Guid.NewGuid(), "[]");
 
-        act.Should().Throw<InvalidOperationException>().WithMessage("*轮次不存在*");
+        act.Should().Throw<InvalidOperationException>().WithMessage("*Round not found*");
     }
 
     [Fact]

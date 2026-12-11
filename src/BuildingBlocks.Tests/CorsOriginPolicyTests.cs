@@ -156,4 +156,19 @@ public class CorsOriginPolicyTests
         ServiceDefaults.IsCorsOriginAllowed("http://本地主机:4200", Defaults).Should().BeFalse();
         ServiceDefaults.IsCorsOriginAllowed("http://localhost:4200/路径", Defaults).Should().BeFalse();
     }
+
+    // ---------- IsCorsEnabled(S26:服务级 CORS 默认关闭,只有网关处理浏览器 Origin) ----------
+
+    [Fact] // 基准:缺省关闭——容器内只有网关对外
+    public void IsCorsEnabled_DefaultsToFalse()
+    {
+        ServiceDefaults.IsCorsEnabled(Config(new Dictionary<string, string?>())).Should().BeFalse();
+    }
+
+    [Fact] // 显式开启(直连排查场景)
+    public void IsCorsEnabled_TrueWhenConfigured()
+    {
+        ServiceDefaults.IsCorsEnabled(Config(new Dictionary<string, string?> { ["Cors:Enabled"] = "true" }))
+            .Should().BeTrue();
+    }
 }

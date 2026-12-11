@@ -11,9 +11,11 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="NSubstitute" />
     <PackageReference Include="FluentAssertions" />
     <PackageReference Include="coverlet.msbuild">
       <IncludeAssets>all</IncludeAssets>
@@ -25,4 +27,7 @@
     <ProjectReference Include="..\Services.Interviews\YourInterview.Services.Interviews.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\TestShared\TestDbGate.cs" Link="TestShared\TestDbGate.cs" />
+  </ItemGroup>
 </Project>

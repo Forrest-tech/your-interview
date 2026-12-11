@@ -1,3 +1,4 @@
+using YourInterview.Services.Identity.Localization;
 using YourInterview.BuildingBlocks.Security;
 using MediatR;
 using FluentValidation;
@@ -21,15 +22,56 @@ public sealed record UserProfile(
     bool MustChangePassword, string[] Roles, string[] Permissions,
     DateTimeOffset? LastLoginAt, string? PreferredLanguage, string? TimeZone,
     DateTimeOffset CreatedAt,
-    uint Version = 0); // 票101 Version:行 xmin(读时回传给全量保存)
+    uint Version = 0, bool ReminderEmailEnabled = true); // 票101 Version:行 xmin(读时回传给全量保存)
 
 public sealed record AuthResult(AuthTokens Tokens, UserProfile Profile);
 
-public sealed record RegisterUserCommand(string Email, string DisplayName, string Password)
+/// <summary>
+/// 注册(S05):只建号并发验证邮件,不签发任何令牌(回执 <see cref="RegistrationAccepted"/>)。
+/// TurnstileToken 由前端 Turnstile 控件签发,处理器先于一切业务校验它。
+/// PreferredLanguage 为注册时的界面语言(zh/en/fr),决定验证邮件文种;缺省按 en。
+/// TurnstileToken 由前端 Turnstile 控件签发(S07),处理器先于查重校验它。
+/// </summary>
+public sealed record RegisterUserCommand(string Email, string DisplayName, string Password, string? TurnstileToken = null, string? PreferredLanguage = null)
+    : IRequest<Result<RegistrationAccepted>>;
+
+/// <summary>登录。TurnstileToken 同上;人机验证失败不计入账号失败次数。</summary>
+public sealed record LoginCommand(string Email, string Password, string? Device = null, string? TurnstileToken = null)
     : IRequest<Result<AuthResult>>;
 
-public sealed record LoginCommand(string Email, string Password, string? Device = null)
+/// <summary>
+/// 服务账号登录(module-review 2026-12 · 服务间取令牌)。仅由 <c>/api/internal/auth/service-login</c> 发出,
+/// 网关不转发 /api/internal。不做 Turnstile(服务进程没有浏览器);账号必须持有 Service 角色,否则按凭据错误拒绝。
+/// 绝不能暴露给公开端点:公开登录仍须人机验证。
+/// </summary>
+public sealed record ServiceLoginCommand(string Email, string Password, string? Device = null)
     : IRequest<Result<AuthResult>>;
+
+/// <summary>认证错误码(前端据 code 做本地化文案)。</summary>
+public static class AuthErrors
+{
+    public const string BotCheckFailedCode = "auth.botCheckFailed";
+
+    public static Error BotCheckFailed() =>
+        Error.Validation(BotCheckFailedCode, IdentityMessages.Get("identity.auth.botCheckFailed"));
+}
+
+/// <summary>
+/// 写 auth.login.failed 审计行。只记原因码、用户(已知时)、IP、UA;绝不写入尝试的密码或邮箱。
+/// 与业务同一 DbContext、同一次 SaveChanges 写入(见 AuditSaveChangesInterceptor 的取舍说明)。
+/// </summary>
+internal static class LoginAudit
+{
+    public const string Action = "auth.login.failed";
+
+    public static void WriteFailed(IdentityDbContext db, ICurrentUser currentUser, Guid? userId, string reason) =>
+        db.AuditLogs.Add(new AuditLog(
+            userId, Action, userId is null ? "Auth" : "AppUser", userId?.ToString(), reason,
+            Truncate(currentUser.IpAddress, 64), Truncate(currentUser.UserAgent, 512), false));
+
+    private static string? Truncate(string? value, int max) =>
+        value is null || value.Length <= max ? value : value[..max];
+}
 
 public sealed record RefreshTokenCommand(string RefreshToken, string? Device = null)
     : IRequest<Result<AuthResult>>;
@@ -39,7 +81,7 @@ public sealed record LogoutCommand(string RefreshToken) : IRequest<Result>;
 public sealed record ChangePasswordCommand(Guid UserId, string CurrentPassword, string NewPassword)
     : IRequest<Result>;
 
-public sealed record UpdateProfileCommand(Guid UserId, string DisplayName, string? AvatarUrl, string? PreferredLanguage, string? TimeZone, uint? Version = null) // 票101 Version:读时 xmin
+public sealed record UpdateProfileCommand(Guid UserId, string DisplayName, string? AvatarUrl, string? PreferredLanguage, string? TimeZone, uint? Version = null, bool? ReminderEmailEnabled = null) // 票101 Version:读时 xmin
     : IRequest<Result<UserProfile>>;
 
 public sealed record GetCurrentUserQuery(Guid UserId) : IRequest<Result<UserProfile>>;
@@ -52,19 +94,32 @@ public sealed class RegisterUserCommandValidator : AbstractValidator<RegisterUse
     {
         // 票107:文案分挂各规则(WithMessage 只挂紧邻的前一条规则)——原写法把
         // 格式文案挂在 MaximumLength 上,超长邮箱被误标格式错误、空值只回英文默认。
-        RuleFor(x => x.Email).NotEmpty().WithMessage("邮箱不能为空")
-            .EmailAddress().WithMessage("请输入合法邮箱地址")
-            .MaximumLength(320).WithMessage("邮箱长度不能超过 {MaxLength} 个字符");
-        RuleFor(x => x.DisplayName).NotEmpty().WithMessage("显示名称不能为空")
-            .MaximumLength(200).WithMessage("显示名称长度不能超过 {MaxLength} 个字符");
-        RuleFor(x => x.Password)
-            .NotEmpty()
-            .MinimumLength(12).WithMessage("密码至少 12 位(OWASP 建议)")
-            .Matches("[A-Z]").WithMessage("密码需包含大写字母")
-            .Matches("[a-z]").WithMessage("密码需包含小写字母")
-            .Matches("[0-9]").WithMessage("密码需包含数字")
-            .Matches("[^a-zA-Z0-9]").WithMessage("密码需包含特殊字符");
+        RuleFor(x => x.Email).NotEmpty().WithMessage(_ => IdentityMessages.Get("identity.validation.emailRequired"))
+            .EmailAddress().WithMessage(_ => IdentityMessages.Get("identity.validation.emailInvalid"))
+            .MaximumLength(320).WithMessage(_ => IdentityMessages.Get("identity.validation.emailTooLong"));
+        RuleFor(x => x.DisplayName).NotEmpty().WithMessage(_ => IdentityMessages.Get("identity.validation.displayNameRequired"))
+            .MaximumLength(200).WithMessage(_ => IdentityMessages.Get("identity.validation.displayNameTooLong"));
+        PasswordPolicy.Apply(RuleFor(x => x.Password));
+        RuleFor(x => x.PreferredLanguage)
+            .Must(l => l is null || l is "zh" or "en" or "fr")
+            .WithMessage(_ => IdentityMessages.Get("identity.validation.languageUnsupported"));
     }
+}
+
+/// <summary>
+/// 密码强度规则(注册与忘记密码重置共用,S06)。规则与文案保持不变:至少 12 位,
+/// 含大写、小写、数字与特殊字符。
+/// </summary>
+public static class PasswordPolicy
+{
+    public static IRuleBuilderOptions<T, string> Apply<T>(IRuleBuilder<T, string> rule) =>
+        rule
+            .NotEmpty()
+            .MinimumLength(12).WithMessage(_ => IdentityMessages.Get("identity.validation.passwordMinLength"))
+            .Matches("[A-Z]").WithMessage(_ => IdentityMessages.Get("identity.validation.passwordUppercase"))
+            .Matches("[a-z]").WithMessage(_ => IdentityMessages.Get("identity.validation.passwordLowercase"))
+            .Matches("[0-9]").WithMessage(_ => IdentityMessages.Get("identity.validation.passwordDigit"))
+            .Matches("[^a-zA-Z0-9]").WithMessage(_ => IdentityMessages.Get("identity.validation.passwordSpecial"));
 }
 
 public sealed class LoginCommandValidator : AbstractValidator<LoginCommand>
@@ -84,7 +139,7 @@ public sealed class ChangePasswordCommandValidator : AbstractValidator<ChangePas
             .NotEmpty().MinimumLength(12)
             .Matches("[A-Z]").Matches("[a-z]").Matches("[0-9]").Matches("[^a-zA-Z0-9]");
         RuleFor(x => x.NewPassword).NotEqual(x => x.CurrentPassword)
-            .WithMessage("新密码不能与当前密码相同");
+            .WithMessage(_ => IdentityMessages.Get("identity.validation.newPasswordSameAsCurrent"));
     }
 }
 
@@ -98,11 +153,11 @@ public sealed class UpdateProfileCommandValidator : AbstractValidator<UpdateProf
 {
     public UpdateProfileCommandValidator()
     {
-        RuleFor(x => x.DisplayName).NotEmpty().WithMessage("显示名称不能为空")
-            .MaximumLength(200).WithMessage("显示名称长度不能超过 {MaxLength} 个字符");
+        RuleFor(x => x.DisplayName).NotEmpty().WithMessage(_ => IdentityMessages.Get("identity.validation.displayNameRequired"))
+            .MaximumLength(200).WithMessage(_ => IdentityMessages.Get("identity.validation.displayNameTooLong"));
         RuleFor(x => x.PreferredLanguage)
             .Must(l => l is null || l is "zh" or "en" or "fr")
-            .WithMessage("语言仅支持 zh/en/fr");
+            .WithMessage(_ => IdentityMessages.Get("identity.validation.languageUnsupported"));
         RuleFor(x => x.TimeZone).MaximumLength(64);
         RuleFor(x => x.AvatarUrl).MaximumLength(2048);
     }
@@ -154,7 +209,7 @@ public sealed class AuthResponseBuilder(
         var profile = new UserProfile(user.Id, user.Email, user.DisplayName, user.AvatarUrl,
             user.MustChangePassword, roles, permissions, user.LastLoginAt, user.PreferredLanguage,
             user.TimeZone, user.CreatedAt,
-            db.Entry(user).Property<uint>("xmin").CurrentValue); // 票101
+            db.Entry(user).Property<uint>("xmin").CurrentValue, user.ReminderEmailEnabled); // 票101
 
         return new AuthResult(
             new AuthTokens(access, accessExp, rawRefresh, refreshExpires),
@@ -167,30 +222,38 @@ public sealed class AuthResponseBuilder(
 public sealed class RegisterUserCommandHandler(
     IdentityDbContext db,
     IPasswordHasher hasher,
-    AuthResponseBuilder authBuilder,
+    VerificationMailer mailer,
+    TimeProvider clock,
     ICurrentUser currentUser,
+    ITurnstileVerifier turnstile,
     ILogger<RegisterUserCommandHandler> logger)
-    : IRequestHandler<RegisterUserCommand, Result<AuthResult>>
+    : IRequestHandler<RegisterUserCommand, Result<RegistrationAccepted>>
 {
-    public async Task<Result<AuthResult>> Handle(RegisterUserCommand request, CancellationToken ct)
+    public async Task<Result<RegistrationAccepted>> Handle(RegisterUserCommand request, CancellationToken ct)
     {
+        // 校验已由 ValidationBehavior 完成;人机验证先于查重,避免批量探测邮箱是否已注册
+        if (!await turnstile.VerifyAsync(request.TurnstileToken, currentUser.IpAddress, ct))
+            return Result.Failure<RegistrationAccepted>(AuthErrors.BotCheckFailed());
+
         var email = AppUser.Normalize(request.Email);
 
         if (await db.Users.AnyAsync(u => u.Email == email, ct))
-            return Result.Failure<AuthResult>(Error.Conflict("Auth.EmailTaken", "该邮箱已被注册"));
+            return Result.Failure<RegistrationAccepted>(Error.Conflict("Auth.EmailTaken", IdentityMessages.Get("identity.auth.emailTaken")));
 
         var user = new AppUser(email, request.DisplayName, hasher.Hash(request.Password));
+        user.SetLanguage(request.PreferredLanguage);
         db.Users.Add(user);
 
         // 新用户默认给 User 角色
         var defaultRole = await db.Roles.FirstOrDefaultAsync(r => r.Name == Roles.User, ct);
         if (defaultRole is not null) user.AssignRole(defaultRole.Id);
 
+        // S05:未验证。令牌与验证邮件同一事务入库;不签发任何令牌。
+        mailer.Enqueue(user, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
-        logger.LogInformation("新用户注册 {Email}", email);
+        logger.LogInformation("新用户注册,待验证邮箱 {Email}", email);
 
-        var result = await authBuilder.BuildAsync(user, null, currentUser.IpAddress, ct);
-        return Result.Success(result);
+        return Result.Success(new RegistrationAccepted(email));
     }
 }
 
@@ -199,42 +262,85 @@ public sealed class LoginCommandHandler(
     IPasswordHasher hasher,
     AuthResponseBuilder authBuilder,
     ICurrentUser currentUser,
+    ITurnstileVerifier turnstile,
     ILogger<LoginCommandHandler> logger)
-    : IRequestHandler<LoginCommand, Result<AuthResult>>
+    : IRequestHandler<LoginCommand, Result<AuthResult>>, IRequestHandler<ServiceLoginCommand, Result<AuthResult>>
 {
+    /// <summary>未验证邮箱登录被拒的错误码(前端据此显示"请先验证邮箱"并提供重发)。</summary>
+    public const string EmailNotVerifiedCode = "auth.emailNotVerified";
+
+    /// <summary>账号处于删除宽限期的错误码(409)。</summary>
+    public const string PendingDeletionCode = "auth.pendingDeletion";
+
     public async Task<Result<AuthResult>> Handle(LoginCommand request, CancellationToken ct)
     {
-        var email = AppUser.Normalize(request.Email);
+        // 人机验证先于账号判断:没有有效令牌的请求既不查账号,也不计入账号失败次数
+        if (!await turnstile.VerifyAsync(request.TurnstileToken, currentUser.IpAddress, ct))
+            return Result.Failure<AuthResult>(AuthErrors.BotCheckFailed());
+
+        return await AuthenticateAsync(request.Email, request.Password, request.Device, serviceAccountOnly: false, ct);
+    }
+
+    /// <summary>服务账号登录:不做人机验证,只接受持有 Service 角色的账号(见 <see cref="ServiceLoginCommand"/>)。</summary>
+    public Task<Result<AuthResult>> Handle(ServiceLoginCommand request, CancellationToken ct) =>
+        AuthenticateAsync(request.Email, request.Password, request.Device, serviceAccountOnly: true, ct);
+
+    private async Task<Result<AuthResult>> AuthenticateAsync(string rawEmail, string password, string? device,
+        bool serviceAccountOnly, CancellationToken ct)
+    {
+        var email = AppUser.Normalize(rawEmail);
         var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
 
         // 统一错误信息:不泄露"邮箱是否存在"(防用户枚举)
         if (user is null)
         {
             logger.LogWarning("登录失败(用户不存在) {Email} from {Ip}", email, currentUser.IpAddress);
-            return Result.Failure<AuthResult>(Error.Unauthorized("邮箱或密码不正确"));
+            LoginAudit.WriteFailed(db, currentUser, null, "unknown_account");
+            await db.SaveChangesAsync(ct);
+            return Result.Failure<AuthResult>(Error.Unauthorized(IdentityMessages.Get("identity.auth.invalidCredentials")));
         }
 
         if (user.IsLockedOut())
-            return Result.Failure<AuthResult>(Error.Forbidden("账号因多次登录失败被暂时锁定,请稍后再试"));
-
-        if (!user.IsActive)
-            return Result.Failure<AuthResult>(Error.Forbidden("账号已停用,请联系管理员"));
-
-        if (!hasher.Verify(request.Password, user.PasswordHash))
         {
-            user.RecordFailedLogin();
+            LoginAudit.WriteFailed(db, currentUser, user.Id, "locked");
             await db.SaveChangesAsync(ct);
-            logger.LogWarning("登录失败(密码错误) {Email} 第 {Count} 次", email, user.FailedLoginAttempts);
-            return Result.Failure<AuthResult>(Error.Unauthorized("邮箱或密码不正确"));
+            return Result.Failure<AuthResult>(Error.Forbidden(IdentityMessages.Get("identity.auth.lockedOut")));
         }
 
+        if (!user.IsActive)
+            return Result.Failure<AuthResult>(Error.Forbidden(IdentityMessages.Get("identity.account.disabled")));
+
+        if (!hasher.Verify(password, user.PasswordHash))
+        {
+            user.RecordFailedLogin();
+            LoginAudit.WriteFailed(db, currentUser, user.Id, "wrong_password");
+            await db.SaveChangesAsync(ct);
+            logger.LogWarning("登录失败(密码错误) {Email} 第 {Count} 次", email, user.FailedLoginAttempts);
+            return Result.Failure<AuthResult>(Error.Unauthorized(IdentityMessages.Get("identity.auth.invalidCredentials")));
+        }
+
+        // 服务端点:非服务账号即使密码正确也不签发令牌(与凭据错误同一口径,不泄露账号类型)
+        if (serviceAccountOnly && !await db.UserRoles.AnyAsync(ur => ur.UserId == user.Id && ur.Role.Name == Roles.Service, ct))
+            return Result.Failure<AuthResult>(Error.Unauthorized(IdentityMessages.Get("identity.auth.invalidCredentials")));
+
+        // S08:宽限期内的账号:密码验对后明示待删除(409 + 到期日),由前端提供"恢复账号"。
+        // Description 承载 ISO 到期时间(控制器据此写入 scheduledFor 扩展字段)。
+        if (user.Status == AccountStatus.PendingDeletion)
+            return Result.Failure<AuthResult>(new Error(PendingDeletionCode,
+                (user.DeletionScheduledFor ?? DateTimeOffset.UtcNow).ToString("O"), ErrorType.Conflict));
+
+        // S05:密码验对之后才查验证状态 —— 未验证的账号不能用来探测邮箱是否注册(那一步已在前面统一回 401)。
+        if (!user.IsEmailVerified)
+            return Result.Failure<AuthResult>(new Error(EmailNotVerifiedCode,
+                IdentityMessages.Get("identity.auth.emailNotVerified"), ErrorType.Forbidden));
+
         // 参数升级:老哈希强度不够时,登录成功顺手重哈希
-        if (hasher.NeedsRehash(user.PasswordHash)) user.ChangePassword(hasher.Hash(request.Password));
+        if (hasher.NeedsRehash(user.PasswordHash)) user.ChangePassword(hasher.Hash(password));
 
         user.RecordSuccessfulLogin();
         await db.SaveChangesAsync(ct);
 
-        var result = await authBuilder.BuildAsync(user, request.Device, currentUser.IpAddress, ct);
+        var result = await authBuilder.BuildAsync(user, device, currentUser.IpAddress, ct);
         return Result.Success(result);
     }
 }
@@ -252,7 +358,7 @@ public sealed class RefreshTokenCommandHandler(
         var token = await db.RefreshTokens.FirstOrDefaultAsync(t => t.TokenHash == hash, ct);
 
         if (token is null)
-            return Result.Failure<AuthResult>(Error.Unauthorized("刷新令牌无效"));
+            return Result.Failure<AuthResult>(Error.Unauthorized(IdentityMessages.Get("identity.auth.refreshTokenInvalid")));
 
         // ⚠️ 令牌复用检测:已撤销的令牌再次出现 = 可能被窃取 → 撤销该用户全部令牌
         if (token.RevokedAt is not null)
@@ -261,15 +367,15 @@ public sealed class RefreshTokenCommandHandler(
             var all = await db.RefreshTokens.Where(t => t.UserId == token.UserId && t.RevokedAt == null).ToListAsync(ct);
             foreach (var t in all) t.Revoke("检测到令牌复用,安全撤销");
             await db.SaveChangesAsync(ct);
-            return Result.Failure<AuthResult>(Error.Unauthorized("安全异常:令牌已被使用过,请重新登录"));
+            return Result.Failure<AuthResult>(Error.Unauthorized(IdentityMessages.Get("identity.auth.refreshTokenReused")));
         }
 
         if (token.ExpiresAt <= DateTimeOffset.UtcNow)
-            return Result.Failure<AuthResult>(Error.Unauthorized("刷新令牌已过期,请重新登录"));
+            return Result.Failure<AuthResult>(Error.Unauthorized(IdentityMessages.Get("identity.auth.refreshTokenExpired")));
 
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == token.UserId, ct);
-        if (user is null || !user.IsActive)
-            return Result.Failure<AuthResult>(Error.Unauthorized("用户不可用"));
+        if (user is null || !user.IsActive || user.Status != AccountStatus.Active)
+            return Result.Failure<AuthResult>(Error.Unauthorized(IdentityMessages.Get("identity.auth.userUnavailable")));
 
         // 轮转:旧令牌立即失效,签发新令牌
         var result = await authBuilder.BuildAsync(user, request.Device ?? token.Device, currentUser.IpAddress, ct);
@@ -305,10 +411,10 @@ public sealed class ChangePasswordCommandHandler(
     public async Task<Result> Handle(ChangePasswordCommand request, CancellationToken ct)
     {
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.UserId, ct);
-        if (user is null) return Result.Failure(Error.NotFound("用户"));
+        if (user is null) return Result.Failure(IdentityMessages.UserNotFound());
 
         if (!hasher.Verify(request.CurrentPassword, user.PasswordHash))
-            return Result.Failure(Error.Validation("Auth.WrongPassword", "当前密码不正确"));
+            return Result.Failure(Error.Validation("Auth.WrongPassword", IdentityMessages.Get("identity.auth.currentPasswordIncorrect")));
 
         user.ChangePassword(hasher.Hash(request.NewPassword));
 
@@ -328,7 +434,7 @@ public sealed class UpdateProfileCommandHandler(IdentityDbContext db, UserPermis
     public async Task<Result<UserProfile>> Handle(UpdateProfileCommand request, CancellationToken ct)
     {
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.UserId, ct);
-        if (user is null) return Result.Failure<UserProfile>(Error.NotFound("用户"));
+        if (user is null) return Result.Failure<UserProfile>(IdentityMessages.UserNotFound());
 
         ConcurrencyPin.Pin(db, user, request.Version); // 票101:旧版本保存 → 409
         user.Rename(request.DisplayName);
@@ -337,13 +443,14 @@ public sealed class UpdateProfileCommandHandler(IdentityDbContext db, UserPermis
         // 用户只是改个显示名,Google 头像就被抹掉了(M2.2 修复)。
         if (request.AvatarUrl is not null) user.SetAvatar(request.AvatarUrl);
         user.SetPreferences(request.PreferredLanguage, request.TimeZone);
+        user.SetReminderEmailEnabled(request.ReminderEmailEnabled); // S15
         await db.SaveChangesAsync(ct);
 
         var (roles, permissions) = await resolver.ResolveAsync(user.Id, ct);
         return Result.Success(new UserProfile(user.Id, user.Email, user.DisplayName, user.AvatarUrl,
             user.MustChangePassword, roles, permissions, user.LastLoginAt, user.PreferredLanguage,
             user.TimeZone, user.CreatedAt,
-            db.Entry(user).Property<uint>("xmin").CurrentValue)); // 票101
+            db.Entry(user).Property<uint>("xmin").CurrentValue, user.ReminderEmailEnabled)); // 票101
     }
 }
 
@@ -353,12 +460,12 @@ public sealed class GetCurrentUserQueryHandler(IdentityDbContext db, UserPermiss
     public async Task<Result<UserProfile>> Handle(GetCurrentUserQuery request, CancellationToken ct)
     {
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == request.UserId, ct);
-        if (user is null) return Result.Failure<UserProfile>(Error.NotFound("用户"));
+        if (user is null) return Result.Failure<UserProfile>(IdentityMessages.UserNotFound());
 
         var (roles, permissions) = await resolver.ResolveAsync(user.Id, ct);
         return Result.Success(new UserProfile(user.Id, user.Email, user.DisplayName, user.AvatarUrl,
             user.MustChangePassword, roles, permissions, user.LastLoginAt, user.PreferredLanguage,
             user.TimeZone, user.CreatedAt,
-            db.Entry(user).Property<uint>("xmin").CurrentValue)); // 票101
+            db.Entry(user).Property<uint>("xmin").CurrentValue, user.ReminderEmailEnabled)); // 票101
     }
 }

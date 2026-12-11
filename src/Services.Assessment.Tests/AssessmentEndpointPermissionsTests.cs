@@ -150,7 +150,6 @@ public sealed class AssessmentEndpointPermissionsTests
 
     [Theory] // 本体边界锁定:旅程外三端点继续 MockManage,防改挂扩散
     [InlineData(nameof(AssessmentController.AddQuestions))] // 人工加题:策展类,非旅程参与
-    [InlineData(nameof(AssessmentController.Delete))] // 删会话:管理级写
     [InlineData(nameof(AssessmentController.Score))] // 手动评分:人工评分,非旅程 AI 评分
     public void JourneyExcluded_StillRequireMockManage(string methodName)
         => PolicyOf(methodName)
@@ -158,12 +157,30 @@ public sealed class AssessmentEndpointPermissionsTests
 
     [Theory] // 邻居回归:管理级写仍 MockManage(User 本就不可达,非本票造成)
     [InlineData(nameof(AssessmentController.SaveMaterials))]
-    [InlineData(nameof(AssessmentController.DeleteRecording))]
-    [InlineData(nameof(AssessmentController.TestSpeechCredential))] // 票86 定责同族锚点:候选凭据测试本就 MockManage
-    [InlineData(nameof(AssessmentController.SaveSpeechSettings))]
     public void ManageEndpoints_StillRequireMockManage(string methodName)
         => PolicyOf(methodName)
             .Should().Be(PermissionPolicy.Prefix + Permissions.MockManage);
+
+    // S02(票68 设置类):自有数据删除 → mock.answer(普通用户持有);自有设置写入 → settings.write。
+    // 与 ManageEndpoints 的管理级写分开钉死,防止两类互相回退。
+    [Theory]
+    [InlineData(nameof(AssessmentController.Delete))] // 删自己的会话
+    [InlineData(nameof(AssessmentController.DeleteCategory))] // 删自己的分类
+    [InlineData(nameof(AssessmentController.DeleteRecording))] // 删自己的录音
+    public void OwnDataDelete_RequireMockAnswer(string methodName)
+        => PolicyOf(methodName)
+            .Should().Be(PermissionPolicy.Prefix + Permissions.MockAnswer);
+
+    [Theory]
+    [InlineData(nameof(AssessmentController.SaveSpeechSettings))]
+    [InlineData(nameof(AssessmentController.TestSpeechCredential))] // S02:保存前的凭据校验属于设置写入流程
+    public void SettingsWrite_RequiresSettingsWritePolicy(string methodName)
+        => PolicyOf(methodName)
+            .Should().Be(PermissionPolicy.Prefix + Permissions.SettingsWrite);
+
+    [Fact]
+    public void UserRole_HasSettingsWrite()
+        => Roles.DefaultPermissions[Roles.User].Should().Contain(Permissions.SettingsWrite);
 
     [Theory] // 票86 #34 角色依据:Admin/PowerUser 持 MockManage,改挂后仍可达(不变)
     [InlineData(Roles.Admin)]

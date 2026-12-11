@@ -1,8 +1,7 @@
 import { inject, Injectable, NgZone, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
-import { ApiClient } from '../api/api-client';
-import { PracticeApi, RecordingDto, RecordingScoreDto } from '../api/practice-api.service';
+import { PracticeApiService, RecordingDto, RecordingScoreDto } from '../api/practice-api.service';
 import { I18nService } from '../i18n/i18n.service';
 
 /** 一条录音。阶段一存内存;阶段二换成向后端提交并落库。 */
@@ -32,6 +31,17 @@ export interface Recording {
   error: string | null;
   /** ★ 票111 段3(A11):录音行读时 xmin,删除时 If-Match 回传;本地未落库为 undefined。 */
   version?: number | null;
+  /** ★ 票258 S1:服务端跟读标识(缺省 = 历史行/非跟读,按 false 处理)。 */
+  isShadow?: boolean;
+  /** ★ 票269:一句话模式标识 + 选区文本(缺省 = 历史行/普通 take,按 false/null 处理)。 */
+  isSentence?: boolean;
+  sentenceText?: string | null;
+  /** ★ 票259 S2:人声轨存在 + 双轨对齐参数（NULL = 非跟读行或旧行）。 */
+  hasVoiceTrack?: boolean;
+  /** ★ 票260 S3:混音存在（StoragePath 非空）。与 hasVoiceTrack 一起构成行 kind 派生。 */
+  hasMixTrack?: boolean;
+  takeRate?: number | null;
+  laneShiftSec?: number | null;
 }
 
 /** Azure 发音评估结果(与后端返回结构对齐)。 */
@@ -48,6 +58,11 @@ export interface RecordingScore {
   prosodyScore: number | null;
   /** 识别出的文本。 */
   recognized: string;
+  /**
+   * ★ 票269:本次评分的参考文本（后端 DTO 已有字段，前端现行丢弃）。
+   * 一句话 take 的报告区据此显示“本次评的是哪段”；普通 take 的参考文本即全文。
+   */
+  referenceText?: string;
   /** 逐词明细(含时间戳,供回放定位)。 */
   words: { word: string; accuracy: number; errorType: string; offsetMs?: number; durationMs?: number }[];
   /** 是否在模拟态(阶段一,未接后端)。界面需明示。 */
@@ -107,8 +122,7 @@ export type ShadowAssessOutcome =
  */
 @Injectable({ providedIn: 'root' })
 export class RecorderService {
-  private readonly api = inject(ApiClient);
-  private readonly practiceApi = inject(PracticeApi);
+  private readonly practiceApi = inject(PracticeApiService);
   // ★ 第四十六轮(Forrest):评分链路的错误提示改走 i18n,随系统语言显示。
   private readonly i18n = inject(I18nService);
 
@@ -153,6 +167,14 @@ export class RecorderService {
 
   /** 已从后端载入过的素材 id —— 避免同一素材反复拉取。 */
   private loadedMaterials = new Set<string>();
+
+  /**
+   * 该素材的服务端录音列表是否已载入（供跟读扫除门禁，P14）：
+   * 只有成功载入过的素材，其服务端 id 集合才是扫除可信的依据。
+   */
+  hasLoadedRecordings(materialId: string): boolean {
+    return this.loadedMaterials.has(materialId);
+  }
 
   // 2026-09-15 第八轮:已删除 backendAvailable 字段。
   // 以前它用来"失败一次就不再试后端,直接走模拟",现在没有模拟了,
@@ -363,8 +385,12 @@ export class RecorderService {
       : 'webm';
     const localId = rec.id;
 
+    // 票269:一句话 take 随 FormData 带上模式 + 选区文本（M-A）；普通上传不传，
+    // 请求体一字不变。isShadow 沿用既有口径（本路径不产生跟读行，传 undefined）。
     this.practiceApi.uploadRecording(rec.materialId, blob, rec.duration,
-      `take-${Date.now()}.${ext}`, mime)
+      `take-${Date.now()}.${ext}`, mime, undefined,
+      rec.isSentence ? true : undefined,
+      rec.isSentence ? rec.sentenceText ?? undefined : undefined)
       .subscribe({
         next: (dto) => {
           // 用后端 id 替换本地临时 id:后续评分/删除都走后端 id
@@ -463,6 +489,9 @@ export class RecorderService {
         // 拉不到就说清:历史录音在服务端,后端没起时看不到
         this.persistError.set(String((e as { message?: string } | null)?.message ?? e ?? '').slice(0, 200));
         this.loading.set(false);
+        // 首拉失败不得记为已加载：否则跟读扫除会凭空集合删已链接行，
+        // 且重选素材也不会再重试拉取。删标记，下次重选重拉。
+        this.loadedMaterials.delete(materialId);
       }
     });
   }
@@ -533,7 +562,18 @@ export class RecorderService {
       // 能从后端列出来的录音,必然已在服务端存在
       uploaded: true,
       error: null,
-      version: d.version ?? null
+      version: d.version ?? null,
+      // ★ 票258 S1:服务端跟读标识透传(缺省 false = 历史行/非跟读)。
+      isShadow: d.isShadow ?? false,
+      // ★ 票269:一句话模式标识 + 选区文本透传(缺省 false/null = 历史行/普通 take)。
+      isSentence: d.isSentence ?? false,
+      sentenceText: d.sentenceText ?? null,
+      // ★ 票259 S2:人声轨存在 + 对齐参数透传（列表渲染据此决定是否可取人声轨）。
+      hasVoiceTrack: d.hasVoiceTrack ?? false,
+      // ★ 票260 S3:混音存在透传（缺省 false；与 hasVoiceTrack 一起构成行 kind 派生）。
+      hasMixTrack: d.hasMixTrack ?? false,
+      takeRate: d.takeRate ?? null,
+      laneShiftSec: d.laneShiftSec ?? null
     };
   }
 
@@ -545,6 +585,8 @@ export class RecorderService {
       completenessScore: sc.completenessScore,
       prosodyScore: sc.prosodyScore,
       recognized: sc.recognized ?? '',
+      // ★ 票269:补映射 referenceText（后端 DTO 已有字段，前端现行丢弃）。
+      referenceText: sc.referenceText,
       words: sc.words ?? [],
       simulated: false,
       // ★ 第三十四轮:把库里的计费口径带上来 —— 刷新后也能显示花了多少
@@ -560,7 +602,7 @@ export class RecorderService {
    * ⚠️ 第二十六轮:后端录音端点是 [Authorize] 保护的,直接把它喂给
    *   <audio src> 会 **401**(浏览器不带 Authorization 头)。
    *   所以这里**只返回本地 Object URL**;已上传的录音请走
-   *   PracticeApi.fetchRecordingAudio() 由 HttpClient 带 token 拉 blob。
+   *   PracticeApiService.fetchRecordingAudio() 由 HttpClient 带 token 拉 blob。
    *   (该方法保留是为了给调用方一个明确信号:没有本地 url 时应走鉴权拉流。)
    */
   audioSrc(rec: Recording): string {
@@ -746,7 +788,7 @@ export class RecorderService {
       const wavBase64 = RecorderService.encodeWavBase64(pcm16k, RecorderService.ASSESS_RATE);
 
       const res = await firstValueFrom(
-        this.api.post<{
+        this.practiceApi.assessPronunciation<{
           pronScore: number | null; accuracyScore: number | null;
           fluencyScore: number | null; completenessScore: number | null;
           prosodyScore: number | null; recognized: string;
@@ -756,7 +798,7 @@ export class RecorderService {
           //   不是 token。可能为 null(旧后端) → 界面不显示数字。
           billedSeconds?: number | null;
           billedBytes?: number | null;
-        }>('/api/assessment/pronunciation/assess', {
+        }>({
           wavBase64,
           referenceText,
           // ★ 2026-09-19:不再写死 en-US —— 法语素材被当英语评分,
@@ -1378,14 +1420,14 @@ export class RecorderService {
     const wavBase64 = RecorderService.encodeWavBase64(pcm16k, RecorderService.ASSESS_RATE);
     try {
       const res = await firstValueFrom(
-        this.api.post<{
+        this.practiceApi.assessPronunciation<{
           pronScore: number | null; accuracyScore: number | null;
           fluencyScore: number | null; completenessScore: number | null;
           prosodyScore: number | null; recognized: string;
           words: { word: string; accuracy: number; errorType: string }[];
           billedSeconds?: number | null;
           billedBytes?: number | null;
-        }>('/api/assessment/pronunciation/assess', {
+        }>({
           wavBase64,
           referenceText,
           language: 'en-US',

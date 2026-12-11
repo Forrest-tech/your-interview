@@ -72,10 +72,11 @@
       </div>
     </div>
     <mat-divider></mat-divider>
+    <!-- 票 247：My Account 与 Settings 平级 —— 头像菜单顺序 My Account、Settings、Admin、Sign out；
+         My Account 走顶级 /profile，不再嵌在设置中心。 -->
     <button mat-menu-item (click)="goProfile()">
       <mat-icon>person</mat-icon><span>{{ t('account.profile') }}</span>
     </button>
-    <!-- 票 146：头像菜单新增 Settings 项（My Account 之后、Admin 之前）。 -->
     <button mat-menu-item (click)="goSettings()">
       <mat-icon>settings</mat-icon><span>{{ t('settings.title') }}</span>
     </button>
@@ -96,7 +97,9 @@
   @if (subnav().length > 0) {
     <nav class="sidebar" [class.collapsed]="collapsed()">
       <button class="side-toggle" (click)="toggleSidebar()"
-              [matTooltip]="t('common.collapse')" matTooltipPosition="right">
+              [matTooltip]="collapsed() ? t('common.expand') : t('common.collapse')"
+              [attr.aria-label]="collapsed() ? t('common.expand') : t('common.collapse')"
+              [attr.aria-expanded]="!collapsed()" matTooltipPosition="right">
         <mat-icon>{{ collapsed() ? 'chevron_right' : 'chevron_left' }}</mat-icon>
       </button>
       @for (s of subnav(); track s.key) {

@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -56,8 +57,8 @@ public sealed class SaveResumeFileCommandValidator : AbstractValidator<SaveResum
     {
         RuleFor(x => x.FileName).NotEmpty().MaximumLength(300);
         RuleFor(x => x.Data).NotNull()
-            .Must(d => d!.Length > 0).WithMessage("文件内容不能为空")
-            .Must(d => d!.Length <= 10 * 1024 * 1024).WithMessage("PDF 不能超过 10MB");
+            .Must(d => d!.Length > 0).WithMessage(_ => JobsMessages.Get("jobs.validation.fileEmpty"))
+            .Must(d => d!.Length <= 10 * 1024 * 1024).WithMessage(_ => JobsMessages.Get("jobs.validation.pdfTooLarge"));
         RuleFor(x => x.ContentType).NotEmpty().MaximumLength(100);
     }
 }
@@ -88,7 +89,7 @@ public sealed class SaveResumeFileCommandHandler(JobsDbContext db)
             }
             if (anchor is null || anchor.Value != expected)
                 return Result.Failure<ResumeFileDto>(Error.Conflict("concurrency_conflict",
-                    "简历已被其他页签修改,本次上传未生效,请刷新后重试"));
+                    JobsMessages.Get("jobs.resume.concurrentUpload")));
         }
 
         // tailored 必须挂在真实存在的投递上
@@ -97,7 +98,7 @@ public sealed class SaveResumeFileCommandHandler(JobsDbContext db)
             var exists = await db.Applications.AsNoTracking()
                 .AnyAsync(x => x.Id == appId, ct);
             if (!exists)
-                return Result.Failure<ResumeFileDto>(Error.NotFound("投递记录"));
+                return Result.Failure<ResumeFileDto>(JobsMessages.ApplicationNotFound());
         }
 
         var existing = await db.ResumeFiles.FirstOrDefaultAsync(x =>

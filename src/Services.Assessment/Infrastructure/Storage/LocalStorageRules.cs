@@ -1,3 +1,5 @@
+using Msg = YourInterview.Services.Assessment.Localization.AssessmentMessages;
+
 namespace YourInterview.Services.Assessment.Infrastructure.Storage;
 
 /// <summary>
@@ -81,19 +83,18 @@ public static class LocalStorageRules
     public static (bool Usable, string? Reason) Evaluate(string audioRoot)
     {
         if (string.IsNullOrWhiteSpace(audioRoot))
-            return (false, "路径为空。");
+            return (false, Msg.Get("assessment.storage.pathEmpty"));
         if (!audioRoot.StartsWith('/'))
-            return (false, "请填写绝对路径(以 / 开头)。");
+            return (false, Msg.Get("assessment.storage.mustBeAbsolute"));
 
         // ⚠️ 顺序很重要:**先判挂载,再探测写入**。
         //    反过来的话,"探测"会在容器内部真的把目录建出来 ——
         //    留下一个 Mac 上永远看不到、还会让排查更混乱的空目录。
         if (RunningInContainer && !IsUnderHostMount(audioRoot))
-            return (false,
-                "这个目录在容器内部,MAC 上看不到 —— 需要先把本机目录挂载进容器(见页面提示)。");
+            return (false, Msg.Get("assessment.storage.insideContainer"));
 
         var (writable, error) = TryEnsureWritable(audioRoot);
-        return writable ? (true, null) : (false, error ?? "目录不可写。");
+        return writable ? (true, null) : (false, error ?? Msg.Get("assessment.storage.notWritable"));
     }
 
     /// <summary>
@@ -112,18 +113,18 @@ public static class LocalStorageRules
         }
         catch (UnauthorizedAccessException)
         {
-            return (false, "没有写入权限,请换一个目录。");
+            return (false, Msg.Get("assessment.storage.noWritePermission"));
         }
         catch (IOException)
         {
             // ★ 票117:不再拼接 ex.Message —— OS 异常原文(含文件系统路径/系统
             // 错误文本)会经存储设置状态对外;改固定文案,与上方
             // UnauthorizedAccessException 分支的既有固定文案同型。
-            return (false, "目录创建/写入失败,请换一个目录或检查权限后重试。");
+            return (false, Msg.Get("assessment.storage.createFailed"));
         }
         catch (Exception)
         {
-            return (false, "目录不可用,请换一个目录或检查权限后重试。");
+            return (false, Msg.Get("assessment.storage.unavailable"));
         }
     }
 

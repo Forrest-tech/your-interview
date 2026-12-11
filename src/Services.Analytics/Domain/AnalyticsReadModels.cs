@@ -200,3 +200,31 @@ public sealed class ProcessedEvent
     public string EventType { get; private set; } = string.Empty;
     public DateTimeOffset ProcessedAt { get; private set; }
 }
+
+/// <summary>
+/// 求职漏斗"曾到达"读模型(S22 / application_stage_reached)—— 每个(用户,投递,阶段)至多一行。
+///
+/// 与 PipelineSnapshot 的区别:PipelineSnapshot 记的是"当天进入某状态的次数",离开状态不扣减,
+/// 所以无法回答"现在有几个在面试中";这里记的是"这个投递**是否曾经**到达过该阶段",
+/// 离开阶段不删除行,所以 reached 只增不减。当前在各阶段的数量由 Jobs 的 stats 给出(current),两者分开展示。
+/// 复合主键 (UserId, ApplicationId, Stage) 是幂等的数据库层保障:同一投递同一阶段只可能有一行。
+/// </summary>
+public sealed class StageReached
+{
+    private StageReached() { }
+
+    public StageReached(Guid userId, Guid applicationId, string stage, DateTimeOffset firstReachedAt)
+    {
+        UserId = userId;
+        ApplicationId = applicationId;
+        Stage = stage;
+        FirstReachedAt = firstReachedAt;
+    }
+
+    public Guid UserId { get; private set; }
+    public Guid ApplicationId { get; private set; }
+    /// <summary>漏斗阶段名:Applied / Screen / Interview / Offer / Accepted(见 FunnelStages)。</summary>
+    public string Stage { get; private set; } = string.Empty;
+    /// <summary>该投递首次到达该阶段的时间(重建时取历史中最早一条)。</summary>
+    public DateTimeOffset FirstReachedAt { get; private set; }
+}

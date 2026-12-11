@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Storage;
 using YourInterview.Services.Assessment.Infrastructure.Persistence;
 
+using Msg = YourInterview.Services.Assessment.Localization.AssessmentMessages;
+
 namespace YourInterview.Services.Assessment.Infrastructure.Storage;
 
 /// <summary>
@@ -22,11 +24,29 @@ public interface IAudioStore
     Task<string> SaveAsync(Guid userId, Guid recordingId, string extension,
         Stream content, CancellationToken ct);
 
+    /// <summary>
+    /// 票 259(S3-S2)：把**人声轨**写盘,返回相对路径。
+    /// 文件名与混音轨区分：`{recordingId}-voice.{ext}`（SaveAsync 的
+    /// `{recordingId}.{ext}` 与之同扩展名时会撞名 —— 人声轨绝不能复用
+    /// SaveAsync，否则同扩展名的混音会被人声覆盖）。根目录解析、原子写盘
+    /// 与 SaveAsync 完全一致；读/删走相对路径，不用改。
+    /// </summary>
+    Task<string> SaveVoiceTrackAsync(Guid userId, Guid recordingId, string extension,
+        Stream content, CancellationToken ct);
+
     /// <summary>打开音频读取流。文件不存在返回 null(不抛)。</summary>
     Task<Stream?> OpenReadAsync(Guid userId, string relativePath, CancellationToken ct);
 
     /// <summary>删除音频文件。文件已不在也视为成功(幂等)。</summary>
     Task<bool> DeleteAsync(Guid userId, string relativePath, CancellationToken ct);
+
+    /// <summary>
+    /// S08 账号清理:删除给定存库相对路径的文件,并删除各候选根下的用户目录 {userId:N}。
+    /// 候选根 = 当前生效 + 默认 + 用户自选(若有)。越界路径被跳过(见 UserFilePurge)。幂等。
+    /// </summary>
+    /// <remarks>默认实现不删除任何文件(测试替身沿用);真实实现见 LocalAudioStore。</remarks>
+    Task<int> PurgeUserFilesAsync(Guid userId, IEnumerable<string> relativePaths, CancellationToken ct)
+        => Task.FromResult(0);
 
     /// <summary>是否已配置存储根目录。</summary>
     bool IsConfigured { get; }
@@ -123,13 +143,24 @@ public sealed class LocalAudioStore(IConfiguration config, IServiceScopeFactory 
                 return new StorageRoots(_defaultRoot, desired, _defaultRoot, true, null);
 
             return new StorageRoots(_defaultRoot, desired, _defaultRoot, false,
-                $"容器当前挂载的是 {hostDirRaw},还不是你选的这个目录 —— 按 .env 配置改好后重建 assessment 容器即可。");
+                Msg.Get("assessment.storage.mountMismatch", hostDirRaw));
         }
 
         return new StorageRoots(_defaultRoot, desired, _defaultRoot, false, reason);
     }
 
-    public async Task<string> SaveAsync(Guid userId, Guid recordingId, string extension,
+    public Task<string> SaveAsync(Guid userId, Guid recordingId, string extension,
+        Stream content, CancellationToken ct)
+        => SaveInternalAsync(userId, recordingId.ToString("N") + "." + extension.TrimStart('.'),
+            content, ct);
+
+    /// <summary>票 259(S3-S2)：人声轨与混音轨文件名区分（见接口注）。</summary>
+    public Task<string> SaveVoiceTrackAsync(Guid userId, Guid recordingId, string extension,
+        Stream content, CancellationToken ct)
+        => SaveInternalAsync(userId, recordingId.ToString("N") + "-voice." + extension.TrimStart('.'),
+            content, ct);
+
+    private async Task<string> SaveInternalAsync(Guid userId, string fileName,
         Stream content, CancellationToken ct)
     {
         var roots = await ResolveRootsAsync(userId, ct);
@@ -138,9 +169,9 @@ public sealed class LocalAudioStore(IConfiguration config, IServiceScopeFactory 
                 roots.DesiredRoot, roots.Reason, roots.ActiveRoot);
 
         var now = DateTimeOffset.UtcNow;
-        var userPart = userId.ToString("N")[..8];
+        // S08:新录音用完整 GUID 作用户目录(8 位前缀可能与他人碰撞)。既有文件留在原处,删除按存库路径。
+        var userPart = userId.ToString("N");
         var relDir = Path.Combine(userPart, now.Year.ToString("D4"), now.Month.ToString("D2"));
-        var fileName = recordingId.ToString("N") + "." + extension.TrimStart('.');
         var relative = Path.Combine(relDir, fileName);
 
         var absolute = Path.Combine(roots.ActiveRoot, relative);
@@ -173,6 +204,26 @@ public sealed class LocalAudioStore(IConfiguration config, IServiceScopeFactory 
             return s;
         }
         return null;
+    }
+
+    public async Task<int> PurgeUserFilesAsync(Guid userId, IEnumerable<string> relativePaths, CancellationToken ct)
+    {
+        var roots = await ResolveRootsAsync(userId, ct);
+        var candidates = new[] { roots.ActiveRoot, roots.DefaultRoot, roots.DesiredRoot }
+            .Where(r => !string.IsNullOrWhiteSpace(r))
+            .Select(r => LocalStorageRules.Normalize(r!))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        var paths = relativePaths.Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+        var deleted = 0;
+        foreach (var root in candidates)
+        {
+            ct.ThrowIfCancellationRequested();
+            deleted += UserFilePurge.DeleteFiles(root, paths).FilesDeleted;
+            deleted += UserFilePurge.DeleteDirectory(root, userId.ToString("N"));
+        }
+        logger.LogInformation("账号清理:用户 {UserId} 录音/缓存文件删除 {Count} 个", userId, deleted);
+        return deleted;
     }
 
     public async Task<bool> DeleteAsync(Guid userId, string relativePath, CancellationToken ct)

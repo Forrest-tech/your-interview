@@ -60,7 +60,7 @@ public sealed class QuestionMasteryTests
 
         var act = () => e.SetQuestionMastery(Guid.NewGuid(), 2);
 
-        act.Should().Throw<InvalidOperationException>().WithMessage("*问题不存在*");
+        act.Should().Throw<InvalidOperationException>().WithMessage("*Question not found*");
     }
 
     [Theory]

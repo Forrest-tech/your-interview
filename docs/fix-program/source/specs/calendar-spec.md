@@ -1,5 +1,7 @@
 # 日历（应用内日历）现状规格
 
+> **2026-12-11 更新（S31 对账）**：CAL-1 已由 S14（PR #48）解决；CAL-2 邮件提醒由 S15（PR #52）实现。CAL-3（.ics 端点）未在本轮核对，状态见 `spec-conflicts-index.md` 的 S31 状态表。
+
 > 现状规格（2026-10-22 按代码实查落档）— 票 33 / AUDIT REQ-17
 > 代码基线：`origin/develop-new-features` tip `f99cfdd`（只读 worktree 实查）
 > 性质：描述现状行为，不是目标设计。日历在 Playbook 定稿中只有原则性提及（应用内日历 + 提醒、.ics 导出取消），本规格按代码把实现面落全。冲突见文末，汇总见 `replica/spec-conflicts-index.md`。

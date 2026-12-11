@@ -1,7 +1,10 @@
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using Serilog;
 using YourInterview.Services.Gateway.Middleware;
+using YourInterview.SharedContracts.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -27,6 +30,18 @@ builder.Host.UseSerilog((ctx, cfg) => cfg
 // =====================================================================================
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
+
+// ---------- 网关鉴权(S01):真正验签 ----------
+// 与下游同一份校验参数(SharedContracts.JwtValidation,ARC-09 唯一定义)。
+// 下游仍会自己验签 —— 网关是第一道边界,不是唯一边界(纵深防御)。
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(o => o.TokenValidationParameters = JwtValidation.Build(builder.Configuration));
+
+// YARP 路由通过 AuthorizationPolicy 引用这两个名字:
+//   "authenticated" → 必须有效 token;"anonymous" 为 YARP 内置的匿名放行(路由 appsettings 中显式声明)。
+builder.Services.AddAuthorization(o =>
+    o.AddPolicy("authenticated", p => p.RequireAuthenticatedUser()));
 
 // ---------- 健康检查:网关盯着**已启用**的下游 ----------
 //
@@ -82,12 +97,14 @@ foreach (var url in clusterUrls)
 Log.Information("网关探活下游 {Count} 个: {Urls}", clusterUrls.Count,
     clusterUrls.Count == 0 ? "(无)" : string.Join(", ", clusterUrls));
 
-// ---------- CORS:前端 SPA 与网关不同源 ----------
-// ARC-18/票50:与服务级 ServiceDefaults 同一口径——同键 Cors:AllowedOrigins、同默认三项
-// (网关不引用 BuildingBlocks,故兜底数组在此逐字对齐 ServiceDefaults.DefaultCorsAllowedOrigins;
-//  此前兜底缺 http://127.0.0.1:4200,与本服务 appsettings.json 不一致,现对齐)。
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
-                     ?? ["http://localhost:4200", "http://localhost:5100", "http://127.0.0.1:4200"];
+// ---------- CORS:前端 SPA 与网关不同源(S26) ----------
+// 只有网关处理浏览器 Origin;下游服务默认不开 CORS(见 ServiceDefaults 的 Cors:Enabled)。
+// 白名单只来自配置键 Cors:AllowedOrigins(生产经环境变量 Cors__AllowedOrigins__0... 注入)。
+// 规则:
+//   · 生产(Production)白名单为空 → 启动即失败(fail closed),不回落到 localhost。
+//   · 任何环境都不接受通配 "*"(与 AllowCredentials 组合即为全放行+凭据,禁止)。
+//   · 本地开发(Development)白名单为空时回落到 localhost 三项,仅供 ng serve 使用。
+var allowedOrigins = ResolveGatewayCorsOrigins(builder.Configuration, builder.Environment);
 
 builder.Services.AddCors(o => o.AddPolicy("spa", p => p
     .WithOrigins(allowedOrigins)
@@ -107,8 +124,10 @@ builder.Services.AddRateLimiter(options =>
 
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
     {
+        // S01:ctx.User 已由 JwtBearer 验签填充;按已认证用户分区,未认证回落 IP。
         var key = ctx.User.Identity?.IsAuthenticated == true
             ? ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+              ?? ctx.User.FindFirst("sub")?.Value
               ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous"
             : ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
 
@@ -126,10 +145,27 @@ builder.Services.AddRateLimiter(options =>
         ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
         _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 20,
+            // 默认每 IP 每分钟 20 次；E2E 在 CI 同一 IP 上反复登录，由 CI 通过环境变量放宽（见 ci.yml）。
+            PermitLimit = builder.Configuration.GetValue("RateLimiting:AuthPermitPerMinute", 20),
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         }));
+
+    // S01:OCR 按用户限 30 次/分钟(令牌桶,容量 30,每分钟回满)。未认证请求不会走到这里(先被 401 拦下)。
+    options.AddPolicy("ocr", ctx =>
+    {
+        var user = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                   ?? ctx.User.FindFirst("sub")?.Value
+                   ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
+        return RateLimitPartition.GetTokenBucketLimiter(user, _ => new TokenBucketRateLimiterOptions
+        {
+            TokenLimit = 30,
+            TokensPerPeriod = 30,
+            ReplenishmentPeriod = TimeSpan.FromMinutes(1),
+            AutoReplenishment = true,
+            QueueLimit = 0,
+        });
+    });
 });
 
 var app = builder.Build();
@@ -143,12 +179,25 @@ app.UseSerilogRequestLogging(o =>
 });
 
 app.UseCors("spa");
+// S22(内部路径拒绝规则):/api/jobs/internal/** 只供服务间调用(Service 角色),网关不对外转发,
+// 直接给与未知路由相同的 404 ProblemDetails,不泄露存在性。
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path.StartsWithSegments("/api/jobs/internal", StringComparison.OrdinalIgnoreCase))
+    {
+        await Results.Problem(
+            statusCode: StatusCodes.Status404NotFound,
+            title: "Route not found",
+            detail: "The requested API route does not exist.",
+            extensions: new Dictionary<string, object?> { ["code"] = "gateway.routeNotFound" })
+            .ExecuteAsync(ctx);
+        return;
+    }
+    await next();
+});
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseRateLimiter();
-
-// ---------- 透传认证:网关校验 JWT 后把身份传给下游 ----------
-// 注意:下游服务**仍然自己验签**(不信任网关注入的头),
-// 这是纵深防御 —— 万一内网被绕过,下游不会变成完全不设防。
-app.UseMiddleware<GatewayAuthMiddleware>();
 
 app.MapHealthChecks("/health/live");
 app.MapHealthChecks("/health/ready");
@@ -166,6 +215,75 @@ app.MapGet("/api/gateway/info", (IConfiguration cfg) => Results.Ok(new
     }).ToList()
 }));
 
+// S05:开发态出站表端点(/api/auth/dev/**,只为 E2E 读验证链接)。
+// 默认 Gateway:AllowDevRoutes=false → 直接 404,不代理到 Identity;只有 E2E/CI 显式开启才放行。
+var allowDevRoutes = builder.Configuration.GetValue<bool>("Gateway:AllowDevRoutes");
+app.Use(async (ctx, next) =>
+{
+    if (!allowDevRoutes && ctx.Request.Path.StartsWithSegments("/api/auth/dev", StringComparison.OrdinalIgnoreCase))
+    {
+        ctx.Response.StatusCode = StatusCodes.Status404NotFound;
+        ctx.Response.ContentType = "application/problem+json";
+        await ctx.Response.WriteAsJsonAsync(new
+        {
+            status = 404,
+            title = "Route not found",
+            detail = "The requested API route does not exist.",
+            code = "gateway.routeNotFound"
+        });
+        return;
+    }
+    await next();
+});
+// S03:/api/ai/internal/** 只供服务间直连 AiGateway 内部地址使用(返回明文凭据),
+// 网关对外一律 404,且不论认证与否都不转发。字面量段比 /api/ai/{**catch-all} 更具体,优先命中。
+app.MapMethods("/api/ai/internal/{**rest}",
+    new[] { "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS" },
+    () => Results.Problem(
+        statusCode: StatusCodes.Status404NotFound,
+        title: "Route not found",
+        detail: "The requested API route does not exist.",
+        extensions: new Dictionary<string, object?> { ["code"] = "gateway.routeNotFound" }))
+    .AllowAnonymous();
+
 app.MapReverseProxy();
 
+// S01:未知 /api 路径 → 网关自己的 404 ProblemDetails(不再代理到 Identity 的 catch-all)。
+app.MapFallback("/api/{**path}", () => Results.Problem(
+    statusCode: StatusCodes.Status404NotFound,
+    title: "Route not found",
+    detail: "The requested API route does not exist.",
+    extensions: new Dictionary<string, object?> { ["code"] = "gateway.routeNotFound" }));
+
 app.Run();
+
+// 供 Services.Gateway.Tests 的 WebApplicationFactory<Program> 引用(顶层语句默认 internal)。
+
+/// <summary>
+/// S26:网关 CORS 白名单解析(纯函数口径,供 Program 与测试共用语义)。
+/// 归一化(去空白/去尾斜杠/去重);含 * 的条目直接抛错,不静默丢弃。
+/// </summary>
+static string[] ResolveGatewayCorsOrigins(IConfiguration configuration, IHostEnvironment environment)
+{
+    var configured = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+    var origins = configured
+        .Where(o => !string.IsNullOrWhiteSpace(o))
+        .Select(o => o.Trim().TrimEnd('/'))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToArray();
+
+    if (origins.Any(o => o.Contains('*')))
+        throw new InvalidOperationException("Cors:AllowedOrigins must not contain wildcards when credentials are allowed.");
+
+    if (origins.Length > 0)
+        return origins;
+
+    if (environment.IsDevelopment())
+        return ["http://localhost:4200", "http://localhost:5100", "http://127.0.0.1:4200"];
+
+    throw new InvalidOperationException(
+        $"Cors:AllowedOrigins is empty in environment '{environment.EnvironmentName}'. " +
+        "Set Cors__AllowedOrigins__0 (for example https://<public-domain>).");
+}
+
+public partial class Program;

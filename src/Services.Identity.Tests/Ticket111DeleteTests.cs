@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using YourInterview.BuildingBlocks.Security;
 using YourInterview.Services.Identity.Application.Admin;
 using YourInterview.Services.Identity.Application.Auth;
 using YourInterview.Services.Identity.Domain;
@@ -16,8 +17,9 @@ namespace YourInterview.Services.Identity.Tests;
 /// </summary>
 public sealed class Ticket111DeleteTests : IAsyncLifetime
 {
-    private const string Cs =
-        "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=<redacted>";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
     private bool _available;
     private readonly List<Guid> _userIds = [];
     private readonly List<Guid> _roleIds = [];
@@ -25,8 +27,8 @@ public sealed class Ticket111DeleteTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         await using var db = NewDb();
-        try { _available = await db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
     }
 
     public async Task DisposeAsync()
@@ -43,6 +45,14 @@ public sealed class Ticket111DeleteTests : IAsyncLifetime
         db.AuditLogs.RemoveRange(audits);
         await db.SaveChangesAsync();
     }
+
+    /// <summary>S08 后删除走宽限期路径:需要邮件入队器与选项(测试里直接构造)。</summary>
+    private static AdminDeleteUserCommandHandler DeleteHandler(IdentityDbContext db, ICurrentUser cu) =>
+        new(db, cu,
+            new YourInterview.Services.Identity.Application.Account.AccountDeletionMailer(db,
+                Microsoft.Extensions.Options.Options.Create(new YourInterview.Services.Identity.Application.Auth.AppPublicOptions())),
+            Microsoft.Extensions.Options.Options.Create(new YourInterview.Services.Identity.Application.Account.AccountDeletionOptions()),
+            TimeProvider.System);
 
     private static IdentityDbContext NewDb()
     {
@@ -95,19 +105,19 @@ public sealed class Ticket111DeleteTests : IAsyncLifetime
 
         // B(管理员)持旧版本删除 → 冲突,用户完好
         await using var dbB = NewDb();
-        var act = () => new AdminDeleteUserCommandHandler(dbB, cu).Handle(new AdminDeleteUserCommand(target, v), default);
+        var act = () => DeleteHandler(dbB, cu).Handle(new AdminDeleteUserCommand(target, v), default);
         await act.Should().ThrowAsync<DbUpdateConcurrencyException>();
         await using (var dbR = NewDb())
             (await dbR.Users.AsNoTracking().SingleAsync(u => u.Id == target)).DisplayName.Should().Be("A Name");
 
         var v2 = await UserVersionAsync(target);
         await using (var dbF = NewDb())
-            (await new AdminDeleteUserCommandHandler(dbF, cu).Handle(new AdminDeleteUserCommand(target, v2), default))
+            (await DeleteHandler(dbF, cu).Handle(new AdminDeleteUserCommand(target, v2), default))
                 .IsSuccess.Should().BeTrue();
 
         var target2 = await SeedUserAsync("Target 2");
         await using (var dbN = NewDb())
-            (await new AdminDeleteUserCommandHandler(dbN, cu).Handle(new AdminDeleteUserCommand(target2), default))
+            (await DeleteHandler(dbN, cu).Handle(new AdminDeleteUserCommand(target2), default))
                 .IsSuccess.Should().BeTrue();
     }
 

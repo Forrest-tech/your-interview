@@ -10,12 +10,13 @@ import {
   InterviewDetail, InterviewRound
 } from '../../../../core/models/api.models';
 import { isValidCalendarDate, normalizeEmailDate, parsePastedEmail } from '../../components/brief/brief.helpers';
-import { PlaybookV2Api } from '../playbook-v2.api';
-import { PracticeApi } from '../../../../core/api/practice-api.service';
+import { InterviewsApiService } from '../../../../core/api/interviews-api.service';
+import { JobsApiService } from '../../../../core/api/jobs-api.service';
+import { PracticeApiService } from '../../../../core/api/practice-api.service';
 import { OcrApiService } from '../../../../core/api/ocr-api.service';
 import { AssetMeta, TranscriptSegment } from '../v2.models';
 import { I18nService } from '../../../../core/i18n/i18n.service';
-import { derivePhase, joinNames, makeV2Fmt, makeV2T, normalizeThreadSubject, PREP_INPUT_EXPERIENCES, PREP_INPUT_RESUME, prepInputPurposeOf, roundDisplayNo, sortRoundsByDate, type PrepInputPurpose } from '../v2.helpers';
+import { derivePhase, extractMeetingLink, formatSourceTag, joinNames, makeV2Fmt, makeV2T, normalizeThreadSubject, PREP_INPUT_EXPERIENCES, PREP_INPUT_RESUME, prepInputPurposeOf, roundDisplayNo, sortRoundsByDate, type PrepInputPurpose } from '../v2.helpers';
 import { textLengthError } from '../../../../core/api/validation-errors.helpers';
 
 export type IntakeType = 'email' | 'transcript' | 'note' | 'experiences' | 'resume';
@@ -112,7 +113,7 @@ export const SHARED_OCR_TIMEOUT_MS = 180_000;
                     [attr.aria-label]="t('pb.v2.i.assignTitle')"
                     [ngModel]="targetSelectValue()" (ngModelChange)="applyTargetValue($event)">
               @for (r of rounds(); track r.id) {
-                <option [value]="'round:' + r.id">Round {{ roundNo(r) }} · {{ r.stage }}{{ r.scheduledDate ? ' · ' + r.scheduledDate : '' }}</option>
+                <option [value]="'round:' + r.id">{{ roundOptionLabel(r) }}</option>
               }
               <option value="comm" [disabled]="isPrepInputType()">{{ t('pb.v2.i.targetComm') }}</option>
               <option value="new">{{ t('pb.v2.i.targetNew') }}</option>
@@ -439,8 +440,9 @@ export class IntakePanelComponent {
   /** 票159「保存并生成备考报告」：资产已保存，父级据此跳转到该轮 Prep 页并触发一次生成。 */
   @Output() readonly prepGenerate = new EventEmitter<{ roundId: string }>();
 
-  private readonly api = inject(PlaybookV2Api);
-  private readonly aiApi = inject(PracticeApi);
+  private readonly interviewsApi = inject(InterviewsApiService);
+  private readonly jobsApi = inject(JobsApiService);
+  private readonly aiApi = inject(PracticeApiService);
   private readonly ocrApi = inject(OcrApiService);
   private readonly snack = inject(MatSnackBar);
   private readonly i18n = inject(I18nService);
@@ -566,6 +568,11 @@ export class IntakePanelComponent {
     return roundDisplayNo(this.rounds(), r);
   }
 
+  /** S12:轮次选项文案(Round N · 阶段 · 日期),只拼非空片段,不留尾随 " · "。 */
+  roundOptionLabel(r: InterviewRound): string {
+    return formatSourceTag({ roundNo: this.roundNo(r), stage: r.stage, date: r.scheduledDate });
+  }
+
   speakerNames(): string {
     return joinNames(this.i18n, [...new Set(this.segments().map(s => s.speaker))]);
   }
@@ -581,8 +588,8 @@ export class IntakePanelComponent {
     if (t) this.target.set(t);
   }
 
-  /** 父组件调用:打开面板,可预置类型与目标轮次。 */
-  openPanel(type: IntakeType = 'email', roundId?: string): void {
+  /** 父组件调用:打开面板,可预置类型与目标轮次。票 185：presetNew 为真时打开即预置新建轮次目标。 */
+  openPanel(type: IntakeType = 'email', roundId?: string, presetNew = false): void {
     this.type.set(type);
     this.transcriptMode.set('text');
     this.step.set('input');
@@ -597,6 +604,8 @@ export class IntakePanelComponent {
     } else {
       this.target.set(roundId ? { kind: 'round', roundId } : { kind: 'comm' });
     }
+    // 票 185：触发行「加一轮」预置——打开即新建轮次区展开（后于上述分支，优先胜出；粘贴后的解析建议仍按既有逻辑走，不动）。
+    if (presetNew) this.target.set({ kind: 'new' });
     this.open.set(true);
     this.setDocPaste(true);
   }
@@ -1126,7 +1135,7 @@ export class IntakePanelComponent {
       const t = this.target();
       if (t.kind === 'round') roundId = t.roundId;
       if (t.kind === 'new') {
-        const created = await this.api.addRound(entry.id, {
+        const created = await this.interviewsApi.addRound(entry.id, {
           stage: this.nrStage().trim() || guessStage(this.category(), entry),
           scheduledDate: this.nrDate() || null,
           scheduledTime: this.nrTime() || null,
@@ -1144,10 +1153,10 @@ export class IntakePanelComponent {
         const audioPhase = roundId
           ? derivePhase(false, this.fDate() || todayStr(), this.roundDateOf(roundId, t)) : '';
         for (const s of this.shots()) {
-          await this.api.uploadFile(entry.id, s.file,
+          await this.interviewsApi.uploadFile(entry.id, s.file,
             { roundId: roundId ?? '', phase: audioPhase }).toPromise();
         }
-        await this.api.uploadFile(entry.id, this.audioFile()!,
+        await this.interviewsApi.uploadFile(entry.id, this.audioFile()!,
           { roundId: roundId ?? '', phase: audioPhase }).toPromise();
         this.finishSave();
         return;
@@ -1176,18 +1185,23 @@ export class IntakePanelComponent {
       // 多张全传,第一张的 id 记进 meta.screenshotAssetId 作主截图)
       let shotId: string | undefined;
       for (const s of this.shots()) {
-        const up = await this.api.uploadFile(entry.id, s.file,
+        const up = await this.interviewsApi.uploadFile(entry.id, s.file,
           { roundId: roundId ?? '', phase: matPhase ?? '' }).toPromise();
         if (shotId === undefined) shotId = up?.id;
       }
 
       const meta = this.buildMeta(shotId);
       const raw = this.text();
+      // 票215：单封粘贴的会议链接随 meta 入库（仅 email 类型；取不到则缺省）。
+      if (this.type() === 'email') {
+        const link = extractMeetingLink(raw);
+        if (link) meta.meetingLink = link;
+      }
       const kind = this.type() === 'email' ? 'Text'
         : this.type() === 'transcript' ? 'Transcript' : 'Notes';
       const fileName = this.autoFileName(raw);
       const segs = this.type() === 'transcript' ? this.segments() : [];
-      const attached = await this.api.attachAsset(entry.id, {
+      const attached = await this.interviewsApi.attachAsset(entry.id, {
         kind,
         fileName,
         transcriptText: raw,
@@ -1200,7 +1214,7 @@ export class IntakePanelComponent {
 
       // 沟通目标且条目关联了投递:同源镜像到 Jobs 沟通时间线(Tracker 同表)。
       if (!roundId && entry.jobApplicationId) {
-        const comm = await this.api.createCommunication(entry.jobApplicationId, {
+        const comm = await this.jobsApi.createCommunication(entry.jobApplicationId, {
           type: this.type() === 'email' ? 'Email' : this.type() === 'transcript' ? 'Call' : 'Note',
           subject: this.type() === 'email' ? (this.fSubject() || null) : fileName,
           content: raw,
@@ -1210,7 +1224,7 @@ export class IntakePanelComponent {
           handlingStatus: meta.arrangement ? 'Pending' : null
         }).toPromise();
         if (comm?.id) {
-          await this.api.updateAssetMeta(entry.id, assetId,
+          await this.interviewsApi.updateAssetMeta(entry.id, assetId,
             { ...meta, communicationId: comm.id }).toPromise().catch(() => undefined);
         }
       }
@@ -1238,12 +1252,12 @@ export class IntakePanelComponent {
       let shotId: string | undefined;
       const shot = this.shots()[card.shotIndex];
       if (shot) {
-        const up = await this.api.uploadFile(entry.id, shot.file,
+        const up = await this.interviewsApi.uploadFile(entry.id, shot.file,
           { roundId: roundId ?? '', phase: phase ?? '' }).toPromise();
         shotId = up?.id;
       }
       const meta = this.buildCardMeta(card, shotId);
-      const attached = await this.api.attachAsset(entry.id, {
+      const attached = await this.interviewsApi.attachAsset(entry.id, {
         kind: 'Text',
         fileName: trimSummary(card.subject) || trimSummary(card.from) || this.t('pb.v2.i.typeEmail'),
         transcriptText: card.body,
@@ -1254,7 +1268,7 @@ export class IntakePanelComponent {
       }).toPromise();
       const assetId = attached!.id;
       if (!roundId && entry.jobApplicationId) {
-        const comm = await this.api.createCommunication(entry.jobApplicationId, {
+        const comm = await this.jobsApi.createCommunication(entry.jobApplicationId, {
           type: 'Email',
           subject: card.subject || null,
           content: card.body,
@@ -1264,7 +1278,7 @@ export class IntakePanelComponent {
           handlingStatus: meta.arrangement ? 'Pending' : null
         }).toPromise();
         if (comm?.id) {
-          await this.api.updateAssetMeta(entry.id, assetId,
+          await this.interviewsApi.updateAssetMeta(entry.id, assetId,
             { ...meta, communicationId: comm.id }).toPromise().catch(() => undefined);
         }
       }
@@ -1283,6 +1297,8 @@ export class IntakePanelComponent {
       subject: card.subject || undefined,
       from: card.from || undefined,
       interviewAt: card.when || undefined,
+      // 票215：批量卡片的会议链接取自 OCR 全文（card.body）；取不到则缺省。
+      meetingLink: extractMeetingLink(card.body) ?? undefined,
       format: card.format || undefined,
       dedupeKey: dedupeKey(card.from, card.date, card.subject),
       threadKey: normalizeThreadSubject(card.subject).key || undefined
@@ -1320,7 +1336,7 @@ export class IntakePanelComponent {
     let roundId: string | null = null;
     if (t.kind === 'round') roundId = t.roundId;
     if (t.kind === 'new') {
-      const created = await this.api.addRound(entry.id, {
+      const created = await this.interviewsApi.addRound(entry.id, {
         stage: this.nrStage().trim() || guessStage(this.category(), entry),
         scheduledDate: this.nrDate() || null,
         scheduledTime: this.nrTime() || null,
@@ -1332,7 +1348,7 @@ export class IntakePanelComponent {
     if (!roundId) return;
     const phase = derivePhase(false, todayStr(), this.roundDateOf(roundId, t));
     const meta: AssetMeta = { channel: 'note', date: todayStr(), purpose };
-    await this.api.attachAsset(entry.id, {
+    await this.interviewsApi.attachAsset(entry.id, {
       kind: 'Notes',
       fileName: firstLineSummary(raw)
         || this.t(purpose === PREP_INPUT_EXPERIENCES ? 'pb.v2.i.typeExperiences' : 'pb.v2.i.typeResumePoints'),
@@ -1344,7 +1360,7 @@ export class IntakePanelComponent {
     }).toPromise();
     const oldId = this.editingAssetId();
     if (oldId) {
-      await this.api.deleteAsset(entry.id, oldId).toPromise().catch(() => {
+      await this.interviewsApi.deleteAsset(entry.id, oldId).toPromise().catch(() => {
         this.snack.open(this.t('pb.v2.i.prepOldKept'), this.t('common.close'), { duration: 4000 });
       });
     }
@@ -1467,11 +1483,45 @@ export function isEmptyEmailHeaders(subject: string, from: string, date: string)
   return ![subject, from, date].some(s => (s ?? '').trim());
 }
 
+/**
+ * 票310:邀请分支收紧,与后端 MailboxMatching.ClassifyEmail 一字对齐(优先级:改期 > 拒绝 > 邀请 > 跟进 > 其他)。
+ * 旧规则对主题/正文任意一处出现 interview/schedule 即判邀请,周报类邮件只因提及面试即被错打邀请标签。
+ * 新规则:1) 主题为空(粘贴/OCR 正文-only)时走旧正文关键词规则(票158 体例:参与人口吻亦判邀请),
+ * 但裸 schedule 不再单独触发;空主题不受群发 veto。
+ * 2) 主题非空时算四信号:(a) 主题指示性(interview/面试且无周报标记,或邀约明示词)、
+ * (b) 正文邀约言语行为、(c) 正文可解析面试时间、(d) 正文可解析会议链接;
+ * 邀约明示主题((a) 第二款)本身即充分——否则既有断言("Interview invitation"/"please confirm")
+ * 仅得 1 分会被新阈值挡掉;其余须总分 >= 2 且 (a) 或 (b) 成立。
+ * 3) 群发 veto:主题非指示性且正文含群发标记时跳过邀请分支(继续跟进/其他);
+ * 主题指示性邀约永不受 veto;顺序:拒绝 → veto → 邀请阈值。
+ * 4) 裸 schedule 在任何路径均不再单独触发邀请。改期/拒绝/跟进分支一字未动。
+ * 已知残留见台账票310 条目。注意:(c) 用本文件 extractInterviewWhen(含票158 date-only 回落),
+ * 后端 ExtractInterviewWhen 无此回落——date-only 文本两端 (c) 取值不同,是既有抽取差异,非分类差异。
+ */
 export function classifyEmail(subject: string, body: string): string {
   const s = `${subject}\n${body}`.toLowerCase();
   if (/reschedule|postpone|改期|重新安排|another time/.test(s)) return 'reschedule';
   if (/regret|unfortunately|not (be )?moving forward|未通过|很抱歉|遗憾地通知|other candidates/.test(s)) return 'rejection';
-  if (/invit|interview|schedule|安排面试|邀请您参加|book your|confirm your interview/.test(s)) return 'invitation';
+
+  const subjectText = (subject ?? '').trim();
+  if (!subjectText) {
+    // 票310 fallback:正文-only 时沿用旧正文关键词规则(不含裸 schedule)。
+    if (/invit|interview|安排面试|邀请您参加|book your|confirm your interview/.test((body ?? '').toLowerCase())) return 'invitation';
+  } else {
+    const subjectLower = subjectText.toLowerCase();
+    const bodyLower = (body ?? '').toLowerCase();
+    const roundup = /this week|upcoming|digest|summary|roundup|newsletter|本周|下周|汇总|周报|upcoming meetings/.test(subjectLower);
+    const explicitSubject = /invit|面邀|面试邀请|邀请您参加|interview invitation|interview request/.test(subjectLower);
+    const subjectIndicative = !roundup && (explicitSubject || /interview|面试/.test(subjectLower));
+    const explicitInvitationSubject = !roundup && explicitSubject;
+    const speechAct = /we would like to invite you|you are invited to (an? )?interview|we invite you to interview|邀请您参加|诚邀您参加/.test(bodyLower);
+    const score = (subjectIndicative ? 1 : 0) + (speechAct ? 1 : 0)
+      + (extractInterviewWhen(body) !== null ? 1 : 0)
+      + (extractMeetingLink(body) !== null ? 1 : 0);
+    const vetoed = !subjectIndicative && /unsubscribe|退订|取消订阅|view in browser|在浏览器中查看|you received this (email )?because|您收到此邮件是因为/.test(bodyLower);
+    if (!vetoed && (explicitInvitationSubject || (score >= 2 && (subjectIndicative || speechAct)))) return 'invitation';
+  }
+
   if (/follow ?up|checking in|跟进|想确认|touching base/.test(s)) return 'followup';
   return 'other';
 }

@@ -37,7 +37,7 @@ public sealed class RoundReminder : AuditableAggregateRoot
         EntryId = entryId;
         RoundId = roundId;
         Kind = kind;
-        RemindAt = remindAt;
+        RemindAt = remindAt.ToUniversalTime();
         Status = RoundReminderStatus.Pending;
     }
 
@@ -51,12 +51,23 @@ public sealed class RoundReminder : AuditableAggregateRoot
 
     public RoundReminderKind Kind { get; private set; }
 
-    /// <summary>触发时刻(开场时刻 −1 天 / −1 小时,口径见 ReminderSchedule)。</summary>
+    /// <summary>
+    /// 触发时刻(开场时刻 −1 天 / −1 小时,口径见 ReminderSchedule)。
+    /// 票 317:一律以 UTC(offset 0)保存——ReminderSchedule 按服务器本地时区给出带本地 offset 的时刻,
+    /// Npgsql 写 timestamptz 只接受 offset 0,非 UTC 时区的服务器(如 Windows 开发机)保存即抛异常。
+    /// 同一时刻,仅换表示;DateTimeOffset 比较按时刻,同步对账不受影响。
+    /// </summary>
     public DateTimeOffset RemindAt { get; private set; }
 
     public RoundReminderStatus Status { get; private set; }
 
     public DateTimeOffset? AcknowledgedAt { get; private set; }
+
+    /// <summary>
+    /// 邮件副本已发布到消息总线的时刻(S15,ReminderDueDispatcher 收口)。
+    /// 每条提醒至多发布一次;触发时刻改变(改期/换时区)时清空,允许按新时刻再发一次。
+    /// </summary>
+    public DateTimeOffset? EmailDispatchedAt { get; private set; }
 
     /// <summary>
     /// 同步重算的统一入口:把行带到「按当前排期应有的待触发态」——
@@ -66,12 +77,14 @@ public sealed class RoundReminder : AuditableAggregateRoot
     /// </summary>
     public void Reschedule(DateTimeOffset remindAt)
     {
-        RemindAt = remindAt;
+        var utc = remindAt.ToUniversalTime();
+        // 触发时刻真的变了 = 新提醒,邮件副本需要按新时刻再发;同一时刻的复活不重发。
+        if (utc != RemindAt) EmailDispatchedAt = null;
+        RemindAt = utc;
         Status = RoundReminderStatus.Pending;
         AcknowledgedAt = null;
         Touch();
     }
-
     /// <summary>用户在应用内确认(点「知道了」)。重复确认幂等。</summary>
     public void Acknowledge(DateTimeOffset at)
     {

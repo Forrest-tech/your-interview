@@ -1,0 +1,364 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"></xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="assessment.session.invalidMode" xml:space="preserve">
+    <value>不支持的练习模式 '{0}'。合法值:{1}。</value>
+  </data>
+  <data name="assessment.session.topicRequired" xml:space="preserve">
+    <value>主题练习必须指定 Topic</value>
+  </data>
+  <data name="assessment.session.companyStyleRequired" xml:space="preserve">
+    <value>公司风格练习必须指定 CompanyStyle</value>
+  </data>
+  <data name="assessment.session.closed" xml:space="preserve">
+    <value>会话已结束,不能再出题</value>
+  </data>
+  <data name="assessment.session.full" xml:space="preserve">
+    <value>本次练习已出满 {0} 题</value>
+  </data>
+  <data name="assessment.questions.required" xml:space="preserve">
+    <value>至少要给一道题</value>
+  </data>
+  <data name="assessment.answer.textOrAudioRequired" xml:space="preserve">
+    <value>回答必须提供文本或音频至少一项</value>
+  </data>
+  <data name="assessment.score.pronunciationRange" xml:space="preserve">
+    <value>发音须在 0-100 之间</value>
+  </data>
+  <data name="assessment.score.fluencyRange" xml:space="preserve">
+    <value>流利度须在 0-100 之间</value>
+  </data>
+  <data name="assessment.score.sentenceIntegrityRange" xml:space="preserve">
+    <value>语句完整性须在 0-100 之间</value>
+  </data>
+  <data name="assessment.question.alreadyScored" xml:space="preserve">
+    <value>该题已评分,不能重复作答</value>
+  </data>
+  <data name="assessment.question.notAnswered" xml:space="preserve">
+    <value>该题尚未作答,不能评分</value>
+  </data>
+  <data name="assessment.notFound.session" xml:space="preserve">
+    <value>模拟练习不存在</value>
+  </data>
+  <data name="assessment.notFound.question" xml:space="preserve">
+    <value>题目不存在</value>
+  </data>
+  <data name="assessment.notFound.category" xml:space="preserve">
+    <value>类别不存在</value>
+  </data>
+  <data name="assessment.notFound.material" xml:space="preserve">
+    <value>素材不存在</value>
+  </data>
+  <data name="assessment.notFound.recording" xml:space="preserve">
+    <value>录音不存在</value>
+  </data>
+  <data name="assessment.notFound.recordingFile" xml:space="preserve">
+    <value>录音文件不存在</value>
+  </data>
+  <data name="assessment.notFound.voiceTrack" xml:space="preserve">
+    <value>人声轨不存在</value>
+  </data>
+  <data name="assessment.notFound.voiceTrackFile" xml:space="preserve">
+    <value>人声轨文件不存在</value>
+  </data>
+  <data name="assessment.notFound.score" xml:space="preserve">
+    <value>评分不存在</value>
+  </data>
+  <data name="assessment.mockAi.notConfiguredTitle" xml:space="preserve">
+    <value>AI 未配置</value>
+  </data>
+  <data name="assessment.mockAi.notConfiguredDetail" xml:space="preserve">
+    <value>AI 服务尚未配置凭据,请先在设置里保存 LLM 密钥后再试。</value>
+  </data>
+  <data name="assessment.mockAi.generationFailedTitle" xml:space="preserve">
+    <value>AI 出题失败</value>
+  </data>
+  <data name="assessment.mockAi.generationFailedDetail" xml:space="preserve">
+    <value>AI 出题失败:暂时无法完成出题,请稍后重试。</value>
+  </data>
+  <data name="assessment.mockAi.scoringFailedTitle" xml:space="preserve">
+    <value>AI 评分失败</value>
+  </data>
+  <data name="assessment.mockAi.scoringFailedDetail" xml:space="preserve">
+    <value>AI 评分失败:暂时无法完成评分,请稍后重试。</value>
+  </data>
+  <data name="assessment.mockAi.invalidQuestions" xml:space="preserve">
+    <value>AI 返回内容无法解析为题目,未生成任何题目。可重试。</value>
+  </data>
+  <data name="assessment.mockAi.invalidScore" xml:space="preserve">
+    <value>AI 返回内容无法解析为评分,未落库。可重试评分。</value>
+  </data>
+  <data name="assessment.voice.audioMissingTitle" xml:space="preserve">
+    <value>缺少录音</value>
+  </data>
+  <data name="assessment.voice.audioMissing" xml:space="preserve">
+    <value>请上传非空的 audio 文件。</value>
+  </data>
+  <data name="assessment.voice.tooLargeTitle" xml:space="preserve">
+    <value>录音过大</value>
+  </data>
+  <data name="assessment.voice.tooLarge" xml:space="preserve">
+    <value>录音不能超过 25 MB。</value>
+  </data>
+  <data name="assessment.voice.unsupportedFormatTitle" xml:space="preserve">
+    <value>录音格式不支持</value>
+  </data>
+  <data name="assessment.voice.unsupportedFormat" xml:space="preserve">
+    <value>请使用 webm 或 ogg 录音。</value>
+  </data>
+  <data name="assessment.voice.tooLongTitle" xml:space="preserve">
+    <value>录音过长</value>
+  </data>
+  <data name="assessment.voice.tooLong" xml:space="preserve">
+    <value>单次口述作答不能超过 {0} 秒。</value>
+  </data>
+  <data name="assessment.voice.notConfiguredTitle" xml:space="preserve">
+    <value>尚未配置语音密钥</value>
+  </data>
+  <data name="assessment.voice.notConfigured" xml:space="preserve">
+    <value>尚未配置语音密钥,请到设置页保存 Azure Speech 密钥后再口述作答。</value>
+  </data>
+  <data name="assessment.voice.noSpeechTitle" xml:space="preserve">
+    <value>没有识别到语音</value>
+  </data>
+  <data name="assessment.voice.noSpeech" xml:space="preserve">
+    <value>没有识别到语音内容,请再说一次或改用打字作答。</value>
+  </data>
+  <data name="assessment.voice.upstreamFailedTitle" xml:space="preserve">
+    <value>语音服务暂不可用</value>
+  </data>
+  <data name="assessment.voice.upstreamFailed" xml:space="preserve">
+    <value>Azure 语音服务调用失败,请稍后重试。</value>
+  </data>
+  <data name="assessment.speech.notConfiguredTitle" xml:space="preserve">
+    <value>Azure Speech 未配置</value>
+  </data>
+  <data name="assessment.pronunciation.notConfigured" xml:space="preserve">
+    <value>服务端缺少可用的 AzureSpeech key,发音评估不可用。请先在 AI 语音设置里保存密钥。</value>
+  </data>
+  <data name="assessment.pronunciation.audioEmptyTitle" xml:space="preserve">
+    <value>音频为空</value>
+  </data>
+  <data name="assessment.pronunciation.audioEmpty" xml:space="preserve">
+    <value>请先录音再提交评分。</value>
+  </data>
+  <data name="assessment.pronunciation.audioFormatTitle" xml:space="preserve">
+    <value>音频格式不支持</value>
+  </data>
+  <data name="assessment.pronunciation.audioFormat" xml:space="preserve">
+    <value>需要 PCM WAV,或改传 Float32 PCM 样本由服务端封装。</value>
+  </data>
+  <data name="assessment.speech.invalidCredentialTitle" xml:space="preserve">
+    <value>密钥或区域无效</value>
+  </data>
+  <data name="assessment.speech.invalidCredentialDetail" xml:space="preserve">
+    <value>Azure 拒绝了该密钥或区域,请核对密钥与区域后重试。</value>
+  </data>
+  <data name="assessment.speech.credentialRejectedDetail" xml:space="preserve">
+    <value>Azure 拒绝了该密钥或区域,凭据未保存。</value>
+  </data>
+  <data name="assessment.speech.pronunciationFailedTitle" xml:space="preserve">
+    <value>发音评估失败</value>
+  </data>
+  <data name="assessment.speech.pronunciationFailedDetail" xml:space="preserve">
+    <value>发音评估失败:暂时无法完成评分,请稍后重试。</value>
+  </data>
+  <data name="assessment.speech.synthesisFailedTitle" xml:space="preserve">
+    <value>语音合成失败</value>
+  </data>
+  <data name="assessment.speech.synthesisFailedDetail" xml:space="preserve">
+    <value>语音合成失败:暂时无法完成合成,请稍后重试。</value>
+  </data>
+  <data name="assessment.speech.movedTitle" xml:space="preserve">
+    <value>接口已迁移</value>
+  </data>
+  <data name="assessment.speech.moved" xml:space="preserve">
+    <value>语音凭据已迁入 AI 网关,请改用 /api/ai/speech/settings 与 /api/ai/speech/test-credential。</value>
+  </data>
+  <data name="assessment.speech.testNotConfigured" xml:space="preserve">
+    <value>服务端还没有可用的密钥,请先在 AI 语音设置里保存密钥。</value>
+  </data>
+  <data name="assessment.speech.testOk" xml:space="preserve">
+    <value>连接正常,密钥可用。</value>
+  </data>
+  <data name="assessment.speech.connectionFailedTitle" xml:space="preserve">
+    <value>连接失败</value>
+  </data>
+  <data name="assessment.speech.unexpectedResponse" xml:space="preserve">
+    <value>Azure 未按预期响应。</value>
+  </data>
+  <data name="assessment.tts.textEmptyTitle" xml:space="preserve">
+    <value>文本为空</value>
+  </data>
+  <data name="assessment.tts.textEmpty" xml:space="preserve">
+    <value>请先选择要朗读的素材内容。</value>
+  </data>
+  <data name="assessment.tts.textTooLong" xml:space="preserve">
+    <value>文本 {0} 字符超过 {1} 上限。</value>
+  </data>
+  <data name="assessment.tts.notConfigured" xml:space="preserve">
+    <value>服务端缺少可用的 AzureSpeech key,示范朗读不可用。请先在 AI 语音设置里保存密钥。</value>
+  </data>
+  <data name="assessment.suggest.defaultTopic" xml:space="preserve">
+    <value>综合</value>
+  </data>
+  <data name="assessment.suggest.title" xml:space="preserve">
+    <value>薄弱点强化 · {0}</value>
+  </data>
+  <data name="assessment.suggest.rationaleNoHistory" xml:space="preserve">
+    <value>还没有历史练习记录,先从综合模拟起步建立基线分。</value>
+  </data>
+  <data name="assessment.suggest.rationaleTopDimension" xml:space="preserve">
+    <value>历史评分里 "{0}" 这一维扣分最多(共 {1} 条问题),优先强攻。</value>
+  </data>
+  <data name="assessment.dimension.pronunciation.what" xml:space="preserve">
+    <value>术语读音、重音位置、清晰度。注意:历史数据显示发音通常**不是**瓶颈(92.8/100)。</value>
+  </data>
+  <data name="assessment.dimension.pronunciation.how" xml:space="preserve">
+    <value>只当低分集中在专业术语时才专项练:建术语发音表,C#=see-sharp、thread、algorithm、vision 逐个纠。</value>
+  </data>
+  <data name="assessment.dimension.fluency.what" xml:space="preserve">
+    <value>停顿、填充词(um/uh)、语速、自我重复。压力下用重复换思考时间是典型问题。</value>
+  </data>
+  <data name="assessment.dimension.fluency.how" xml:space="preserve">
+    <value>用"Let me think for a second"的静默两秒替代填充词;宁可停顿,不要 um/uh。</value>
+  </data>
+  <data name="assessment.dimension.sentenceIntegrity.what" xml:space="preserve">
+    <value>句子是否完整、平均句长、有没有残句。平均句长 7.5 词 = 信息被切成碎片。</value>
+  </data>
+  <data name="assessment.dimension.sentenceIntegrity.how" xml:space="preserve">
+    <value>练"结论句 + 两个支撑句"的三句话单元,把短句合并成带因果/让步关系的复合句。</value>
+  </data>
+  <data name="assessment.dimension.structure.what" xml:space="preserve">
+    <value>有没有骨架:结论先行 + First/Second/Third + trade-off。缺骨架是最大增量项。</value>
+  </data>
+  <data name="assessment.dimension.structure.how" xml:space="preserve">
+    <value>背万能骨架:"The short answer is X. Three things I'd focus on. First... Second... Third... The main trade-off is..."</value>
+  </data>
+  <data name="assessment.dimension.technicalDepth.what" xml:space="preserve">
+    <value>知识点是否正确、有没有讲到原理与权衡(而不是只给结论)。</value>
+  </data>
+  <data name="assessment.dimension.technicalDepth.how" xml:space="preserve">
+    <value>技术栈模块按 SM-2 复习;每题必须能说出"为什么这么做"和"代价是什么"。</value>
+  </data>
+  <data name="assessment.dimension.relevance.what" xml:space="preserve">
+    <value>有没有答到点子上。答非所问(把 system design 题当项目回忆答)是历史重灾区。</value>
+  </data>
+  <data name="assessment.dimension.relevance.how" xml:space="preserve">
+    <value>答题前先复述问题确认理解:"So you're asking about X, right?" 再开始。</value>
+  </data>
+  <data name="assessment.category.nameRequired" xml:space="preserve">
+    <value>类别名不能为空</value>
+  </data>
+  <data name="assessment.category.nameTooLong" xml:space="preserve">
+    <value>类别名最长 100 字符</value>
+  </data>
+  <data name="assessment.category.nameLength" xml:space="preserve">
+    <value>类别名需为 1-100 字符</value>
+  </data>
+  <data name="assessment.category.duplicate" xml:space="preserve">
+    <value>类别「{0}」已存在</value>
+  </data>
+  <data name="assessment.category.unsupportedSource" xml:space="preserve">
+    <value>不支持的数据源</value>
+  </data>
+  <data name="assessment.material.nameTooLong" xml:space="preserve">
+    <value>素材名长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="assessment.material.treeConflict" xml:space="preserve">
+    <value>素材树已被其他页签修改,本次整树保存未生效,请刷新后重试</value>
+  </data>
+  <data name="assessment.material.deleteGuard" xml:space="preserve">
+    <value>为防止误删,本次保存被拦下:它将删除 {0}/{1} 个素材(超过 80%)。如确需删除请在请求中显式带上 force=true。</value>
+  </data>
+  <data name="assessment.material.unknownMarkColor" xml:space="preserve">
+    <value>未知的标记颜色: {0}</value>
+  </data>
+  <data name="assessment.storage.notConfigured" xml:space="preserve">
+    <value>音频存储未配置(Storage:RootDirectory)。</value>
+  </data>
+  <data name="assessment.recording.empty" xml:space="preserve">
+    <value>录音内容为空。</value>
+  </data>
+  <data name="assessment.recording.tooLarge" xml:space="preserve">
+    <value>录音 {0}MB 超过 {1}MB 上限。</value>
+  </data>
+  <data name="assessment.recording.noAudioTitle" xml:space="preserve">
+    <value>没有收到音频</value>
+  </data>
+  <data name="assessment.recording.noAudio" xml:space="preserve">
+    <value>请先录音再上传。</value>
+  </data>
+  <data name="assessment.shadow.durationPositive" xml:space="preserve">
+    <value>行时长必须大于 0。</value>
+  </data>
+  <data name="assessment.shadow.takeRateRange" xml:space="preserve">
+    <value>跟读倍速必须在 (0, 2] 区间内。</value>
+  </data>
+  <data name="assessment.shadow.laneShiftFinite" xml:space="preserve">
+    <value>laneShift 必须是有限数值。</value>
+  </data>
+  <data name="assessment.recording.deleteConflict" xml:space="preserve">
+    <value>录音已被其他页签修改,本次删除未生效,请刷新后重试</value>
+  </data>
+  <data name="assessment.recording.voiceTrackNotAudio" xml:space="preserve">
+    <value>人声轨必须是音频文件。</value>
+  </data>
+  <data name="assessment.recording.voiceTrackVerifyFailed" xml:space="preserve">
+    <value>人声轨写入后校验失败，请重试。</value>
+  </data>
+  <data name="assessment.recording.shadowNotScored" xml:space="preserve">
+    <value>跟读行不参与评分。</value>
+  </data>
+  <data name="assessment.storage.homeShortcut" xml:space="preserve">
+    <value>容器里识别不了 ~:请在 .env 里加 HOST_HOME=/Users/你的用户名 后重建 assessment 容器,或直接填写完整绝对路径。</value>
+  </data>
+  <data name="assessment.storage.notAbsolute" xml:space="preserve">
+    <value>请填写本机绝对路径,例如 /Users/你的用户名/Documents/your-interview/recordings</value>
+  </data>
+  <data name="assessment.storage.tooShallow" xml:space="preserve">
+    <value>这个路径太浅(接近系统根目录),请指定一个专门的文件夹。</value>
+  </data>
+  <data name="assessment.storage.hasDotDot" xml:space="preserve">
+    <value>路径里不能包含 .. 。</value>
+  </data>
+  <data name="assessment.storage.notActive" xml:space="preserve">
+    <value>新目录当前不可用,先按提示挂载好再迁移。</value>
+  </data>
+  <data name="assessment.storage.sameRoot" xml:space="preserve">
+    <value>当前生效的就是默认目录,无需迁移。</value>
+  </data>
+  <data name="assessment.storage.recordingIdPlaceholder" xml:space="preserve">
+    <value>{录音ID}</value>
+  </data>
+  <data name="assessment.storage.pathEmpty" xml:space="preserve">
+    <value>路径为空。</value>
+  </data>
+  <data name="assessment.storage.mustBeAbsolute" xml:space="preserve">
+    <value>请填写绝对路径(以 / 开头)。</value>
+  </data>
+  <data name="assessment.storage.insideContainer" xml:space="preserve">
+    <value>这个目录在容器内部,MAC 上看不到 —— 需要先把本机目录挂载进容器(见页面提示)。</value>
+  </data>
+  <data name="assessment.storage.notWritable" xml:space="preserve">
+    <value>目录不可写。</value>
+  </data>
+  <data name="assessment.storage.noWritePermission" xml:space="preserve">
+    <value>没有写入权限,请换一个目录。</value>
+  </data>
+  <data name="assessment.storage.createFailed" xml:space="preserve">
+    <value>目录创建/写入失败,请换一个目录或检查权限后重试。</value>
+  </data>
+  <data name="assessment.storage.unavailable" xml:space="preserve">
+    <value>目录不可用,请换一个目录或检查权限后重试。</value>
+  </data>
+  <data name="assessment.storage.mountMismatch" xml:space="preserve">
+    <value>容器当前挂载的是 {0},还不是你选的这个目录 —— 按 .env 配置改好后重建 assessment 容器即可。</value>
+  </data>
+</root>

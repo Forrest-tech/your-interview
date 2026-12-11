@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"></xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="knowledge.item.notFound" xml:space="preserve">
+    <value>知识点不存在</value>
+  </data>
+  <data name="knowledge.item.keepNotFound" xml:space="preserve">
+    <value>要保留的知识点不存在</value>
+  </data>
+  <data name="knowledge.item.mergeNotFound" xml:space="preserve">
+    <value>要合并的知识点不存在</value>
+  </data>
+  <data name="knowledge.card.categoryInvalid" xml:space="preserve">
+    <value>所选分类不存在</value>
+  </data>
+  <data name="knowledge.category.notFound" xml:space="preserve">
+    <value>分类不存在</value>
+  </data>
+  <data name="knowledge.category.protected" xml:space="preserve">
+    <value>未分类不能删除</value>
+  </data>
+  <data name="knowledge.category.nameEmpty" xml:space="preserve">
+    <value>分类名不能为空</value>
+  </data>
+  <data name="knowledge.category.nameTooLong100" xml:space="preserve">
+    <value>分类名不超过 100 字符</value>
+  </data>
+  <data name="knowledge.category.exists" xml:space="preserve">
+    <value>分类已存在</value>
+  </data>
+  <data name="knowledge.category.existsUseMerge" xml:space="preserve">
+    <value>已存在同名分类,请使用合并</value>
+  </data>
+  <data name="knowledge.category.mergeIntoSelf" xml:space="preserve">
+    <value>不能合并到自身</value>
+  </data>
+  <data name="knowledge.category.nameRequired" xml:space="preserve">
+    <value>分类名必填</value>
+  </data>
+  <data name="knowledge.category.nameMaxLength" xml:space="preserve">
+    <value>分类名长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="knowledge.category.createConflict" xml:space="preserve">
+    <value>分类创建与并发请求冲突,请刷新后重试</value>
+  </data>
+  <data name="knowledge.category.tooManyImported" xml:space="preserve">
+    <value>一次导入的分类数过多</value>
+  </data>
+  <data name="knowledge.review.invalidResult" xml:space="preserve">
+    <value>复习结果无效</value>
+  </data>
+  <data name="knowledge.review.resultOptions" xml:space="preserve">
+    <value>复习结果只能是 Again / Hard / Good / Easy</value>
+  </data>
+  <data name="knowledge.review.tooManyDays" xml:space="preserve">
+    <value>一次导入的复习天数过多</value>
+  </data>
+  <data name="knowledge.review.invalidDate" xml:space="preserve">
+    <value>日期必须是 YYYY-MM-DD 格式的真实日历日</value>
+  </data>
+  <data name="knowledge.review.dailyCountRange" xml:space="preserve">
+    <value>单日复习次数须在 1..100000</value>
+  </data>
+  <data name="knowledge.mastery.invalid" xml:space="preserve">
+    <value>掌握度无效</value>
+  </data>
+  <data name="knowledge.relation.self" xml:space="preserve">
+    <value>不能关联自己</value>
+  </data>
+  <data name="knowledge.relation.targetNotFound" xml:space="preserve">
+    <value>关联的知识点不存在</value>
+  </data>
+  <data name="knowledge.relation.invalidType" xml:space="preserve">
+    <value>关联类型无效</value>
+  </data>
+  <data name="knowledge.import.empty" xml:space="preserve">
+    <value>导入内容为空</value>
+  </data>
+  <data name="knowledge.import.tooMany500" xml:space="preserve">
+    <value>单次最多导入 500 条</value>
+  </data>
+  <data name="knowledge.import.noQuestions" xml:space="preserve">
+    <value>没有待导入的题目</value>
+  </data>
+  <data name="knowledge.import.tooMany300" xml:space="preserve">
+    <value>单次最多导入 300 条</value>
+  </data>
+  <data name="knowledge.merge.self" xml:space="preserve">
+    <value>不能与自己合并</value>
+  </data>
+  <data name="knowledge.suggestion.badStatus" xml:space="preserve">
+    <value>status 只支持 pending / accepted / dismissed / all</value>
+  </data>
+  <data name="knowledge.suggestion.notFound" xml:space="preserve">
+    <value>知识点建议不存在</value>
+  </data>
+  <data name="knowledge.suggestion.alreadyDecided" xml:space="preserve">
+    <value>该建议已处理</value>
+  </data>
+  <data name="knowledge.candidate.companyTooLong" xml:space="preserve">
+    <value>公司名称长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="knowledge.candidate.stageTooLong" xml:space="preserve">
+    <value>轮次阶段长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="knowledge.candidate.titleTooLong" xml:space="preserve">
+    <value>标题长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="knowledge.candidate.topicTooLong" xml:space="preserve">
+    <value>分类长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="knowledge.candidate.subTopicTooLong" xml:space="preserve">
+    <value>子分类长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="knowledge.candidate.questionTooLong" xml:space="preserve">
+    <value>问题长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="knowledge.candidate.tagsTooLong" xml:space="preserve">
+    <value>标签长度不能超过 {MaxLength} 个字符</value>
+  </data>
+  <data name="knowledge.candidate.clientKeyTooLong" xml:space="preserve">
+    <value>导入键长度不能超过 {MaxLength} 个字符</value>
+  </data>
+</root>

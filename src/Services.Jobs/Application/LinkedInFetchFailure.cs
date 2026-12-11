@@ -58,6 +58,6 @@ public static class LinkedInFetchFailure
     /// <summary>用户可读的定稿文案。绝不拼接 fetcherError —— 原文只进服务端日志。</summary>
     public static string DetailFor(Kind kind)
         => kind == Kind.NeedsLogin
-            ? "LinkedIn requires sign-in before this job page can be fetched. Sign in once on the server, then try again."
-            : "Failed to fetch the LinkedIn job page. Please try again later, or paste the job description text manually.";
+            ? Localization.JobsMessages.Get("jobs.linkedin.needsLogin")
+            : Localization.JobsMessages.Get("jobs.linkedin.fetchFailed");
 }

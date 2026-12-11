@@ -27,5 +27,6 @@ public static class MessageTopology
         public const string MasteryChanged = "knowledge.mastery.changed";
         public const string UserRegistered = "identity.user.registered";
         public const string AuditRecorded = "identity.audit.recorded";
+        public const string RoundReminderDue = "interview.round.reminder-due";
     }
 }

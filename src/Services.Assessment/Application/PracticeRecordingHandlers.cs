@@ -1,9 +1,13 @@
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Results;
 using YourInterview.BuildingBlocks.Security;
 using YourInterview.Services.Assessment.Domain;
 using YourInterview.Services.Assessment.Infrastructure.Persistence;
 using YourInterview.Services.Assessment.Infrastructure.Storage;
+using YourInterview.SharedContracts.Events;
+
+using Msg = YourInterview.Services.Assessment.Localization.AssessmentMessages;
 
 namespace YourInterview.Services.Assessment.Application;
 
@@ -93,7 +97,18 @@ public sealed class ListRecordingsQueryHandler(AssessmentDbContext db)
             // 计费两字段列表口径逐字不变(原实现未回填,本票不顺带改),只补 Version。
             null, null,
             scoreVersions is not null && scoreVersions.TryGetValue(x.Id, out var v) ? v : null),
-        recordingVersions is not null && recordingVersions.TryGetValue(x.Id, out var rv) ? rv : null);
+        recordingVersions is not null && recordingVersions.TryGetValue(x.Id, out var rv) ? rv : null,
+        // ★ 票258 S1:NULL(历史行)映射为 false,前端只见 bool。
+        x.IsShadow ?? false,
+        // ★ 票259 S2:人声轨存在 = VoiceStoragePath 非空；对齐参数原样透传（NULL 保持 NULL）。
+        !string.IsNullOrWhiteSpace(x.VoiceStoragePath),
+        // ★ 票260 S3:混音存在 = StoragePath 非空；与 HasVoiceTrack 一起构成行 kind 派生。
+        !string.IsNullOrWhiteSpace(x.StoragePath),
+        x.TakeRate,
+        x.LaneShiftSec,
+        // ★ 票269:一句话模式标识 + 选区文本（NULL 历史行映射为 false/null，按普通 take 处理）。
+        x.IsSentence ?? false,
+        x.SentenceText);
 
     internal static IReadOnlyList<WordScoreDto> DeserializeWords(string? json)
     {
@@ -127,7 +142,11 @@ public sealed class ListRecordingsQueryHandler(AssessmentDbContext db)
 ///   反过来则是用户可见的坏数据。宁可浪费空间,不给用户看坏数据。
 /// </remarks>
 public sealed record SaveRecordingCommand(Guid UserId, Guid MaterialId, string? FileName,
-    string ContentType, double DurationSeconds, string SourceLanguage, Stream Audio)
+    string ContentType, double DurationSeconds, string SourceLanguage, Stream Audio,
+    // ★ 票258 S1:跟读上传传 true;普通上传不传(缺省 false),行为一字不变。
+    bool IsShadow = false,
+    // ★ 票269:一句话上传传 true + 选区文本;普通上传不传(缺省 false/null),行为一字不变。
+    bool IsSentence = false, string? SentenceText = null)
     : MediatR.IRequest<Result<RecordingDto>>;
 
 public sealed class SaveRecordingCommandHandler(AssessmentDbContext db, IAudioStore store)
@@ -139,14 +158,14 @@ public sealed class SaveRecordingCommandHandler(AssessmentDbContext db, IAudioSt
     public async Task<Result<RecordingDto>> Handle(SaveRecordingCommand r, CancellationToken ct)
     {
         if (!store.IsConfigured)
-            return Result.Failure<RecordingDto>(Error.Unexpected(
-                "音频存储未配置(Storage:RootDirectory)。"));
+            return Result.Failure<RecordingDto>(Msg.Failure(
+                "Server.Unexpected", ErrorType.Unexpected, "assessment.storage.notConfigured"));
 
         // 素材必须属于我 —— 否则就是越权往别人素材里塞录音
         var owns = await db.Materials.AnyAsync(
             x => x.Id == r.MaterialId && x.UserId == r.UserId, ct);
         if (!owns)
-            return Result.Failure<RecordingDto>(Error.NotFound("素材"));
+            return Result.Failure<RecordingDto>(Msg.NotFound("素材", "assessment.notFound.material"));
 
         var recordingId = Guid.NewGuid();
         var ext = GuessExtension(r.ContentType, r.FileName);
@@ -155,10 +174,12 @@ public sealed class SaveRecordingCommandHandler(AssessmentDbContext db, IAudioSt
         var buffered = new MemoryStream();
         await r.Audio.CopyToAsync(buffered, ct);
         if (buffered.Length == 0)
-            return Result.Failure<RecordingDto>(Error.Validation("Recording.Empty", "录音内容为空。"));
+            return Result.Failure<RecordingDto>(Msg.Validation("Recording.Empty", "assessment.recording.empty"));
         if (buffered.Length > MaxBytes)
-            return Result.Failure<RecordingDto>(Error.Validation("Recording.TooLarge",
-                $"录音 {buffered.Length / 1024.0 / 1024.0:F1}MB 超过 {MaxBytes / 1024 / 1024}MB 上限。"));
+            return Result.Failure<RecordingDto>(Msg.Validation("Recording.TooLarge",
+                "assessment.recording.tooLarge",
+                (buffered.Length / 1024.0 / 1024.0).ToString("F1", System.Globalization.CultureInfo.InvariantCulture),
+                MaxBytes / 1024 / 1024));
 
         buffered.Position = 0;
         var relativePath = await store.SaveAsync(r.UserId, recordingId, ext, buffered, ct);
@@ -167,7 +188,8 @@ public sealed class SaveRecordingCommandHandler(AssessmentDbContext db, IAudioSt
         // 保证"录音 id → 文件路径"这条链路闭合(不再用反射硬改属性,那是脏写法)。
         var rec = new PracticeRecording(recordingId, r.UserId, r.MaterialId, relativePath,
             string.IsNullOrWhiteSpace(r.ContentType) ? "audio/webm" : r.ContentType,
-            buffered.Length, r.DurationSeconds, r.SourceLanguage);
+            buffered.Length, r.DurationSeconds, r.SourceLanguage, r.IsShadow,
+            r.IsSentence, r.SentenceText);
 
         db.Recordings.Add(rec);
         await db.SaveChangesAsync(ct);
@@ -179,7 +201,9 @@ public sealed class SaveRecordingCommandHandler(AssessmentDbContext db, IAudioSt
     /// 从 MIME 猜扩展名。
     /// 浏览器录的是 audio/webm;opus,但也要能吃下别处传来的 wav/mp3。
     /// </summary>
-    private static string GuessExtension(string? contentType, string? fileName)
+    /// 票 259(S3-S2)：人声轨上传复用同一 MIME→扩展名映射（分叉映射会让
+    /// 混音与人声轨的扩展名口径不一致）。
+    internal static string GuessExtension(string? contentType, string? fileName)
     {
         var ct = (contentType ?? string.Empty).ToLowerInvariant();
         if (ct.Contains("webm")) return "webm";
@@ -190,6 +214,57 @@ public sealed class SaveRecordingCommandHandler(AssessmentDbContext db, IAudioSt
 
         var ext = Path.GetExtension(fileName ?? string.Empty).TrimStart('.');
         return string.IsNullOrWhiteSpace(ext) ? "webm" : ext.ToLowerInvariant();
+    }
+}
+
+/// <summary>
+/// 票260 S3：创建跟读-only 行（两步创建的第一步，纯元数据，无文件）。
+/// 普通录音上传流程一字不动 —— 本命令是 P29b 修订后非 1x 行上服务端的唯一合法入口。
+/// 行 kind 派生（前后端同一公式）：IsShadow=true 且 StoragePath 非空 → 跟读-混音行；
+/// IsShadow=true 且 StoragePath 为空 且 VoiceStoragePath 非空 → 跟读-only 行；
+/// IsShadow=true 且两路径皆空 → 未完成行；其余 → 普通行。
+/// 建出的行即未完成行（无混音、无人声轨）；第二步经 S2 人声轨端点传人声轨后才完整。
+/// 未完成行在别设备不可见（前端 shadow 列表按 HasVoiceTrack + 本地链接过滤），
+/// 录制设备可见（本地人声 blob 还在，显示上传中/失败、可重试）。
+/// </summary>
+public sealed record CreateShadowRowCommand(Guid UserId, Guid MaterialId,
+    double DurationSeconds, double TakeRate, double LaneShiftSec)
+    : MediatR.IRequest<Result<RecordingDto>>;
+
+public sealed class CreateShadowRowCommandHandler(AssessmentDbContext db)
+    : MediatR.IRequestHandler<CreateShadowRowCommand, Result<RecordingDto>>
+{
+    public async Task<Result<RecordingDto>> Handle(CreateShadowRowCommand r, CancellationToken ct)
+    {
+        // 素材必须属于我 —— 与普通上传同一口径，非本人素材 = 不存在（404）。
+        var owns = await db.Materials.AnyAsync(
+            x => x.Id == r.MaterialId && x.UserId == r.UserId, ct);
+        if (!owns)
+            return Result.Failure<RecordingDto>(Msg.NotFound("素材", "assessment.notFound.material"));
+
+        // 校验矩阵（缺一不可；duration 与现有 durationSeconds 表单字段同一信任模型，
+        // 即客户端按 §5 联合时长公式算、服务端如实存，但仍挡非法值）。
+        if (!(r.DurationSeconds > 0))
+            return Result.Failure<RecordingDto>(Msg.Validation("ShadowRow.Duration",
+                "assessment.shadow.durationPositive"));
+        if (!double.IsFinite(r.TakeRate) || r.TakeRate <= 0 || r.TakeRate > 2)
+            return Result.Failure<RecordingDto>(Msg.Validation("ShadowRow.TakeRate",
+                "assessment.shadow.takeRateRange"));
+        if (!double.IsFinite(r.LaneShiftSec))
+            return Result.Failure<RecordingDto>(Msg.Validation("ShadowRow.LaneShift",
+                "assessment.shadow.laneShiftFinite"));
+
+        var rec = new PracticeRecording(Guid.NewGuid(), r.UserId, r.MaterialId,
+            storagePath: null, contentType: "audio/webm", sizeBytes: 0,
+            durationSeconds: r.DurationSeconds, sourceLanguage: "en-US", isShadow: true);
+        // 对齐参数随行落库（两步创建的第一步即写，不等第二步人声轨）；
+        // 人声轨端点重传不带参数时保留既有值（AttachVoiceTrack 语义）。
+        // VoiceStoragePath 保持 NULL（≠ 空串）⇒ HasVoiceTrack=false ⇒ 未完成行。
+        rec.SetAlignment(r.TakeRate, r.LaneShiftSec);
+        db.Recordings.Add(rec);
+        await db.SaveChangesAsync(ct);
+
+        return Result.Success(ListRecordingsQueryHandler.ToDto(rec));
     }
 }
 
@@ -204,11 +279,16 @@ public sealed class GetRecordingAudioQueryHandler(AssessmentDbContext db, IAudio
     {
         var rec = await db.Recordings.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == r.RecordingId && x.UserId == r.UserId && !x.IsDeleted, ct);
-        if (rec is null) return Result.Failure<(Stream, string, string)>(Error.NotFound("录音"));
+        if (rec is null) return Result.Failure<(Stream, string, string)>(Msg.NotFound("录音", "assessment.notFound.recording"));
+
+        // ★ 票260 S3：跟读-only 行无混音文件 —— 混音端点对它 404，绝不把人声轨当混音回流。
+        //   普通行与跟读-混音行的 StoragePath 由构造器保证非空，此处只挡空路径行。
+        if (string.IsNullOrWhiteSpace(rec.StoragePath))
+            return Result.Failure<(Stream, string, string)>(Msg.NotFound("录音文件", "assessment.notFound.recordingFile"));
 
         var s = await store.OpenReadAsync(r.UserId, rec.StoragePath, ct);
         if (s is null)
-            return Result.Failure<(Stream, string, string)>(Error.NotFound("录音文件"));
+            return Result.Failure<(Stream, string, string)>(Msg.NotFound("录音文件", "assessment.notFound.recordingFile"));
 
         var ext = Path.GetExtension(rec.StoragePath).TrimStart('.');
         return Result.Success((s, rec.ContentType, $"recording-{rec.Id:N}.{ext}"));
@@ -250,7 +330,7 @@ public sealed class DeleteRecordingCommandHandler(AssessmentDbContext db, IAudio
     {
         var rec = await db.Recordings
             .FirstOrDefaultAsync(x => x.Id == r.RecordingId && x.UserId == r.UserId, ct);
-        if (rec is null) return Result.Failure(Error.NotFound("录音"));
+        if (rec is null) return Result.Failure(Msg.NotFound("录音", "assessment.notFound.recording"));
 
         // ★ 票111 A11:钉版必须在删文件之前比对 —— 本 handler 先删文件后删行,
         //   若等 SaveChanges 才撞 xmin,文件已删而行还在,"409 且数据完好"不成立。
@@ -260,8 +340,8 @@ public sealed class DeleteRecordingCommandHandler(AssessmentDbContext db, IAudio
         {
             var current = db.Entry(rec).Property("xmin").CurrentValue;
             if (current is uint cur && cur != want)
-                return Result.Failure(Error.Conflict("concurrency_conflict",
-                    "录音已被其他页签修改,本次删除未生效,请刷新后重试"));
+                return Result.Failure(Msg.Failure("concurrency_conflict", ErrorType.Conflict,
+                    "assessment.recording.deleteConflict"));
             ConcurrencyPin.Pin(db, rec, r.Version);
         }
 
@@ -276,6 +356,17 @@ public sealed class DeleteRecordingCommandHandler(AssessmentDbContext db, IAudio
                     rec.Id, path);
         }
 
+        // ①b 票 259(S3-S2)：人声轨同删（混音先删、人声后删，任一删失败只记
+        //     Warning、行仍删 —— 与混音既有口径一致，不立新口径）。
+        var voicePath = rec.VoiceStoragePath;
+        if (!string.IsNullOrWhiteSpace(voicePath))
+        {
+            var voiceGone = await store.DeleteAsync(r.UserId, voicePath, ct);
+            if (!voiceGone)
+                logger.LogWarning("录音 {RecordingId} 的人声轨删除失败,留下孤儿文件 {Path};数据库行仍将删除",
+                    rec.Id, voicePath);
+        }
+
         // ② 再硬删数据库行(不走 MarkDeleted,直接 Remove)
         db.Recordings.Remove(rec);
         await db.SaveChangesAsync(ct);
@@ -284,6 +375,136 @@ public sealed class DeleteRecordingCommandHandler(AssessmentDbContext db, IAudio
             r.RecordingId, fileGone ? "已删" : "删除失败/孤儿");
 
         return Result.Success();
+    }
+}
+
+/// <summary>
+/// 票 259(S3-S2)：上传/覆盖一条录音的人声轨（跟读跨设备：人声跟人走）。
+/// </summary>
+/// <remarks>
+/// 安全顺序（绑定，P18 copy-then-verify-then-delete）：
+///   ① 新文件落盘（`{recordingId}-voice.{ext}`，与混音轨文件名区分）；
+///   ② 回读校验新文件 size &gt; 0（校验失败 → 直接失败，旧文件与行一字不动）；
+///   ③ 行挂接新人声轨并落库；
+///   ④ 删旧文件（旧路径与新路径相同 = 同月同扩展名原地覆盖 → 不删，
+///      否则会把刚写的新文件删掉）。删旧失败只记 Warning，行已是新轨，
+///      旧文件成孤儿（与混音删文件的既有口径一致）。
+/// 并发口径（Q5）：最后写入胜出 —— 整 blob 替换，无部分写入、无钉版。
+///   重传不带 takeRate/laneShiftSec 时保留既有对齐参数（AttachVoiceTrack 语义）。
+/// </remarks>
+public sealed record UploadVoiceTrackCommand(Guid UserId, Guid RecordingId, string? FileName,
+    string ContentType, Stream Audio, double? TakeRate = null, double? LaneShiftSec = null)
+    : MediatR.IRequest<Result<VoiceTrackDto>>;
+
+public sealed class UploadVoiceTrackCommandHandler(AssessmentDbContext db, IAudioStore store,
+    ILogger<UploadVoiceTrackCommandHandler> logger)
+    : MediatR.IRequestHandler<UploadVoiceTrackCommand, Result<VoiceTrackDto>>
+{
+    // 与混音上传同一上限：不为新轨另立口径（计划 §3.1）。
+    private const long MaxBytes = 25 * 1024 * 1024;
+
+    public async Task<Result<VoiceTrackDto>> Handle(UploadVoiceTrackCommand r, CancellationToken ct)
+    {
+        if (!store.IsConfigured)
+            return Result.Failure<VoiceTrackDto>(Msg.Failure(
+                "Server.Unexpected", ErrorType.Unexpected, "assessment.storage.notConfigured"));
+
+        // 行必须属于我 —— 非本人行按「不存在」处理（与混音读/删同一口径：404，绝不 403）。
+        var rec = await db.Recordings
+            .FirstOrDefaultAsync(x => x.Id == r.RecordingId && x.UserId == r.UserId && !x.IsDeleted, ct);
+        if (rec is null) return Result.Failure<VoiceTrackDto>(Msg.NotFound("录音", "assessment.notFound.recording"));
+
+        var effectiveType = (r.ContentType ?? string.Empty).Trim();
+        if (!effectiveType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase))
+            return Result.Failure<VoiceTrackDto>(Msg.Validation("Recording.NotAudio",
+                "assessment.recording.voiceTrackNotAudio"));
+
+        var buffered = new MemoryStream();
+        await r.Audio.CopyToAsync(buffered, ct);
+        if (buffered.Length == 0)
+            return Result.Failure<VoiceTrackDto>(Msg.Validation("Recording.Empty", "assessment.recording.empty"));
+        if (buffered.Length > MaxBytes)
+            return Result.Failure<VoiceTrackDto>(Msg.Validation("Recording.TooLarge",
+                "assessment.recording.tooLarge",
+                (buffered.Length / 1024.0 / 1024.0).ToString("F1", System.Globalization.CultureInfo.InvariantCulture),
+                MaxBytes / 1024 / 1024));
+
+        // ① 新文件落盘（与混音轨文件名区分，见 IAudioStore.SaveVoiceTrackAsync 注）。
+        buffered.Position = 0;
+        var ext = SaveRecordingCommandHandler.GuessExtension(effectiveType, r.FileName);
+        var newPath = await store.SaveVoiceTrackAsync(r.UserId, rec.Id, ext, buffered, ct);
+
+        // ② 回读校验：新文件必须真实存在且 size > 0，否则旧轨与行一字不动。
+        var persistedOk = false;
+        var verify = await store.OpenReadAsync(r.UserId, newPath, ct);
+        if (verify is not null)
+        {
+            await using (verify)
+            {
+                if (verify.CanSeek) persistedOk = verify.Length > 0;
+                else
+                {
+                    var drain = new MemoryStream();
+                    await verify.CopyToAsync(drain, ct);
+                    persistedOk = drain.Length > 0;
+                }
+            }
+        }
+        if (!persistedOk)
+        {
+            logger.LogWarning("人声轨 {RecordingId} 写入后回读校验失败（新路径 {Path}），旧轨未动",
+                rec.Id, newPath);
+            return Result.Failure<VoiceTrackDto>(Msg.Failure("Server.Unexpected", ErrorType.Unexpected, "assessment.recording.voiceTrackVerifyFailed"));
+        }
+
+        // ③ 行挂接新人声轨并落库（对齐参数缺省则保留既有值）。
+        var oldPath = rec.VoiceStoragePath;
+        rec.AttachVoiceTrack(newPath, effectiveType, buffered.Length, r.TakeRate, r.LaneShiftSec);
+        await db.SaveChangesAsync(ct);
+
+        // ④ 删旧文件（路径相同 = 原地覆盖，不删；删失败只记 Warning，行已是新轨）。
+        if (!string.IsNullOrWhiteSpace(oldPath)
+            && !string.Equals(oldPath, newPath, StringComparison.Ordinal))
+        {
+            var oldGone = await store.DeleteAsync(r.UserId, oldPath, ct);
+            if (!oldGone)
+                logger.LogWarning("录音 {RecordingId} 的旧人声轨删除失败，留下孤儿文件 {Path}；行已指向新轨",
+                    rec.Id, oldPath);
+        }
+
+        return Result.Success(new VoiceTrackDto(rec.Id, effectiveType, buffered.Length,
+            rec.TakeRate, rec.LaneShiftSec));
+    }
+}
+
+/// <summary>票 259(S3-S2)：取一条录音的人声轨音频流（另一设备打开时取回人声）。</summary>
+/// <remarks>
+/// 无人声轨（旧行 / 仅混音行）→ NotFound（404），调用方回落 S1 降级态，
+/// 绝不 500。行归属口径与混音读一致：非本人行 = 不存在（404，不 403）。
+/// </remarks>
+public sealed record GetVoiceTrackQuery(Guid UserId, Guid RecordingId)
+    : MediatR.IRequest<Result<(Stream Audio, string ContentType, string FileName)>>;
+
+public sealed class GetVoiceTrackQueryHandler(AssessmentDbContext db, IAudioStore store)
+    : MediatR.IRequestHandler<GetVoiceTrackQuery, Result<(Stream, string, string)>>
+{
+    public async Task<Result<(Stream, string, string)>> Handle(GetVoiceTrackQuery r, CancellationToken ct)
+    {
+        var rec = await db.Recordings.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == r.RecordingId && x.UserId == r.UserId && !x.IsDeleted, ct);
+        if (rec is null) return Result.Failure<(Stream, string, string)>(Msg.NotFound("录音", "assessment.notFound.recording"));
+
+        if (string.IsNullOrWhiteSpace(rec.VoiceStoragePath))
+            return Result.Failure<(Stream, string, string)>(Msg.NotFound("人声轨", "assessment.notFound.voiceTrack"));
+
+        var s = await store.OpenReadAsync(r.UserId, rec.VoiceStoragePath, ct);
+        if (s is null)
+            return Result.Failure<(Stream, string, string)>(Msg.NotFound("人声轨文件", "assessment.notFound.voiceTrackFile"));
+
+        var ext = Path.GetExtension(rec.VoiceStoragePath).TrimStart('.');
+        var contentType = string.IsNullOrWhiteSpace(rec.VoiceContentType)
+            ? "audio/webm" : rec.VoiceContentType;
+        return Result.Success((s, contentType, $"recording-{rec.Id:N}-voice.{ext}"));
     }
 }
 
@@ -305,7 +526,7 @@ public sealed record SaveRecordingScoreCommand(Guid UserId, Guid RecordingId,
     uint? Version = null)
     : MediatR.IRequest<Result<RecordingScoreDto>>;
 
-public sealed class SaveRecordingScoreCommandHandler(AssessmentDbContext db)
+public sealed class SaveRecordingScoreCommandHandler(AssessmentDbContext db, IPublishEndpoint publish)
     : MediatR.IRequestHandler<SaveRecordingScoreCommand, Result<RecordingScoreDto>>
 {
     public async Task<Result<RecordingScoreDto>> Handle(SaveRecordingScoreCommand r, CancellationToken ct)
@@ -313,7 +534,17 @@ public sealed class SaveRecordingScoreCommandHandler(AssessmentDbContext db)
         var rec = await db.Recordings
             .Include(x => x.Score)
             .FirstOrDefaultAsync(x => x.Id == r.RecordingId && x.UserId == r.UserId, ct);
-        if (rec is null) return Result.Failure<RecordingScoreDto>(Error.NotFound("录音"));
+        if (rec is null) return Result.Failure<RecordingScoreDto>(Msg.NotFound("录音", "assessment.notFound.recording"));
+
+        // ★ 票260 S3：评分隔离第二道防线（结构保证，不是约定）。
+        //   行 kind 派生（前后端同一公式）：IsShadow=true 且 StoragePath 非空 → 跟读-混音行；
+        //   IsShadow=true 且 StoragePath 为空 且 VoiceStoragePath 非空 → 跟读-only 行；
+        //   IsShadow=true 且两路径皆空 → 未完成行；其余 → 普通行。
+        //   三种跟读态一律拒绝入评分（400），普通行才放行；第一道防线是
+        //   正常列表永不返回跟读行（P24 + S1 分类规则），本处防 crafted 请求。
+        if (rec.IsShadow == true)
+            return Result.Failure<RecordingScoreDto>(Msg.Validation("Recording.ShadowNotScored",
+                "assessment.recording.shadowNotScored"));
 
         var score = new PracticeRecordingScore(r.RecordingId, r.PronScore, r.AccuracyScore,
             r.FluencyScore, r.CompletenessScore, r.ProsodyScore,
@@ -340,6 +571,13 @@ public sealed class SaveRecordingScoreCommandHandler(AssessmentDbContext db)
         }
 
         await db.SaveChangesAsync(ct);
+
+        // S21:练习发音评分落库后发布 → Analytics practice 来源(PronScore 优先,回落 AccuracyScore)
+        var pron = r.PronScore ?? r.AccuracyScore;
+        await publish.Publish(new PracticeTakeScored(r.UserId, r.RecordingId,
+            pron is null ? null : (int)Math.Round(pron.Value),
+            r.FluencyScore is null ? null : (int)Math.Round(r.FluencyScore.Value),
+            DateTimeOffset.UtcNow), ct);
 
         // 保存后回读新 xmin 供调用方续写(影子属性从投影读,口径确定)。
         var newVersion = await db.RecordingScores.AsNoTracking()
@@ -371,7 +609,7 @@ public sealed class GetRecordingScoreQueryHandler(AssessmentDbContext db)
                 s => s.RecordingId, rec => rec.Id, (s, _) => s)
             .FirstOrDefaultAsync(x => x.RecordingId == r.RecordingId, ct);
 
-        if (score is null) return Result.Failure<RecordingScoreDto>(Error.NotFound("评分"));
+        if (score is null) return Result.Failure<RecordingScoreDto>(Msg.NotFound("评分", "assessment.notFound.score"));
 
         // ★ 票108 A10:回传评分行读时 xmin,供重评分回传钉版。
         var version = await db.RecordingScores.AsNoTracking()

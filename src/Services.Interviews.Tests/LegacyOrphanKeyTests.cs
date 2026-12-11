@@ -16,8 +16,9 @@ namespace YourInterview.Services.Interviews.Tests;
 /// </summary>
 public sealed class LegacyOrphanKeyTests : IAsyncLifetime
 {
-    private const string Cs =
-        "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=<redacted>";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
 
     private readonly List<Guid> _users = [];
     private InterviewsDbContext _db = null!;
@@ -26,8 +27,9 @@ public sealed class LegacyOrphanKeyTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _db = NewDb(Guid.NewGuid());
-        try { _available = await _db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await _db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
+        if (_available) await TestDbMigrator.MigrateOnceAsync(_db);
     }
 
     public async Task DisposeAsync()

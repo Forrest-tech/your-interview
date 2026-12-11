@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"></xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="auth.unauthorized" xml:space="preserve">
+    <value>Not authenticated</value>
+  </data>
+  <data name="auth.forbidden" xml:space="preserve">
+    <value>Insufficient permissions</value>
+  </data>
+  <data name="common.unexpected" xml:space="preserve">
+    <value>An unexpected error occurred.</value>
+  </data>
+  <data name="common.validationFailed" xml:space="preserve">
+    <value>One or more validation errors occurred.</value>
+  </data>
+  <data name="common.concurrencyConflict" xml:space="preserve">
+    <value>This record was modified by someone else since it was loaded. Your changes were not saved. Refresh and try again.</value>
+  </data>
+  <data name="common.dataConflict" xml:space="preserve">
+    <value>The data conflicts with the current state. It may already exist or have been changed by someone else. Refresh and try again.</value>
+  </data>
+  <data name="common.upstreamTimeout" xml:space="preserve">
+    <value>The upstream service did not respond in time. Please try again later.</value>
+  </data>
+  <data name="fv.NotEmptyValidator" xml:space="preserve">
+    <value>'{PropertyName}' must not be empty.</value>
+  </data>
+  <data name="fv.NotNullValidator" xml:space="preserve">
+    <value>'{PropertyName}' must not be empty.</value>
+  </data>
+  <data name="fv.EmailValidator" xml:space="preserve">
+    <value>'{PropertyName}' is not a valid email address.</value>
+  </data>
+  <data name="fv.MaximumLengthValidator" xml:space="preserve">
+    <value>The length of '{PropertyName}' must be {MaxLength} characters or fewer. You entered {TotalLength} characters.</value>
+  </data>
+  <data name="fv.MinimumLengthValidator" xml:space="preserve">
+    <value>The length of '{PropertyName}' must be at least {MinLength} characters. You entered {TotalLength} characters.</value>
+  </data>
+  <data name="fv.LengthValidator" xml:space="preserve">
+    <value>The length of '{PropertyName}' must be between {MinLength} and {MaxLength} characters. You entered {TotalLength} characters.</value>
+  </data>
+  <data name="ai.llm.apiKeyMissing" xml:space="preserve">
+    <value>The API key is not configured.</value>
+  </data>
+  <data name="ai.llm.modelMissing" xml:space="preserve">
+    <value>The model name is not configured.</value>
+  </data>
+  <data name="ai.llm.baseUrlMissing" xml:space="preserve">
+    <value>The base URL (endpoint address) is not configured.</value>
+  </data>
+  <data name="ai.llm.endpointUnreachable" xml:space="preserve">
+    <value>Cannot reach the LLM endpoint ({0}): {1}</value>
+  </data>
+  <data name="ai.llm.requestTimeout" xml:space="preserve">
+    <value>The LLM request timed out ({0}).</value>
+  </data>
+  <data name="ai.llm.upstreamRejected" xml:space="preserve">
+    <value>The LLM returned {0}: {1}</value>
+  </data>
+  <data name="ai.llm.emptyResponse" xml:space="preserve">
+    <value>The LLM returned empty content. The model name may be wrong, or a safety policy blocked the response.</value>
+  </data>
+  <data name="ai.llm.anthropic.apiKeyMissing" xml:space="preserve">
+    <value>The Anthropic API key is not configured.</value>
+  </data>
+  <data name="ai.llm.anthropic.unreachable" xml:space="preserve">
+    <value>Cannot reach Anthropic ({0}): {1}</value>
+  </data>
+  <data name="ai.llm.anthropic.timeout" xml:space="preserve">
+    <value>The Anthropic request timed out.</value>
+  </data>
+  <data name="ai.llm.anthropic.upstreamRejected" xml:space="preserve">
+    <value>Anthropic returned {0}: {1}</value>
+  </data>
+  <data name="ai.llm.anthropic.emptyResponse" xml:space="preserve">
+    <value>Anthropic returned empty content.</value>
+  </data>
+  <data name="ai.llm.azure.keyMissing" xml:space="preserve">
+    <value>The Azure OpenAI key is not configured.</value>
+  </data>
+  <data name="ai.llm.azure.endpointMissing" xml:space="preserve">
+    <value>The Azure OpenAI endpoint is not configured.</value>
+  </data>
+  <data name="ai.llm.azure.deploymentMissing" xml:space="preserve">
+    <value>The deployment name is not configured.</value>
+  </data>
+  <data name="ai.llm.azure.unreachable" xml:space="preserve">
+    <value>Cannot reach Azure OpenAI ({0}): {1}</value>
+  </data>
+  <data name="ai.llm.azure.timeout" xml:space="preserve">
+    <value>The Azure OpenAI request timed out.</value>
+  </data>
+  <data name="ai.llm.azure.upstreamRejected" xml:space="preserve">
+    <value>Azure OpenAI returned {0}: {1}</value>
+  </data>
+  <data name="ai.llm.azure.emptyResponse" xml:space="preserve">
+    <value>Azure OpenAI returned empty content.</value>
+  </data>
+  <data name="ai.gateway.tokenProviderMissingForCredentials" xml:space="preserve">
+    <value>The service account token provider is not registered, so credentials cannot be resolved.</value>
+  </data>
+  <data name="ai.gateway.tokenUnavailableForCredentials" xml:space="preserve">
+    <value>Could not get a service account token, so credential resolution failed.</value>
+  </data>
+  <data name="ai.gateway.emptyCredentialResult" xml:space="preserve">
+    <value>AiGateway returned an empty credential result.</value>
+  </data>
+  <data name="ai.gateway.tokenProviderMissingForComplete" xml:space="preserve">
+    <value>The service account token provider is not registered, so the server-side completion cannot run.</value>
+  </data>
+  <data name="ai.gateway.tokenUnavailableForComplete" xml:space="preserve">
+    <value>Could not get a service account token, so the server-side completion failed.</value>
+  </data>
+  <data name="ai.gateway.emptyCompletionResult" xml:space="preserve">
+    <value>AiGateway returned an empty completion result.</value>
+  </data>
+  <data name="ai.gateway.unreachable" xml:space="preserve">
+    <value>Cannot reach AiGateway: {0}</value>
+  </data>
+  <data name="ai.gateway.generationTimeout" xml:space="preserve">
+    <value>AI generation timed out. Try again later, or choose a faster model in settings.</value>
+  </data>
+  <data name="ai.gateway.upstreamStatus" xml:space="preserve">
+    <value>AiGateway returned {0}.</value>
+  </data>
+  <data name="ai.gateway.emptyPrepSettings" xml:space="preserve">
+    <value>AiGateway returned empty interview-preparation source settings.</value>
+  </data>
+  <data name="ai.gateway.emptySearchResult" xml:space="preserve">
+    <value>AiGateway returned an empty search result.</value>
+  </data>
+  <data name="ai.gateway.requestTimeout" xml:space="preserve">
+    <value>The AiGateway request timed out.</value>
+  </data>
+  <data name="ai.gateway.emptyText" xml:space="preserve">
+    <value>AI returned empty content. Try again, or check that the selected model is available.</value>
+  </data>
+</root>

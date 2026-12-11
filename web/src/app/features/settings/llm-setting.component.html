@@ -1,0 +1,199 @@
+<!-- LLM 设置（票 244：自旧 AI 语音设置页拆分，LLM 凭据 + 备考数据源）。 -->
+     2026-09-15 第六轮新增:为 /practice「TTS 引擎 → 前往配置 ↗」提供真实落点。
+     ⚠️ 诚实原则:后端密钥托管接口未实现 = 直说,不做假成功提示。 -->
+<div class="setting-page">
+
+  <!-- 票 146：收进设置中心后删“Back to AI Practice”回链，导航由左导航承担。 -->
+  <header class="sp-head">
+    <h1>{{ t('ai.pageTitle') }}</h1>
+    <p class="sp-sub">{{ t('ai.credDesc') }}</p>
+  </header>
+
+
+
+  <!-- LLM 配置(2026-09-18:面试前准备包)
+       与上面 Azure 凭据卡片同构:先测试 → 通过才解锁保存 → 保存后回填掩码。
+       ⚠️ 诚实原则:key 只入不出,明文绝不留在页面。 -->
+  <section class="sp-card">
+    <h2 class="sp-card-title">
+      <mat-icon>smart_toy</mat-icon>
+      <span>{{ t('ai.credTitle') }}</span>
+    </h2>
+
+    <p class="sp-card-desc">{{ t('ai.credDesc') }}</p>
+
+    <div class="form-grid">
+      <mat-form-field appearance="outline" class="full">
+        <mat-label>{{ t('ai.providerLabel') }}</mat-label>
+        <mat-select [ngModel]="aiPresetIndex()"
+                    (ngModelChange)="onAiPresetChange($event)">
+          @for (p of aiPresets(); track p.name; let i = $index) {
+            <mat-option [value]="i">{{ p.name }}</mat-option>
+          }
+        </mat-select>
+        <mat-hint>{{ t('ai.providerHint') }}</mat-hint>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" class="full">
+        <mat-label>{{ t('ai.keyLabel') }}</mat-label>
+        <input matInput type="password" autocomplete="off" spellcheck="false"
+               [ngModel]="aiKey()"
+               (ngModelChange)="onAiKeyInput($event)"
+               [placeholder]="t('ai.keyPlaceholder')">
+        <mat-hint>{{ t('setting.keyHint') }}</mat-hint>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" class="full">
+        <mat-label>{{ t('ai.modelLabel') }}</mat-label>
+        <input matInput autocomplete="off" spellcheck="false"
+               [ngModel]="aiModel()"
+               (ngModelChange)="onAiModelInput($event)"
+               [placeholder]="t('ai.modelPlaceholder')">
+        <mat-hint>{{ t('ai.modelHint') }}</mat-hint>
+      </mat-form-field>
+
+      @if (aiNeedsBaseUrl()) {
+        <mat-form-field appearance="outline" class="full">
+          <mat-label>{{ t('ai.baseUrlLabel') }}</mat-label>
+          <input matInput autocomplete="off" spellcheck="false"
+                 [ngModel]="aiBaseUrl()"
+                 (ngModelChange)="onAiBaseUrlInput($event)"
+                 [placeholder]="t('ai.baseUrlPlaceholder')">
+          <mat-hint>{{ t('ai.baseUrlHint') }}</mat-hint>
+        </mat-form-field>
+      }
+
+      @if (aiIsAzure()) {
+        <mat-form-field appearance="outline" class="full">
+          <mat-label>{{ t('ai.endpointLabel') }}</mat-label>
+          <input matInput autocomplete="off" spellcheck="false"
+                 [ngModel]="aiEndpoint()"
+                 (ngModelChange)="aiEndpoint.set($event); aiTested.set(null)"
+                 [placeholder]="t('ai.endpointPlaceholder')">
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" class="full">
+          <mat-label>{{ t('ai.apiVersionLabel') }}</mat-label>
+          <input matInput autocomplete="off" spellcheck="false"
+                 [ngModel]="aiApiVersion()"
+                 (ngModelChange)="aiApiVersion.set($event); aiTested.set(null)"
+                 [placeholder]="t('ai.apiVersionPlaceholder')">
+        </mat-form-field>
+      }
+    </div>
+
+    <div class="act-row">
+      <!-- 先测试,通过了才允许保存(与 Azure 半页同门禁) -->
+      <button mat-stroked-button
+              [disabled]="!aiKeyUsable() || aiTesting() || aiBusy()"
+              (click)="testAiKey()">
+        <mat-icon>wifi_tethering</mat-icon>
+        <span>{{ aiTesting() ? t('setting.testing') : t('setting.test') }}</span>
+      </button>
+
+      <button mat-flat-button color="primary"
+              [disabled]="!aiCanSave()"
+              [matTooltip]="aiCanSave() ? '' : t('setting.testFirst')"
+              (click)="saveAiKey()">
+        <mat-icon>save</mat-icon>
+        <span>{{ t('setting.save') }}</span>
+      </button>
+
+      @if (savedHint()) {
+        <span class="saved-hint" [class.err]="savedHintKind() === 'err'">{{ savedHint() }}</span>
+      }
+    </div>
+
+    <!-- 测试返回的模型原样输出 —— 让用户看到"真的通了",而不是只信一句提示 -->
+    @if (aiSampleOutput()) {
+      <p class="ai-sample">
+        <mat-icon>chat_bubble_outline</mat-icon>
+        <span>{{ t('ai.samplePrefix') }}<code>{{ aiSampleOutput() }}</code></span>
+      </p>
+    }
+
+    <!-- 服务端已保存的配置状态(不显示明文) -->
+    <p class="remote-line" [class.on]="aiRemoteStatus()?.configured"
+       [class.serif]="aiRemoteStatus()?.configured">
+      @if (aiRemoteStatus()?.configured) {
+        <mat-icon>check_circle</mat-icon>
+        <span>{{ t('ai.validPrefix') }} <strong>{{ aiRemoteMasked() }}</strong>
+          ({{ aiRemoteName() }} · {{ aiRemoteStatus()?.model }}){{ t('ai.validSuffix') }}</span>
+      } @else {
+        <mat-icon>info_outline</mat-icon>
+        <span>{{ t('ai.noKey') }}</span>
+      }
+    </p>
+
+    <ul class="tut-notes">
+      <li>{{ t('ai.note1') }}</li>
+      <li>{{ t('ai.note2') }}</li>
+      <li>{{ t('ai.note3') }}</li>
+    </ul>
+  </section>
+  <!-- 备考数据源(2026-10-21):生成备考报告时按公司+岗位自动匹配抓取,
+       取代旧的"点按钮跳外链"。开关存 AiGateway 用户级配置,跟随账号。 -->
+  <section class="sp-card" data-testid="prep-sources-card">
+    <h2 class="sp-card-title">
+      <mat-icon>travel_explore</mat-icon>
+      <span>{{ t('prepSrc.title') }}</span>
+    </h2>
+
+    <p class="sp-card-desc">{{ t('prepSrc.desc') }}</p>
+
+    <div class="ps-toggles">
+      <mat-checkbox [ngModel]="psQb()" (ngModelChange)="psQb.set($event)">
+        {{ t('prepSrc.qb') }}
+      </mat-checkbox>
+      <mat-checkbox [ngModel]="psCompany()" (ngModelChange)="psCompany.set($event)">
+        {{ t('prepSrc.company') }}
+      </mat-checkbox>
+      <mat-checkbox [ngModel]="psWeb()" (ngModelChange)="psWeb.set($event)">
+        {{ t('prepSrc.web') }}
+      </mat-checkbox>
+      <mat-checkbox [ngModel]="psGlassdoor()" (ngModelChange)="psGlassdoor.set($event)">
+        {{ t('prepSrc.glassdoor') }}
+      </mat-checkbox>
+    </div>
+
+    <div class="form-grid">
+      <mat-form-field appearance="outline" class="full">
+        <mat-label>{{ t('prepSrc.provider') }}</mat-label>
+        <mat-select [ngModel]="psProvider()" (ngModelChange)="psProvider.set($event)">
+          <mat-option value="tavily">Tavily</mat-option>
+          <mat-option value="serper">Serper</mat-option>
+        </mat-select>
+        <mat-hint>{{ t('prepSrc.providerHint') }}</mat-hint>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" class="full">
+        <mat-label>{{ t('prepSrc.keyLabel') }}</mat-label>
+        <input matInput type="password" autocomplete="off" spellcheck="false"
+               [ngModel]="psKey()"
+               (ngModelChange)="psKey.set($event)"
+               [placeholder]="t('prepSrc.keyPlaceholder')">
+        <mat-hint>{{ t('prepSrc.keyHint') }}</mat-hint>
+      </mat-form-field>
+    </div>
+
+    <div class="act-row">
+      <button mat-flat-button color="primary" [disabled]="psBusy()" (click)="savePrepSources()">
+        <mat-icon>save</mat-icon>
+        <span>{{ t('setting.save') }}</span>
+      </button>
+      @if (psHint()) {
+        <span class="saved-hint" [class.err]="psHintKind() === 'err'">{{ psHint() }}</span>
+      }
+    </div>
+
+    <p class="remote-line" [class.on]="psStatus()?.hasSearchKey">
+      @if (psStatus()?.hasSearchKey) {
+        <mat-icon>check_circle</mat-icon>
+        <span>{{ t('prepSrc.keyConfigured') }} <strong>{{ psStatus()?.maskedSearchKey }}</strong> ({{ psStatus()?.searchProvider }})</span>
+      } @else {
+        <mat-icon>info_outline</mat-icon>
+        <span>{{ t('prepSrc.keyMissing') }}</span>
+      }
+    </p>
+  </section>
+</div>

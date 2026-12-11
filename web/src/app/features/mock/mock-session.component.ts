@@ -14,75 +14,11 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { MatDividerModule } from '@angular/material/divider';
 import { catchError, of } from 'rxjs';
-import { MockApiService } from '../../core/api/mock-api.service';
+import { AssessmentApiService, AssessmentIssue, AssessmentQuestion, AssessmentSessionDetail, MockSessionContext } from '../../core/api/assessment-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DimensionIssue, MockQuestion, MockSessionDetail } from '../../core/models/api.models';
 import { AuthService } from '../../core/auth/auth.service';
-
-/**
- * 后端 QuestionDto(Assessment 服务)。
- * 与 api.models.ts 里的 MockQuestion 字段名不同(那边对应另一版契约),
- * 这里以后端实际 JSON 为准单独声明,避免"类型看着对、字段全是 undefined"。
- */
-interface AssessmentQuestion {
-  id: string;
-  sequence: number;
-  questionText: string;
-  type: string;
-  difficulty: number;
-  state: string;
-  expectedPointsJson?: string;
-  answerText?: string;
-  comment?: string;
-  recommendedAnswer?: string;
-  betterStructure?: string;
-  overall?: number;
-  scores?: AssessmentScores;
-  issues?: AssessmentIssue[];
-  topIssueTitle?: string;
-  /** ★ 票108 A09:题目行读时版本 —— 作答回传钉版,过期得 409。 */
-  version?: number | null;
-}
-
-/** 六维分数(Assessment 服务用 ScoresDto,比 MockSession 多一个 sentenceIntegrity)。 */
-interface AssessmentScores {
-  pronunciation: number;
-  fluency: number;
-  sentenceIntegrity: number;
-  structure: number;
-  technicalDepth: number;
-  relevance: number;
-  overall: number;
-  weakestDimension: string;
-}
-
-/** 后端 DimensionIssueDto:字段是 title/detail,不是 issue。 */
-interface AssessmentIssue {
-  dimension: string;
-  title: string;
-  detail?: string;
-  evidence?: string;
-  suggestion?: string;
-  severity: number;
-}
-
-/** 会话详情(Assessment 的 SessionDetailDto)。 */
-interface AssessmentSessionDetail {
-  id: string;
-  title: string;
-  mode: string;
-  topic?: string;
-  status: string;
-  questionCount?: number;
-  startedAt: string;
-  completedAt?: string;
-  overallSummary?: string;
-  priorityAction?: string;
-  overallScore?: number;
-  averageScores?: AssessmentScores;
-  questions: AssessmentQuestion[];
-  weaknesses?: { dimension: string; count: number; avgSeverity: number }[];
-}
+import { AiApiService } from '../../core/api/ai-api.service';
+import { RecorderService } from '../../core/recorder/recorder.service';
 
 /**
  * AI 模拟答题页 —— 交互核心。
@@ -112,7 +48,7 @@ interface AssessmentSessionDetail {
   styleUrl: './mock-session.component.scss'
 })
 export class MockSessionComponent implements OnInit, OnDestroy {
-  private readonly mockApi = inject(MockApiService);
+  private readonly assessmentApi = inject(AssessmentApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly dialog = inject(MatDialog);
   private readonly snack = inject(MatSnackBar);
@@ -125,6 +61,9 @@ export class MockSessionComponent implements OnInit, OnDestroy {
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
   readonly session = signal<AssessmentSessionDetail | null>(null);
+  /** S24:出题上下文快照("Based on" 芯片与上下文查看)。失败静默,不挡练习页。 */
+  readonly sessionContext = signal<MockSessionContext | null>(null);
+  readonly contextSnapshotOpen = signal(false);
   readonly busy = signal<string | null>(null);
 
   /** 当前正在答的题。答完不自动跳 —— 用户要先看完评分再决定。 */
@@ -137,6 +76,13 @@ export class MockSessionComponent implements OnInit, OnDestroy {
   readonly nextHint = signal<string | null>(null);
 
   readonly answerText = signal('');
+  /** S23:作答方式。默认口述(仅当已保存语音密钥);否则打字并给出提示。 */
+  readonly answerMode = signal<'speak' | 'type'>('type');
+  /** null = 尚未查询;true/false = 是否已保存语音密钥。 */
+  readonly speechKeyReady = signal<boolean | null>(null);
+  readonly recording = signal(false);
+  private readonly aiApi = inject(AiApiService);
+  private readonly recorder = inject(RecorderService);
 
   /** 票95:AI 出题状态机 —— 空态卡据此呈现真实状态,不再是无出路文案。 */
   readonly genState = signal<'idle' | 'generating' | 'failed' | 'notConfigured'>('idle');
@@ -181,6 +127,12 @@ export class MockSessionComponent implements OnInit, OnDestroy {
       ?.find((q) => q.id === this.current()?.id)?.issues ?? []);
 
   ngOnInit(): void {
+    // S23:有语音密钥则默认口述,否则默认打字(界面给出提示)。查询失败按无密钥处理。
+    this.aiApi.getSpeechSettings().pipe(catchError(() => of(null))).subscribe((s) => {
+      const ready = !!s?.hasKey;
+      this.speechKeyReady.set(ready);
+      this.answerMode.set(ready ? 'speak' : 'type');
+    });
     const id = this.route.snapshot.paramMap.get('id') ?? '';
     this.id.set(id);
     if (!id) {
@@ -202,7 +154,7 @@ export class MockSessionComponent implements OnInit, OnDestroy {
     if (showSpinner) this.loading.set(true);
     this.error.set(null);
 
-    this.mockApi.getSession<AssessmentSessionDetail>(this.id())
+    this.assessmentApi.getSession(this.id())
       .pipe(catchError((e: Error) => {
         this.error.set(e.message);
         this.loading.set(false);
@@ -212,6 +164,7 @@ export class MockSessionComponent implements OnInit, OnDestroy {
         if (!d) return;
         this.session.set(d);
         this.loading.set(false);
+        this.loadContext(d.mode);
         // 优先停在"已答但未评分"或"未答"的第一题,这是用户接着练的位置
         this.syncCurrent(d.questions ?? []);
         // 票95:0 题且会话未终结 → 自动编排出题一次(失败后由空态卡手动重试,
@@ -222,6 +175,21 @@ export class MockSessionComponent implements OnInit, OnDestroy {
           this.generateQuestions();
         }
       });
+  }
+
+  /**
+   * S24:只有绑定投递的模式(CompanyStyle / FullLoop)才有"Based on"与上下文快照;
+   * 其他模式(TopicDrill / WeaknessFocus)不发这次请求,省一次往返。
+   * 失败静默,不挡练习页。
+   */
+  private loadContext(mode: string): void {
+    if (mode !== 'CompanyStyle' && mode !== 'FullLoop') {
+      this.sessionContext.set(null);
+      return;
+    }
+    this.assessmentApi.getSessionContext(this.id())
+      .pipe(catchError(() => of(null)))
+      .subscribe((c) => this.sessionContext.set(c));
   }
 
   /** 决定"当前题"是哪一道:优先未评分,其次未作答,最后停在最后一题。 */
@@ -253,7 +221,7 @@ export class MockSessionComponent implements OnInit, OnDestroy {
   generateQuestions(): void {
     if (this.genState() === 'generating') return;
     this.genState.set('generating');
-    this.mockApi.generateQuestions(this.id())
+    this.assessmentApi.generateQuestions(this.id())
       .subscribe({
         next: () => {
           this.genState.set('idle');
@@ -270,7 +238,7 @@ export class MockSessionComponent implements OnInit, OnDestroy {
   scoreWithAi(questionId: string): void {
     this.busy.set('score');
     this.scoreError.set(null);
-    this.mockApi.scoreWithAi(this.id(), questionId)
+    this.assessmentApi.scoreWithAi(this.id(), questionId)
       .subscribe({
         next: () => {
           this.busy.set(null);
@@ -293,6 +261,50 @@ export class MockSessionComponent implements OnInit, OnDestroy {
 
   // ---------------------------------------------------------------- 提交回答
 
+  /** S23:切换作答方式。录音中不允许切换。 */
+  setAnswerMode(mode: 'speak' | 'type'): void {
+    if (this.recording()) return;
+    this.answerMode.set(mode);
+  }
+
+  /** S23:开始口述录音(复用共享的 shadow 录音通道;与练习录音互斥)。 */
+  async startSpeaking(): Promise<void> {
+    if (this.busy() !== null || this.recording()) return;
+    const started = await this.recorder.startShadowRecording();
+    if (started.status !== 'started') {
+      this.snack.open(this.t('mock.answerMode.needKey'), this.t('common.close'), { duration: 4000 });
+      return;
+    }
+    this.recording.set(true);
+    const take = await started.done;
+    this.recording.set(false);
+    if (take) this.uploadVoiceAnswer(take.blob, take.durationMs / 1000);
+  }
+
+  /** S23:停止录音(结果经 startSpeaking 的 done 回到上传)。 */
+  stopSpeaking(): void {
+    this.recorder.stopShadowRecording();
+  }
+
+  /** S23:口述作答上传:服务端转写 + 规则评分,随后调用 AI 内容评分。 */
+  private uploadVoiceAnswer(blob: Blob, durationSeconds: number): void {
+    const q = this.current();
+    if (!q) return;
+    this.busy.set('answer');
+    this.assessmentApi.answerVoice(this.id(), q.id, blob, durationSeconds, q.version ?? null).subscribe({
+      next: () => {
+        this.busy.set(null);
+        this.answerText.set('');
+        this.snack.open(this.t('mock.answerSubmitted'), this.t('common.close'), { duration: 2500 });
+        this.scoreWithAi(q.id);
+      },
+      error: (e: Error) => {
+        this.busy.set(null);
+        this.snack.open(e.message, this.t('common.close'), { duration: 5000 });
+      }
+    });
+  }
+
   submitAnswer(): void {
     const q = this.current();
     const text = this.answerText().trim();
@@ -307,7 +319,7 @@ export class MockSessionComponent implements OnInit, OnDestroy {
 
     // 后端签名是 AnswerBody(AnswerText, AudioPath, DurationSeconds, TranscriptJson)。
     // 端点路径按 questionId 走 —— 这是每个题目的答案,不是会话级答案。
-    this.mockApi.answerQuestion<void>(
+    this.assessmentApi.answerQuestion<void>(
       this.id(), q.id,
       { answerText: text, audioPath: null, durationSeconds: null, transcriptJson: null, version: q.version ?? null })
       .subscribe({
@@ -377,7 +389,7 @@ export class MockSessionComponent implements OnInit, OnDestroy {
 
   private doComplete(): void {
     this.busy.set('complete');
-    this.mockApi.completeSession<{
+    this.assessmentApi.completeSession<{
       overallScore?: number;
       scoredQuestions: number;
       weaknesses: { dimension: string; count: number; avgSeverity: number }[];
@@ -432,7 +444,7 @@ export class MockSessionComponent implements OnInit, OnDestroy {
     return map[s] ?? s;
   }
 
-  scoreClass(score: number | undefined): string {
+  scoreClass(score: number | null | undefined): string {
     if (score === undefined || score === null) return 'none';
     if (score >= 75) return 'good';
     if (score >= 55) return 'mid';

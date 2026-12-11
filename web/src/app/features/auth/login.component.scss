@@ -162,12 +162,6 @@ mat-form-field { margin-bottom: 2px; }
   display: flex;
 }
 
-.human-hint {
-  margin: 8px 0 0;
-  font-size: 12.5px;
-  color: var(--attention);
-  text-align: center;
-}
 
 /* ★ ML-FIX-UI(W-UI-5):注册入口行 —— 与注册页的回登录链接同口径。 */
 .switch-link {
@@ -249,4 +243,16 @@ mat-form-field { margin-bottom: 2px; }
   .login-page { grid-template-columns: 1fr; }
   .brand-panel { display: none; }
   .form-panel { padding: 32px 20px; }
+}
+
+/* S06:忘记密码链接,右对齐,紧贴密码框 */
+.forgot-link {
+  margin: -4px 0 8px;
+  text-align: right;
+  font-size: 13px;
+
+  a {
+    color: var(--brand);
+    text-decoration: none;
+  }
 }

@@ -16,6 +16,7 @@ namespace YourInterview.Services.Assessment.Tests;
 /// 预热经最小 ServiceCollection 解析依赖（与生产同形态：依赖在 RunAsync 内懒解析、逐段收口），
 /// 被测单例均为手工构造的真实类，不走假管线。
 /// </summary>
+[Collection("DictionaryWarmupTiming")]
 public class DictionaryTicket130Tests
 {
     private static string TempRoot() => Path.Combine(Path.GetTempPath(), "dict130-" + Guid.NewGuid().ToString("N"));
@@ -155,15 +156,22 @@ public class DictionaryTicket130Tests
         // 预热本体全同步（W1–W4 同步、W5 为 Task.FromResult）：若 ExecuteAsync 直接 await，
         // StartAsync 调用路径上会同步跑完整个预热、端口监听被拖后（race4 探针实证）。
         // 断言：StartAsync 在预热完成前返回；预热随后在后台跑完。
-        var lazy = new Lazy<OpenLayerStore>(() =>
-        {
-            Thread.Sleep(800);
-            return OpenWithTheAndZorblax();
-        });
+        // 门闩：预热第一段（W1 解析 Lazy<OpenLayerStore>）在门闩放开前卡住，使「预热尚未跑完」
+        // 成为确定状态。原先靠 Lazy 内 Sleep 制造耗时：但 BuildPair 里 AudioResolver 构造期已强制求值
+        // Lazy，Sleep 发生在计时窗口之外，预热实际瞬时完成，断言 LastResult 为空会随线程调度翻转（CI 实测失败）。
+        var gate = new ManualResetEventSlim(false);
+        var lazy = new Lazy<OpenLayerStore>(OpenWithTheAndZorblax);
         var oxford = new OxfordPackStore(null);
         var options = OptionsFor(TempRoot(), WriteCoreManifest(TempRoot()));
         var (audio, svc) = BuildPair(lazy, oxford, options);
-        var warmup = WarmupOver(lazy, oxford, options, audio, svc, new ListLogger<DictionaryWarmup>());
+        var di = new ServiceCollection();
+        // 超时兜底：若 StartAsync 误同步等待预热，门闩 10s 后放行，断言以耗时失败而非挂死。
+        di.AddSingleton<Lazy<OpenLayerStore>>(_ => { gate.Wait(TimeSpan.FromSeconds(10)); return lazy; });
+        di.AddSingleton(oxford);
+        di.AddSingleton(options);
+        di.AddSingleton(audio);
+        di.AddSingleton(svc);
+        var warmup = new DictionaryWarmup(di.BuildServiceProvider(), new ListLogger<DictionaryWarmup>());
         var hosted = new DictionaryWarmupHostedService(warmup, new ListLogger<DictionaryWarmupHostedService>());
 
         var sw = Stopwatch.StartNew();
@@ -172,7 +180,8 @@ public class DictionaryTicket130Tests
 
         Assert.True(sw.ElapsedMilliseconds < 400,
             $"StartAsync 耗时 {sw.ElapsedMilliseconds} ms：预热阻塞了启动路径");
-        Assert.Null(warmup.LastResult); // 预热尚未跑完（仍在后台）
+        Assert.Null(warmup.LastResult); // 门闩未放：预热确定性地仍在后台
+        gate.Set();
         for (var i = 0; i < 100 && warmup.LastResult is null; i++)
             await Task.Delay(50);
         Assert.NotNull(warmup.LastResult);

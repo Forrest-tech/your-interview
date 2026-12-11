@@ -7,6 +7,15 @@
 
     @if (busy()) { <mat-progress-bar mode="indeterminate" class="top-bar"></mat-progress-bar> }
 
+    @if (pendingEmail(); as pending) {
+      <!-- S05:注册回执 —— 账号已建立,但须先点击验证邮件的链接才能登录 -->
+      <div class="verify-pending" role="status">
+        <mat-icon class="pending-icon">mark_email_unread</mat-icon>
+        <h3>{{ t('auth.verify.checkInbox') }}</h3>
+        <p>{{ tf('auth.verify.sentTo', { email: pending }) }}</p>
+        <app-resend-verification [email]="pending"></app-resend-verification>
+      </div>
+    } @else {
     <form (ngSubmit)="submit()" #f="ngForm" class="register-form">
       <mat-form-field appearance="outline" class="full">
         <mat-label>{{ t('auth.fieldEmail') }}</mat-label>
@@ -38,7 +47,7 @@
       </mat-form-field>
 
       <div class="human-row">
-        <app-human-check [(verified)]="humanOk"></app-human-check>
+        <app-turnstile-widget (token)="turnstileToken = $event"></app-turnstile-widget>
       </div>
 
       @if (error()) {
@@ -49,18 +58,17 @@
       }
 
       <button mat-flat-button color="primary" class="full submit"
-              type="submit" [disabled]="busy() || !email || !displayName || !password || !humanOk">
+              type="submit" [disabled]="busy() || !email || !displayName || !password || !turnstileToken">
         {{ busy() ? t('auth.registering') : t('auth.register') }}
       </button>
 
-      @if (!humanOk) {
-        <p class="human-hint">{{ t('auth.humanHint') }}</p>
-      }
     </form>
+    }
 
     <p class="switch-link">
       {{ t('auth.haveAccount') }}
       <a routerLink="/login">{{ t('auth.signIn') }}</a>
     </p>
   </div>
+  <app-legal-links class="auth-legal"></app-legal-links>
 </div>

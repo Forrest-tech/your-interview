@@ -16,8 +16,9 @@ namespace YourInterview.Services.Interviews.Tests;
 /// </summary>
 public sealed class RoundPartialUpdateTests : IAsyncLifetime
 {
-    private const string Cs =
-        "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=postgres";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
     private InterviewsDbContext _db = null!;
     private bool _available;
 
@@ -37,9 +38,10 @@ public sealed class RoundPartialUpdateTests : IAsyncLifetime
         _db = new InterviewsDbContext(opts, new TestCurrentUser());
         try
         {
-            _available = await _db.Database.CanConnectAsync();
+            _available = await _db.Database.CanConnectAsync(); TestDbGate.Check(_available);
         }
-        catch { _available = false; }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
+        if (_available) await TestDbMigrator.MigrateOnceAsync(_db);
     }
 
     public async Task DisposeAsync() => await _db.DisposeAsync();
@@ -96,6 +98,27 @@ public sealed class RoundPartialUpdateTests : IAsyncLifetime
         stored.MeetingLink.Should().Be(MeetingLink);
         stored.ScheduledTime.Should().Be(ScheduledTime);
         stored.ChecklistJson.Should().Be(ChecklistJson);
+    }
+
+    /// <summary>票216:下拉框发 'Failed'（枚举无此值），写路径归一化为 Rejected 别名后入库。</summary>
+    [Fact]
+    public async Task FailedOutcome_AliasToRejected_StoredAsRejected()
+    {
+        if (!_available) return; // 无沙盒 DB 的环境跳过
+        var e = new InterviewEntry(Guid.NewGuid(),
+            "T216-" + Guid.NewGuid().ToString("N")[..8], "Senior .NET Developer");
+        _db.Entries.Add(e);
+        await _db.SaveChangesAsync();
+        var r = e.AddRound("Technical");
+        await _db.SaveChangesAsync();
+
+        var cmd = new UpdateRoundCommand(Guid.Empty, e.Id, r.Id, "Technical",
+            new DateOnly(2026, 10, 20), "Alice", "Video", "Toronto", "Failed", null, null);
+        var res = await new UpdateRoundCommandHandler(_db).Handle(cmd, default);
+        res.IsSuccess.Should().BeTrue();
+
+        var stored = await ReloadRoundAsync(r.Id);
+        stored.Outcome.Should().Be(InterviewRoundOutcome.Rejected);
     }
 
     [Fact]

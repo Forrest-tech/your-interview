@@ -1,11 +1,13 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using YourInterview.BuildingBlocks.Results;
 using YourInterview.BuildingBlocks.Security;
 using YourInterview.BuildingBlocks.Web;
 using YourInterview.Services.Interviews.Application;
 using YourInterview.Services.Interviews.Domain;
 using YourInterview.SharedContracts.Security;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Api;
 
@@ -43,6 +45,43 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
     {
         // ownerUserId:Worker 服务账号读路径(裁决 B)—— Handler 内 IgnoreQueryFilters + 校验条目归属
         var r = await sender.Send(new GetEntryQuery(Me, id, ownerUserId), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>S10:按 Tracker 投递反查 Playbook 条目及轮次摘要(Tracker 抽屉只读轮次区,"Open in Playbook" 用其 entryId)。</summary>
+    [HttpGet("by-application/{applicationId:guid}")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
+    public async Task<IResult> GetByApplication(Guid applicationId, CancellationToken ct = default)
+    {
+        var r = await sender.Send(new GetEntryByApplicationQuery(Me, applicationId), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>S24:某投递的历史面试题(本投递 + 同公司其他条目),供模拟面试出题上下文。</summary>
+    [HttpGet("by-application/{applicationId:guid}/questions")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
+    public async Task<IResult> GetPastQuestions(Guid applicationId, CancellationToken ct = default)
+    {
+        var r = await sender.Send(new GetApplicationPastQuestionsQuery(Me, applicationId), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>
+    /// S11:批量反查 Playbook 条目(Tracker 列表/看板的 Playbook chip)。
+    /// ids 为逗号分隔的投递 Id,最多 200 个;返回存在条目的 {applicationId, entryId}[]。
+    /// </summary>
+    [HttpGet("by-applications")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
+    public async Task<IResult> GetByApplications([FromQuery] string? ids, CancellationToken ct = default)
+    {
+        var parsed = new List<Guid>();
+        foreach (var raw in (ids ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!Guid.TryParse(raw, out var id))
+                return Results.Problem(title: InterviewsMessages.Get("interviews.request.invalidIds"), statusCode: StatusCodes.Status400BadRequest);
+            parsed.Add(id);
+        }
+        var r = await sender.Send(new GetEntryIdsByApplicationsQuery(Me, parsed), ct);
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
@@ -110,7 +149,7 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
     }
 
     [HttpDelete("{id:guid}")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsDelete)]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsWrite)]
     public async Task<IResult> Delete(Guid id, CancellationToken ct,
         [FromHeader(Name = "If-Match")] string? ifMatch = null)
     {
@@ -140,8 +179,8 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
             var form = await Request.ReadFormAsync(ct);
             var file = form.Files.FirstOrDefault(f => f.Name == "file" || f.Name == "File");
             if (file is null || file.Length == 0)
-                return Results.Problem(title: "没有收到音频文件",
-                    detail: "请在表单里带上 file 字段。",
+                return Results.Problem(title: InterviewsMessages.Get("interviews.audio.noFileTitle"),
+                    detail: InterviewsMessages.Get("interviews.audio.noFileDetail"),
                     statusCode: StatusCodes.Status400BadRequest);
 
             double? duration = null;
@@ -165,7 +204,7 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
         // ---- 形态二:JSON(保持原有契约) ----
         var body = await Request.ReadFromJsonAsync<AttachAssetBody>(ct);
         if (body is null)
-            return Results.Problem(title: "请求体为空", statusCode: StatusCodes.Status400BadRequest);
+            return Results.Problem(title: InterviewsMessages.Get("interviews.request.emptyBody"), statusCode: StatusCodes.Status400BadRequest);
 
         // A6:纯文本资产 —— body 带 textContent 时按 Kind=Text 登记(粘贴文本按钮走这条)。
         // 文本内容直接就是转写稿,不走 STT;文件名缺省为 pasted-text.txt。
@@ -211,7 +250,8 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
     public async Task<IResult> StartTranscription(Guid id, [FromQuery] Guid? ownerUserId = null,
         CancellationToken ct = default)
     {
-        var r = await sender.Send(new BeginTranscriptionCommand(Me, id, ownerUserId), ct);
+        var r = await sender.Send(new BeginTranscriptionCommand(Me, id, ownerUserId,
+            SkipSpeechCheck: User.IsInRole(Roles.Service)), ct);
         return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
     }
 
@@ -226,7 +266,8 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
     public async Task<IResult> StartAssetTranscription(Guid id, Guid assetId,
         [FromQuery] Guid? ownerUserId = null, CancellationToken ct = default)
     {
-        var r = await sender.Send(new BeginTranscriptionCommand(Me, id, ownerUserId, assetId), ct);
+        var r = await sender.Send(new BeginTranscriptionCommand(Me, id, ownerUserId, assetId,
+            SkipSpeechCheck: User.IsInRole(Roles.Service)), ct);
         return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
     }
 
@@ -263,7 +304,8 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
     public async Task<IResult> Analyze(Guid id, [FromQuery] Guid? ownerUserId = null,
         CancellationToken ct = default)
     {
-        var r = await sender.Send(new RequestAnalysisCommand(Me, id, ownerUserId), ct);
+        var r = await sender.Send(new RequestAnalysisCommand(Me, id, ownerUserId,
+            SkipSpeechCheck: User.IsInRole(Roles.Service)), ct);
         return r.IsSuccess ? Results.Accepted() : r.ToProblemDetails();
     }
 
@@ -337,59 +379,7 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
         return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
     }
 
-    // ---------------- 待办事项 Next actions(A2) ----------------
-
-    /// <summary>A2:待办列表(未完成在前)。</summary>
-    [HttpGet("{id:guid}/actions")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
-    public async Task<IResult> ListActions(Guid id, CancellationToken ct)
-    {
-        var r = await sender.Send(new ListActionsQuery(Me, id), ct);
-        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
-    }
-
-    /// <summary>A2:新增待办。</summary>
-    [HttpPost("{id:guid}/actions")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsWrite)]
-    public async Task<IResult> CreateAction(Guid id, [FromBody] CreateActionBody body,
-        CancellationToken ct)
-    {
-        var r = await sender.Send(new CreateActionCommand(Me, id, body.Title, body.Detail,
-            body.DueDate), ct);
-        return r.IsSuccess
-            ? Results.Created($"/api/interviews/{id}/actions/{r.Value}", new { id = r.Value })
-            : r.ToProblemDetails();
-    }
-
-    /// <summary>A2:部分更新待办(null 字段不动)。</summary>
-    [HttpPatch("{id:guid}/actions/{actionId:guid}")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsWrite)]
-    public async Task<IResult> UpdateAction(Guid id, Guid actionId,
-        [FromBody] UpdateActionBody body, CancellationToken ct)
-    {
-        var r = await sender.Send(new UpdateActionCommand(Me, id, actionId, body.Title,
-            body.IsDone, body.DueDate), ct);
-        return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
-    }
-
-    [HttpDelete("{id:guid}/actions/{actionId:guid}")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsWrite)]
-    public async Task<IResult> DeleteAction(Guid id, Guid actionId, CancellationToken ct)
-    {
-        var r = await sender.Send(new DeleteActionCommand(Me, id, actionId), ct);
-        return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
-    }
-
     // ---------------- 分析快照趋势(A3) ----------------
-
-    /// <summary>A3:分析趋势 —— 该条目的快照按时间 asc,只返回 id/createdAt/overallScore。</summary>
-    [HttpGet("{id:guid}/analysis/trend")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
-    public async Task<IResult> AnalysisTrend(Guid id, CancellationToken ct)
-    {
-        var r = await sender.Send(new GetAnalysisTrendQuery(Me, id), ct);
-        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
-    }
 
     /// <summary>A3:最新分析快照全文(结论 bullets + 维度 JSON)。无快照时返回 null。</summary>
     [HttpGet("{id:guid}/analysis/latest")]
@@ -397,15 +387,6 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
     public async Task<IResult> LatestSnapshot(Guid id, CancellationToken ct)
     {
         var r = await sender.Send(new GetLatestSnapshotQuery(Me, id), ct);
-        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
-    }
-
-    /// <summary>A4:该题在其它面试中的回答版本(归一化题干精确匹配,排除自己)。</summary>
-    [HttpGet("{id:guid}/questions/{questionId:guid}/history")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
-    public async Task<IResult> QuestionHistory(Guid id, Guid questionId, CancellationToken ct)
-    {
-        var r = await sender.Send(new GetQuestionHistoryQuery(Me, id, questionId), ct);
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
@@ -427,21 +408,45 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
+    /// <summary>日历按月:from/to(yyyy-MM-dd,闭区间)内带日期的轮次,含过去与结果。</summary>
+    [HttpGet("rounds")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
+    public async Task<IResult> RoundsInRange([FromQuery] string? from, [FromQuery] string? to, CancellationToken ct)
+    {
+        if (!TryParseDay(from, out var f) || !TryParseDay(to, out var t))
+            return Result.Failure(InterviewsErrors.Validation("Rounds.RangeInvalid", "interviews.rounds.rangeInvalid")).ToProblemDetails();
+        var r = await sender.Send(new GetRoundsInRangeQuery(Me, f, t), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>日历「无日期轮次」侧栏:全部未设日期的轮次。</summary>
+    [HttpGet("rounds/undated")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
+    public async Task<IResult> UndatedRounds(CancellationToken ct)
+    {
+        var r = await sender.Send(new GetUndatedRoundsQuery(Me), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    private static bool TryParseDay(string? s, out DateOnly day) =>
+        DateOnly.TryParseExact(s, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out day);
+
     /// <summary>CONF-CAL-2:我的轮次提醒(待触发,按触发时刻升序;含 IsDue 标记)。</summary>
     [HttpGet("reminders")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
-    public async Task<IResult> ListReminders(CancellationToken ct)
+    public async Task<IResult> ListReminders([FromQuery] string? timeZone, CancellationToken ct)
     {
-        var r = await sender.Send(new GetRemindersQuery(Me), ct);
+        var r = await sender.Send(new GetRemindersQuery(Me, TimeZone: timeZone), ct);
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
     /// <summary>CONF-CAL-2:已到触发时刻且未确认的提醒(应用内横幅数据源)。</summary>
     [HttpGet("reminders/due")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
-    public async Task<IResult> DueReminders(CancellationToken ct)
+    public async Task<IResult> DueReminders([FromQuery] string? timeZone, CancellationToken ct)
     {
-        var r = await sender.Send(new GetRemindersQuery(Me, DueOnly: true), ct);
+        var r = await sender.Send(new GetRemindersQuery(Me, DueOnly: true, TimeZone: timeZone), ct);
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
@@ -452,24 +457,6 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
     {
         var r = await sender.Send(new AcknowledgeReminderCommand(Me, id), ct);
         return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
-    }
-
-    /// <summary>轮次通过概率:基于历史同 stage 通过率 + 准备度。</summary>
-    [HttpGet("rounds/{roundId:guid}/pass-probability")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
-    public async Task<IResult> RoundPassProbability(Guid roundId, CancellationToken ct = default)
-    {
-        var r = await sender.Send(new GetRoundPassProbabilityQuery(Me, roundId), ct);
-        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
-    }
-
-    /// <summary>整单 offer 概率:漏斗模型。</summary>
-    [HttpGet("{id:guid}/offer-probability")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
-    public async Task<IResult> OfferProbability(Guid id, CancellationToken ct = default)
-    {
-        var r = await sender.Send(new GetOfferProbabilityQuery(Me, id), ct);
-        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
     /// <summary>轮次:新增一轮(Order 自动递增)。</summary>
@@ -494,7 +481,7 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
             body.Interviewers, body.Format, body.Location, body.Outcome ?? "Pending",
             body.Notes, body.Feedback, body.MeetingLink, body.ScheduledTime,
             body.PrepQuestionsJson, body.EmailsJson, body.Transcript, body.RecordingUrl,
-            body.ChecklistJson, body.Version), ct);
+            body.ChecklistJson, body.Version, body.TimeZone), ct);
         return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
     }
 
@@ -666,7 +653,18 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
         [FromBody] GeneratePrepReportBody? body, CancellationToken ct)
     {
         var r = await sender.Send(new GeneratePrepReportCommand(Me, id, roundId,
-            body?.JdText, body?.ResumeText, body?.Experiences, body?.Language), ct);
+            body?.JdText, body?.ResumeText, body?.Experiences, body?.Language,
+            body?.Communications, body?.CommunicationsStatus, body?.CommunicationsCount ?? 0,
+            body?.IncludeCommunications ?? true), ct);
+        return r.IsSuccess ? Results.Ok(new { prepReportJson = r.Value }) : r.ToProblemDetails();
+    }
+
+    /// <summary>票207：恢复上一版（弹出最近一条 Generate 前快照）。</summary>
+    [HttpPost("{id:guid}/rounds/{roundId:guid}/prep-report/restore")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsWrite)]
+    public async Task<IResult> RestorePrepReport(Guid id, Guid roundId, CancellationToken ct)
+    {
+        var r = await sender.Send(new RestorePrepReportCommand(Me, id, roundId), ct);
         return r.IsSuccess ? Results.Ok(new { prepReportJson = r.Value }) : r.ToProblemDetails();
     }
 
@@ -678,18 +676,6 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
     {
         var r = await sender.Send(new RenameSpeakerCommand(Me, id, roundId, body.From, body.To), ct);
         return r.IsSuccess ? Results.Ok(new { changed = r.Value }) : r.ToProblemDetails();
-    }
-
-    /// <summary>
-    /// 问答候选(缺口3):把该条目的问答转成候选列表,前端勾选后调
-    /// POST /api/knowledge/import-candidates 导入 TechStack。
-    /// </summary>
-    [HttpGet("{id:guid}/question-candidates")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
-    public async Task<IResult> ListQuestionCandidates(Guid id, CancellationToken ct)
-    {
-        var r = await sender.Send(new ListQuestionCandidatesQuery(Me, id), ct);
-        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
     /// <summary>任务台账:该条目的分析任务历史(投递尝试/失败原因,排障第一入口)。</summary>
@@ -833,6 +819,29 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
+    // ---------------- S30:Tracker 备份(Interviews 段) ----------------
+
+    /// <summary>当前用户的 STAR 故事、历史复盘归档、历史粘贴材料归档(备份/恢复同形状)。</summary>
+    [HttpGet("backup")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
+    public async Task<IResult> GetBackup(CancellationToken ct)
+    {
+        var r = await sender.Send(new GetInterviewsBackupQuery(Me), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>
+    /// 从备份恢复(按 Id 幂等 upsert;无 Id 的旧格式按 clientId / 归档键合并)。
+    /// 任何 Id 已属于其他账号 → 409 整份拒绝、不写入;返回对账 { created, updated }。
+    /// </summary>
+    [HttpPost("backup/restore")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsWrite)]
+    public async Task<IResult> RestoreBackup([FromBody] InterviewsBackupDto body, CancellationToken ct)
+    {
+        var r = await sender.Send(new RestoreInterviewsBackupCommand(Me, body), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
     private static string[] DescribeTransitions(InterviewStatus from)
     {
         // 领域层的 AllowedTransitions 是 private static,
@@ -903,7 +912,10 @@ public sealed record PrepReportBody(string? PrepReportJson, uint? Version = null
 
 public sealed record GeneratePrepReportBody(
     string? JdText = null, string? ResumeText = null, string? Experiences = null,
-    string? Language = null);
+    string? Language = null,
+    // 票207：沟通邮件摘录 + 读取状态 + 数量 + 接入开关（默认开）。
+    string? Communications = null, string? CommunicationsStatus = null, int? CommunicationsCount = null,
+    bool? IncludeCommunications = null);
 
 public sealed record RenameSpeakerBody(string From, string To);
 
@@ -934,7 +946,8 @@ public sealed record UpdateRoundBody(
     string? MeetingLink = null, string? ScheduledTime = null,
     string? PrepQuestionsJson = null, string? EmailsJson = null,
     string? Transcript = null, string? RecordingUrl = null,
-    string? ChecklistJson = null, uint? Version = null); // 票101 Version:轮次行 xmin
+    string? ChecklistJson = null, uint? Version = null, // 票101 Version:轮次行 xmin
+    string? TimeZone = null); // S15:轮次时区(IANA)
 
 public sealed record UpdateQuestionBody(
     string QuestionText, string? MyAnswerText, string Category, int Difficulty,
@@ -943,14 +956,6 @@ public sealed record UpdateQuestionBody(
 
 /// <summary>A1:body { mastery: int }。</summary>
 public sealed record SetQuestionMasteryBody(int Mastery, uint? Version = null); // 票101 Version:题目行 xmin
-
-/// <summary>A2:POST body { title, detail?, dueDate? }。</summary>
-public sealed record CreateActionBody(
-    string Title, string? Detail = null, DateTimeOffset? DueDate = null);
-
-/// <summary>A2:PATCH body { isDone?, title?, dueDate? }(null 字段不动)。</summary>
-public sealed record UpdateActionBody(
-    string? Title = null, bool? IsDone = null, DateTimeOffset? DueDate = null);
 
 /// <summary>A7:body { emails: [{from, subject, date, snippet}] }。</summary>
 public sealed record UpdateRoundEmailsBody(List<RoundEmailItem> Emails, uint? Version = null); // 票101 Version:轮次行 xmin

@@ -44,6 +44,7 @@ public sealed class AssessmentDbContext(DbContextOptions<AssessmentDbContext> op
             e.Property(x => x.Title).HasMaxLength(200).IsRequired();
             e.Property(x => x.Topic).HasMaxLength(200);
             e.Property(x => x.CompanyStyle).HasMaxLength(200);
+            e.Property(x => x.ContextSnapshotJson).HasColumnType("text");
             e.Property(x => x.Language).HasMaxLength(10).IsRequired();
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Mode).HasConversion<string>().HasMaxLength(20);
@@ -77,6 +78,9 @@ public sealed class AssessmentDbContext(DbContextOptions<AssessmentDbContext> op
             e.Property(x => x.AnswerText).HasColumnType("text");
             e.Property(x => x.AnswerTranscriptJson).HasColumnType("jsonb");
             e.Property(x => x.AnswerAudioPath).HasMaxLength(1000);
+            // S23:作答方式(text | voice);口述作答时的规则评分 JSON
+            e.Property(x => x.AnswerMode).HasMaxLength(10).HasDefaultValue("text").IsRequired();
+            e.Property(x => x.SpeechScoresJson).HasColumnType("jsonb");
             e.Property(x => x.Comment).HasColumnType("text");
             e.Property(x => x.RecommendedAnswer).HasColumnType("text");
             e.Property(x => x.BetterStructure).HasColumnType("text");
@@ -177,9 +181,11 @@ public sealed class AssessmentDbContext(DbContextOptions<AssessmentDbContext> op
         {
             e.ToTable("practice_recordings");
             e.HasKey(x => x.Id);
-            e.Property(x => x.StoragePath).HasMaxLength(1000).IsRequired();
+            e.Property(x => x.StoragePath).HasMaxLength(1000);
             e.Property(x => x.ContentType).HasMaxLength(100).IsRequired();
             e.Property(x => x.SourceLanguage).HasMaxLength(10).IsRequired();
+            // ★ 票269:选区文本为短文本但长度不限，显式 text 列（与 ReferenceText 同口径）。
+            e.Property(x => x.SentenceText).HasColumnType("text");
 
             // ★ 第五十二轮(2026-09-17,Forrest 明确要求):录音改为**硬删除** ——
             //   删一条录音 = 数据库行消失 + 磁盘音频文件消失,不留痕。

@@ -6,10 +6,13 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Results;
+using YourInterview.BuildingBlocks.Security;
 using YourInterview.Services.AiGateway.Domain;
 using YourInterview.Services.AiGateway.Infrastructure.Persistence;
 using YourInterview.Services.AiGateway.Infrastructure.Storage;
 using YourInterview.SharedContracts.Ai;
+
+using Msg = YourInterview.Services.AiGateway.Localization.AiGatewayMessages;
 
 namespace YourInterview.Services.AiGateway.Application;
 
@@ -61,7 +64,7 @@ public sealed class ListAiProvidersQueryHandler : IRequestHandler<ListAiProvider
     }
 }
 
-public sealed class GetAiSettingQueryHandler(AiGatewayDbContext db)
+public sealed class GetAiSettingQueryHandler(AiGatewayDbContext db, CredentialCipher cipher)
     : IRequestHandler<GetAiSettingQuery, Result<AiSettingStatusDto>>
 {
     public async Task<Result<AiSettingStatusDto>> Handle(GetAiSettingQuery request, CancellationToken ct)
@@ -74,7 +77,7 @@ public sealed class GetAiSettingQueryHandler(AiGatewayDbContext db)
 
         return Result.Success(new AiSettingStatusDto(
             true, row.Protocol, row.Model, row.BaseUrl, row.Endpoint, row.ApiVersion,
-            row.DisplayName, Mask(row.ApiKey), row.UpdatedAt));
+            row.DisplayName, Mask(cipher.Decrypt(row.ApiKey)), row.UpdatedAt));
     }
 
     /// <summary>只露前 3 后 4(与 Assessment 侧同一口径),中间用点。</summary>
@@ -105,25 +108,26 @@ public sealed class SaveAiSettingCommandValidator : AbstractValidator<SaveAiSett
         // 此前只有 NotEmpty,超限穿透到 DB 抛错回 500;补 MaximumLength 后走
         // 统一管道回 400 + errors{}。ApiKey 在 EF 是 text(有意不限长),不设。
         // 文案按票107 定版:必填归 NotEmpty、长度归「…长度不能超过 {MaxLength} 个字符」。
-        RuleFor(x => x.Model).NotEmpty().WithMessage("模型名不能为空。")
-            .MaximumLength(200).WithMessage("模型名长度不能超过 {MaxLength} 个字符");
-        RuleFor(x => x.Protocol).NotEmpty().WithMessage("协议类型不能为空。")
-            .MaximumLength(50).WithMessage("协议类型长度不能超过 {MaxLength} 个字符");
-        RuleFor(x => x.ApiKey).NotEmpty().WithMessage("API Key 不能为空。");
+        RuleFor(x => x.Model).NotEmpty().WithMessage(_ => Msg.Get("aiGateway.settings.modelRequired"))
+            .MaximumLength(200).WithMessage(_ => Msg.Get("aiGateway.settings.modelTooLong"));
+        RuleFor(x => x.Protocol).NotEmpty().WithMessage(_ => Msg.Get("aiGateway.settings.protocolRequired"))
+            .MaximumLength(50).WithMessage(_ => Msg.Get("aiGateway.settings.protocolTooLong"));
+        RuleFor(x => x.ApiKey).NotEmpty().WithMessage(_ => Msg.Get("aiGateway.settings.apiKeyRequired"));
         RuleFor(x => x.BaseUrl)
-            .MaximumLength(1024).WithMessage("端点地址长度不能超过 {MaxLength} 个字符");
+            .MaximumLength(1024).WithMessage(_ => Msg.Get("aiGateway.settings.baseUrlTooLong"));
         RuleFor(x => x.Endpoint)
-            .MaximumLength(1024).WithMessage("Azure 资源端点长度不能超过 {MaxLength} 个字符");
+            .MaximumLength(1024).WithMessage(_ => Msg.Get("aiGateway.settings.endpointTooLong"));
         RuleFor(x => x.ApiVersion)
-            .MaximumLength(50).WithMessage("API 版本长度不能超过 {MaxLength} 个字符");
+            .MaximumLength(50).WithMessage(_ => Msg.Get("aiGateway.settings.apiVersionTooLong"));
         RuleFor(x => x.DisplayName)
-            .MaximumLength(200).WithMessage("显示名称长度不能超过 {MaxLength} 个字符");
+            .MaximumLength(200).WithMessage(_ => Msg.Get("aiGateway.settings.displayNameTooLong"));
     }
 }
 
 public sealed class SaveAiSettingCommandHandler(
     AiGatewayDbContext db,
     ILlmClientFactory clientFactory,
+    CredentialCipher cipher,
     ILogger<SaveAiSettingCommandHandler> logger)
     : IRequestHandler<SaveAiSettingCommand, Result<AiSettingStatusDto>>
 {
@@ -131,7 +135,7 @@ public sealed class SaveAiSettingCommandHandler(
     {
         if (request.Protocol == LlmProviders.AzureOpenAi && string.IsNullOrWhiteSpace(request.Endpoint))
             return Result.Failure<AiSettingStatusDto>(
-                Error.Validation("Ai.EndpointEmpty", "Azure OpenAI 需要填写资源端点(Endpoint)。"));
+                Msg.Validation("Ai.EndpointEmpty", "aiGateway.llm.endpointRequired"));
 
         var conn = new LlmConnection(request.Protocol, request.ApiKey, request.BaseUrl, request.Model,
             request.Endpoint, request.ApiVersion);
@@ -147,29 +151,31 @@ public sealed class SaveAiSettingCommandHandler(
         {
             logger.LogWarning(ex, "保存 LLM 凭据前的连通性验证失败");
             return Result.Failure<AiSettingStatusDto>(
-                new Error("Ai.CredentialRejected", ex.Message, ErrorType.Failure));
+                new Error("Ai.CredentialRejected", ex.UserMessage, ErrorType.Failure));
         }
         catch (Exception ex)
         {
             return Result.Failure<AiSettingStatusDto>(
-                new Error("Ai.ProbeUnexpected", $"保存前验证失败:{ex.Message}", ErrorType.Failure));
+                Msg.Failure("Ai.ProbeUnexpected", ErrorType.Failure, "aiGateway.llm.probeFailedBeforeSave", ex.Message));
         }
 
+        // S03:落库只存 v1: 密文;明文不进数据库、不进日志。
+        var sealedKey = cipher.Encrypt(request.ApiKey);
         var existing = await db.AiSettings.FirstOrDefaultAsync(x => x.UserId == request.UserId, ct);
         if (existing is null)
         {
-            var created = new AiSetting(request.UserId, request.Protocol, request.ApiKey, request.BaseUrl,
+            var created = new AiSetting(request.UserId, request.Protocol, sealedKey, request.BaseUrl,
                 request.Model, request.Endpoint, request.ApiVersion, request.DisplayName);
             db.AiSettings.Add(created);
         }
         else
         {
-            existing.Update(request.Protocol, request.ApiKey, request.BaseUrl, request.Model,
+            existing.Update(request.Protocol, sealedKey, request.BaseUrl, request.Model,
                 request.Endpoint, request.ApiVersion, request.DisplayName);
         }
 
         await db.SaveChangesAsync(ct);
-        return await new GetAiSettingQueryHandler(db).Handle(new GetAiSettingQuery(request.UserId), ct);
+        return await new GetAiSettingQueryHandler(db, cipher).Handle(new GetAiSettingQuery(request.UserId), ct);
     }
 }
 
@@ -204,7 +210,7 @@ public sealed class TestAiCredentialCommandHandler(ILlmClientFactory clientFacto
     {
         if (request.Protocol == LlmProviders.AzureOpenAi && string.IsNullOrWhiteSpace(request.Endpoint))
             return Result.Failure<AiProbeResultDto>(
-                Error.Validation("Ai.EndpointEmpty", "Azure OpenAI 需要填写资源端点(Endpoint)。"));
+                Msg.Validation("Ai.EndpointEmpty", "aiGateway.llm.endpointRequired"));
 
         var conn = new LlmConnection(request.Protocol, request.ApiKey, request.BaseUrl, request.Model,
             request.Endpoint, request.ApiVersion);
@@ -218,17 +224,17 @@ public sealed class TestAiCredentialCommandHandler(ILlmClientFactory clientFacto
 
             var sample = resp.Text.Trim();
             if (sample.Length > 120) sample = sample[..120] + "…";
-            return Result.Success(new AiProbeResultDto(true, $"连接正常,模型可用({resp.Model})。", sample));
+            return Result.Success(new AiProbeResultDto(true, Msg.Get("aiGateway.llm.probeOk", resp.Model), sample));
         }
         catch (LlmCallException ex)
         {
             return Result.Failure<AiProbeResultDto>(
-                new Error("Ai.CredentialRejected", ex.Message, ErrorType.Failure));
+                new Error("Ai.CredentialRejected", ex.UserMessage, ErrorType.Failure));
         }
         catch (Exception ex)
         {
             return Result.Failure<AiProbeResultDto>(
-                new Error("Ai.ProbeUnexpected", $"连通性验证失败:{ex.Message}", ErrorType.Failure));
+                Msg.Failure("Ai.ProbeUnexpected", ErrorType.Failure, "aiGateway.llm.probeFailed", ex.Message));
         }
     }
 }
@@ -257,26 +263,41 @@ public sealed class CompleteCommandValidator : AbstractValidator<CompleteCommand
 {
     public CompleteCommandValidator()
     {
-        RuleFor(x => x.Prompt).NotEmpty().WithMessage("prompt 不能为空。");
-        RuleFor(x => x.Purpose).NotEmpty().WithMessage("用途标签不能为空。");
+        RuleFor(x => x.Prompt).NotEmpty().WithMessage(_ => Msg.Get("aiGateway.complete.promptRequired"));
+        RuleFor(x => x.Purpose).NotEmpty().WithMessage(_ => Msg.Get("aiGateway.complete.purposeRequired"));
     }
 }
 
 public sealed class CompleteCommandHandler(
     AiKeyProviderHolder holder,
     AiGatewayDbContext db,
-    ILogger<CompleteCommandHandler> logger)
+    ILogger<CompleteCommandHandler> logger,
+    Microsoft.Extensions.Configuration.IConfiguration config)
     : IRequestHandler<CompleteCommand, Result<AiCompletionResultDto>>
 {
     public async Task<Result<AiCompletionResultDto>> Handle(CompleteCommand request, CancellationToken ct)
     {
+        // module-review S23/S21:Llm:Provider=Fake(opt-in,本地验证)时不取用户密钥、不出站,返回固定夹具。
+        // 默认(未配置)走下面的真实路径,行为不变。
+        if (YourInterview.BuildingBlocks.Ai.FakeLlmClient.IsEnabled(config))
+        {
+            var fake = await new YourInterview.BuildingBlocks.Ai.FakeLlmClient().CompleteAsync(new LlmRequest(
+                request.Prompt, request.SystemPrompt, request.Temperature, request.MaxTokens,
+                request.PreferJson), ct);
+            db.CallLogs.Add(AiCallLog.Success(request.UserId, request.Purpose, fake.Model,
+                fake.PromptTokens, fake.CompletionTokens, fake.Latency));
+            await db.SaveChangesAsync(ct);
+            return Result.Success(new AiCompletionResultDto(fake.Text, fake.Model,
+                fake.PromptTokens, fake.CompletionTokens,
+                fake.Latency is null ? null : (int)fake.Latency.Value.TotalMilliseconds));
+        }
+
         var client = await holder.Provider.CreateClientAsync(request.UserId, ct);
         if (client is null)
         {
             // 未配置 key —— 明确报错,绝不静默返回空文本让上层以为成功。
             return Result.Failure<AiCompletionResultDto>(
-                new Error("Ai.NotConfigured",
-                    "尚未配置 LLM 凭据。请先在设置里填写 API Key。", ErrorType.Failure));
+                Msg.Failure("Ai.NotConfigured", ErrorType.Failure, "aiGateway.llm.notConfigured"));
         }
 
         var conn = await holder.Provider.ResolveAsync(request.UserId, ct);
@@ -303,7 +324,7 @@ public sealed class CompleteCommandHandler(
 
             logger.LogWarning(ex, "LLM 调用失败 purpose={Purpose}", request.Purpose);
             return Result.Failure<AiCompletionResultDto>(
-                new Error("Ai.CallFailed", ex.Message, ErrorType.Failure));
+                new Error("Ai.CallFailed", ex.UserMessage, ErrorType.Failure));
         }
     }
 }
@@ -353,7 +374,7 @@ public sealed record PrepSourceSearchDto(
 
 public sealed record GetPrepSourceSettingsQuery(Guid UserId) : IRequest<Result<PrepSourceSettingsDto>>;
 
-public sealed class GetPrepSourceSettingsQueryHandler(AiGatewayDbContext db)
+public sealed class GetPrepSourceSettingsQueryHandler(AiGatewayDbContext db, CredentialCipher cipher)
     : IRequestHandler<GetPrepSourceSettingsQuery, Result<PrepSourceSettingsDto>>
 {
     public async Task<Result<PrepSourceSettingsDto>> Handle(GetPrepSourceSettingsQuery request, CancellationToken ct)
@@ -363,15 +384,15 @@ public sealed class GetPrepSourceSettingsQueryHandler(AiGatewayDbContext db)
         // 无记录 = 默认口径:内部开、外部关、未配置搜索服务。
         if (row is null)
             return Result.Success(new PrepSourceSettingsDto(true, true, false, false, null, false, null, null));
-        return Result.Success(ToDto(row));
+        return Result.Success(ToDto(row, cipher));
     }
 
-    internal static PrepSourceSettingsDto ToDto(PrepSourceSetting row) => new(
+    internal static PrepSourceSettingsDto ToDto(PrepSourceSetting row, CredentialCipher cipher) => new(
         row.QuestionBankEnabled, row.CompanyBackgroundEnabled,
         row.WebExperiencesEnabled, row.GlassdoorEnabled,
         row.SearchProvider,
         !string.IsNullOrWhiteSpace(row.SearchApiKey),
-        string.IsNullOrWhiteSpace(row.SearchApiKey) ? null : Mask(row.SearchApiKey!),
+        string.IsNullOrWhiteSpace(row.SearchApiKey) ? null : Mask(cipher.Decrypt(row.SearchApiKey!)),
         row.UpdatedAt);
 
     private static string Mask(string key)
@@ -399,11 +420,11 @@ public sealed class SavePrepSourceSettingsCommandValidator : AbstractValidator<S
         // 不加 NotEmpty:SearchProvider 为 null/空 = 未配置,是既有可选语义。
         // SearchApiKey 在 EF 是 text(有意不限长),不设。
         RuleFor(x => x.SearchProvider)
-            .MaximumLength(50).WithMessage("搜索服务商长度不能超过 {MaxLength} 个字符");
+            .MaximumLength(50).WithMessage(_ => Msg.Get("aiGateway.prep.providerTooLong"));
     }
 }
 
-public sealed class SavePrepSourceSettingsCommandHandler(AiGatewayDbContext db)
+public sealed class SavePrepSourceSettingsCommandHandler(AiGatewayDbContext db, CredentialCipher cipher)
     : IRequestHandler<SavePrepSourceSettingsCommand, Result<PrepSourceSettingsDto>>
 {
     public async Task<Result<PrepSourceSettingsDto>> Handle(SavePrepSourceSettingsCommand request, CancellationToken ct)
@@ -412,7 +433,7 @@ public sealed class SavePrepSourceSettingsCommandHandler(AiGatewayDbContext db)
             ? null : request.SearchProvider.Trim().ToLowerInvariant();
         if (provider is not null && provider is not "tavily" and not "serper")
             return Result.Failure<PrepSourceSettingsDto>(
-                Error.Validation("PrepSources.Provider", "搜索服务商只支持 tavily / serper。"));
+                Msg.Validation("PrepSources.Provider", "aiGateway.prep.providerUnsupported"));
 
         // 掩码串(含 •)是回显值,不是凭据 —— 当作"不改"处理,防把掩码写进库覆盖真 key。
         var key = string.IsNullOrWhiteSpace(request.SearchApiKey) || request.SearchApiKey.Contains('•')
@@ -424,10 +445,12 @@ public sealed class SavePrepSourceSettingsCommandHandler(AiGatewayDbContext db)
             row = new PrepSourceSetting(request.UserId);
             db.PrepSourceSettings.Add(row);
         }
+        // S03:搜索密钥落库前加密;null(不改原密钥)原样保留。
         row.Update(request.QuestionBankEnabled, request.CompanyBackgroundEnabled,
-            request.WebExperiencesEnabled, request.GlassdoorEnabled, provider, key);
+            request.WebExperiencesEnabled, request.GlassdoorEnabled, provider,
+            key is null ? null : cipher.Encrypt(key));
         await db.SaveChangesAsync(ct);
-        return Result.Success(GetPrepSourceSettingsQueryHandler.ToDto(row));
+        return Result.Success(GetPrepSourceSettingsQueryHandler.ToDto(row, cipher));
     }
 }
 
@@ -437,7 +460,7 @@ public sealed record SearchPrepSourcesCommand(
     : IRequest<Result<PrepSourceSearchDto>>;
 
 public sealed class SearchPrepSourcesCommandHandler(
-    AiGatewayDbContext db, IHttpClientFactory httpFactory,
+    AiGatewayDbContext db, IHttpClientFactory httpFactory, CredentialCipher cipher,
     ILogger<SearchPrepSourcesCommandHandler> logger)
     : IRequestHandler<SearchPrepSourcesCommand, Result<PrepSourceSearchDto>>
 {
@@ -448,7 +471,7 @@ public sealed class SearchPrepSourcesCommandHandler(
         var source = request.Source.Trim().ToLowerInvariant();
         if (source is not "web" and not "glassdoor")
             return Result.Failure<PrepSourceSearchDto>(
-                Error.Validation("PrepSources.Source", "source 只支持 web / glassdoor。"));
+                Msg.Validation("PrepSources.Source", "aiGateway.prep.sourceUnsupported"));
 
         var row = await db.PrepSourceSettings.AsNoTracking()
             .FirstOrDefaultAsync(x => x.UserId == request.UserId, ct);
@@ -457,7 +480,7 @@ public sealed class SearchPrepSourcesCommandHandler(
             return Result.Success(new PrepSourceSearchDto(source, "disabled", row?.SearchProvider, [], null));
 
         var provider = row?.SearchProvider;
-        var apiKey = row?.SearchApiKey;
+        var apiKey = string.IsNullOrWhiteSpace(row?.SearchApiKey) ? null : cipher.Decrypt(row!.SearchApiKey!);
         if (string.IsNullOrWhiteSpace(provider) || string.IsNullOrWhiteSpace(apiKey))
             return Result.Success(new PrepSourceSearchDto(source, "notConfigured", provider, [], null));
 
@@ -480,7 +503,7 @@ public sealed class SearchPrepSourcesCommandHandler(
             // 失败如实标注,绝不用编造内容顶替(调用方据此在 Sources 行标 failed)。
             logger.LogWarning(ex, "备考数据源检索失败 source={Source} provider={Provider}", source, provider);
             return Result.Success(new PrepSourceSearchDto(source, "failed", provider, [],
-                "搜索服务暂时不可用或密钥无效。"));
+                Msg.Get("aiGateway.prep.searchFailed")));
         }
     }
 
@@ -571,7 +594,7 @@ public sealed record ExtractImageTextCommand(Guid UserId, string ImageBase64, st
 public sealed record ImageTextDto(string Status, string? Text);
 
 public sealed class ExtractImageTextCommandHandler(
-    AiGatewayDbContext db, IHttpClientFactory httpFactory,
+    AiGatewayDbContext db, IHttpClientFactory httpFactory, CredentialCipher cipher,
     ILogger<ExtractImageTextCommandHandler> logger)
     : IRequestHandler<ExtractImageTextCommand, ImageTextDto>
 {
@@ -589,13 +612,14 @@ public sealed class ExtractImageTextCommandHandler(
             .FirstOrDefaultAsync(x => x.UserId == request.UserId, ct);
         if (row is null || string.IsNullOrWhiteSpace(row.ApiKey) || string.IsNullOrWhiteSpace(row.Model))
             return new ImageTextDto("notConfigured", null);
+        var plainKey = cipher.Decrypt(row.ApiKey);
         var mime = string.IsNullOrWhiteSpace(request.MimeType) ? "image/png" : request.MimeType.Trim();
         try
         {
             return (row.Protocol ?? "").Trim().ToLowerInvariant() switch
             {
-                "anthropic" => await ViaAnthropic(row, request.ImageBase64, mime, ct),
-                "openai-compatible" => await ViaOpenAiCompatible(row, request.ImageBase64, mime, ct),
+                "anthropic" => await ViaAnthropic(row, plainKey, request.ImageBase64, mime, ct),
+                "openai-compatible" => await ViaOpenAiCompatible(row, plainKey, request.ImageBase64, mime, ct),
                 _ => new ImageTextDto("unsupported", null),
             };
         }
@@ -607,7 +631,7 @@ public sealed class ExtractImageTextCommandHandler(
     }
 
     private async Task<ImageTextDto> ViaOpenAiCompatible(
-        AiSetting row, string b64, string mime, CancellationToken ct)
+        AiSetting row, string apiKey, string b64, string mime, CancellationToken ct)
     {
         var baseUrl = (row.BaseUrl ?? "").TrimEnd('/');
         if (baseUrl.Length == 0) return new ImageTextDto("failed", null);
@@ -632,7 +656,7 @@ public sealed class ExtractImageTextCommandHandler(
         {
             Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"),
         };
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", row.ApiKey.Trim());
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
         var client = httpFactory.CreateClient("vision");
         using var resp = await client.SendAsync(req, ct);
         var raw = await resp.Content.ReadAsStringAsync(ct);
@@ -650,7 +674,7 @@ public sealed class ExtractImageTextCommandHandler(
     }
 
     private async Task<ImageTextDto> ViaAnthropic(
-        AiSetting row, string b64, string mime, CancellationToken ct)
+        AiSetting row, string apiKey, string b64, string mime, CancellationToken ct)
     {
         var baseUrl = string.IsNullOrWhiteSpace(row.BaseUrl)
             ? "https://api.anthropic.com/v1" : row.BaseUrl.TrimEnd('/');
@@ -675,7 +699,7 @@ public sealed class ExtractImageTextCommandHandler(
         {
             Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"),
         };
-        req.Headers.Add("x-api-key", row.ApiKey.Trim());
+        req.Headers.Add("x-api-key", apiKey.Trim());
         req.Headers.Add("anthropic-version", "2023-06-01");
         var client = httpFactory.CreateClient("vision");
         using var resp = await client.SendAsync(req, ct);

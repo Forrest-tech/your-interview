@@ -3,9 +3,10 @@ import { firstValueFrom } from 'rxjs';
 import { Howl } from 'howler';
 import type { AiPracticeComponent } from './ai-practice.component';
 import {
-  DictAccent, DictCardState, PassageToken, errorStatusOf, isRovingKey, lookupKeyOf,
-  nextRovingIndex, tokenizePassage,
+  DictAccent, DictCardState, DictPlayStatus, IDLE_DICT_PLAY_STATUS, PassageToken, errorStatusOf,
+  isRovingKey, lookupKeyOf, nextRovingIndex, tokenizePassage,
 } from './dictionary.helpers';
+import { wordIndexOfSelectionNode } from './sentence-select.helpers';
 import { DictionaryShadowSession, DictShadowAction } from './dictionary-shadow';
 import type { DictPlayRequest } from './dictionary-card.component';
 
@@ -29,6 +30,9 @@ export class PracticeDictionary {
     document.addEventListener('click', this.docClickHandler);
     document.addEventListener('keydown', this.docKeydownHandler);
     document.addEventListener('scroll', this.pendingScrollHandler, true);
+    // 票 269：末尾点击抑制旗标在下一次 mousedown 即清零（拖选自身的 mouseup
+    // 在 mousedown 之后，故不影响拖选落定那次 click 的消费；见 onWordClick）。
+    document.addEventListener('mousedown', this.docMousedownHandler);
   }
 
   /**
@@ -37,7 +41,8 @@ export class PracticeDictionary {
    * 依赖以闭包注入 —— 方法缺失的替身宿主下调用即抛,被会话内 try/catch 归 F-S7,不伤查词主链。
    */
   readonly shadow = new DictionaryShadowSession({
-    pronounce: (word, accent) => this.host.practiceApi.pronounceDictionaryWord(word, accent),
+    // 票254 §4.4:跟读走 Shadow 面（真人层 1–6，绝不合成）；会话逻辑本身不动。
+    pronounce: (word, accent) => this.host.practiceApi.pronounceDictionaryWord(word, accent, { humanOnly: true }),
     fetchAudio: (key) => this.host.practiceApi.fetchDictionaryAudio(key),
     // ⚠️ 惰性代理:本类在宿主字段初始化序上早于 recorder/practiceApi 的 inject,
     // 构造期直取必为 undefined —— 全部依赖一律闭包延迟到调用时求值(查词主链同例)。
@@ -54,6 +59,26 @@ export class PracticeDictionary {
   shadowAction(a: DictShadowAction): void {
     this.shadow.action(a);
   }
+
+  /**
+   * 票 269：拖选末尾点击抑制旗标（单次消费）。
+   * 浏览器在拖选结束后仍会在终点 span 上触发一次 click；不处理则该 click
+   * 经 onWordClick 打开词典卡 —— 拖选一次弹一次卡，S-A 不可用。
+   * 置位点：篇章 mouseup/touchend 捕获成功时（见 captureSelectionFromDom）；
+   * 消费点：onWordClick 首行（置位则清零并直接 return）；另在下一次 mousedown、
+   * 退出模式、换素材（reset）时清零，旗标永不跨操作残留。
+   */
+  private suppressNextWordClick = false;
+
+  /** 票 269：清零末尾点击抑制旗标（模式退出时由一句话会话调用）。 */
+  clearSuppress(): void {
+    this.suppressNextWordClick = false;
+  }
+
+  /** 票 269：下一次 mousedown 即清零抑制旗标（见构造器注记的时序论证）。 */
+  private readonly docMousedownHandler = (): void => {
+    this.suppressNextWordClick = false;
+  };
 
   /** 点卡外关闭(SPEC §6.1):词跨度与卡本体内的点击不算「卡外」。 */
   private readonly docClickHandler = (event: MouseEvent): void => {
@@ -91,6 +116,16 @@ export class PracticeDictionary {
 
   /** 当前词卡状态;null = 未开卡。 */
   readonly state = signal<DictCardState | null>(null);
+  /**
+   * 票254 §4:卡内播放状态（卡组件 [playStatus] 输入源）。
+   * idle = 无进行中/失败播放（playedKind/playedAccent 记录最近一次成功播放，
+   * 供合成标签切换）；synthesizing = 回落合成进行中；error = 可见失败 + 可重试。
+   */
+  readonly playStatus = signal<DictPlayStatus>(IDLE_DICT_PLAY_STATUS);
+  /** 最近一次开卡的触发词原文（保大小写；displayForm 用，不作查词键）。 */
+  private lastDisplayForm = '';
+  /** 播放代际（每次 pronounceAndPlay/开卡/关卡递增；Howl 异步错误据此丢弃过期回调）。 */
+  private playSeq = 0;
   /** 开卡对应的词序(触发词);-1 = 未开卡。 */
   readonly openWordIndex = signal(-1);
   /** roving tabindex 停靠的词序(区内仅此词 tabindex=0)。 */
@@ -120,9 +155,13 @@ export class PracticeDictionary {
 
   /** 换素材时由宿主 effect 调用:关卡、清已查标记、roving 归首。 */
   reset(): void {
+    // 票 269：换素材同触发点清零末尾点击抑制旗标（选区属于具体篇章，不跨素材残留）。
+    this.suppressNextWordClick = false;
     this.shadow.teardown();
     this.cancelPendingMount();
     this.popupMounted = false;
+    this.playSeq++;
+    this.playStatus.set(IDLE_DICT_PLAY_STATUS);
     this.requestSeq++;
     this.state.set(null);
     this.openWordIndex.set(-1);
@@ -138,6 +177,7 @@ export class PracticeDictionary {
     document.removeEventListener('click', this.docClickHandler);
     document.removeEventListener('keydown', this.docKeydownHandler);
     document.removeEventListener('scroll', this.pendingScrollHandler, true);
+    document.removeEventListener('mousedown', this.docMousedownHandler);
     this.howl?.unload();
     this.howl = null;
     if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
@@ -150,6 +190,12 @@ export class PracticeDictionary {
 
   /** 点击词:同词再点关闭;点另一词直接切换内容(SPEC §6.1)。 */
   onWordClick(token: PassageToken, event: MouseEvent): void {
+    // 票 269：拖选末尾点击抑制 —— 旗标置位则只消费一次（清零并直接 return，
+    // 不开卡、不换词）；下一次点击不再受影响（见旗标注记）。
+    if (this.suppressNextWordClick) {
+      this.suppressNextWordClick = false;
+      return;
+    }
     // 票127 §9.4:跟读录音态下点任何词都不关不换(关闭/换词手势被忽略)。
     if (this.shadow.isRecording) return;
     if (this.openWordIndex() === token.wordIndex && this.state() !== null) {
@@ -166,6 +212,9 @@ export class PracticeDictionary {
   ): Promise<void> {
     const key = lookupKeyOf(token.text);
     const seq = ++this.requestSeq;
+    this.playSeq++;
+    this.playStatus.set(IDLE_DICT_PLAY_STATUS);
+    this.lastDisplayForm = token.text;
     this.triggerEl = el;
     this.openWordIndex.set(token.wordIndex);
     this.roving.set(token.wordIndex);
@@ -206,7 +255,8 @@ export class PracticeDictionary {
       const dto = await firstValueFrom(this.host.practiceApi.lookupDictionaryWord(key));
       if (seq !== this.requestSeq) return;
       this.markLookedUp(key, dto.lemma);
-      this.state.set({ status: 'ok', query: key, card: dto });
+      // 票254 P3:ok 态携带所点词形原文（displayForm），卡词头据此原样显示。
+      this.state.set({ status: 'ok', query: key, card: dto, displayForm: this.lastDisplayForm });
       this.shadow.attachCard(dto);
     } catch (err) {
       if (seq !== this.requestSeq) return;
@@ -281,6 +331,8 @@ export class PracticeDictionary {
     // 票130 §6.3:待挂出态被关闭 → 计时器作废、永不挂出(取消事件)。
     this.cancelPendingMount();
     this.popupMounted = false;
+    this.playSeq++;
+    this.playStatus.set(IDLE_DICT_PLAY_STATUS);
     this.requestSeq++;
     this.state.set(null);
     this.openWordIndex.set(-1);
@@ -296,6 +348,8 @@ export class PracticeDictionary {
     this.shadow.teardown();
     this.cancelPendingMount();
     this.popupMounted = false;
+    this.playSeq++;
+    this.playStatus.set(IDLE_DICT_PLAY_STATUS);
     this.requestSeq++;
     this.state.set(null);
     this.openWordIndex.set(-1);
@@ -307,19 +361,93 @@ export class PracticeDictionary {
   retry(): void {
     const st = this.state();
     if (!st) return;
-    const token: PassageToken = { kind: 'word', text: st.query, wordIndex: this.openWordIndex() };
+    // 票254 P3:重试沿用上次所点词形原文（否则小写 query 会丢句首大写等原貌）。
+    const token: PassageToken = {
+      kind: 'word',
+      text: this.lastDisplayForm || st.query,
+      wordIndex: this.openWordIndex(),
+    };
     void this.open(token, this.triggerEl, { keepCurrentCardUntilSettle: true });
+  }
+
+  /** 播放失败重试（卡组件 retryPlayRequested）：以已失败键全集作排除重发 pronounce。
+   * 票262：排除重发若链耗尽（available=false），说明排除集已无候选可进——此时
+   * Retry 的意义是给瞬时失败的键一次重取机会，而非对着空链再发一次排除请求。
+   * 故仅在链耗尽时、无排除重发一次（本轮唯一一次）；仍无候选 → 可见失败。
+   * 有候选时行为不变（仍走排除集的前进逻辑），绝不为 Retry 清掉尚有候选的排除集。 */
+  retryPlay(): void {
+    const ps = this.playStatus();
+    if (ps.phase !== 'error' || !ps.word || !ps.accent) return;
+    void this.pronounceAndPlay(
+      ps.word, ps.accent, ps.targetType ?? 'accent', ps.targetForm ?? undefined, ps.failedKeys, true);
+  }
+
+  /**
+   * 票 269：篇章拖选落定（S-A，模板 mouseup 绑定）。
+   * 仅当选区非折叠且锚点/焦点节点均能解析为词 span 时才处理并置位
+   * 末尾点击抑制旗标；否则（单击、折叠选区、端点在篇章外）不捕获、不置位，
+   * 点词查词典原样进行。处理后清除原生选区，改上自定义高亮 class。
+   * 票 285：不足 10 词的拖选同样视为“已处理”——选区被取消（不落定、不留高亮），
+   * 不足提示置位，且末尾点击同样抑制（驳回后不得紧接着弹出词典卡），
+   * 原生选区同样清除。判定阈值：以“非折叠选区 + 双端点可解析”为唯一判定，不另设像素阈值
+   * （像素阈值在触屏与高 DPI 下不稳定；折叠选区 = 单击，已足够区分）。
+   */
+  onPassageMouseUp(): void {
+    this.captureSelectionFromDom();
+  }
+
+  /**
+   * 票 269：触屏拖选落定（模板 touchend 绑定）。
+   * 捕获成功时 preventDefault 阻止合成鼠标序列（mousedown/mouseup/click），
+   * 否则合成 click 会经 onWordClick 打开词典；抑制旗标同时置位作后备。
+   * 票 285：不足 10 词驳回同样 preventDefault（驳回后不得弹出词典卡）。
+   * （无 HammerJS，touchend 为非被动监听，preventDefault 有效。）
+   */
+  onPassageTouchEnd(event: TouchEvent): void {
+    if (!this.captureSelectionFromDom()) return;
+    event.preventDefault();
+  }
+
+  /** 拖选捕获本体。返回 true = 本次拖选已处理（落定选区，或票 285 不足驳回并已清原生选区+置提示）。 */
+  private captureSelectionFromDom(): boolean {
+    const sentence = this.host.sentence;
+    if (!sentence?.sentenceMode()) return false;
+    // 录音中锁定：选区捕获暂停（计划 §6 第 1 条），录完前改不了选区。
+    if (this.host.recorder.recording()) return false;
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed) return false;
+    const a = wordIndexOfSelectionNode(sel.anchorNode);
+    const f = wordIndexOfSelectionNode(sel.focusNode);
+    if (a === null || f === null) return false;
+    sentence.setRangeOrReject(Math.min(a, f), Math.max(a, f));
+    this.suppressNextWordClick = true;
+    sel.removeAllRanges();
+    return true;
   }
 
   /**
    * 篇章区键盘(SPEC §6.3):事件自词跨度冒泡至此。
    * 方向键/Home/End 移动 roving 并聚焦目标词;Enter/Space 在触发词上开/关卡。
+   * 票 269：Shift+方向键 = 键盘选区（须先于 roving 分支：isRovingKey 不区分 Shift，
+   * 不先拦截时 Shift+方向键只会移动 roving 焦点，选区永远建不起来）。
    */
   onPassageKeydown(event: KeyboardEvent): void {
     const target = event.target as HTMLElement;
     const wiRaw = target.dataset?.['wi'];
     if (wiRaw === undefined) return;
     const wi = Number(wiRaw);
+    const sentence = this.host.sentence;
+    if (sentence?.sentenceMode() && event.shiftKey && isRovingKey(event.key)) {
+      event.preventDefault();
+      // 录音中锁定：键盘扩展同样暂停（与拖选捕获同口径），且不产生原生选区。
+      if (this.host.recorder.recording()) return;
+      const focus = sentence.extendByKey(wi, event.key);
+      const container = event.currentTarget as HTMLElement;
+      container
+        .querySelector<HTMLElement>(`[data-wi="${focus}"]`)
+        ?.focus();
+      return;
+    }
     if (isRovingKey(event.key)) {
       event.preventDefault();
       const next = nextRovingIndex(wi, event.key, this.wordCount());
@@ -328,6 +456,13 @@ export class PracticeDictionary {
       container
         .querySelector<HTMLElement>(`[data-wi="${next}"]`)
         ?.focus();
+      // 票 269：不带 Shift 的方向键折叠选区（标准语义），模式本身不动。
+      if (sentence?.sentenceMode()) sentence.clearRange();
+      return;
+    }
+    if (event.key === 'Escape' && sentence?.sentenceMode() && this.state() === null) {
+      // 卡已挂出时 Esc 走卡的收口（不冲突）；无卡时 Esc 清选区与锚点。
+      sentence.clearRange();
       return;
     }
     if (event.key === 'Enter' || event.key === ' ') {
@@ -348,38 +483,128 @@ export class PracticeDictionary {
     const st = this.state();
     if (!st) return;
     if (req.target === 'accent') {
-      const word = st.status === 'ok' ? st.card.lemma : st.query;
-      void this.pronounceAndPlay(word, req.accent);
+      // 票254 P3:口音钮播所点词形（query），不再播词元——词元卡上 query 即词元，行为不变。
+      void this.pronounceAndPlay(st.query, req.accent, 'accent');
     } else {
-      void this.pronounceAndPlay(req.text, req.accent);
+      void this.pronounceAndPlay(req.text, req.accent, 'form', req.text);
     }
   }
 
   /**
-   * pronounce 端点解析真人录音链 → 有 key 取流播。
-   * 票126 §8.1/§8.2(S-2):链耗尽(available=false)或端点失败 → 无发音,就此静默,
-   * 绝不回退任何机器发音(设备 TTS 档已整级移除)。
+   * 票254 §4:pronounce 解析 Main 面 → 有 key 取流播；取流失败 → 一次自动回落
+   * （pronounce-with-exclusion，合成键永不可排除，合成键失败不自动回落）；
+   * 首次 pronounce 即失败（无失败键可排除）→ 可见 error 态，永不静默。
+   * 每次调用至多一次自动回落；手动重试（retryPlay）是新调用，带全集排除重发，
+   * 票262：手动重试中排除重发若链耗尽，再无排除重发一次（本轮唯一一次，见下）。
    */
-  private async pronounceAndPlay(word: string, accent: DictAccent): Promise<void> {
+  private async pronounceAndPlay(
+    word: string, accent: DictAccent, targetType: 'accent' | 'form',
+    targetForm?: string, initialExcludeKeys: string[] = [], clearExclusionsOnExhaustion = false,
+  ): Promise<void> {
+    const playToken = ++this.playSeq;
+    const failedKeys: string[] = [...initialExcludeKeys];
+    const base: DictPlayStatus = {
+      phase: 'idle', targetType, targetAccent: accent, targetForm: targetForm ?? null,
+      word, accent, failedKeys: [...failedKeys], playedKind: null, playedAccent: null,
+    };
+    this.playStatus.set(base);
+    const fail = (): void => {
+      if (playToken !== this.playSeq) return;
+      this.playStatus.set({ ...base, phase: 'error', failedKeys: [...failedKeys] });
+    };
+    let dto;
     try {
-      const dto = await firstValueFrom(
-        this.host.practiceApi.pronounceDictionaryWord(word, accent),
+      dto = await firstValueFrom(
+        this.host.practiceApi.pronounceDictionaryWord(
+          word, accent, failedKeys.length ? { excludeKeys: [...failedKeys] } : {}),
       );
-      if (dto.available && dto.key) await this.playKey(dto.key);
     } catch {
-      /* 端点失败 → 无发音(卡面状态文案已说明,不另行兜底) */
+      fail(); // 首次 pronounce 即失败：无失败键可排除 → 可见失败，永不静默。
+      return;
     }
+    if (playToken !== this.playSeq) return;
+    if ((!dto.available || !dto.key) && clearExclusionsOnExhaustion && failedKeys.length) {
+      // 票262：排除重发链耗尽 —— 排除集里已无候选，继续排除只会重复 available=false。
+      // 瞬时失败（Wikimedia 限流/超时）的键此时值得一次无排除重取：限流已过则播出，
+      // 仍失败则按正常流程走（取流失败 → 自动回落排除该键 → 可见失败），不循环。
+      try {
+        dto = await firstValueFrom(
+          this.host.practiceApi.pronounceDictionaryWord(word, accent, {}));
+      } catch {
+        fail();
+        return;
+      }
+      if (playToken !== this.playSeq) return;
+      failedKeys.length = 0;
+    }
+    if (!dto.available || !dto.key) {
+      fail();
+      return;
+    }
+    if (await this.playKey(dto.key, word, accent, playToken)) {
+      if (playToken !== this.playSeq) return;
+      this.playStatus.set({
+        ...base, phase: 'idle', failedKeys: [...failedKeys],
+        playedKind: dto.kind ?? null, playedAccent: accent,
+      });
+      return;
+    }
+    // 取流失败 → §4.2 自动回落：合成键失败无回落意义（排除集拦不住合成层），直接可见失败。
+    if (playToken !== this.playSeq) return;
+    failedKeys.push(dto.key);
+    if (dto.kind === 'synthetic') {
+      fail();
+      return;
+    }
+    this.playStatus.set({ ...base, phase: 'synthesizing', failedKeys: [...failedKeys] });
+    let dto2;
+    try {
+      dto2 = await firstValueFrom(
+        this.host.practiceApi.pronounceDictionaryWord(word, accent, { excludeKeys: [...failedKeys] }),
+      );
+    } catch {
+      fail();
+      return;
+    }
+    if (playToken !== this.playSeq) return;
+    if (!dto2.available || !dto2.key) {
+      fail();
+      return;
+    }
+    if (await this.playKey(dto2.key, word, accent, playToken)) {
+      if (playToken !== this.playSeq) return;
+      this.playStatus.set({
+        ...base, phase: 'idle', failedKeys: [...failedKeys],
+        playedKind: dto2.kind ?? null, playedAccent: accent,
+      });
+      return;
+    }
+    failedKeys.push(dto2.key);
+    fail();
   }
 
-  private async playKey(key: string): Promise<boolean> {
+  private async playKey(key: string, word: string, accent: DictAccent, playToken: number): Promise<boolean> {
     try {
-      const blob = await firstValueFrom(this.host.practiceApi.fetchDictionaryAudio(key));
+      const blob = await firstValueFrom(
+        this.host.practiceApi.fetchDictionaryAudio(key, word, accent));
       if (!blob || blob.size === 0) return false;
       if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
       this.objectUrl = URL.createObjectURL(blob);
       this.howl?.unload();
-      this.howl = new Howl({ src: [this.objectUrl], format: ['mp3'] });
-      this.howl.play();
+      const howl = new Howl({ src: [this.objectUrl], format: ['mp3'] });
+      // Howl 解码错误是异步的：仅当本次播放仍是当前播放时才翻为可见失败（供手动重试）。
+      const markFailed = (): void => {
+        if (playToken !== this.playSeq) return;
+        const cur = this.playStatus();
+        if (cur.word !== word || cur.accent !== accent) return;
+        this.playStatus.set({
+          ...cur, phase: 'error', failedKeys: [...new Set([...cur.failedKeys, key])],
+        });
+      };
+      howl.on('loaderror', markFailed);
+      howl.on('playerror', markFailed);
+      this.howl = howl;
+      howl.play();
       return true;
     } catch {
       return false;

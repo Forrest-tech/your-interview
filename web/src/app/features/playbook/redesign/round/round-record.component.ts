@@ -1,18 +1,18 @@
 import {
-  Component, EventEmitter, Output, computed, effect, inject, input, signal
+  Component, DestroyRef, EventEmitter, Output, computed, effect, inject, input, signal
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import {
   InterviewAsset, InterviewDetail, InterviewQuestion, InterviewRound
 } from '../../../../core/models/api.models';
-import { QaZoomComponent } from '../../../../core/qa-zoom/qa-zoom.component';
 import { QaZoomService } from '../../../../core/qa-zoom/qa-zoom.service';
 import { TtsPlayerService } from '../../../../core/tts/tts-player.service';
-import { PlaybookV2Api } from '../playbook-v2.api';
+import { InterviewsApiService } from '../../../../core/api/interviews-api.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { isAudioAsset, makeV2Fmt, makeV2T } from '../v2.helpers';
 import {
@@ -33,26 +33,21 @@ interface StdEdit { spoken: string; technical: string; }
 @Component({
   selector: 'app-round-record',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatButtonModule, MatIconModule, QaZoomComponent],
+  imports: [CommonModule, FormsModule, MatButtonModule, MatIconModule, RouterLink],
   template: `
     <div class="record" [style.--qa-scale]="zoom.scale()">
       <div class="toolbar">
         <span class="tb-title">{{ t('pb.v2.rec.transcriptTitle') }} <span class="orig-tag">{{ t('pb.v2.rec.origTag') }}</span></span>
         <span class="spacer"></span>
-        <app-qa-zoom></app-qa-zoom>
         @if (audioAsset()) {
           <button mat-stroked-button (click)="toggleTranscribe()" [disabled]="busy()">
             {{ hasTranscript() ? t('pb.v2.rec.retranscribe') : t('pb.v2.rec.startTranscribe') }}
           </button>
         }
-        <button mat-stroked-button (click)="extractQuestions()" [disabled]="busy() || !segments().length">
-          {{ t('pb.v2.rec.extractQa') }}
-        </button>
-        <button mat-raised-button color="primary" (click)="generateReview()" [disabled]="busy()">
-          {{ busy() ? t('pb.v2.rec.processing') : (roundReview() ? t('pb.v2.rec.regenerateAnalysis') : t('pb.v2.rec.generateAnalysis')) }}
-        </button>
+        <!-- 票191：Text size 与逐题分析按钮已上移至父级详情卡 .rc-head 右上角一行，此处不再渲染，避免重复。 -->
       </div>
       @if (notice()) { <p class="notice">{{ notice() }}</p> }
+      @if (speechNoticeVisible()) { <p class="notice warn">{{ t('pb.v2.speechNotConfigured') }} <a routerLink="/settings/ai">{{ t('pb.v2.goToAiSettings') }}</a></p> }
       @if (tts.error()) { <p class="notice warn">{{ tts.error() }}</p> }
 
       <!-- 说话人改名 -->
@@ -74,7 +69,7 @@ interface StdEdit { spoken: string; technical: string; }
           @for (seg of segments(); track $index) {
             <div class="seg" [class.playing]="currentSeg() === $index">
               <div class="seg-head">
-                <span class="speaker">{{ seg.speaker }}</span>
+                @if (seg.speaker) { <span class="speaker">{{ seg.speaker }}</span> }
                 @if (seg.start != null) {
                   <span class="time">{{ fmtTime(seg.start) }}–{{ fmtTime(seg.end) }}</span>
                   @if (audioAsset()) {
@@ -292,9 +287,10 @@ export class RoundRecordComponent {
   readonly round = input.required<InterviewRound>();
   @Output() readonly changed = new EventEmitter<void>();
 
-  private readonly api = inject(PlaybookV2Api);
+  private readonly interviewsApi = inject(InterviewsApiService);
   private readonly snack = inject(MatSnackBar);
   private readonly i18n = inject(I18nService);
+  private readonly destroyRef = inject(DestroyRef);
   readonly t = makeV2T(this.i18n);
   readonly fmt = makeV2Fmt(this.i18n);
   readonly zoom = inject(QaZoomService);
@@ -304,6 +300,10 @@ export class RoundRecordComponent {
   readonly audioUrl = signal<string | null>(null);
   readonly busy = signal(false);
   readonly notice = signal<string | null>(null);
+  /** S04:用户未配置 Azure Speech 密钥(转写提交 409 speech.notConfigured,或 Worker 上报的失败码)。 */
+  readonly speechMissing = signal(false);
+  readonly speechNoticeVisible = computed(() =>
+    this.speechMissing() || this.entry().failureReason === SPEECH_NOT_CONFIGURED_CODE);
   readonly currentSeg = signal(-1);
   readonly playMode = signal<'all' | 'segment'>('all');
   readonly rate = signal(1);
@@ -325,42 +325,144 @@ export class RoundRecordComponent {
   readonly roundReview = computed(() =>
     safeJson<RoundReview>(this.round().reviewJson));
   readonly speakerList = computed(() =>
-    [...new Set(this.segments().map(s => s.speaker))]);
+    // 票234：空说话人段落（无分段纯文本整块）不进说话人列表、不参与 Rename。
+    [...new Set(this.segments().map(s => s.speaker).filter(s => !!s))]);
 
   private loadedRoundId = '';
+  private loadedAssetSig = '';
+  /** 票191：已自动抽取过的轮次（每轮一次；组件重建后由 questions() 非空与后端幂等双重兜底）。 */
+  private readonly autoExtractTried = new Set<string>();
+  /** 票195：销毁旗（DestroyRef 回调置位；loadTranscript/extractQuestions 每次 await 后查旗，丢弃迟到写入）。 */
+  private destroyed = false;
+  /**
+   * 票195：转写加载世代号。每次新发起一次 loadTranscript 就 +1 并由本次加载捕获；
+   * 迟到返回的旧世代结果整批丢弃（防旧轮次迟到转写覆盖新轮次）。
+   * 注意：只在真正发起加载时 +1——effect 也会被 speakerList/renameFrom 变化重触发，
+   * 那些重触发不发起加载，若也 +1 会无故作废一次正在飞行的同轮加载且无替代加载补位，
+   * 反而留下旧转写；只在发起点 +1 与“旧轮次覆盖新轮次”的防护目标等价且无此副作用。
+   */
+  private loadGen = 0;
+  /** 票221：服务端转写轮询定时器（191 遗留③）。完成信号是录音资产本身的转写稿
+   * （Worker 经 CompleteTranscription 对录音资产 SetTranscript，getTranscript 可读），
+   * 无需新后端端点、不建 SSE/WebSocket。 */
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private pollInFlight = false;
+  /** 票221：轮询间隔 10s、总超时 10 分钟（60 次）。短录音 STT 通常 1–2 分钟内完成，
+   * 10s 一次小 GET 对服务端无压力；超时停并保留 transcribeSubmitted 提示（与今日行为一致）。 */
+  private readonly pollIntervalMs = 10000;
+  private readonly pollMaxAttempts = 60;
 
   constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      // 票221：销毁必清轮询（与 195 销毁旗双重防护，迟到 tick 不写任何信号）。
+      this.stopPolling();
+      // 票195：解绑 TTS 句高亮回调，销毁后不再写 activeSentence。
+      this.tts.onSentence = null;
+    });
     this.tts.onSentence = (key, idx) => {
       this.activeSentence.set(idx == null ? null : { key, idx });
     };
     effect(() => {
       const rid = this.round().id;
-      if (rid !== this.loadedRoundId) {
+      // 票191：轮次切换或转写材料签名变化（入口新增转写）都重载转写，无需切轮次。
+      const sig = this.roundAssets()
+        .filter(a => a.kind === 'Transcript' || a.kind === 'Text' || a.kind === 'Notes')
+        .map(a => a.id).sort().join('|');
+      if (rid !== this.loadedRoundId || sig !== this.loadedAssetSig) {
         this.loadedRoundId = rid;
+        this.loadedAssetSig = sig;
         this.currentSeg.set(-1);
-        void this.loadTranscript();
+        void this.loadTranscript(++this.loadGen);
       }
       const list = this.speakerList();
       if (list.length && !list.includes(this.renameFrom())) this.renameFrom.set(list[0]);
     }, { allowSignalWrites: true });
   }
 
-  private async loadTranscript(): Promise<void> {
+  /** 票221：停轮询（完成/超时/切轮/重发/销毁共用）。 */
+  private stopPolling(): void {
+    if (this.pollTimer !== null) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    }
+    this.pollInFlight = false;
+  }
+
+  /**
+   * 票221：开始轮询指定录音资产的转写稿。只在用户发起转写成功后调用；未发起时绝不轮询。
+   * 每 tick 查一次该资产的 getTranscript：segmentsJson 非空或 transcriptText 非空即完成，
+   * 停轮询并走既有 loadTranscript（已纳入录音资产）刷新段落显示；单次失败不中断轮询。
+   * 切轮、销毁、超时均停；重发先停旧轮询再起新轮询。
+   */
+  private startPolling(entryId: string, roundId: string, audioId: string): void {
+    this.stopPolling();
+    let attempts = 0;
+    this.pollTimer = setInterval(() => {
+      // 票195 同款防护：已销毁或已切轮时停，不写任何信号。
+      if (this.destroyed || this.round().id !== roundId) {
+        this.stopPolling();
+        return;
+      }
+      if (this.pollInFlight) return;
+      if (++attempts > this.pollMaxAttempts) {
+        this.stopPolling();
+        return;
+      }
+      this.pollInFlight = true;
+      void this.interviewsApi.getTranscript(entryId, audioId).toPromise()
+        .then(t => {
+          if (this.destroyed || this.round().id !== roundId) return;
+          const segs = safeJson<TranscriptSegment[]>(t?.segmentsJson ?? null);
+          if ((segs?.length ?? 0) > 0 || !!t?.transcriptText?.trim()) {
+            this.stopPolling();
+            void this.loadTranscript(++this.loadGen);
+          }
+        })
+        .catch(() => { /* 单次失败不中断轮询，下次 tick 再试 */ })
+        .finally(() => { this.pollInFlight = false; });
+    }, this.pollIntervalMs);
+  }
+
+  private async loadTranscript(gen: number): Promise<void> {
+    // 票221：录音资产也纳入转写读取——服务端转写稿回写在录音资产本身
+    // （CompleteTranscription 对录音资产 SetTranscript），不纳入则转写完成也永不显示。
+    // 空/失败照既有规则跳过；fromTranscript 判定不动（仍只认 Transcript/Text），自动抽取逻辑一字不动。
+    const audioId = this.audioAsset()?.id;
+    // 票234：实录候选只排除 Text（邮件类，定稿 §4.4 邮件归 Materials 页签）；
+    // 保留 Transcript / Notes / 已转写录音。邮件不再进实录。
     const candidates = this.roundAssets()
-      .filter(a => a.kind === 'Transcript' || a.kind === 'Text' || a.kind === 'Notes');
+      .filter(a => a.kind === 'Transcript' || a.kind === 'Notes'
+        || (audioId !== undefined && a.id === audioId));
     const all: TranscriptSegment[] = [];
     for (const a of candidates) {
       try {
-        const t = await this.api.getTranscript(this.entry().id, a.id).toPromise();
+        const t = await this.interviewsApi.getTranscript(this.entry().id, a.id).toPromise();
         const segs = safeJson<TranscriptSegment[]>(t?.segmentsJson ?? null);
         if (segs?.length) all.push(...segs);
-        else if (t?.transcriptText) {
-          all.push(...t.transcriptText.split(/\r?\n/).filter(x => x.trim())
-            .map(x => ({ speaker: this.t('pb.v2.rec.speakerTranscript'), text: x.trim() })));
+        else if (t?.transcriptText?.trim()) {
+          // 票234：无分段纯文本改为整块无说话人段落（不再按行贴“Transcript”标签）；
+          // speaker 为空，不进说话人列表、不参与 Rename（.seg-text 已是 pre-wrap，块内换行保留）。
+          all.push({ speaker: '', text: t.transcriptText.trim() });
         }
       } catch { /* 单件失败不阻塞其它材料 */ }
+      // 票195：每次 await 之后查销毁旗与世代号——已销毁或已有更新的加载发起时，本批结果整批丢弃。
+      if (this.destroyed || gen !== this.loadGen) return;
     }
+    // 票195：写信号之前再查一次（覆盖材料为空、循环零次的情况）。
+    if (this.destroyed || gen !== this.loadGen) return;
     this.segments.set(all);
+    // 票191：解析完成自动抽取——转写段落就绪且本轮尚无题目时，调既有抽取逻辑（每轮一次；
+    // 后端幂等：已有题目返回 0，不重复建题；抽取结果经 changed 刷新进 Save Q&A 候选）。
+    // 仅 Transcript/Text 材料触发（纯 Notes 不触发，避免无转写时的失败提示噪音）。
+    const fromTranscript = candidates.some(a => a.kind === 'Transcript' || a.kind === 'Text');
+    const rid = this.round().id;
+    // 票195：发起自动抽取之前查销毁旗与世代号，避免为已销毁/已过期的轮次发起抽取调用。
+    if (this.destroyed || gen !== this.loadGen) return;
+    if (fromTranscript && all.length && !this.questions().length && !this.autoExtractTried.has(rid)) {
+      this.autoExtractTried.add(rid);
+      void this.extractQuestions();
+    }
   }
 
   reviewOf(q: InterviewQuestion): QuestionReview | null {
@@ -433,7 +535,7 @@ export class RoundRecordComponent {
         ? { ai: rv.stdTechnical?.ai ?? null, user: draft.technical }
         : rv.stdTechnical
     };
-    await this.api.setQuestionReview(this.entry().id, q.id, serializeQuestionReview(next), q.version ?? null).toPromise();
+    await this.interviewsApi.setQuestionReview(this.entry().id, q.id, serializeQuestionReview(next), q.version ?? null).toPromise();
     this.editingQ.set(null);
     this.snack.open(this.t('pb.v2.rec.savedYours'), this.t('common.close'), { duration: 2200 });
     this.changed.emit();
@@ -445,7 +547,7 @@ export class RoundRecordComponent {
     const next: QuestionReview = { ...rv };
     if (key === 'spoken') next.stdSpoken = { ai: rv.stdSpoken?.ai ?? null, user: null };
     else next.stdTechnical = { ai: rv.stdTechnical?.ai ?? null, user: null };
-    await this.api.setQuestionReview(this.entry().id, q.id, serializeQuestionReview(next), q.version ?? null).toPromise();
+    await this.interviewsApi.setQuestionReview(this.entry().id, q.id, serializeQuestionReview(next), q.version ?? null).toPromise();
     this.snack.open(this.t('pb.v2.rec.restoredAi'), this.t('common.close'), { duration: 2200 });
     this.changed.emit();
   }
@@ -455,9 +557,9 @@ export class RoundRecordComponent {
     this.notice.set(null);
     try {
       if (!this.questions().length && this.segments().length) {
-        await this.api.extractQuestions(this.entry().id, this.round().id).toPromise();
+        await this.interviewsApi.extractQuestions(this.entry().id, this.round().id).toPromise();
       }
-      await this.api.generateRoundReview(this.entry().id, this.round().id).toPromise();
+      await this.interviewsApi.generateRoundReview(this.entry().id, this.round().id).toPromise();
       this.snack.open(this.t('pb.v2.rec.reviewGenerated'), this.t('common.close'), { duration: 2500 });
       this.changed.emit();
     } catch (e) {
@@ -468,17 +570,24 @@ export class RoundRecordComponent {
   }
 
   async extractQuestions(): Promise<void> {
+    // 票195：已销毁则不发起任何工作。
+    if (this.destroyed) return;
     this.busy.set(true);
     try {
-      const r = await this.api.extractQuestions(this.entry().id, this.round().id).toPromise();
+      const r = await this.interviewsApi.extractQuestions(this.entry().id, this.round().id).toPromise();
+      // 票195：await 之后、写信号与 changed.emit() 之前查销毁旗，已销毁则整批丢弃。
+      if (this.destroyed) return;
       this.notice.set(r && r.created > 0
         ? this.fmt('pb.v2.rec.extracted', { n: r.created })
         : this.t('pb.v2.rec.extractNone'));
       this.changed.emit();
     } catch (e) {
+      // 票195：失败分支写信号之前同样查销毁旗。
+      if (this.destroyed) return;
       this.notice.set(this.fmt('pb.v2.rec.extractFailed', { msg: errText(e, this.t('pb.v2.rec.unknownError')) }));
     } finally {
-      this.busy.set(false);
+      // 票195：已销毁的组件不再写 busy（正常路径行为一字不变）。
+      if (!this.destroyed) this.busy.set(false);
     }
   }
 
@@ -486,11 +595,21 @@ export class RoundRecordComponent {
     const a = this.audioAsset();
     if (!a) return;
     this.busy.set(true);
+    this.speechMissing.set(false);
     try {
-      await this.api.startTranscription(this.entry().id, a.id).toPromise();
+      await this.interviewsApi.startTranscription(this.entry().id, a.id).toPromise();
       this.notice.set(this.t('pb.v2.rec.transcribeSubmitted'));
+      // 票221：服务端转写是异步 STT，完成后页面内无感知是 191 遗留③——成功后开始轮询
+      // 录音资产转写稿，出现即停并刷新段落显示；超时停并保留本提示（用户可重载或切轮，与今日一致）。
+      this.startPolling(this.entry().id, this.round().id, a.id);
     } catch (e) {
-      this.notice.set(this.fmt('pb.v2.rec.transcribeFailed', { msg: errText(e, this.t('pb.v2.rec.unknownError')) }));
+      // S04:未配置 Speech 密钥 → 行内提示 + 去设置的链接,不展示原始错误
+      if (errCode(e) === SPEECH_NOT_CONFIGURED_CODE) {
+        this.speechMissing.set(true);
+        this.notice.set(this.t('pb.v2.speechNotConfigured'));
+      } else {
+        this.notice.set(this.fmt('pb.v2.rec.transcribeFailed', { msg: errText(e, this.t('pb.v2.rec.unknownError')) }));
+      }
     } finally {
       this.busy.set(false);
     }
@@ -502,11 +621,12 @@ export class RoundRecordComponent {
     if (!from || !to || from === to) return;
     this.busy.set(true);
     try {
-      await this.api.renameSpeaker(this.entry().id, this.round().id, from, to).toPromise();
+      await this.interviewsApi.renameSpeaker(this.entry().id, this.round().id, from, to).toPromise();
       this.renameTo.set('');
       this.snack.open(this.fmt('pb.v2.rec.renamed', { from, to }), this.t('common.close'), { duration: 2500 });
       this.changed.emit();
-      void this.loadTranscript();
+      // 票195：同轮重载同样取新世代号，使飞行中的旧加载结果作废。
+      void this.loadTranscript(++this.loadGen);
     } catch (e) {
       this.notice.set(this.fmt('pb.v2.rec.renameFailed', { msg: errText(e, this.t('pb.v2.rec.unknownError')) }));
     } finally {
@@ -517,7 +637,7 @@ export class RoundRecordComponent {
   ensureAudio(): void {
     const a = this.audioAsset();
     if (!a || this.audioUrl()) return;
-    this.api.audioBlob(this.entry().id, a.id).subscribe({
+    this.interviewsApi.audioBlob(this.entry().id, a.id).subscribe({
       next: blob => this.audioUrl.set(URL.createObjectURL(blob)),
       error: () => this.notice.set(this.t('pb.v2.rec.audioLoadFailed'))
     });
@@ -563,6 +683,13 @@ export class RoundRecordComponent {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 }
+
+/** 后端 ProblemDetails 的 code(ApiClient.rethrow 把它挂在抛出的 Error 上)。 */
+function errCode(e: unknown): string | undefined {
+  return (e as { code?: string } | null)?.code;
+}
+
+const SPEECH_NOT_CONFIGURED_CODE = 'speech.notConfigured';
 
 function errText(e: unknown, unknownLabel = 'Unknown error'): string {
   if (e instanceof Error) return e.message;

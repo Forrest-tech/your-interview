@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using YourInterview.BuildingBlocks.Results;
 using YourInterview.Services.Interviews.Domain;
 using YourInterview.Services.Interviews.Infrastructure.Persistence;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Application;
 
@@ -16,7 +17,8 @@ public sealed record RoundReminderDto(
     DateOnly? ScheduledDate, string? ScheduledTime, DateTimeOffset StartAt,
     string Kind, DateTimeOffset RemindAt, bool IsDue, string Status);
 
-public sealed record GetRemindersQuery(Guid UserId, bool DueOnly = false)
+/// <summary>TimeZone = 用户偏好时区(IANA,可空):仅用于回填未记录时区的轮次(S15)。</summary>
+public sealed record GetRemindersQuery(Guid UserId, bool DueOnly = false, string? TimeZone = null)
     : IRequest<Result<List<RoundReminderDto>>>;
 
 public sealed record AcknowledgeReminderCommand(Guid UserId, Guid ReminderId) : IRequest<Result>;
@@ -31,7 +33,7 @@ public sealed class GetRemindersQueryHandler(InterviewsDbContext db)
 {
     public async Task<Result<List<RoundReminderDto>>> Handle(GetRemindersQuery request, CancellationToken ct)
     {
-        await ReminderSync.SyncUserAsync(db, request.UserId, ct);
+        await ReminderSync.SyncUserAsync(db, request.UserId, ct, request.TimeZone);
         await db.SaveChangesAsync(ct);
 
         var now = DateTimeOffset.UtcNow;
@@ -64,7 +66,7 @@ public sealed class GetRemindersQueryHandler(InterviewsDbContext db)
                 row.Id, row.EntryId, row.RoundId,
                 entry.CompanyName, entry.Role, round.Stage, round.Order,
                 round.ScheduledDate, round.ScheduledTime,
-                ReminderSchedule.ComputeStart(round.ScheduledDate!.Value, round.ScheduledTime),
+                ReminderSchedule.ComputeStart(round.ScheduledDate!.Value, round.ScheduledTime, round.TimeZone),
                 row.Kind.ToString(), row.RemindAt, row.RemindAt <= now, row.Status.ToString()));
         }
         return Result.Success(result);
@@ -79,7 +81,7 @@ public sealed class AcknowledgeReminderCommandHandler(InterviewsDbContext db)
     {
         var row = await db.RoundReminders.IgnoreQueryFilters()
             .FirstOrDefaultAsync(x => x.Id == request.ReminderId && x.UserId == request.UserId, ct);
-        if (row is null) return Result.Failure(Error.NotFound("提醒"));
+        if (row is null) return Result.Failure(InterviewsErrors.NotFound("提醒", "interviews.reminder.notFound"));
         row.Acknowledge(DateTimeOffset.UtcNow);
         await db.SaveChangesAsync(ct);
         return Result.Success();

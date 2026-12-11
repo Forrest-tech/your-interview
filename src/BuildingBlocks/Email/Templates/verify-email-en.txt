@@ -1,0 +1,11 @@
+Subject: Verify your YourInterview email
+
+Hello {{DisplayName}},
+
+Thanks for signing up for YourInterview. Please confirm your email address by opening the link below within 24 hours:
+
+{{VerifyUrl}}
+
+If you did not create an account, you can ignore this email.
+
+— The YourInterview team

@@ -135,10 +135,6 @@
             </div>
           </div>
 
-          @if (s.summary) {
-            <p class="s-summary">{{ s.summary }}</p>
-          }
-
           <div class="s-actions">
             <a mat-button color="primary" [routerLink]="['/mock', s.id]">
               <mat-icon>open_in_new</mat-icon> {{ t('mock.viewDetail') }}
@@ -200,6 +196,48 @@
           </mat-form-field>
           @if (fieldErrors().mode) {
             <div class="field-error" role="alert">{{ fieldErrors().mode }}</div>
+          }
+
+          @if (needsApplication) {
+            <mat-form-field appearance="outline" class="wide">
+              <mat-label>{{ t('mock.fieldApplication') }} *</mat-label>
+              <mat-select [(ngModel)]="form.applicationId" (ngModelChange)="onApplicationChange()">
+                @for (a of sortedApplications(); track a.id) {
+                  <mat-option [value]="a.id">{{ a.companyName }} · {{ a.role }}</mat-option>
+                } @empty {
+                  <mat-option [disabled]="true">{{ t('mock.applicationNone') }}</mat-option>
+                }
+              </mat-select>
+              <mat-hint>{{ t('mock.applicationHint') }}</mat-hint>
+            </mat-form-field>
+
+            @if (form.applicationId) {
+              <div class="context-preview">
+                <button mat-button type="button" class="ctx-toggle" (click)="contextOpen.set(!contextOpen())"
+                        [attr.aria-expanded]="contextOpen()">
+                  <mat-icon inline>{{ contextOpen() ? 'expand_less' : 'expand_more' }}</mat-icon>
+                  {{ t('mock.context.title') }}
+                </button>
+                @if (contextOpen()) {
+                  @if (contextLoading()) {
+                    <p class="ctx-line">{{ t('mock.context.loading') }}</p>
+                  } @else if (contextError()) {
+                    <p class="field-error" role="alert">{{ contextError() }}</p>
+                  } @else {
+                    @if (contextPreview(); as c) {
+                      <ul class="ctx-list">
+                        <li>{{ t('mock.context.jd') }}: {{ c.jdText ? t('mock.context.yes') : t('mock.context.no') }}</li>
+                        <li>{{ t('mock.context.resume') }}: {{ c.resumeText ? t('mock.context.yes') : t('mock.context.no') }}</li>
+                        <li>{{ t('mock.context.links') }}: {{ linksSummary(c) }}</li>
+                      </ul>
+                      <button mat-stroked-button type="button" (click)="loadContextPreview(true)">
+                        {{ t('mock.context.refresh') }}
+                      </button>
+                    }
+                  }
+                }
+              </div>
+            }
           }
 
           <mat-form-field appearance="outline" class="wide">

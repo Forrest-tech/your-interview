@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"></xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="auth.unauthorized" xml:space="preserve">
+    <value>未认证</value>
+  </data>
+  <data name="auth.forbidden" xml:space="preserve">
+    <value>权限不足</value>
+  </data>
+  <data name="common.unexpected" xml:space="preserve">
+    <value>发生了意外错误。</value>
+  </data>
+  <data name="common.validationFailed" xml:space="preserve">
+    <value>一项或多项校验未通过。</value>
+  </data>
+  <data name="common.concurrencyConflict" xml:space="preserve">
+    <value>该记录在你加载后已被他人修改,本次修改未保存。请刷新后重试。</value>
+  </data>
+  <data name="common.dataConflict" xml:space="preserve">
+    <value>数据与当前状态冲突,可能已存在或已被他人修改。请刷新后重试。</value>
+  </data>
+  <data name="common.upstreamTimeout" xml:space="preserve">
+    <value>上游服务未能及时响应,请稍后重试。</value>
+  </data>
+  <data name="fv.NotEmptyValidator" xml:space="preserve">
+    <value>'{PropertyName}' 不能为空。</value>
+  </data>
+  <data name="fv.NotNullValidator" xml:space="preserve">
+    <value>'{PropertyName}' 不能为空。</value>
+  </data>
+  <data name="fv.EmailValidator" xml:space="preserve">
+    <value>'{PropertyName}' 不是有效的邮箱地址。</value>
+  </data>
+  <data name="fv.MaximumLengthValidator" xml:space="preserve">
+    <value>'{PropertyName}' 长度不能超过 {MaxLength} 个字符,当前为 {TotalLength} 个字符。</value>
+  </data>
+  <data name="fv.MinimumLengthValidator" xml:space="preserve">
+    <value>'{PropertyName}' 长度至少为 {MinLength} 个字符,当前为 {TotalLength} 个字符。</value>
+  </data>
+  <data name="fv.LengthValidator" xml:space="preserve">
+    <value>'{PropertyName}' 长度须在 {MinLength} 至 {MaxLength} 个字符之间,当前为 {TotalLength} 个字符。</value>
+  </data>
+  <data name="ai.llm.apiKeyMissing" xml:space="preserve">
+    <value>未配置 API Key。</value>
+  </data>
+  <data name="ai.llm.modelMissing" xml:space="preserve">
+    <value>未配置模型名。</value>
+  </data>
+  <data name="ai.llm.baseUrlMissing" xml:space="preserve">
+    <value>未配置 BaseUrl(端点地址)。</value>
+  </data>
+  <data name="ai.llm.endpointUnreachable" xml:space="preserve">
+    <value>无法连接 LLM 端点({0}):{1}</value>
+  </data>
+  <data name="ai.llm.requestTimeout" xml:space="preserve">
+    <value>LLM 请求超时({0})。</value>
+  </data>
+  <data name="ai.llm.upstreamRejected" xml:space="preserve">
+    <value>LLM 返回 {0}:{1}</value>
+  </data>
+  <data name="ai.llm.emptyResponse" xml:space="preserve">
+    <value>LLM 返回了空内容 —— 可能是模型名错误或被安全策略拦截。</value>
+  </data>
+  <data name="ai.llm.anthropic.apiKeyMissing" xml:space="preserve">
+    <value>未配置 Anthropic API Key。</value>
+  </data>
+  <data name="ai.llm.anthropic.unreachable" xml:space="preserve">
+    <value>无法连接 Anthropic({0}):{1}</value>
+  </data>
+  <data name="ai.llm.anthropic.timeout" xml:space="preserve">
+    <value>Anthropic 请求超时。</value>
+  </data>
+  <data name="ai.llm.anthropic.upstreamRejected" xml:space="preserve">
+    <value>Anthropic 返回 {0}:{1}</value>
+  </data>
+  <data name="ai.llm.anthropic.emptyResponse" xml:space="preserve">
+    <value>Anthropic 返回了空内容。</value>
+  </data>
+  <data name="ai.llm.azure.keyMissing" xml:space="preserve">
+    <value>未配置 Azure OpenAI Key。</value>
+  </data>
+  <data name="ai.llm.azure.endpointMissing" xml:space="preserve">
+    <value>未配置 Azure OpenAI Endpoint。</value>
+  </data>
+  <data name="ai.llm.azure.deploymentMissing" xml:space="preserve">
+    <value>未配置部署名(deployment)。</value>
+  </data>
+  <data name="ai.llm.azure.unreachable" xml:space="preserve">
+    <value>无法连接 Azure OpenAI({0}):{1}</value>
+  </data>
+  <data name="ai.llm.azure.timeout" xml:space="preserve">
+    <value>Azure OpenAI 请求超时。</value>
+  </data>
+  <data name="ai.llm.azure.upstreamRejected" xml:space="preserve">
+    <value>Azure OpenAI 返回 {0}:{1}</value>
+  </data>
+  <data name="ai.llm.azure.emptyResponse" xml:space="preserve">
+    <value>Azure OpenAI 返回了空内容。</value>
+  </data>
+  <data name="ai.gateway.tokenProviderMissingForCredentials" xml:space="preserve">
+    <value>未注册服务账号令牌提供者,无法解析凭据。</value>
+  </data>
+  <data name="ai.gateway.tokenUnavailableForCredentials" xml:space="preserve">
+    <value>无法获取服务账号令牌,凭据解析失败。</value>
+  </data>
+  <data name="ai.gateway.emptyCredentialResult" xml:space="preserve">
+    <value>AiGateway 返回了空的凭据结果。</value>
+  </data>
+  <data name="ai.gateway.tokenProviderMissingForComplete" xml:space="preserve">
+    <value>未注册服务账号令牌提供者,无法服务侧补全。</value>
+  </data>
+  <data name="ai.gateway.tokenUnavailableForComplete" xml:space="preserve">
+    <value>无法获取服务账号令牌,服务侧补全失败。</value>
+  </data>
+  <data name="ai.gateway.emptyCompletionResult" xml:space="preserve">
+    <value>AiGateway 返回了空的补全结果。</value>
+  </data>
+  <data name="ai.gateway.unreachable" xml:space="preserve">
+    <value>无法连接 AiGateway:{0}</value>
+  </data>
+  <data name="ai.gateway.generationTimeout" xml:space="preserve">
+    <value>AI 生成超时。可稍后重试,或在设置里换更快的模型。</value>
+  </data>
+  <data name="ai.gateway.upstreamStatus" xml:space="preserve">
+    <value>AiGateway 返回 {0}。</value>
+  </data>
+  <data name="ai.gateway.emptyPrepSettings" xml:space="preserve">
+    <value>AiGateway 返回了空的备考数据源配置。</value>
+  </data>
+  <data name="ai.gateway.emptySearchResult" xml:space="preserve">
+    <value>AiGateway 返回了空的检索结果。</value>
+  </data>
+  <data name="ai.gateway.requestTimeout" xml:space="preserve">
+    <value>AiGateway 请求超时。</value>
+  </data>
+  <data name="ai.gateway.emptyText" xml:space="preserve">
+    <value>AI 返回了空内容。请重试,或检查所选模型是否可用。</value>
+  </data>
+</root>

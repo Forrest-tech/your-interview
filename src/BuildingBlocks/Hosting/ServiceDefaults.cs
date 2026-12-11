@@ -14,6 +14,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ILogger = Microsoft.Extensions.Logging.ILogger;
 using MediatR;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -23,7 +24,9 @@ using OpenTelemetry.Metrics;
 using Serilog;
 using Serilog.Events;
 using YourInterview.BuildingBlocks.Behaviors;
+using YourInterview.BuildingBlocks.Localization;
 using YourInterview.BuildingBlocks.Persistence;
+using YourInterview.BuildingBlocks.Security;
 
 namespace YourInterview.BuildingBlocks.Hosting;
 
@@ -36,8 +39,8 @@ public static class ServiceDefaults
     public const string CorsPolicy = "your-interview-cors";
 
     /// <summary>
-    /// CORS 白名单的**统一默认口径**(ARC-18/票50):与网关(Services.Gateway/appsettings.json 的
-    /// Cors:AllowedOrigins 及网关代码兜底)逐项一致,网关与各服务共读同一配置键
+    /// CORS 白名单的**统一默认口径**(ARC-18/票50):与网关(Services.Gateway 的 Cors:AllowedOrigins
+    /// 及其 Development 兜底)逐项一致,网关与各服务共读同一配置键
     /// <c>Cors:AllowedOrigins</c>(环境变量 Cors__AllowedOrigins__0... 同样生效)。
     /// 逐项依据:
     ///   · http://localhost:4200 —— Angular dev server(ng serve)的规范 Origin;
@@ -49,6 +52,12 @@ public static class ServiceDefaults
     /// </summary>
     public static readonly string[] DefaultCorsAllowedOrigins =
         ["http://localhost:4200", "http://localhost:5100", "http://127.0.0.1:4200"];
+
+    /// <summary>
+    /// S26:服务级 CORS 开关,读 <c>Cors:Enabled</c>,缺省 false(容器内只有网关对外)。
+    /// </summary>
+    public static bool IsCorsEnabled(IConfiguration configuration)
+        => configuration.GetValue<bool>("Cors:Enabled");
 
     /// <summary>
     /// ARC-18(票50):CORS 白名单的**唯一解析口径**。读统一配置键 <c>Cors:AllowedOrigins</c>
@@ -122,10 +131,10 @@ public static class ServiceDefaults
     public const long MaxRequestBodySizeBytes = 64L * 1024 * 1024;
 
     /// <summary>JWT Issuer 兜底(ARC-09/票18:以 Jobs 旧口径为准的统一默认值)。</summary>
-    public const string DefaultJwtIssuer = "your-interview.identity";
+    public const string DefaultJwtIssuer = YourInterview.SharedContracts.Security.JwtValidation.DefaultIssuer;
 
     /// <summary>JWT Audience 兜底(ARC-09/票18:以 Jobs 旧口径为准的统一默认值)。</summary>
-    public const string DefaultJwtAudience = "your-interview.api";
+    public const string DefaultJwtAudience = YourInterview.SharedContracts.Security.JwtValidation.DefaultAudience;
 
     public static WebApplicationBuilder AddServiceDefaults(
         this WebApplicationBuilder builder,
@@ -163,6 +172,11 @@ public static class ServiceDefaults
             o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
         });
 
+        // ---------- 本地化(S29):en / zh-CN / fr,按 Accept-Language 解析 ----------
+        builder.Services.AddYourInterviewLocalization();
+        // S09:授权核验默认走 Identity;Identity 在其后注册本地实现
+        builder.Services.AddContentGrantGuard(builder.Configuration, serviceName);
+
         // ---------- FluentValidation ----------
         // ⚠️ 必须显式注册 Validator 的实现类型(程序集扫描 + includeInternalTypes 都不可靠),
         // 否则 IValidator<TRequest> 是空集合,ValidationBehavior 会静默跳过所有校验 ——
@@ -191,12 +205,17 @@ public static class ServiceDefaults
         // 现白名单自统一配置 Cors:AllowedOrigins 读取(解析口径见 ResolveCorsAllowedOrigins),
         // 与网关逐项一致;白名单外 Origin 的预检/实际请求均无 Access-Control-Allow-Origin 回头。
         // 无 Origin 头的请求(服务间调用/健康检查/curl)不经 CORS 判定,不受影响。
-        var corsAllowedOrigins = ResolveCorsAllowedOrigins(builder.Configuration);
-        builder.Services.AddCors(o => o.AddPolicy(CorsPolicy, p => p
-            .SetIsOriginAllowed(origin => IsCorsOriginAllowed(origin, corsAllowedOrigins))
-            .AllowAnyHeader()
-            .AllowAnyMethod()
-            .AllowCredentials()));
+        // S26:默认关闭。浏览器只经网关(唯一对外入口)访问,服务间调用与健康检查不需要 CORS。
+        // 仅在直连排查等场景显式设置 Cors:Enabled=true(或 Cors__Enabled=true)才注册策略。
+        if (IsCorsEnabled(builder.Configuration))
+        {
+            var corsAllowedOrigins = ResolveCorsAllowedOrigins(builder.Configuration);
+            builder.Services.AddCors(o => o.AddPolicy(CorsPolicy, p => p
+                .SetIsOriginAllowed(origin => IsCorsOriginAllowed(origin, corsAllowedOrigins))
+                .AllowAnyHeader()
+                .AllowAnyMethod()
+                .AllowCredentials()));
+        }
 
         // ---------- 健康检查 ----------
         builder.Services.AddHealthChecks();
@@ -241,30 +260,7 @@ public static class ServiceDefaults
     /// 纯函数(只读 <see cref="IConfiguration"/>),口径由 BuildingBlocks.Tests 特征测试锁定。
     /// </summary>
     public static TokenValidationParameters BuildTokenValidationParameters(IConfiguration configuration)
-    {
-        ArgumentNullException.ThrowIfNull(configuration);
-
-        var signingKey = configuration["Jwt:SigningKey"];
-        if (string.IsNullOrWhiteSpace(signingKey))
-            throw new InvalidOperationException(
-                "缺少 Jwt:SigningKey 配置。请在本地 appsettings.Development.json 或环境变量 Jwt__SigningKey 中配置" +
-                "(需与 Services.Identity 签发的密钥一致,至少 32 字符)。");
-
-        return new TokenValidationParameters
-        {
-            ValidateIssuer = true,
-            ValidateAudience = true,
-            ValidateLifetime = true,
-            ValidateIssuerSigningKey = true,
-            // 注:?? 只兜底 null —— 配置为空串时原样保留(Jobs 旧口径,特征测试锁定,不顺手改)。
-            ValidIssuer = configuration["Jwt:Issuer"] ?? DefaultJwtIssuer,
-            ValidAudience = configuration["Jwt:Audience"] ?? DefaultJwtAudience,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
-            ClockSkew = TimeSpan.FromSeconds(30),
-            // Jobs/Identity 旧显式值;其余五服务未显式设时框架默认同为 ClaimTypes.Role —— 等值显式化。
-            RoleClaimType = ClaimTypes.Role
-        };
-    }
+        => YourInterview.SharedContracts.Security.JwtValidation.Build(configuration);
 
     /// <summary>
     /// ARC-09(票18):JWT Bearer 注册的**唯一入口**。校验参数一律由
@@ -278,12 +274,62 @@ public static class ServiceDefaults
         Action<JwtBearerOptions>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(services);
-        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-            .AddJwtBearer(options =>
+        services.Configure<LogtoOptions>(configuration.GetSection(LogtoOptions.SectionName));
+        var logto = configuration.GetSection(LogtoOptions.SectionName).Get<LogtoOptions>() ?? new LogtoOptions();
+
+        if (!logto.Enabled)
+        {
+            // 双轨关闭:与票241 之前一字不变的单 scheme 旧口径 + 空镜像读(门直接返回)。
+            services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+                .AddJwtBearer(options =>
+                {
+                    options.TokenValidationParameters = BuildTokenValidationParameters(configuration);
+                    configure?.Invoke(options);
+                });
+            services.AddScoped<ILogtoMirrorReader, NullMirrorReader>();
+            services.AddScoped<IClaimsTransformation, LogtoClaimsGate>();
+            return services;
+        }
+
+        // 票241 双轨:双 scheme + AddPolicyScheme 选择器(唯一路由机制,不做顺序回落)。
+        // 选择器按未验证 payload 的 iss 路由,选中 scheme 再做完整校验。
+        // 镜像读是跨 schema 直查(七服务共用同一 yourinterview 库,键名各异故取首个非空连接串);
+        // 未配连接串时启动即失败 —— 门缺了事实源绝不能带病运行。
+        var connectionString = configuration.GetSection("ConnectionStrings").GetChildren()
+            .Select(c => c.Value).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException(
+                "已配 Logto:Issuer 但未找到 ConnectionStrings,共享审批门无法读取映射表,拒绝启动。");
+
+        services.AddAuthentication(options =>
+            {
+                options.DefaultAuthenticateScheme = LogtoSchemeSelector.PolicyScheme;
+                options.DefaultChallengeScheme = LogtoSchemeSelector.PolicyScheme;
+                options.DefaultForbidScheme = LogtoSchemeSelector.PolicyScheme;
+            })
+            .AddPolicyScheme(LogtoSchemeSelector.PolicyScheme, "LogtoOrLegacy", options =>
+            {
+                options.ForwardDefaultSelector = ctx => LogtoSchemeSelector.SelectScheme(ctx, logto);
+            })
+            .AddJwtBearer(LogtoSchemeSelector.LogtoScheme, options =>
+            {
+                // 发现地址 = 归一化 issuer + /.well-known/openid-configuration
+                // (票251 B5:归一化保证裸 endpoint 也补 /oidc,发现地址恒为 {endpoint}/oidc/.well-known/...)。
+                options.MetadataAddress = LogtoIssuerNormalizer.Normalize(logto.Issuer) + "/.well-known/openid-configuration";
+                // http issuer(本地开发)不强制 HTTPS 元数据;https issuer 保持默认强制。
+                options.RequireHttpsMetadata = logto.Issuer.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+                options.TokenValidationParameters = LogtoTokenValidation.Build(logto);
+                configure?.Invoke(options);
+            })
+            .AddJwtBearer(LogtoSchemeSelector.LegacyScheme, options =>
             {
                 options.TokenValidationParameters = BuildTokenValidationParameters(configuration);
                 configure?.Invoke(options);
             });
+        // 各服务的 configure 回调(如 Identity 的 401/403 Events、Jobs 的 RequireHttpsMetadata)
+        // 对两个 scheme 各跑一次,两边口径一致。
+        services.AddScoped<ILogtoMirrorReader>(_ => new EfLogtoMirrorReader(connectionString!));
+        services.AddScoped<IClaimsTransformation, LogtoClaimsGate>();
         return services;
     }
 
@@ -333,6 +379,9 @@ public static class ServiceDefaults
             opt.MessageTemplate = "[{service}] HTTP {RequestMethod} {RequestPath} → {StatusCode} in {Elapsed:0.0}ms";
         });
 
+        // S29:请求语言必须早于异常处理器,错误体才能按 Accept-Language 本地化
+        app.UseYourInterviewLocalization();
+
         // 全局异常 → RFC 9457 ProblemDetails
         app.UseExceptionHandler(a => a.Run(async ctx =>
         {
@@ -352,7 +401,7 @@ public static class ServiceDefaults
                         .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToArray()))
                 {
                     Status = status,
-                    Title = "One or more validation errors occurred.",
+                    Title = MessageCatalog.Resolve(MessageKeys.CommonValidationFailed, RequestLanguage.Value),
                     Type = "https://tools.ietf.org/html/rfc9110#section-15.5.1",
                     Extensions = { ["traceId"] = ctx.TraceIdentifier }
                 });
@@ -368,8 +417,7 @@ public static class ServiceDefaults
                 {
                     Status = status,
                     Title = "Concurrency conflict",
-                    Detail = "This record was modified by someone else since it was loaded. " +
-                             "Your changes were not saved — refresh and try again.",
+                    Detail = MessageCatalog.Resolve(MessageKeys.CommonConcurrencyConflict, RequestLanguage.Value),
                     Type = "https://tools.ietf.org/html/rfc9110#section-15.5.10",
                     Extensions = { ["traceId"] = ctx.TraceIdentifier, ["code"] = "concurrency_conflict" }
                 });
@@ -385,8 +433,7 @@ public static class ServiceDefaults
                 {
                     Status = status,
                     Title = "Data conflict",
-                    Detail = "The data conflicts with the current state — it may already exist " +
-                             "or have been changed by someone else. Refresh and try again.",
+                    Detail = MessageCatalog.Resolve(MessageKeys.CommonDataConflict, RequestLanguage.Value),
                     Type = "https://tools.ietf.org/html/rfc9110#section-15.5.10",
                     Extensions = { ["traceId"] = ctx.TraceIdentifier, ["code"] = "data_conflict" }
                 });
@@ -401,7 +448,7 @@ public static class ServiceDefaults
                 {
                     Status = status,
                     Title = "Gateway Timeout",
-                    Detail = "The upstream service did not respond in time. Please try again later.",
+                    Detail = MessageCatalog.Resolve(MessageKeys.CommonUpstreamTimeout, RequestLanguage.Value),
                     Type = "https://tools.ietf.org/html/rfc9110#section-15.6.5",
                     Extensions = { ["traceId"] = ctx.TraceIdentifier, ["code"] = "upstream_timeout" }
                 });
@@ -412,7 +459,7 @@ public static class ServiceDefaults
             {
                 Status = status,
                 Title = ex?.GetType().Name ?? "Server error",
-                Detail = isDev ? ex?.ToString() : "An unexpected error occurred.",
+                Detail = isDev ? ex?.ToString() : MessageCatalog.Resolve(MessageKeys.CommonUnexpected, RequestLanguage.Value),
                 Type = "https://tools.ietf.org/html/rfc9110#section-15.6.1",
                 Extensions = { ["traceId"] = ctx.TraceIdentifier }
             });
@@ -424,8 +471,11 @@ public static class ServiceDefaults
             app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", serviceName));
         }
 
-        app.UseCors(CorsPolicy);
+        if (IsCorsEnabled(app.Configuration))
+            app.UseCors(CorsPolicy);
         app.UseAuthentication();
+        // S09:管理员内容查看授权(只读 + 撤销核验 + 审计),必须在认证之后
+        app.UseMiddleware<YourInterview.BuildingBlocks.Security.ContentGrantMiddleware>();
         app.UseAuthorization();
 
         app.MapHealthChecks("/health/live");

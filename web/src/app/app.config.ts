@@ -9,6 +9,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { routes } from './app.routes';
 import { authInterceptor } from './core/interceptors/auth.interceptor';
+import { acceptLanguageInterceptor } from './core/interceptors/accept-language.interceptor';
 import { AuthService } from './core/auth/auth.service';
 
 export const appConfig: ApplicationConfig = {
@@ -20,7 +21,8 @@ export const appConfig: ApplicationConfig = {
     // 动画改为 async 加载:首屏不必等动画包,体积小一截
     provideAnimationsAsync(),
 
-    provideHttpClient(withInterceptors([authInterceptor])),
+    // Accept-Language 在 auth 之前设置,让后端错误文案跟随界面语言(S29)
+    provideHttpClient(withInterceptors([acceptLanguageInterceptor, authInterceptor])),
 
     /**
      * 启动时恢复会话(2026-09-16 新增)。

@@ -16,13 +16,14 @@ import { Router, ActivatedRoute } from '@angular/router';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
-import { catchError, concat, forkJoin, of, type Observable } from 'rxjs';
+import { catchError, concat, firstValueFrom, forkJoin, of, type Observable } from 'rxjs';
 import { JobsApiService } from '../../core/api/jobs-api.service';
+import { AuthService } from '../../core/auth/auth.service';
 import { InterviewsApiService } from '../../core/api/interviews-api.service';
-import { KnowledgeApiService } from '../../core/api/knowledge-api.service';
+import { chunkApplicationIds, toEntryIdMap } from '../../core/api/playbook-entry-links.helpers';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { SubnavService } from '../../layout/subnav.service';
-import { TrackerApi } from '../../core/api/tracker-api.service';
+
 import { TrackerPreferencesService } from '../../core/api/tracker-preferences.service';
 import { Application, ApplicationStatus, Company, TrackerStats } from '../../core/models/api.models';
 import { PIPELINE_STAGES } from '../../core/models/pipeline-stages';
@@ -36,9 +37,15 @@ import { ApplicationDialogComponent } from './application-dialog.component';
 import { ApplicationDetailDialogComponent } from './application-detail-dialog.component';
 import { initialDrawerWidth } from './detail-drawer-width';
 import { PrepPlanDialogComponent } from './prep-plan-dialog.component';
+import { BackfillReportDialogComponent } from './backfill-report-dialog.component';
 import {
-  favCountsByStatus, favoriteItems, itemsAtStatus, nextFlowStageSelection
+  favCountsByStatus, favoriteItems, favoritesOnly, itemsAtStatus, nextFlowStageSelection
 } from './tracker-flow-favorites.helpers';
+import {
+  isGhostingCandidate, isStale as isStaleByRule, parseStaleDaysInput
+} from './tracker-stale.helpers';
+import { hasLegacyGhostingHidden } from '../../core/api/tracker-preferences.helpers';
+import { RestorePlan, backupFileName, buildBackupFile, parseBackupFile } from './tracker-backup.helpers';
 
 /**
  * 投递看板。
@@ -64,9 +71,9 @@ import {
 })
 export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
   private readonly jobsApi = inject(JobsApiService);
+  /** 票 150 续：批量回填菜单项仅 admin.system.write 可见（与 backfill-logos 端点同口径）。 */
+  readonly auth = inject(AuthService);
   private readonly interviewsApi = inject(InterviewsApiService);
-  private readonly knowledgeApi = inject(KnowledgeApiService);
-  private readonly trackerApi = inject(TrackerApi);
   private readonly prefs = inject(TrackerPreferencesService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -202,6 +209,8 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
     this.jobsApi.changeStatus(app.id, status).subscribe({
       next: () => {
         this.loadStats();
+        // S11:进入面试中后条目由后端自动建立,刷新 chip
+        if (status === 'Interview') this.loadPlaybookLinks();
         // ★ #2:卡片进入 Interview → 从 JD 自动生成备战计划
         if (status === 'Interview') this.maybeGeneratePrepPlan(app);
       },
@@ -296,94 +305,97 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
     URL.revokeObjectURL(url);
   }
 
-  /** ★ #19:全量备份 (JSON:申请 + 知识库 + STAR 故事 + 复盘)。 */
-  async exportBackup(): Promise<void> {
-    const data: Record<string, unknown> = {
-      exportedAt: new Date().toISOString(),
-      version: 1
-    };
-    // 申请
-    try {
-      const apps = await this.jobsApi.getApplications<Application>({
-        page: 1, pageSize: 1000
-      }).toPromise();
-      data['applications'] = apps?.items ?? [];
-    } catch { data['applications'] = []; }
-    // 知识库
-    try {
-      const kb = await this.knowledgeApi.getItems({
-        page: 1, pageSize: 1000
-      }).toPromise();
-      data['knowledge'] = kb?.items ?? [];
-    } catch { data['knowledge'] = []; }
-    // STAR 故事 (localStorage)
-    try {
-      data['starStories'] = JSON.parse(localStorage.getItem('pb.starStories') || '[]');
-    } catch { data['starStories'] = []; }
-    // 复盘 (localStorage,所有 pb.debrief.* key)
-    const debriefs: Record<string, unknown> = {};
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k?.startsWith('pb.debrief.')) {
-        try { debriefs[k] = JSON.parse(localStorage.getItem(k) || 'null'); } catch { /* skip */ }
-      }
-    }
-    data['debriefs'] = debriefs;
-    // 粘贴的备战材料 (localStorage,所有 pb-pasted-* key)
-    const pasted: Record<string, unknown> = {};
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k?.startsWith('pb-pasted-')) {
-        try { pasted[k] = localStorage.getItem(k); } catch { /* skip */ }
-      }
-    }
-    data['pastedMaterial'] = pasted;
+  /** 备份/恢复在飞守卫(防双击重复下载/重复恢复)。 */
+  readonly backupBusy = signal(false);
 
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `your-interview-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
-    this.snack.open(this.t('tracker.backupDownloaded'), this.t('common.close'), { duration: 2500 });
+  /**
+   * S30:全量备份走后端 —— 并发取 Jobs 与 Interviews 两段备份,拼成一份 JSON 下载
+   * (形状见 tracker-backup.helpers)。不再读 localStorage(pb.* 已迁到后端)。
+   * 投递的 CSV 导出(exportCsv)保持不变。
+   */
+  async exportBackup(): Promise<void> {
+    if (this.backupBusy()) return;
+    this.backupBusy.set(true);
+    try {
+      const [jobs, interviews] = await firstValueFrom(
+        forkJoin([this.jobsApi.getBackup(), this.interviewsApi.getBackup()]));
+      const now = new Date();
+      const file = buildBackupFile(jobs, interviews, now);
+      const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = backupFileName(now);
+      link.click();
+      URL.revokeObjectURL(url);
+      this.snack.open(this.t('tracker.backupDownloaded'), this.t('common.close'), { duration: 2500 });
+    } catch (e) {
+      this.snack.open(`${this.t('tracker.backupFailed')} ${(e as Error)?.message ?? ''}`.trim(),
+        this.t('common.close'), { duration: 4000 });
+    } finally {
+      this.backupBusy.set(false);
+    }
   }
 
-  /** ★ 从备份恢复 localStorage 数据 (STAR/复盘/粘贴材料)。 */
+  /**
+   * S30:从备份恢复 —— 新格式两段分别交给 Jobs / Interviews 的 backup/restore
+   * (按 id 幂等,重复恢复无副作用);旧格式(localStorage 时代)只有 pb.* 三段,
+   * 映射成 Interviews 恢复体。恢复后刷新列表。
+   */
   importBackup(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
+      input.value = '';
+      let data: unknown;
       try {
-        const data = JSON.parse(reader.result as string);
-        let count = 0;
-        if (Array.isArray(data['starStories'])) {
-          localStorage.setItem('pb.starStories', JSON.stringify(data['starStories']));
-          count++;
-        }
-        const debriefs = data['debriefs'] as Record<string, unknown> | undefined;
-        if (debriefs) {
-          for (const [k, v] of Object.entries(debriefs)) {
-            localStorage.setItem(k, JSON.stringify(v));
-            count++;
-          }
-        }
-        const pasted = data['pastedMaterial'] as Record<string, string> | undefined;
-        if (pasted) {
-          for (const [k, v] of Object.entries(pasted)) {
-            localStorage.setItem(k, v);
-            count++;
-          }
-        }
-        this.snack.open(this.tn('tracker.backupRestored', count), this.t('common.close'), { duration: 3000 });
+        data = JSON.parse(reader.result as string);
       } catch {
         this.snack.open(this.t('tracker.backupParseFailed'), this.t('common.close'), { duration: 3000 });
+        return;
       }
-      input.value = '';
+      const parsed = parseBackupFile(data, new Date());
+      if (!parsed.ok) {
+        const key = parsed.reason === 'unsupportedVersion' ? 'tracker.backupUnsupportedVersion' : 'tracker.backupParseFailed';
+        this.snack.open(this.t(key), this.t('common.close'), { duration: 4000 });
+        return;
+      }
+      void this.runRestore(parsed.plan);
     };
     reader.readAsText(file);
+  }
+
+  private async runRestore(plan: RestorePlan): Promise<void> {
+    if (this.backupBusy()) return;
+    if (!plan.jobs && !plan.interviews) {
+      this.snack.open(this.tn('tracker.backupRestored', 0), this.t('common.close'), { duration: 3000 });
+      return;
+    }
+    this.backupBusy.set(true);
+    try {
+      // 先 Jobs 后 Interviews:任一段被拒(如含他人账号 id → 409)就停下,不做半套。
+      let restored = 0;
+      if (plan.jobs) {
+        const r = await firstValueFrom(this.jobsApi.restoreBackup(plan.jobs));
+        restored += r.created + r.updated;
+      }
+      if (plan.interviews) {
+        const r = await firstValueFrom(this.interviewsApi.restoreBackup(plan.interviews));
+        restored += r.created + r.updated;
+      }
+      this.snack.open(this.tn('tracker.backupRestored', restored), this.t('common.close'), { duration: 3000 });
+      this.reload();
+    } catch (e) {
+      const err = e as { status?: number; code?: string; message?: string };
+      const msg = err?.code === 'Backup.ForeignIds'
+        ? this.t('tracker.backupForeignIds')
+        : `${this.t('tracker.restoreFailed')} ${err?.message ?? ''}`.trim();
+      this.snack.open(msg, this.t('common.close'), { duration: 6000 });
+    } finally {
+      this.backupBusy.set(false);
+    }
   }
 
 /** 导入 CSV(Simplify 对等功能):与 exportCsv 格式互通,逐行创建投递。 */
@@ -555,6 +567,47 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
     this.brokenLogos.set(next);
   }
 
+  /** 票 150 续：批量回填进行中（防重复点击）。 */
+  readonly backfillingLogos = signal(false);
+
+  /**
+   * 票 150 续：批量回填全部空 logo 公司 —— 调用 150 已落地的 backfill-logos 端点。
+   * 此前该端点全仓零调用方，只能走裸 API 调用，这是“logo 一直没补上”的直接缺口。
+   * 端点本身幂等（只处理空值、单家失败不中断整批）；跑完 reload()，新 logo 即在列表显示。
+   * 票 249 C3-reporting：跑完若有跳过 / 失败 / 待消歧公司名，计数条带“查看明细”
+   * 动作（6 秒），点开对话框分三类列名；三类皆空时只显示计数条（4 秒）。
+   */
+  backfillLogos(): void {
+    if (this.backfillingLogos()) return;
+    this.backfillingLogos.set(true);
+    this.jobsApi.backfillLogos().subscribe({
+      next: (r) => {
+        this.backfillingLogos.set(false);
+        this.reload();
+        const msg = this.tf('tracker.backfillLogosDone', {
+          success: r.success, skipped: r.skipped, failed: r.failed, cleaned: r.cleaned,
+        });
+        const skipped = r.skippedCompanies ?? [];
+        const failedNames = r.failedCompanies ?? [];
+        const ambiguous = r.ambiguousCompanies ?? [];
+        if (skipped.length > 0 || failedNames.length > 0 || ambiguous.length > 0) {
+          this.snack.open(msg, this.t('tracker.backfillViewDetails'), { duration: 6000 })
+            .onAction().subscribe(() => {
+              this.dialog.open(BackfillReportDialogComponent, {
+                data: { skipped, failed: failedNames, ambiguous },
+              });
+            });
+        } else {
+          this.snack.open(msg, this.t('common.close'), { duration: 4000 });
+        }
+      },
+      error: () => {
+        this.backfillingLogos.set(false);
+        this.snack.open(this.t('tracker.backfillLogosFailed'), this.t('common.close'), { duration: 4000 });
+      },
+    });
+  }
+
   private readonly dialog = inject(MatDialog);
   private readonly snack = inject(MatSnackBar);
 
@@ -565,6 +618,9 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
   readonly error = signal<string | null>(null);
 
   readonly items = signal<Application[]>([]);
+
+  /** S11:投递 id → Playbook 条目 id。仅"面试中"的投递会出现在 Map 里(无条目则无 chip)。 */
+  readonly playbookEntryIds = signal<Map<string, string>>(new Map());
   /** ★ 收藏(COD-10a/票14:后端为真源,与详情弹窗共用同一份信号 —— 单一读写路径)。 */
   readonly favorites = this.prefs.favorites;
 
@@ -635,14 +691,13 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
     const all = this.displayItems();
     const only = this.statusFilter();
     const hidden = this.hiddenCols();
-    const favs = this.favorites();
-    const favOnly = this.favOnly();
     const statuses = (only ? [only] : this.statusOrder).filter(s => !hidden.has(s));
 
+    // 「只看收藏」已在 displayItems 统一生效(列表与看板同口径)
     return statuses.map((status) => ({
       status,
       label: this.i18n.t('status.' + status),
-      items: all.filter((a) => a.status === status && (!favOnly || favs.has(a.id)))
+      items: all.filter((a) => a.status === status)
     }));
   });
 
@@ -651,17 +706,13 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
   readonly statInterview = computed(() => this.stats()?.inInterview ?? 0);
   readonly statOffer = computed(() => this.stats()?.offers ?? 0);
 
-  // ------------------------------ Simplify 对标:stale 检测 ------------------------------
-  /** 超过多少天无更新算 stale(Simplify 模式:早期阶段 14 天无进展标黄)。 */
-  private static readonly STALE_DAYS = 14;
-  private static readonly STALE_STATUSES: ApplicationStatus[] = ['Applied', 'Screen', 'Interview'];
+  // ------------------------------ 票73 / S16:stale 唯一规则(阈值来自账号偏好) ------------------------------
+  /** 停滞阈值(天)。账号级偏好,默认 14。 */
+  readonly staleDays = this.prefs.staleDays;
 
-  /** 单个投递是否 stale:活跃阶段 + updatedAt 超过 14 天。 */
+  /** 单个投递是否 stale。唯一规则见 tracker-stale.helpers.isStale(徽标 / 筛选 / 幽灵横幅共用)。 */
   isStale(a: Application): boolean {
-    if (!TrackerComponent.STALE_STATUSES.includes(a.status)) return false;
-    const u = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
-    if (!u) return false;
-    return Date.now() - u > TrackerComponent.STALE_DAYS * 86400_000;
+    return isStaleByRule(a, this.prefs.staleDays(), Date.now());
   }
 
   /** 当前列表里的 stale 投递(算一次,模板里复用,避免每行重复算)。 */
@@ -677,7 +728,9 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
   /** 展示用列表:stale 筛选打开时只显示 stale(客户端过滤,不打后端)。 */
   readonly displayItems = computed(() => {
     const all = this.items();
-    return this.showStaleOnly() ? all.filter(a => this.staleIds().has(a.id)) : all;
+    const stale = this.showStaleOnly() ? all.filter(a => this.staleIds().has(a.id)) : all;
+    // ★ 票73 / S16:「只看收藏」在列表与看板统一生效(此前列表忽略该开关)
+    return favoritesOnly(stale, this.prefs.favorites(), this.favOnly());
   });
 
   /** 点击每周目标卡片:站内输入弹窗改数字(票45 REQ-14,替代原生 prompt ——
@@ -698,20 +751,11 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
     });
   }
 
-  // ------------------------------ Simplify 对标:每周目标 ------------------------------
-  private static readonly GOAL_KEY = 'yi-tracker-weekly-goal';
-  /** 每周投递目标,默认 5(Simplify 默认值)。 */
-  readonly weeklyGoal = signal<number>(TrackerComponent.readGoal());
-  private static readGoal(): number {
-    try {
-      const v = parseInt(localStorage.getItem(TrackerComponent.GOAL_KEY) ?? '5', 10);
-      return Number.isFinite(v) && v > 0 && v <= 100 ? v : 5;
-    } catch { return 5; }
-  }
+  // ------------------------------ 每周目标(账号级偏好,票73 / S16) ------------------------------
+  /** 每周投递目标,默认 5。来自 TrackerPreferencesService(账号级,保存防抖)。 */
+  readonly weeklyGoal = this.prefs.weeklyGoal;
   setWeeklyGoal(n: number): void {
-    const v = clampWeeklyGoal(n);
-    this.weeklyGoal.set(v);
-    try { localStorage.setItem(TrackerComponent.GOAL_KEY, String(v)); } catch { /* 忽略 */ }
+    this.prefs.setWeeklyGoal(clampWeeklyGoal(n));
   }
 
   /** 本周一 00:00(本地)。 */
@@ -753,29 +797,50 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
     fetchPage(1, []);
   }
 
-  /** ★ #18:幽灵跟进提醒 (Applied 状态 21 天无更新)。 */
-  readonly ghostingApps = signal<Application[]>([]);
-  /** 2026-10-19:用户点"不再提示"后永久隐藏 ghosting 横幅（localStorage）。 */
-  readonly ghostingDismissed = signal(localStorage.getItem('yi.ghostingDismissed') === '1');
+  /** ★ #18 / 票73 / S16:幽灵跟进横幅 = Applied 且停滞(同一规则、账号阈值)且未「不再提示」。 */
+  private readonly ghostingCandidates = signal<Application[]>([]);
+  /** 本会话点了「忽略」:只隐藏本次横幅,不写账号。 */
+  readonly ghostingHidden = signal(false);
+  /** 旧版本地「不再提示」标记仍在本设备:旧数据无法映射到具体投递,保持隐藏(S16 §10 记录)。 */
+  readonly ghostingDismissed = signal(hasLegacyGhostingHidden(localStorage.getItem('yi.ghostingDismissed')));
+  readonly ghostingApps = computed(() => {
+    if (this.ghostingHidden() || this.ghostingDismissed()) return [];
+    const days = this.prefs.staleDays();
+    const dismissed = this.prefs.ghostingDismissed();
+    const now = Date.now();
+    return this.ghostingCandidates().filter(a => isGhostingCandidate(a, days, now, dismissed));
+  });
+  /** 「不再提示」:按投递写入账号(后端),本次立即隐藏。 */
   dismissGhostingForever(): void {
-    localStorage.setItem('yi.ghostingDismissed', '1');
-    this.ghostingDismissed.set(true);
+    this.prefs.dismissGhosting(this.ghostingApps().map(a => a.id));
+    this.ghostingHidden.set(true);
   }
   loadGhosting(): void {
     this.jobsApi.getApplications<Application>({
       page: 1, pageSize: 200, status: 'Applied'
     }).subscribe({
-      next: (r) => {
-        const now = Date.now();
-        const stale = (r.items ?? []).filter(a => {
-          const updated = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
-          const days = (now - updated) / 86400000;
-          return days >= 21;
-        });
-        this.ghostingApps.set(stale);
-      },
+      next: (r) => this.ghostingCandidates.set(r.items ?? []),
       error: () => { /* 失败就空着,不打扰主流程 */ }
     });
+  }
+
+  // ------------------------------ 票73 / S16:工具栏设置浮层 ------------------------------
+  readonly settingsOpen = signal(false);
+  readonly staleDraftInvalid = signal(false);
+  readonly goalDraftInvalid = signal(false);
+  toggleSettings(): void { this.settingsOpen.update(v => !v); }
+  /** 合法(3–90 整数)才保存;非法只提示,不改动已保存值。 */
+  onStaleDaysInput(raw: string): void {
+    const n = parseStaleDaysInput(raw);
+    this.staleDraftInvalid.set(n === null);
+    if (n !== null) this.prefs.setStaleDays(n);
+  }
+  /** 合法(1–100 整数)才保存。 */
+  onWeeklyGoalInput(raw: string): void {
+    const n = parseWeeklyGoalInput(raw);
+    const ok = n !== null && n <= 100;
+    this.goalDraftInvalid.set(!ok);
+    if (ok && n !== null) this.prefs.setWeeklyGoal(n);
   }
 
   /** 本周已投递数:appliedDate 落在本周一之后(含今天)。全量统计,见 loadWeeklyApplied。 */
@@ -829,9 +894,12 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
     favCountsByStatus(this.flowAllItems(), this.prefs.favorites()));
   readonly flowStripItems = computed(() => {
     const stage = this.flowStage();
-    return stage
+    const favs = this.prefs.favorites();
+    const base = stage
       ? itemsAtStatus(this.flowAllItems(), stage)
-      : favoriteItems(this.flowAllItems(), this.prefs.favorites());
+      : favoriteItems(this.flowAllItems(), favs);
+    // ★ 票73 / S16:「只看收藏」在流程视图条带同样生效
+    return favoritesOnly(base, favs, this.favOnly());
   });
 
   flowFavCount(status: ApplicationStatus): number {
@@ -863,6 +931,7 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
   ngOnInit(): void {
     this.reload();
     this.prefs.ensureFavoritesLoaded(); // ★ 票14:收藏读后端 + 本地旧数据一次性导入
+    this.prefs.ensurePreferencesLoaded(); // ★ 票73 / S16:停滞阈值、每周目标、不再提示
     if (this.viewMode() === 'chart') this.loadFlowAll(); // ★ 票73:刷新后直落流程视图时也要全量缓存
     this.loadGhosting(); // ★ #18
 
@@ -910,6 +979,7 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   ngOnDestroy(): void {
+    this.prefs.flushPreferences(); // 防抖窗口内的偏好修改不丢
     this.subnav.unregister('/tracker');
   }
 
@@ -937,6 +1007,7 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
         this.total.set(r.total ?? 0);
         this.totalPages.set(r.totalPages ?? 1);
         this.loading.set(false);
+        this.loadPlaybookLinks();
       },
       error: (e: Error) => {
         this.error.set(e.message);
@@ -944,6 +1015,28 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
         this.loading.set(false);
       }
     });
+  }
+
+  /**
+   * S11:为当前页"面试中"的投递批量取 Playbook 条目 id(每批 ≤200)。
+   * chip 是锦上添花,任一批失败只丢掉该批的 chip,列表照常可用。
+   */
+  loadPlaybookLinks(): void {
+    const ids = this.items().filter((a) => a.status === 'Interview').map((a) => a.id);
+    const batches = chunkApplicationIds(ids);
+    if (batches.length === 0) {
+      this.playbookEntryIds.set(new Map());
+      return;
+    }
+    forkJoin(batches.map((b) =>
+      this.interviewsApi.getEntryLinksByApplications(b).pipe(catchError(() => of([]))))
+    ).subscribe((parts) => this.playbookEntryIds.set(toEntryIdMap(parts.flat())));
+  }
+
+  /** S11:打开投递对应的 Playbook 条目(chip 点击;不冒泡到卡片的打开详情)。 */
+  openPlaybook(entryId: string, event: Event): void {
+    event.stopPropagation();
+    this.router.navigate(['/playbook', entryId]);
   }
 
   /** 统计是"锦上添花",失败就静默降级 —— 列表本身还能用。 */
@@ -1039,7 +1132,7 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
 
   private create(form: ApplicationForm): void {
     // 先按公司名解析/创建公司(幂等),拿到 companyId 再建投递 —— 否则后端会因缺 CompanyId 拒收。
-    this.trackerApi.resolveCompany(form.companyName.trim()).subscribe({
+    this.jobsApi.resolveCompany(form.companyName.trim()).subscribe({
       next: (c) => {
         this.jobsApi.createApplication<Application>({
           companyId: c.id,

@@ -10,6 +10,8 @@ using YourInterview.SharedContracts;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults("aigateway-api");
+// S09:AiGateway 持有 BYO 密钥,一律拒绝管理员内容查看授权(硬编码,不随配置变化)
+builder.Services.PostConfigure<YourInterview.BuildingBlocks.Security.ContentGrantOptions>(o => o.RefuseAll = true);
 
 // ---------- 数据库:独占 schema "aigateway" ----------
 builder.Services.AddDbContext<AiGatewayDbContext>((sp, options) =>
@@ -55,9 +57,27 @@ builder.Services.AddSingleton<YourInterview.SharedContracts.Ai.ILlmClientFactory
 // LLM 凭据解析(数据库 > 环境变量 > appsettings)。
 // 单例:内部用 IServiceScopeFactory 读 Scoped 的 DbContext,查完即释放。
 builder.Services.AddSingleton<IAiKeyProvider, AiKeyProvider>();
+
+// S03:凭据静态加密。主密钥缺失即启动失败(见 CredentialCipher.Create)。
+builder.Services.AddSingleton(sp => YourInterview.BuildingBlocks.Security.CredentialCipher.Create(
+    builder.Configuration, builder.Environment.IsDevelopment(),
+    sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<YourInterview.BuildingBlocks.Security.CredentialCipher>>()));
+builder.Services.AddScoped<YourInterview.Services.AiGateway.Infrastructure.Storage.CredentialReencryptionService>();
+
+// S03:Azure Speech 令牌端点探测(保存前真测)。
+builder.Services.AddHttpClient(YourInterview.Services.AiGateway.Infrastructure.Speech.AzureSpeechCredentialProbe.HttpClientName, c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(20);
+});
+builder.Services.AddSingleton<YourInterview.Services.AiGateway.Infrastructure.Speech.IAzureSpeechCredentialProbe,
+    YourInterview.Services.AiGateway.Infrastructure.Speech.AzureSpeechCredentialProbe>();
 builder.Services.AddSingleton<YourInterview.Services.AiGateway.Application.AiKeyProviderHolder>();
 
-builder.Services.AddMassTransitWithRabbitMq(builder.Configuration);
+builder.Services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
+{
+    // S08:账号删除的跨服务清理
+    x.AddConsumer<YourInterview.Services.AiGateway.Application.AiGatewayUserDataPurgeConsumer>();
+});
 
 // ---------- 鉴权 ----------
 // ---------- JWT 认证(校验参数唯一定义在 ServiceDefaults,ARC-09/票18) ----------

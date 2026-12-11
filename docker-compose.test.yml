@@ -1,0 +1,81 @@
+# =============================================================================
+# 测试栈覆盖文件（module-review 2026-12 · S00 · PREREQUISITES P1）
+#
+# 用途：单元/集成/E2E 测试只连 **测试库**（独立容器 + 独立卷，端口 5434），
+# 绝不触碰真实库（5432 · 卷 pgdata · 真实数据）。
+#
+# 用法（必须同时指定项目名 -p，避免与真实栈的容器名/卷混用）：
+#   docker compose -p yi-test -f docker-compose.yml -f docker-compose.test.yml up -d --build --wait
+#   docker compose -p yi-test -f docker-compose.yml -f docker-compose.test.yml down
+#
+# 注意：
+#   - 所有容器名加了 -test 后缀；卷名由 -p yi-test 隔离。
+#   - 宿主端口：Postgres 5434，RabbitMQ 5673/15673；网关仍是 5200，
+#     因此跑 E2E 前请先停真实栈（docker compose stop），数据卷不受影响。
+#   - 测试库密码是 "postgres"（仅本机测试用，不是任何真实密钥）。
+# =============================================================================
+
+x-test-conn: &test-conn
+  ConnectionStrings__Identity: "Host=host.docker.internal;Port=5434;Database=yourinterview;Username=postgres;Password=postgres;Search Path=identity"
+  ConnectionStrings__Jobs: "Host=host.docker.internal;Port=5434;Database=yourinterview;Username=postgres;Password=postgres;Search Path=jobs"
+  ConnectionStrings__InterviewsDb: "Host=host.docker.internal;Port=5434;Database=yourinterview;Username=postgres;Password=postgres;Search Path=interviews"
+  ConnectionStrings__KnowledgeDb: "Host=host.docker.internal;Port=5434;Database=yourinterview;Username=postgres;Password=postgres;Search Path=knowledge"
+  ConnectionStrings__AssessmentDb: "Host=host.docker.internal;Port=5434;Database=yourinterview;Username=postgres;Password=postgres;Search Path=assessment"
+  ConnectionStrings__AnalyticsDb: "Host=host.docker.internal;Port=5434;Database=yourinterview;Username=postgres;Password=postgres;Search Path=analytics"
+  ConnectionStrings__AiGatewayDb: "Host=host.docker.internal;Port=5434;Database=yourinterview;Username=postgres;Password=postgres;Search Path=aigateway"
+
+services:
+  postgres:
+    container_name: yourinterview-postgres-test
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: yourinterview
+    ports: !override
+      - "127.0.0.1:5434:5432"
+    volumes: !override
+      - pgdata_test:/var/lib/postgresql/data
+
+  rabbitmq:
+    container_name: yourinterview-rabbit-test
+    ports: !override
+      - "127.0.0.1:5673:5672"
+      - "127.0.0.1:15673:15672"
+
+  identity:
+    container_name: yourinterview-identity-test
+    environment: *test-conn
+  jobs:
+    container_name: yourinterview-jobs-test
+    environment: *test-conn
+  interviews:
+    container_name: yourinterview-interviews-test
+    environment: *test-conn
+  knowledge:
+    container_name: yourinterview-knowledge-test
+    environment: *test-conn
+  assessment:
+    container_name: yourinterview-assessment-test
+    environment: *test-conn
+  analytics:
+    container_name: yourinterview-analytics-test
+    environment: *test-conn
+  aigateway:
+    container_name: yourinterview-aigateway-test
+    environment: *test-conn
+  ocr-service:
+    container_name: yourinterview-ocr-test
+  gateway:
+    container_name: yourinterview-gateway-test
+    ports: !override
+      - "127.0.0.1:5200:8080"
+  logto:
+    container_name: yourinterview-logto-test
+    ports: !override
+      - "127.0.0.1:3001:3001"
+  analysis-worker:
+    container_name: yourinterview-analysis-worker-test
+    environment: *test-conn
+
+volumes:
+  pgdata_test:

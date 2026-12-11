@@ -1,15 +1,22 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 
 import { I18nService } from '../../core/i18n/i18n.service';
 import { KnowledgeApiService } from '../../core/api/knowledge-api.service';
+import { KnowledgeCategoryOption } from '../../core/models/api.models';
+import { OcrApiService } from '../../core/api/ocr-api.service';
+import { PracticeApiService } from '../../core/api/practice-api.service';
+import { AiApiService } from '../../core/api/ai-api.service';
+import { OcrEngine, ocrImages, splitScreenshotQuestion } from '../../core/utils/ocr-image';
+import { buildOcrDeps } from '../../core/utils/ocr-runner';
 
 
 /** 新增条目的表单模型(仅本对话框内部使用)。 */
@@ -48,7 +55,7 @@ const ROUND_STAGES = ['Screen', 'Technical', 'SystemDesign', 'Behavioral', 'Fina
   standalone: true,
   imports: [
     CommonModule, FormsModule, MatDialogModule, MatFormFieldModule,
-    MatInputModule, MatSelectModule, MatButtonModule, MatIconModule
+    MatInputModule, MatSelectModule, MatButtonModule, MatIconModule, MatAutocompleteModule
   ],
   template: `
     <h2 mat-dialog-title>{{ t('techstack.newEntry') }}</h2>
@@ -66,9 +73,21 @@ const ROUND_STAGES = ['Screen', 'Technical', 'SystemDesign', 'Behavioral', 'Fina
 
       <mat-form-field appearance="outline" class="full">
         <mat-label>{{ t('ts.dialog.topicLabel') }}</mat-label>
-        <input matInput name="topic" [(ngModel)]="form.topic" required
+        <input matInput name="topic" data-testid="card-topic-input" [(ngModel)]="form.topic" required
+               [matAutocomplete]="topicAuto"
                (ngModelChange)="clearFieldError('topic')"
                [placeholder]="t('ts.dialog.topicPh')">
+        <mat-autocomplete #topicAuto="matAutocomplete">
+          @for (c of filteredCategories(); track c.id) {
+            <mat-option [value]="c.name" data-testid="card-topic-option">
+              {{ c.name }} <span class="cat-opt-count">({{ c.count }})</span>
+            </mat-option>
+          }
+          @if (newTopicCandidate(); as n) {
+            <mat-option [value]="n" data-testid="card-topic-new">{{ t('ts.category.createNew').replace('{name}', n) }}</mat-option>
+          }
+        </mat-autocomplete>
+        <mat-hint>{{ t('ts.category.topicHint') }}</mat-hint>
       </mat-form-field>
       @if (fieldErrors.topic) {
         <div class="field-error" role="alert">{{ fieldErrors.topic }}</div>
@@ -82,6 +101,22 @@ const ROUND_STAGES = ['Screen', 'Technical', 'SystemDesign', 'Behavioral', 'Fina
       </mat-form-field>
       @if (fieldErrors.question) {
         <div class="field-error" role="alert">{{ fieldErrors.question }}</div>
+      }
+
+      <!-- S27:截图建卡。第一行填入题干,其余填入「概念讲解」。 -->
+      <div class="shot-row">
+        <button mat-stroked-button type="button" [disabled]="ocrBusy" (click)="shotInput.click()">
+          <mat-icon>image_search</mat-icon> {{ t('ocr.fromScreenshot') }}
+        </button>
+        <input #shotInput type="file" hidden accept="image/png,image/jpeg"
+               (change)="onScreenshot($event)">
+        @if (ocrBusy) { <span class="shot-hint" role="status">{{ t('ocr.reading') }}</span> }
+      </div>
+      @if (ocrNotice) {
+        <p class="ocr-notice" role="note" data-testid="knowledge-ocr-notice">
+          <mat-icon>{{ ocrNotice === 'vision' ? 'auto_awesome' : 'document_scanner' }}</mat-icon>
+          {{ t(ocrNotice === 'vision' ? 'ocr.labelledByVision' : 'ocr.reviewing') }}
+        </p>
       }
 
       <mat-form-field appearance="outline" class="full">
@@ -176,6 +211,14 @@ const ROUND_STAGES = ['Screen', 'Technical', 'SystemDesign', 'Behavioral', 'Fina
     .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     @media (max-width: 560px) { .dlg { min-width: auto; } .row2 { grid-template-columns: 1fr; } }
     h2[mat-dialog-title] { display: flex; align-items: center; gap: 6px; }
+    .shot-row { display: flex; align-items: center; gap: 10px; margin: -6px 0 10px; }
+    .shot-hint { font-size: 12px; opacity: .65; }
+    .ocr-notice {
+      display: flex; align-items: flex-start; gap: 6px; margin: 0 0 10px;
+      padding: 8px 12px; border-radius: 6px; font-size: 13px;
+      background: rgba(37, 99, 235, 0.06); border: 1px solid rgba(37, 99, 235, 0.16);
+    }
+    .ocr-notice mat-icon { font-size: 18px; width: 18px; height: 18px; }
     .src-box {
       margin: 6px 0 4px; padding: 10px 12px; border-radius: 8px;
       background: rgba(37, 99, 235, 0.05); border: 1px solid rgba(37, 99, 235, 0.16);
@@ -200,6 +243,34 @@ export class KnowledgeDialogComponent {
   /** 非字段级的保存失败原因(弹窗内展示,弹窗不关、输入不丢)。 */
   saveError: string | null = null;
   saving = false;
+  /** S27:截图 OCR 进行中 / 文字来源标注(null = 没有 OCR 文字)。 */
+  ocrBusy = false;
+  ocrNotice: OcrEngine | null = null;
+  private readonly ocrApi = inject(OcrApiService);
+  private readonly practiceApi = inject(PracticeApiService);
+  private readonly aiApi = inject(AiApiService);
+
+  /** S19:分类实体列表(卡片分类下拉用);输入不在列表里 = 保存时由后端按名解析并新建。 */
+  readonly categories = signal<KnowledgeCategoryOption[]>([]);
+  /** form.topic 是 ngModel 普通字段而非信号,故用方法而非 computed,保证每次渲染都取最新输入。 */
+  filteredCategories(): KnowledgeCategoryOption[] {
+    const q = this.form.topic.trim().toLowerCase();
+    return this.categories().filter(c => !q || c.name.toLowerCase().includes(q));
+  }
+  /** 输入名与任何已有分类都不同时,给出「新建」选项(仅展示,选中即按该名保存)。 */
+  newTopicCandidate(): string | null {
+    const n = this.form.topic.trim();
+    if (!n) return null;
+    const exists = this.categories().some(c => c.name.toLowerCase() === n.toLowerCase());
+    return exists ? null : n;
+  }
+
+  constructor() {
+    this.knowledgeApi.getCategories().subscribe({
+      next: (list) => this.categories.set(list ?? []),
+      error: () => this.categories.set([]),
+    });
+  }
 
   readonly stages = ROUND_STAGES;
   /** 轮次类型 → 本地化标签(找不到键时回退英文枚举)。 */
@@ -284,6 +355,39 @@ export class KnowledgeDialogComponent {
       if (Object.keys(fieldErrors).length > 0 || this.saveError) return;
     }
     this.saveError = err?.message || 'Save failed';
+  }
+
+  /**
+   * S27:截图 → 共享 OCR(视觉兜底仅在有 key 时)→ 第一行为题干、其余为概念讲解。
+   * 题干会被替换为截图第一行;概念讲解有内容时追加在其后,不覆盖用户已写的内容。
+   */
+  async onScreenshot(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.ocrBusy = true;
+    this.saveError = null;
+    this.ocrNotice = null;
+    try {
+      const r = await ocrImages([file], buildOcrDeps(this.ocrApi, this.practiceApi, this.aiApi));
+      if (!r.text.trim()) {
+        this.saveError = this.t('ocr.failed');
+        return;
+      }
+      const { question, notes } = splitScreenshotQuestion(r.text);
+      this.form.question = question;
+      this.clearFieldError('question');
+      if (notes) {
+        const existing = this.form.conceptExplanation.trim();
+        this.form.conceptExplanation = existing ? `${existing}\n${notes}` : notes;
+      }
+      this.ocrNotice = r.engine;
+    } catch {
+      this.saveError = this.t('ocr.failed');
+    } finally {
+      this.ocrBusy = false;
+    }
   }
 
   /** 把"一行一条"的文本转成后端要的 JSON 数组字符串;空则给 null 而不是 "[]"。 */

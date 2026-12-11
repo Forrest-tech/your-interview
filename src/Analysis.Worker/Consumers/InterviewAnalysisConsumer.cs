@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using MassTransit;
 using YourInterview.Analysis.Worker.Analysis;
+using YourInterview.BuildingBlocks.Security;
 using YourInterview.BuildingBlocks.Storage;
 using YourInterview.SharedContracts.Events;
 using YourInterview.SharedContracts.Analysis;
@@ -23,16 +24,21 @@ namespace YourInterview.Analysis.Worker.Consumers;
 public sealed class InterviewAnalysisRequestedConsumer(
     AnalysisPipeline pipeline,
     IHttpClientFactory httpFactory,
-    ServiceTokenProvider tokens,
+    ServiceAccountTokenProvider tokens,
+    SpeechCredentialResolver speechCredentials,
     IConfiguration config,
     ILogger<InterviewAnalysisRequestedConsumer> logger)
     : IConsumer<InterviewAnalysisRequested>
 {
-    public async Task Consume(ConsumeContext<InterviewAnalysisRequested> context)
-    {
-        var m = context.Message;
-        var ct = context.CancellationToken;
+    /// <summary>用户未配置 Speech 密钥时上报的失败码(与 Interviews 预检、前端提示共用)。</summary>
+    public const string SpeechNotConfiguredCode = "speech.notConfigured";
 
+    public Task Consume(ConsumeContext<InterviewAnalysisRequested> context) =>
+        HandleAsync(context.Message, context.CancellationToken);
+
+    /// <summary>消息处理主体(与 MassTransit 上下文解耦,便于测试)。</summary>
+    internal async Task HandleAsync(InterviewAnalysisRequested m, CancellationToken ct)
+    {
         logger.LogInformation("开始分析面试条目 {EntryId}(材料 {AssetId})", m.InterviewEntryId, m.AssetId);
 
         // 源文件路径:事件里带真实路径(M1 修复后 Interviews 落盘时写入)。
@@ -57,18 +63,31 @@ public sealed class InterviewAnalysisRequestedConsumer(
 
         // 工作目录同样锚定到仓库根(RootDirectory 优先),避免相对路径随 CWD 漂移。
         // 未配置时退回进程目录下的 storage/analysis,行为可预期。
-        var workRootCfg = config["Storage:WorkDirectory"];
-        var workRoot = !string.IsNullOrWhiteSpace(workRootCfg) && Path.IsPathRooted(workRootCfg)
-            ? workRootCfg!
-            : Path.Combine(
-                config["Storage:RootDirectory"] is { Length: > 0 } rootDir && Directory.Exists(rootDir)
-                    ? rootDir
-                    : AppContext.BaseDirectory,
-                string.IsNullOrWhiteSpace(workRootCfg) ? "storage/analysis" : workRootCfg!);
+        var workRoot = WorkDirectoryResolver.Resolve(config);   // S08:与账号清理共用同一解析
         var workDir = Path.Combine(workRoot, m.InterviewEntryId.ToString());
 
+        // S04:音频分析用的是**录音所属用户自己**的 Speech 密钥(经 AiGateway 解析),绝不用全局密钥。
+        // 文本模式(seedSegments 有值)不需要 Speech 密钥,直接跳过此步。
+        // 无密钥:上报 speech.notConfigured 并结束,不重试 —— 重试不会凭空出现密钥。
+        SpeechCredential? speech = null;
+        if (seedSegments is null && SpeechProviderSelection.IsFake(config))
+        {
+            // S21 模拟模式:假识别不访问上游,不需要用户密钥,占位凭据仅用于满足管线签名。
+            speech = FakeSpeechRecognizer.LocalCredential;
+        }
+        else if (seedSegments is null)
+        {
+            speech = await speechCredentials.ResolveAsync(m.UserId, ct);
+            if (speech is null)
+            {
+                logger.LogWarning("用户未配置 Speech 密钥,音频分析中止:条目 {EntryId}", m.InterviewEntryId);
+                await ReportFailureAsync(m, SpeechNotConfiguredCode, ct);
+                return;
+            }
+        }
+
         var ctx = new PipelineContext(m.InterviewEntryId, m.AssetId, m.UserId, sourcePath, workDir,
-            SeedSegments: seedSegments);
+            SeedSegments: seedSegments, Speech: speech);
 
         try
         {
@@ -532,64 +551,5 @@ public sealed class InterviewAnalysisRequestedConsumer(
         {
             logger.LogError(ex, "上报失败状态也失败了");
         }
-    }
-}
-
-/// <summary>
-/// 消费"分析完成"事件 → 通知 Analytics 刷新读模型。
-///
-/// 注意:这里也回写能力快照 —— 让"面试报告出来"与"雷达图更新"在同一时刻发生,
-/// 用户不会看到"报告已生成但雷达图还是旧的"这种不一致。
-/// </summary>
-public sealed class InterviewAnalysisCompletedConsumer(
-    IHttpClientFactory httpFactory,
-    ServiceTokenProvider tokens,
-    IConfiguration config,
-    ILogger<InterviewAnalysisCompletedConsumer> logger)
-    : IConsumer<InterviewAnalysisCompleted>
-{
-    public async Task Consume(ConsumeContext<InterviewAnalysisCompleted> context)
-    {
-        var m = context.Message;
-        var ct = context.CancellationToken;
-
-        var analyticsUrl = config["Services:Analytics"] ?? "http://127.0.0.1:5267";
-        var http = httpFactory.CreateClient("analytics");
-
-        foreach (var (dim, score) in new (string, int?)[]
-                 {
-                     ("pronunciation", m.PronunciationScore),
-                     ("structure", m.StructureScore),
-                     ("fluency", m.FluencyScore)
-                 })
-        {
-            // 文本模式下发音为 null:跳过上报,不拿"没测到"污染雷达图
-            if (!score.HasValue) continue;
-            try
-            {
-                // 票56:归属走可信通道 ?ownerUserId=(票03 query 形态)——Analytics 仅对带
-                // analytics.writeback claim 的服务账号 honoured;body 不再传 userId(票06 禁止形态)。
-                using var req = new HttpRequestMessage(HttpMethod.Post,
-                    $"{analyticsUrl}/api/analytics/ability?ownerUserId={m.UserId}")
-                {
-                    Content = JsonContent.Create(new
-                    {
-                        dimension = dim,
-                        score = score.Value,
-                        source = "interview"
-                    })
-                };
-
-                if (!await tokens.AuthorizeAsync(req, ct)) continue;
-                using var resp = await http.SendAsync(req, ct);
-            }
-            catch (Exception ex)
-            {
-                // 单维失败不阻断其他维度 —— 雷达图部分更新好过全部不更新
-                logger.LogWarning(ex, "刷新 Analytics 的 {Dimension} 失败", dim);
-            }
-        }
-
-        logger.LogInformation("已通知 Analytics 更新:条目 {EntryId}", m.InterviewSessionId);
     }
 }

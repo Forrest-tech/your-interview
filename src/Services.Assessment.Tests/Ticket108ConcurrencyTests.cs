@@ -1,3 +1,4 @@
+using NSubstitute;
 using FluentAssertions;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -21,16 +22,17 @@ namespace YourInterview.Services.Assessment.Tests;
 /// </summary>
 public sealed class Ticket108ConcurrencyTests : IAsyncLifetime
 {
-    private const string Cs =
-        "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=<redacted>";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
     private bool _available;
     private readonly List<Guid> _users = [];
 
     public async Task InitializeAsync()
     {
         await using var db = NewDb();
-        try { _available = await db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
     }
 
     public async Task DisposeAsync()
@@ -74,7 +76,7 @@ public sealed class Ticket108ConcurrencyTests : IAsyncLifetime
     private async Task<RecordingScoreDto> SaveScoreAsync(Guid user, Guid recId, double pron, uint? version = null)
     {
         await using var db = NewDb();
-        var r = await new SaveRecordingScoreCommandHandler(db).Handle(ScoreCmd(user, recId, pron, version), default);
+        var r = await new SaveRecordingScoreCommandHandler(db, Substitute.For<MassTransit.IPublishEndpoint>()).Handle(ScoreCmd(user, recId, pron, version), default);
         r.IsSuccess.Should().BeTrue(r.Error.Description);
         return r.Value;
     }
@@ -105,7 +107,7 @@ public sealed class Ticket108ConcurrencyTests : IAsyncLifetime
 
         // 页签 B:仍持旧 v 重评分(10)→ 应冲突
         await using var dbB = NewDb();
-        var act = () => new SaveRecordingScoreCommandHandler(dbB).Handle(ScoreCmd(user, recId, 10, v), default);
+        var act = () => new SaveRecordingScoreCommandHandler(dbB, Substitute.For<MassTransit.IPublishEndpoint>()).Handle(ScoreCmd(user, recId, 10, v), default);
         await act.Should().ThrowAsync<DbUpdateConcurrencyException>();
 
         (await GetScoreAsync(user, recId)).PronScore.Should().Be(90);
@@ -205,11 +207,11 @@ public sealed class Ticket108ConcurrencyTests : IAsyncLifetime
         var v2 = (await GetDetailAsync(user, sid)).Questions.Single().Version;
 
         await using (var dbA2 = NewDb())
-            (await new ScoreQuestionCommandHandler(dbA2).Handle(
+            (await new ScoreQuestionCommandHandler(dbA2, Substitute.For<MassTransit.IPublishEndpoint>()).Handle(
                 ScoreCmd(sid, qid, user, v2), default)).IsSuccess.Should().BeTrue();
 
         await using var dbB = NewDb();
-        var act = () => new ScoreQuestionCommandHandler(dbB).Handle(
+        var act = () => new ScoreQuestionCommandHandler(dbB, Substitute.For<MassTransit.IPublishEndpoint>()).Handle(
             ScoreCmd(sid, qid, user, v2), default);
         await act.Should().ThrowAsync<DbUpdateConcurrencyException>();
     }
@@ -244,7 +246,7 @@ public sealed class Ticket108ConcurrencyTests : IAsyncLifetime
             (await new AnswerQuestionCommandHandler(db).Handle(
                 AnswerCmd(sid, qid, user, "ans"), default)).IsSuccess.Should().BeTrue();
         await using (var db = NewDb())
-            (await new ScoreQuestionCommandHandler(db).Handle(
+            (await new ScoreQuestionCommandHandler(db, Substitute.For<MassTransit.IPublishEndpoint>()).Handle(
                 ScoreCmd(sid, qid, user), default)).IsSuccess.Should().BeTrue();
 
         var (sid2, qid2, _) = await SeedSessionAsync(user);
@@ -262,6 +264,8 @@ public sealed class Ticket108ConcurrencyTests : IAsyncLifetime
         public bool IsConfigured => true;
         public string DefaultRoot => "/tmp/t108-default";
         public Task<string> SaveAsync(Guid u, Guid r, string e, Stream c, CancellationToken ct)
+            => throw new NotSupportedException();
+        public Task<string> SaveVoiceTrackAsync(Guid u, Guid r, string e, Stream c, CancellationToken ct)
             => throw new NotSupportedException();
         public Task<Stream?> OpenReadAsync(Guid u, string p, CancellationToken ct)
             => throw new NotSupportedException();

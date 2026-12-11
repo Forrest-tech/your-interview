@@ -15,19 +15,22 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDividerModule } from '@angular/material/divider';
 import { type Observable } from 'rxjs';
 import { JobsApiService } from '../../core/api/jobs-api.service';
-import { TrackerApi, ApplicationQuestionDto } from '../../core/api/tracker-api.service';
+import { InterviewsApiService } from '../../core/api/interviews-api.service';
+import { Router } from '@angular/router';
+import { ApplicationQuestionDto } from '../../core/api/jobs-api.service';
 import { TrackerPreferencesService } from '../../core/api/tracker-preferences.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { coverLetterMissingKey } from '../../core/i18n/localized-messages.helpers';
-import { Application, ApplicationStatus, Communication, CommunicationType, Company } from '../../core/models/api.models';
+import { Application, ApplicationStatus, Communication, CommunicationType, Company, PlaybookEntrySummary } from '../../core/models/api.models';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { PdfContentViewerComponent } from '../../shared/pdf-viewer/pdf-content-viewer.component';
 import { extractPdfText } from '../../core/utils/pdf-text';
 import { fieldErrorFromServer, textLengthError } from '../../core/api/validation-errors.helpers';
 import { commFormMode, commSaveChannel } from './comm-form.helpers';
-import { mergeSectionsForReparse, parseSectionsJson, visibleDetailSections } from './jd-sections.helpers';
+import { dedupSectionsAgainstSummary, isListPhraseLine, mergeSectionsForReparse, parseSectionsJson, prepareSectionsSave, visibleDetailSections, type SectionEditDraft } from './jd-sections.helpers';
 import { JdSection } from '../../core/models/api.models';
 import { computeMatch, type MatchResult } from '../../core/match/resume-match';
+import { drawerStatusSelectView } from './tracker-status-select.helpers';
 import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWidth, saveDrawerWidth } from './detail-drawer-width';
 
 /**
@@ -59,39 +62,39 @@ import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWi
            (keydown)="onDrawerResizeKey($event)"></div>
     }
     <h2 mat-dialog-title class="detail-header">
-      <span class="logo-wrap detail-logo">
-        <span class="logo-avatar" [style.background]="avatarColor(app.companyName)">{{ companyInitials(app.companyName) }}</span>
-        @if (app.companyLogoUrl && !logoBroken()) {
-          <img class="logo" [src]="app.companyLogoUrl" (error)="logoBroken.set(true)">
-        }
-      </span>
-      <span class="title-wrap">
-        <span class="main-title">{{ app.role }}</span>
-        <span class="sub-title">{{ app.companyName }}</span>
-      </span>
-      <span class="header-actions">
-        <button class="hdr-btn" (click)="toggleFav()" [matTooltip]="t('tracker.favorite')">
-          <mat-icon>{{ isFav() ? 'favorite' : 'favorite_border' }}</mat-icon>
-          <span>{{ t('tracker.favorite') }}</span>
-        </button>
-        <button class="hdr-btn" (click)="doArchive()" [matTooltip]="t('tracker.archive')">
-          <mat-icon>archive</mat-icon>
-          <span>{{ t('tracker.archive') }}</span>
-        </button>
-        @if ((!app.companyLogoUrl || logoBroken()) && app.companyId) {
-          <button class="hdr-btn" (click)="refreshLogo()" [disabled]="refreshingLogo()" [matTooltip]="t('tracker.logoRefresh')">
-            <mat-icon>image_search</mat-icon>
-            <span>{{ t('tracker.logoRefresh') }}</span>
+      <span class="header-top">
+        <span class="logo-wrap detail-logo">
+          <span class="logo-avatar" [style.background]="avatarColor(app.companyName)">{{ companyInitials(app.companyName) }}</span>
+          @if (app.companyLogoUrl && !logoBroken()) {
+            <img class="logo" [src]="app.companyLogoUrl" (error)="logoBroken.set(true)">
+          }
+        </span>
+        <span class="company-title">{{ app.companyName }}</span>
+        <span class="header-actions">
+          <button class="hdr-btn" (click)="toggleFav()" [matTooltip]="t('tracker.favorite')">
+            <mat-icon>{{ isFav() ? 'favorite' : 'favorite_border' }}</mat-icon>
+            <span>{{ t('tracker.favorite') }}</span>
           </button>
-        }
-        <button class="hdr-btn danger" (click)="doDelete()" [matTooltip]="t('common.delete')">
-          <mat-icon>delete</mat-icon>
-          <span>{{ t('common.delete') }}</span>
-        </button>
-        <button class="hdr-close" mat-dialog-close [matTooltip]="t('common.close')">
-          <mat-icon>close</mat-icon>
-        </button>
+          <button class="hdr-btn" (click)="doArchive()" [matTooltip]="t('tracker.archive')">
+            <mat-icon>archive</mat-icon>
+            <span>{{ t('tracker.archive') }}</span>
+          </button>
+          @if ((!app.companyLogoUrl || logoBroken()) && app.companyId) {
+            <button class="hdr-btn" (click)="refreshLogo()" [disabled]="refreshingLogo()" [matTooltip]="t('tracker.logoRefresh')">
+              <mat-icon>image_search</mat-icon>
+              <span>{{ t('tracker.logoRefresh') }}</span>
+            </button>
+          }
+          <button class="hdr-btn danger" (click)="doDelete()" [matTooltip]="t('common.delete')">
+            <mat-icon>delete</mat-icon>
+            <span>{{ t('common.delete') }}</span>
+          </button>
+          <button class="hdr-close" mat-dialog-close [matTooltip]="t('common.close')">
+            <mat-icon>close</mat-icon>
+          </button>
+        </span>
       </span>
+      <span class="role-title">{{ app.role }}</span>
     </h2>
 
     <mat-dialog-content class="detail-body">
@@ -155,16 +158,12 @@ import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWi
       <!-- 2026-10-19:Simplify 风格 —— 无 "About the job" 大标题,JD 正文直接跟字段网格 -->
       <mat-divider></mat-divider>
       <section class="about-job">
+        <!-- 票 226：小节编辑入口（226 已批准实施，与摘要编辑独立） -->
         <div class="about-job-edit">
-          <button mat-icon-button (click)="reparseJd()" [matTooltip]="t('tracker.dReparse')"
-                  class="edit-btn" [disabled]="reparsing()"
-          [attr.aria-label]="t('tracker.dReparse')">
-            <mat-icon>{{ reparsing() ? 'hourglass_empty' : 'refresh' }}</mat-icon>
-          </button>
-          <button mat-icon-button (click)="jdSummaryEditing() ? cancelEditJdSummary() : startEditJdSummary()"
+          <button mat-icon-button (click)="sectionsEditing() ? cancelEditSections() : startEditSections()"
                   [matTooltip]="t('common.edit')" class="edit-btn"
           [attr.aria-label]="t('common.edit')">
-            <mat-icon>{{ jdSummaryEditing() ? 'close' : 'edit' }}</mat-icon>
+            <mat-icon>{{ sectionsEditing() ? 'close' : 'edit' }}</mat-icon>
           </button>
         </div>
         @if (jdSummaryEditing()) {
@@ -199,8 +198,38 @@ import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWi
           }
           <!-- 票 154 R-154-6：有小节渲染原标题小节（公司介绍重复节已去重），
                否则一字不差走今日 legacy 两块。 -->
-          @if (visibleSections.length > 0) {
-            @for (s of visibleSections; track $index) {
+          <!-- 票 226：编辑态替代渲染（草稿来自存量 sectionsJson 原值，不经过展示层去重，保存不丢数据） -->
+          @if (sectionsEditing()) {
+            <div class="sec-edit">
+              <div class="sa-sections-label">{{ t('tracker.saSections') }}</div>
+              @for (d of sectionDrafts; track d.id) {
+                <div class="sec-edit-item">
+                  <mat-form-field appearance="outline" class="sec-title-field">
+                    <mat-label>{{ t('tracker.saSectionTitle') }}</mat-label>
+                    <input matInput [(ngModel)]="d.title" (ngModelChange)="sectionsError.set(null)">
+                  </mat-form-field>
+                  <mat-form-field appearance="outline" class="sec-body-field">
+                    <mat-label>{{ t('tracker.saSectionBody') }}</mat-label>
+                    <textarea matInput rows="4" [(ngModel)]="d.body" (ngModelChange)="sectionsError.set(null)"></textarea>
+                  </mat-form-field>
+                  <button mat-button type="button" (click)="removeSectionDraft(d.id)">{{ t('tracker.saSectionDelete') }}</button>
+                </div>
+              }
+              <button mat-stroked-button type="button" (click)="addSectionDraft()">{{ t('tracker.saSectionAdd') }}</button>
+              @if (sectionsError()) {
+                <div class="field-error-plain" role="alert">{{ sectionsError() }}</div>
+              }
+              <div class="cl-actions save-row">
+                <button mat-flat-button color="primary" (click)="saveSections()"
+                        [disabled]="sectionsSaving()">
+                  @if (sectionsSaving()) { <mat-progress-bar mode="indeterminate"></mat-progress-bar> }
+                  {{ t('common.save') }}
+                </button>
+                <button mat-button (click)="cancelEditSections()">{{ t('common.cancel') }}</button>
+              </div>
+            </div>
+          } @else if (displaySections.length > 0) {
+            @for (s of displaySections; track $index) {
               <div class="jd-subhead">{{ s.title }}</div>
               @for (b of richBlocks(s.body); track $index) {
                 @if (b.kind === 'ul') {
@@ -280,105 +309,47 @@ import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWi
         }
       </section>
 
-      <!-- 公司情报(票142:空态也渲染,公司级共享) -->
-      <mat-divider></mat-divider>
-      <section>
-        <div class="sec-head"><span class="sec-title">{{ t('tracker.dCompanyIntel') }}</span><span class="sec-sub">{{ company()?.name }}</span>
-          <button mat-icon-button class="edit-btn" (click)="profileEditing() ? cancelEditProfile() : startEditProfile()"
-                  [matTooltip]="t('common.edit')" [attr.aria-label]="t('common.edit')" [disabled]="!company()">
-            <mat-icon>{{ profileEditing() ? 'close' : 'edit' }}</mat-icon>
-          </button>
-        </div>
-        <p class="dim">{{ t('tracker.dCompanyIntelShared') }}</p>
-        @if (profileEditing()) {
-          <textarea class="plain-area" rows="8" [(ngModel)]="profileDraft"
-                    (ngModelChange)="profileError.set(null)"
-                    [placeholder]="t('tracker.dCompanyIntel')"></textarea>
-          @if (fetchedProfileSource()) {
-            <a [href]="fetchedProfileSource()!" target="_blank" rel="noopener noreferrer" class="src-link">
-              <mat-icon>public</mat-icon>{{ fetchedProfileSource() }}
-            </a>
-          }
-          @if (profileFetchError()) {
-            <div class="field-error-plain" role="alert">{{ profileFetchError() }}</div>
-          }
-          @if (profileError()) {
-            <div class="field-error-plain" role="alert">{{ profileError() }}</div>
-          }
-          <div class="cl-actions save-row">
-            <button mat-flat-button color="primary" (click)="saveProfile()"
-                    [disabled]="profileSaving() || profileFetching()">
-              @if (profileSaving()) { <mat-progress-bar mode="indeterminate"></mat-progress-bar> }
-              {{ t('common.save') }}
-            </button>
-            <button mat-button (click)="cancelEditProfile()">{{ t('common.cancel') }}</button>
-            <button mat-button (click)="fetchCompanyProfile()" [disabled]="profileFetching()">
-              {{ profileFetching() ? t('tracker.dFetchingProfile') : t('tracker.dRefetchProfile') }}
-            </button>
-          </div>
-        } @else if (company()?.profile) {
-          <p class="pre">{{ company()?.profile }}</p>
-          @for (src of profileSources(); track $index) {
-            <a [href]="src" target="_blank" rel="noopener noreferrer" class="src-link">
-              <mat-icon>public</mat-icon>{{ src }}
-            </a>
-          }
-          @if (company()?.website) {
-            <a [href]="company()!.website!" target="_blank" rel="noopener noreferrer" class="src-link">
-              <mat-icon>public</mat-icon>{{ company()!.website }}
-            </a>
-          }
-        } @else {
-          <p class="dim">{{ t('tracker.dNoCompanyIntel') }}
-            <button mat-button (click)="startEditProfile()" [disabled]="!company()">{{ t('common.add') }}</button>
-            <button mat-button (click)="fetchCompanyProfile()" [disabled]="!company() || profileFetching()">
-              {{ profileFetching() ? t('tracker.dFetchingProfile') : t('tracker.dFetchProfile') }}
-            </button>
-          </p>
-          @if (profileFetchError()) {
-            <div class="field-error-plain" role="alert">{{ profileFetchError() }}</div>
-          }
-          @if (company()?.website) {
-            <a [href]="company()!.website!" target="_blank" rel="noopener noreferrer" class="src-link">
-              <mat-icon>public</mat-icon>{{ company()!.website }}
-            </a>
-          }
-        }
-      </section>
 
 
-      @if ((detail.rounds?.length ?? 0) > 0) {
+      @if (playbook(); as pb) {
         <mat-divider></mat-divider>
         <section>
           <div class="sec-head"><span>{{ t('tracker.dRounds') }}</span></div>
-          <ul class="rounds">
-            @for (r of detail.rounds ?? []; track r.id) {
-              <li>
-                <strong>{{ tn('tracker.dRoundN', r.order) }}</strong>
-                @if (r.stage) { <span class="tag">{{ r.stage }}</span> }
-                @if (r.scheduledDate) { <span>{{ r.scheduledDate | date: 'yyyy-MM-dd' }}</span> }
-                @if (r.format) { <span class="tag">{{ r.format }}</span> }
-                @if (r.interviewers) { <span class="tag">{{ r.interviewers }}</span> }
-                @if (r.outcome && r.outcome !== 'Pending') {
-                  <span class="tag" [class.outcome-pass]="r.outcome === 'Passed'"
-                        [class.outcome-fail]="r.outcome === 'Failed'">{{ outcomeLabel(r.outcome) }}</span>
-                }
-                @if (r.notes) { <p class="pre">{{ r.notes }}</p> }
-              </li>
-            }
-          </ul>
+          @if (pb.rounds.length > 0) {
+            <ul class="rounds">
+              @for (r of pb.rounds; track r.id) {
+                <li>
+                  <strong>{{ tn('tracker.dRoundN', r.order) }}</strong>
+                  @if (r.scheduledDate) {
+                    <span>{{ r.scheduledDate | date: 'yyyy-MM-dd' }}</span>
+                  } @else {
+                    <span class="missing">{{ t('pb.v2.d.dateTbd') }}</span>
+                  }
+                  @if (r.stage) { <span class="tag">{{ r.stage }}</span> }
+                  @if (r.format) { <span class="tag">{{ r.format }}</span> }
+                  @if (r.interviewers) { <span class="tag">{{ r.interviewers }}</span> }
+                  @if (r.outcome && r.outcome !== 'Pending') {
+                    <span class="tag" [class.outcome-pass]="r.outcome === 'Passed'"
+                          [class.outcome-fail]="r.outcome === 'Rejected' || r.outcome === 'Failed'">{{ outcomeLabel(r.outcome) }}</span>
+                  }
+                </li>
+              }
+            </ul>
+          }
+          <button mat-stroked-button type="button" class="open-playbook" (click)="openInPlaybook(pb.entryId)">
+            <mat-icon>open_in_new</mat-icon>{{ t('tracker.dOpenInPlaybook') }}
+          </button>
         </section>
       }
 
-      @if (app.link) {
-        <mat-divider></mat-divider>
-        <section>
-          <div class="sec-head"><span>{{ t('tracker.dJobLink') }}</span></div>
-          <a [href]="app.link" target="_blank" rel="noopener noreferrer" class="link">
-            {{ app.link }}
-          </a>
-        </section>
-      }
+      <!-- S24:用本投递开始模拟(公司风格模拟必须关联投递) -->
+      <mat-divider></mat-divider>
+      <section>
+        <button mat-stroked-button type="button" class="start-mock" (click)="startMock(app.id)">
+          <mat-icon>record_voice_over</mat-icon>{{ t('tracker.dStartMock') }}
+        </button>
+      </section>
+
       </div><!-- /.main-col -->
 
       <!-- ★ Simplify 真站:右侧边栏 -->
@@ -387,8 +358,8 @@ import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWi
         <div class="status-card">
           <h3>{{ t('tracker.dAppStatus') }}</h3>
           <select class="status-select" [value]="detail.status" (change)="quickChangeStatus($event)">
-            @for (s of statusOrder; track s) {
-              <option [value]="s" [selected]="s === detail.status">{{ statusLabel(s) }}</option>
+            @for (o of drawerStatusSelectView(detail.status); track o.value) {
+              <option [value]="o.value" [selected]="o.selected">{{ o.labelKey ? t(o.labelKey) : statusLabel(o.value) }}</option>
             }
           </select>
           <div class="timeline">
@@ -586,8 +557,8 @@ import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWi
                 <p class="dim">{{ t('tracker.dNoJd') }}</p>
               }
               <!-- 票 154 R-154-6：Score 页与 Overview 同规则（小节 + 命中词高亮，否则 legacy）。 -->
-              @if (visibleSections.length > 0) {
-                @for (s of visibleSections; track $index) {
+              @if (displaySections.length > 0) {
+                @for (s of displaySections; track $index) {
                   <div class="jd-subhead">{{ s.title }}</div>
                   @for (b of richBlocks(s.body); track $index) {
                     @if (b.kind === 'ul') {
@@ -849,16 +820,14 @@ import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWi
     /* ★ Simplify 对齐:头部标题堆叠 */
     /* ★ Simplify 真站:头部 */
     h2[mat-dialog-title].detail-header {
-      display: flex; align-items: flex-start; gap: 16px;
+      display: flex; flex-direction: column; align-items: stretch; gap: 8px;
       margin: 0; padding: 24px 32px 20px;
       border-bottom: 1px solid #e2e8f0;
     }
-    h2 .title-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
-    h2 .main-title { font-size: 20px; font-weight: 700; line-height: 1.3; color: #0f172a; }
-    h2 .sub-title { font-size: 15px; font-weight: 400; color: #475569; }
-    .detail-header .logo-wrap { flex: 0 0 62px; width: 62px; height: 62px; }
-    .detail-header .logo-avatar { width: 62px; height: 62px; border-radius: 10px; font-size: 22px; }
-    .detail-header .logo { width: 62px; height: 62px; border-radius: 10px; }
+    h2 .header-top { display: flex; align-items: center; gap: 12px; }
+    h2 .company-title { font-size: 21px; font-weight: 700; line-height: 1.3; color: #0f172a; flex: 1; min-width: 0; }
+    h2 .role-title { font-size: 23px; font-weight: 700; line-height: 1.3; color: #0f172a; }
+    /* 票 224:62px 页头 logo 覆盖已删,logo 回落到下方 40px 通用规则(首字母圆 + 真实 logo 绝对覆盖),判定链不动。 */
     .header-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; }
     .hdr-btn {
       display: inline-flex; align-items: center; gap: 8px;
@@ -1040,6 +1009,10 @@ import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWi
     .kw-pill.hit { background: #f0fdf4; color: #16a34a; }
     .about-job-edit { display: flex; justify-content: flex-end; margin: 0 0 8px; }
     .about-job-edit .edit-btn { margin: 0; }
+    /* 票 226：详情小节编辑（与 SmartAdd 编辑器同款全宽字段 + 标签样式）。 */
+    .sec-edit .sa-sections-label { font-size: 13px; font-weight: 600; margin: 4px 0 8px; }
+    .sec-edit .sec-title-field, .sec-edit .sec-body-field { width: 100%; }
+    .sec-edit-item { margin-bottom: 8px; }
     .about-job .jd-subhead {
       margin: 22px 0 10px; font-size: 14px; font-weight: 700;
       color: #0f172a;
@@ -1319,7 +1292,10 @@ import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWi
 export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
   readonly app = inject<Application>(MAT_DIALOG_DATA);
   private readonly jobsApi = inject(JobsApiService);
-  private readonly trackerApi = inject(TrackerApi);
+  private readonly interviewsApi = inject(InterviewsApiService);
+  private readonly router = inject(Router);
+  /** S10:Playbook 条目与轮次摘要(只读)。无条目(404)时为 null,不显示轮次区。 */
+  readonly playbook = signal<PlaybookEntrySummary | null>(null);
   private readonly prefs = inject(TrackerPreferencesService);
   private readonly i18n = inject(I18nService);
   private readonly dialog = inject(MatDialog);
@@ -1755,6 +1731,26 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.applyDrawerNarrowState();
+    this.loadPlaybookEntry();
+  }
+
+  private loadPlaybookEntry(): void {
+    this.interviewsApi.getByApplication(this.app.id).subscribe({
+      next: (pb) => this.playbook.set(pb),
+      error: () => this.playbook.set(null),
+    });
+  }
+
+  /** S10:轮次只在 Playbook 编辑,抽屉仅读;跳转前关闭抽屉。 */
+  openInPlaybook(entryId: string): void {
+    this.dialog.closeAll();
+    void this.router.navigate(['/playbook', entryId]);
+  }
+
+  /** S24:用本投递开始一次公司风格模拟(模拟页预填投递,上下文随投递取数)。 */
+  startMock(applicationId: string): void {
+    this.dialog.closeAll();
+    void this.router.navigate(['/mock'], { queryParams: { applicationId, mode: 'CompanyStyle' } });
   }
 
   ngOnDestroy(): void {
@@ -1963,6 +1959,8 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
 
   /* ★ Simplify 真站:状态时间线 — 固定 5 阶段,不含 Accepted/Rejected 等 */
   readonly statusOrder = ['Saved', 'Applied', 'Screen', 'Interview', 'Offer'];
+  /** 状态下拉选项(全部 10 个状态,含 Rejected 标签覆盖;见 tracker-status-select.helpers)。时间线仍只用 statusOrder 的 5 阶段。 */
+  readonly drawerStatusSelectView = drawerStatusSelectView;
 
   isStatusDone(s: string): boolean {
     const order = this.statusOrder;
@@ -2194,6 +2192,15 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
     return visibleDetailSections(parseSectionsJson(this.detail.sectionsJson), this.detail.companyDescription);
   }
 
+
+  /**
+   * 票189：展示用小节 = 可见小节再去掉与 JD 摘要（票 152 原文摘录）重复的前导内容。
+   * Overview 与 Score 两处同用本 getter（票 139 逐节一致口径不变）。
+   */
+  get displaySections(): JdSection[] {
+    return dedupSectionsAgainstSummary(this.jdSummaryDisplay(), this.visibleSections);
+  }
+
   reparseJd(): void {
     const d = this.detail;
     const raw = d.jdText?.trim();
@@ -2203,7 +2210,7 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
       return;
     }
     this.reparsing.set(true);
-    this.trackerApi.parseJd(raw, false).subscribe({
+    this.jobsApi.parseJd(raw, false).subscribe({
       next: (p: any) => {
         const upd: any = { version: this.detail.version ?? null };
         if (p.company) upd.company = p.company;
@@ -2340,18 +2347,36 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
     const out: { kind: 'p' | 'ul'; items: string[] }[] = [];
     let curUl: string[] | null = null;
     const flushUl = () => { if (curUl && curUl.length > 0) out.push({ kind: 'ul', items: curUl }); curUl = null; };
+    // 票189：连续单句行成列表。原帖 <ul><li> 经纯文本粘贴丢 bullet 后只剩换行短行，
+    // 旧逻辑把它们当散文段落合并成一团；现连续 ≥2 行单句行（isListPhraseLine）即渲染
+    // 为 <ul>，恢复原帖列表结构；单行不成列表时降级为段落，仍走后续合并（硬换行恢复）。
+    // 无换行大段（>600 字 blob）无行结构可恢复，走上方句子切分，不动。
+    let curList: string[] | null = null;
+    const flushList = () => {
+      if (!curList) return;
+      if (curList.length >= 2) out.push({ kind: 'ul', items: curList });
+      else out.push({ kind: 'p', items: [curList[0]] });
+      curList = null;
+    };
     for (const ln of lines) {
       // bullet: • · - * 或数字编号开头
       const m = ln.match(/^[•·▪–—\-*]\s*(.+)$/) || ln.match(/^\d+[.)、]\s*(.+)$/);
       if (m) {
+        flushList();
         if (!curUl) curUl = [];
         curUl.push(m[1].trim());
+      } else if (isListPhraseLine(ln)) {
+        flushUl();
+        if (!curList) curList = [];
+        curList.push(ln);
       } else {
         flushUl();
+        flushList();
         out.push({ kind: 'p', items: [ln] });
       }
     }
     flushUl();
+    flushList();
     // 合并连续的单句段落,避免碎片化(LinkedIn 风格:长描述为段落)
     const merged: { kind: 'p' | 'ul'; items: string[] }[] = [];
     for (const b of out) {
@@ -2393,6 +2418,82 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
         // 票75:errors{JdSummary} 落摘要框下方;其余失败回落原通用提示
         const fieldText = this.mapFieldError(err, 'JdSummary', sent.length, this.JD_MAX);
         if (fieldText) { this.jdSummaryError.set(fieldText); return; }
+        this.alertError(this.readError(err));
+      }
+    });
+  }
+
+  /** 票 226：详情小节编辑（与 SmartAdd 编辑器同规则，见 prepareSectionsSave）。 */
+  readonly sectionsEditing = signal(false);
+  readonly sectionsSaving = signal(false);
+  readonly sectionsError = signal<string | null>(null);
+  sectionDrafts: (SectionEditDraft & { id: number })[] = [];
+  private nextSectionDraftId = 1;
+
+  startEditSections(): void {
+    // 草稿必须来自存量 sectionsJson 原值：displaySections 经过摘要去重与公司介绍
+    // 去重，拿它当草稿保存会把展示层滤掉的节从库里删掉。
+    const stored = parseSectionsJson(this.detail.sectionsJson) ?? [];
+    this.nextSectionDraftId = 1;
+    this.sectionDrafts = stored.map((s) => ({
+      id: this.nextSectionDraftId++,
+      title: s.title, body: s.body, origin: s.origin,
+      snapTitle: s.title, snapBody: s.body,
+    }));
+    this.sectionsError.set(null);
+    this.sectionsEditing.set(true);
+  }
+
+  addSectionDraft(): void {
+    this.sectionDrafts.push({
+      id: this.nextSectionDraftId++,
+      title: '', body: '', origin: 'manual', snapTitle: '', snapBody: '',
+    });
+  }
+
+  removeSectionDraft(id: number): void {
+    this.sectionDrafts = this.sectionDrafts.filter((d) => d.id !== id);
+  }
+
+  cancelEditSections(): void {
+    this.sectionsEditing.set(false);
+    this.sectionsError.set(null);
+  }
+
+  saveSections(): void {
+    const r = prepareSectionsSave(this.sectionDrafts);
+    if (r.error === 'tooLong') {
+      this.sectionsError.set(this.t('tracker.saSectionTitleTooLong'));
+      return;
+    }
+    if (r.error === 'titleRequired') {
+      this.sectionsError.set(this.t('tracker.saSectionTitleRequired'));
+      return;
+    }
+    // 后端语义：SectionsJson null = 未提供、保持原值；非 null = 明确新值。
+    // 用户删空全部节时发 '[]'（后端 Canonicalize 空列表归一为 null = 清空 + 投影清零），
+    // 而非发 null（那会保持旧节，违背删空意图）；本来就无存量节时发 null（无-op）。
+    const hadStored = (parseSectionsJson(this.detail.sectionsJson) ?? []).length > 0;
+    const sectionsJson = r.json ?? (hadStored ? '[]' : null);
+    const d = this.detail;
+    this.sectionsSaving.set(true);
+    this.jobsApi.updateApplication(this.app.id, {
+      role: d.role, location: d.location, link: d.link, salary: d.salary,
+      // 全量 PUT 回填（同 saveJdSummary）：表单外字段不回填会被误清。
+      workMode: d.workMode ?? null, source: d.source ?? null,
+      jdSummary: d.jdSummary ?? null, notes: d.notes,
+      priority: d.priority, deadline: d.deadline, appliedDate: d.appliedDate,
+      version: d.version ?? null,
+      sectionsJson,
+    }).subscribe({
+      next: () => {
+        this.sectionsSaving.set(false);
+        this.sectionsEditing.set(false);
+        this.refreshDetail();
+        this.snack.open(this.t('common.saved'), undefined, { duration: 2000 });
+      },
+      error: (err) => {
+        this.sectionsSaving.set(false);
         this.alertError(this.readError(err));
       }
     });
@@ -2630,7 +2731,7 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
 
   private loadCommunications(): void {
     this.commsLoading.set(true);
-    this.trackerApi.listCommunications(this.app.id).subscribe({
+    this.jobsApi.listCommunications(this.app.id).subscribe({
       next: (list) => { this.comms.set(list); this.commsLoading.set(false); },
       error: () => { this.commsLoading.set(false); }
     });
@@ -2698,9 +2799,9 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
     this.commFieldErrors.set({});
     const editing = this.commEditingId();
     const req: Observable<unknown> = commSaveChannel(editing) === 'update' && editing
-      ? this.trackerApi.updateCommunication(this.app.id, editing,
+      ? this.jobsApi.updateCommunication(this.app.id, editing,
           { ...body, version: this.comms().find(c => c.id === editing)?.version ?? null })
-      : this.trackerApi.createCommunication(this.app.id, body);
+      : this.jobsApi.createCommunication(this.app.id, body);
     req.subscribe({
       next: () => {
         this.commEditingId.set(null);
@@ -2725,7 +2826,7 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
   deleteComm(c: Communication): void {
     void this.confirmDlg(this.t('tracker.commsConfirmDelete'), true).then((ok) => {
       if (!ok) return;
-      this.trackerApi.deleteCommunication(this.app.id, c.id).subscribe({
+      this.jobsApi.deleteCommunication(this.app.id, c.id).subscribe({
         next: () => {
           this.commEditingId.set(null);
           this.commAdding.set(false);

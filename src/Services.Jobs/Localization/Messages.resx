@@ -1,0 +1,310 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"></xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="jobs.notFound.application" xml:space="preserve">
+    <value>Application not found.</value>
+  </data>
+  <data name="jobs.notFound.company" xml:space="preserve">
+    <value>Company not found.</value>
+  </data>
+  <data name="jobs.notFound.answerTemplate" xml:space="preserve">
+    <value>Answer template not found.</value>
+  </data>
+  <data name="jobs.notFound.communication" xml:space="preserve">
+    <value>Communication record not found.</value>
+  </data>
+  <data name="jobs.notFound.trackerPreferences" xml:space="preserve">
+    <value>Tracker preferences not found.</value>
+  </data>
+  <data name="jobs.notFound.coverLetter" xml:space="preserve">
+    <value>Cover letter not found.</value>
+  </data>
+  <data name="jobs.notFound.applicationQuestion" xml:space="preserve">
+    <value>Question not found.</value>
+  </data>
+  <data name="jobs.validation.companyNameRequired" xml:space="preserve">
+    <value>Company name is required.</value>
+  </data>
+  <data name="jobs.validation.companyNameTooLong" xml:space="preserve">
+    <value>Company name must be {MaxLength} characters or fewer.</value>
+  </data>
+  <data name="jobs.validation.websiteInvalid" xml:space="preserve">
+    <value>The website address is not valid.</value>
+  </data>
+  <data name="jobs.validation.companyTypeInvalid" xml:space="preserve">
+    <value>Company type must be DirectEmployer, Agency, Staffing or Unknown.</value>
+  </data>
+  <data name="jobs.validation.roleRequired" xml:space="preserve">
+    <value>Job title is required.</value>
+  </data>
+  <data name="jobs.validation.roleTooLong" xml:space="preserve">
+    <value>Job title must be {MaxLength} characters or fewer.</value>
+  </data>
+  <data name="jobs.validation.priorityInvalid" xml:space="preserve">
+    <value>Priority must be Low, Medium, High or Critical.</value>
+  </data>
+  <data name="jobs.validation.statusInvalid" xml:space="preserve">
+    <value>Invalid status value.</value>
+  </data>
+  <data name="jobs.validation.fileEmpty" xml:space="preserve">
+    <value>The file is empty.</value>
+  </data>
+  <data name="jobs.validation.pdfTooLarge" xml:space="preserve">
+    <value>The PDF must not exceed 10 MB.</value>
+  </data>
+  <data name="jobs.validation.staleDaysRange" xml:space="preserve">
+    <value>The stale threshold must be between {From} and {To} days.</value>
+  </data>
+  <data name="jobs.validation.weeklyGoalRange" xml:space="preserve">
+    <value>The weekly goal must be between {From} and {To}.</value>
+  </data>
+  <data name="jobs.validation.tooManyDismissed" xml:space="preserve">
+    <value>Too many "don't remind me" entries in one import.</value>
+  </data>
+  <data name="jobs.validation.categoryRequired" xml:space="preserve">
+    <value>Category is required.</value>
+  </data>
+  <data name="jobs.validation.categoryTooLong" xml:space="preserve">
+    <value>Category must be {MaxLength} characters or fewer.</value>
+  </data>
+  <data name="jobs.validation.questionRequired" xml:space="preserve">
+    <value>Question is required.</value>
+  </data>
+  <data name="jobs.validation.questionTooLong" xml:space="preserve">
+    <value>Question must be {MaxLength} characters or fewer.</value>
+  </data>
+  <data name="jobs.validation.answerRequired" xml:space="preserve">
+    <value>Answer is required.</value>
+  </data>
+  <data name="jobs.validation.answerTooLong" xml:space="preserve">
+    <value>Answer must be {MaxLength} characters or fewer.</value>
+  </data>
+  <data name="jobs.validation.communicationTypeInvalid" xml:space="preserve">
+    <value>Communication type must be Email, Call, Interview, Message or Note.</value>
+  </data>
+  <data name="jobs.validation.contentRequired" xml:space="preserve">
+    <value>Content is required.</value>
+  </data>
+  <data name="jobs.validation.contentTooLong" xml:space="preserve">
+    <value>Content must be {MaxLength} characters or fewer.</value>
+  </data>
+  <data name="jobs.validation.tooManyFavorites" xml:space="preserve">
+    <value>Too many favorites in one import.</value>
+  </data>
+  <data name="jobs.validation.tooManyQuestions" xml:space="preserve">
+    <value>Too many questions in one import.</value>
+  </data>
+  <data name="jobs.validation.questionItemTooLong" xml:space="preserve">
+    <value>A question is too long.</value>
+  </data>
+  <data name="jobs.validation.coverLetterContentRequired" xml:space="preserve">
+    <value>Cover letter content cannot be empty.</value>
+  </data>
+  <data name="jobs.validation.resumeTextRequired" xml:space="preserve">
+    <value>Resume text is required.</value>
+  </data>
+  <data name="jobs.validation.resumeTextEmpty" xml:space="preserve">
+    <value>Resume text cannot be empty.</value>
+  </data>
+  <data name="jobs.validation.resumeTextTooLong" xml:space="preserve">
+    <value>Resume text must be {MaxLength} characters or fewer.</value>
+  </data>
+  <data name="jobs.upload.noFileTitle" xml:space="preserve">
+    <value>No file received</value>
+  </data>
+  <data name="jobs.upload.noFile" xml:space="preserve">
+    <value>Please choose a PDF resume to upload.</value>
+  </data>
+  <data name="jobs.upload.pdfOnlyTitle" xml:space="preserve">
+    <value>PDF only</value>
+  </data>
+  <data name="jobs.upload.pdfOnly" xml:space="preserve">
+    <value>Please upload a .pdf file.</value>
+  </data>
+  <data name="jobs.company.notFoundForApplication" xml:space="preserve">
+    <value>The selected company does not exist.</value>
+  </data>
+  <data name="jobs.company.hasApplications" xml:space="preserve">
+    <value>This company still has {0} application(s). Deal with them first.</value>
+  </data>
+  <data name="jobs.application.sectionsInvalid" xml:space="preserve">
+    <value>The section list is not in a valid format.</value>
+  </data>
+  <data name="jobs.application.statusInvalid" xml:space="preserve">
+    <value>Invalid status: {0}</value>
+  </data>
+  <data name="jobs.application.invalidTransition" xml:space="preserve">
+    <value>Cannot move directly from {0} to {1}.</value>
+  </data>
+  <data name="jobs.import.rowMissingFields" xml:space="preserve">
+    <value>Row {0}: company or job title is empty, skipped.</value>
+  </data>
+  <data name="jobs.resume.empty" xml:space="preserve">
+    <value>Resume content cannot be empty.</value>
+  </data>
+  <data name="jobs.resume.concurrentUpload" xml:space="preserve">
+    <value>Your resume was changed in another tab, so this upload did not take effect. Refresh and try again.</value>
+  </data>
+  <data name="jobs.coverLetter.resumeMissing" xml:space="preserve">
+    <value>You have not added a resume yet. A cover letter must be based on your real experience, so add your resume first.</value>
+  </data>
+  <data name="jobs.coverLetter.alreadyExists" xml:space="preserve">
+    <value>This application already has a cover letter. To generate a new one, tick "Overwrite existing content".</value>
+  </data>
+  <data name="jobs.coverLetter.emptyGeneration" xml:space="preserve">
+    <value>The AI returned empty content. Please try again.</value>
+  </data>
+  <data name="jobs.coverLetter.emptyCannotFinalize" xml:space="preserve">
+    <value>The cover letter is empty, so it cannot be marked as final.</value>
+  </data>
+  <data name="jobs.parse.empty" xml:space="preserve">
+    <value>The pasted content is empty.</value>
+  </data>
+  <data name="jobs.parse.jdTooLong" xml:space="preserve">
+    <value>The content is too long. Please paste only the job description.</value>
+  </data>
+  <data name="jobs.parse.inviteTooLong" xml:space="preserve">
+    <value>The email content is too long.</value>
+  </data>
+  <data name="jobs.smartAdd.companyRequired" xml:space="preserve">
+    <value>Company name cannot be empty.</value>
+  </data>
+  <data name="jobs.smartAdd.roleRequired" xml:space="preserve">
+    <value>Job title cannot be empty.</value>
+  </data>
+  <data name="jobs.linkedin.notJobUrl" xml:space="preserve">
+    <value>Only LinkedIn job page URLs (linkedin.com/jobs/view/...) can be fetched.</value>
+  </data>
+  <data name="jobs.linkedin.needsLogin" xml:space="preserve">
+    <value>LinkedIn requires sign-in before this job page can be fetched. Sign in once on the server, then try again.</value>
+  </data>
+  <data name="jobs.linkedin.fetchFailed" xml:space="preserve">
+    <value>Failed to fetch the LinkedIn job page. Please try again later, or paste the job description text manually.</value>
+  </data>
+  <data name="jobs.backup.empty" xml:space="preserve">
+    <value>The backup content cannot be empty.</value>
+  </data>
+  <data name="jobs.backup.version" xml:space="preserve">
+    <value>Unsupported backup format version.</value>
+  </data>
+  <data name="jobs.backup.tooManyCompanies" xml:space="preserve">
+    <value>The backup contains too many companies.</value>
+  </data>
+  <data name="jobs.backup.tooManyApplications" xml:space="preserve">
+    <value>The backup contains too many applications.</value>
+  </data>
+  <data name="jobs.backup.tooManyFavorites" xml:space="preserve">
+    <value>The backup contains too many favorites.</value>
+  </data>
+  <data name="jobs.backup.tooManyQuestions" xml:space="preserve">
+    <value>The backup contains too many own questions.</value>
+  </data>
+  <data name="jobs.backup.tooManyTemplates" xml:space="preserve">
+    <value>The backup contains too many answer templates.</value>
+  </data>
+  <data name="jobs.backup.tooManyCommunications" xml:space="preserve">
+    <value>The backup contains too many communication records.</value>
+  </data>
+  <data name="jobs.backup.companyNoId" xml:space="preserve">
+    <value>A company in the backup is missing its id.</value>
+  </data>
+  <data name="jobs.backup.companyNoName" xml:space="preserve">
+    <value>A company in the backup is missing its name.</value>
+  </data>
+  <data name="jobs.backup.appNoId" xml:space="preserve">
+    <value>An application in the backup is missing its id.</value>
+  </data>
+  <data name="jobs.backup.appNoCompanyId" xml:space="preserve">
+    <value>An application in the backup is missing its company id.</value>
+  </data>
+  <data name="jobs.backup.appNoRole" xml:space="preserve">
+    <value>An application in the backup is missing its job title.</value>
+  </data>
+  <data name="jobs.backup.appBadStatus" xml:space="preserve">
+    <value>An application in the backup has an unrecognised status.</value>
+  </data>
+  <data name="jobs.backup.appBadPriority" xml:space="preserve">
+    <value>An application in the backup has an unrecognised priority.</value>
+  </data>
+  <data name="jobs.backup.historyNoId" xml:space="preserve">
+    <value>A status-history entry in the backup is missing its id.</value>
+  </data>
+  <data name="jobs.backup.historyBadStatus" xml:space="preserve">
+    <value>A status-history entry in the backup has an unrecognised status.</value>
+  </data>
+  <data name="jobs.backup.favNoId" xml:space="preserve">
+    <value>A favorite in the backup is missing its id.</value>
+  </data>
+  <data name="jobs.backup.favNoAppId" xml:space="preserve">
+    <value>A favorite in the backup is missing its application id.</value>
+  </data>
+  <data name="jobs.backup.qNoId" xml:space="preserve">
+    <value>An own question in the backup is missing its id.</value>
+  </data>
+  <data name="jobs.backup.qNoAppId" xml:space="preserve">
+    <value>An own question in the backup is missing its application id.</value>
+  </data>
+  <data name="jobs.backup.qNoText" xml:space="preserve">
+    <value>An own question in the backup is missing its text.</value>
+  </data>
+  <data name="jobs.backup.tNoId" xml:space="preserve">
+    <value>An answer template in the backup is missing its id.</value>
+  </data>
+  <data name="jobs.backup.tNoCategory" xml:space="preserve">
+    <value>An answer template in the backup is missing its category.</value>
+  </data>
+  <data name="jobs.backup.tNoQuestion" xml:space="preserve">
+    <value>An answer template in the backup is missing its question.</value>
+  </data>
+  <data name="jobs.backup.tNoAnswer" xml:space="preserve">
+    <value>An answer template in the backup is missing its answer.</value>
+  </data>
+  <data name="jobs.backup.cNoId" xml:space="preserve">
+    <value>A communication record in the backup is missing its id.</value>
+  </data>
+  <data name="jobs.backup.cNoAppId" xml:space="preserve">
+    <value>A communication record in the backup is missing its application id.</value>
+  </data>
+  <data name="jobs.backup.cNoType" xml:space="preserve">
+    <value>A communication record in the backup is missing its type.</value>
+  </data>
+  <data name="jobs.backup.cNoContent" xml:space="preserve">
+    <value>A communication record in the backup is missing its content.</value>
+  </data>
+  <data name="jobs.backup.staleRange" xml:space="preserve">
+    <value>The stale threshold in the backup is out of range.</value>
+  </data>
+  <data name="jobs.backup.goalRange" xml:space="preserve">
+    <value>The weekly goal in the backup is out of range.</value>
+  </data>
+  <data name="jobs.backup.dupIds" xml:space="preserve">
+    <value>The backup file contains duplicate record ids, so it is unclear which one to use.</value>
+  </data>
+  <data name="jobs.backup.fieldTooLong" xml:space="preserve">
+    <value>A field in the backup exceeds its length limit. The restore was cancelled and nothing was written.</value>
+  </data>
+  <data name="jobs.backup.brokenRef" xml:space="preserve">
+    <value>A record in the backup refers to data that does not exist. The restore was cancelled and nothing was written.</value>
+  </data>
+  <data name="jobs.backup.saveConflict" xml:space="preserve">
+    <value>The restore conflicts with existing data or a concurrent operation. Nothing was written. Please try again.</value>
+  </data>
+  <data name="jobs.backup.foreign" xml:space="preserve">
+    <value>The backup contains {0} record(s) that belong to another account, so the restore was refused and nothing was written. You can only restore a backup exported from this account.</value>
+  </data>
+  <data name="jobs.backup.companyNameTaken" xml:space="preserve">
+    <value>Another company named "{0}" already exists, so it cannot be renamed from the backup.</value>
+  </data>
+  <data name="jobs.backup.missingCompany" xml:space="preserve">
+    <value>The company referenced by application "{0}" is neither in the backup nor in this account.</value>
+  </data>
+  <data name="jobs.backup.unknownApps" xml:space="preserve">
+    <value>{0} item(s) in the backup refer to an application that is neither in the backup nor in this account.</value>
+  </data>
+</root>

@@ -13,20 +13,54 @@ public sealed record InterviewRecordingUploaded(
     string? Language = "en-US"
 ) : IntegrationEvent;
 
-/// <summary>Analysis.Worker:分析管线完成 → 回写结果 + 通知前端。
-/// PronunciationScore 可空:文本模式(无音频)下发音未测量。
-/// ⚠️ 票91 定性(2026-10-22):本契约有真实消费者(Analytics 写 interview 来源雷达投影、
-/// Worker 消费后 HTTP 回写),但全仓暂无发布者 —— 发布接线在 Worker 分析完成点,
-/// 属分析管线面,待另立票接线(见 evidence-34 冲突申报 2 / evidence-91 死契约定性 4)。
-/// 在接线落地前本契约保留,勿删。</summary>
+/// <summary>
+/// Interviews:面试条目分析结果落库(ApplyAnalysis)→ Analytics 刷新雷达(interview 来源)。
+/// S21 起由 Interviews 发布(原契约无发布者、Worker 另有一条 HTTP 回写死路径,已删除)。
+/// 六维均可空:未测量的维度为 null,消费端跳过而不是记 0。
+/// SentenceIntegrity 目前面试条目不产出,发布端填 null。
+/// </summary>
 public sealed record InterviewAnalysisCompleted(
-    Guid InterviewSessionId,
-    Guid AssetId,
+    Guid InterviewEntryId,
     Guid UserId,
-    string ReportPath,
-    int? PronunciationScore,
-    int StructureScore,
-    int FluencyScore
+    int? Pronunciation,
+    int? Fluency,
+    int? SentenceIntegrity,
+    int? Structure,
+    int? TechnicalDepth,
+    int? Relevance,
+    DateTimeOffset AnalysedAt
+) : IntegrationEvent;
+
+/// <summary>
+/// Assessment:模拟问答的一道题完成评分 → Analytics 刷新雷达(mock 来源)。
+/// AnswerMode:text | voice。text(打字作答)时发音/流利度不做口语测量,
+/// 消费端跳过口语维度(见 Analytics MockAnswerScoredConsumer)。
+/// S21 之前的模拟评分一律以 text 发布(当时尚无语音作答路径)。
+/// </summary>
+public sealed record MockAnswerScored(
+    Guid UserId,
+    Guid SessionId,
+    Guid QuestionId,
+    string AnswerMode,
+    int? Pronunciation,
+    int? Fluency,
+    int? SentenceIntegrity,
+    int? Structure,
+    int? TechnicalDepth,
+    int? Relevance,
+    DateTimeOffset ScoredAt
+) : IntegrationEvent;
+
+/// <summary>
+/// Assessment:练习录音的发音评分落库 → Analytics 刷新雷达(practice 来源)。
+/// Pronunciation = PronScore ?? AccuracyScore(四舍五入取整),Fluency = FluencyScore。
+/// </summary>
+public sealed record PracticeTakeScored(
+    Guid UserId,
+    Guid RecordingId,
+    int? Pronunciation,
+    int? Fluency,
+    DateTimeOffset ScoredAt
 ) : IntegrationEvent;
 
 /// <summary>Analysis.Worker:分析失败 → 记录原因,允许重试。</summary>
@@ -50,6 +84,13 @@ public sealed record JobApplicationStatusChanged(
 /// JobTracker:邀请登记(状态进入面试 / 新增面试轮次)→
 /// Interviews 收到后自动创建 Playbook 条目草稿(M1.4)。
 /// 面试一确认,用户在实战机经里就有现成的条目等着挂录音,不用再手填公司岗位。
+///
+/// RoundNo 约定(S11):
+///   · RoundNo = 0 —— 申请被直接切到「面试中」(看板拖拽/状态菜单/回填),没有轮次细节。
+///     消费者只保证该申请存在唯一条目,不建轮次。
+///   · RoundNo ≥ 1 —— 登记了具体一轮(智能粘贴/新增轮次)。消费者在已有条目上补这一轮
+///     (同序号已存在则不重复建),不新建第二条条目。
+///   Interviews 以 (UserId, ApplicationId) 找条目,与 RoundNo 无关。
 /// </summary>
 public sealed record InterviewInviteRecorded(
     Guid ApplicationId,
@@ -62,7 +103,29 @@ public sealed record InterviewInviteRecorded(
     string? Stage,
     DateOnly? InterviewDate,
     string? Format,
-    string? Interviewers
+    string? Interviewers,
+    string? Notes = null // 智能粘贴一键关联的邀请备注(可选;其他生产者不传即 null)
+) : IntegrationEvent;
+
+/// <summary>
+/// Interviews:轮次提醒到期(S15)→ Identity 按用户偏好发提醒邮件。
+/// 由 ReminderDueDispatcher 每个提醒仅发布一次(EmailDispatchedAt 收口);
+/// 消费端以 ReminderId 作幂等键(reminder:{ReminderId}),重投不重发。
+/// StartsAtUtc 为开场时刻(UTC);TimeZone 为轮次时区(IANA,回落 UTC),
+/// 消费端按用户偏好时区展示本地时间。
+/// </summary>
+public sealed record RoundReminderDue(
+    Guid ReminderId,
+    Guid UserId,
+    Guid EntryId,
+    Guid RoundId,
+    string Kind,
+    DateTimeOffset StartsAtUtc,
+    string TimeZone,
+    string Company,
+    string Role,
+    string Stage,
+    string? MeetingLink
 ) : IntegrationEvent;
 
 /// <summary>
@@ -132,12 +195,33 @@ public sealed record InterviewAnalysisRequested(
     string? TranscriptText
 ) : IntegrationEvent;
 
-/// <summary>Interviews 服务:分析完成 → 请求 Knowledge 服务把答不好的题沉淀成技术知识点。</summary>
-public sealed record InterviewKnowledgeExtractionRequested(
-    Guid InterviewEntryId,
-    Guid CompanyId,
-    int OverallScore
+/// <summary>
+/// Interviews 服务:某轮的逐题 AI 复盘完成(S20 自动复盘)→ 把答得弱的技术题作为「待确认建议」交给 Knowledge。
+/// 只含技术题(Technical / SystemDesign / Coding)且 relevance / depth / expression 任一低于 60 的题。
+/// 分数口径为 0-100(AI 复盘原始 0-10 分 ×10)。Knowledge 按 (UserId, 指纹, RoundId) 幂等入库,不直接建卡。
+/// 不含候选人原话、不含 Gmail 消息 id;SuggestedAnswer 为 AI 标准答案。
+/// </summary>
+public sealed record WeakQuestionsIdentified(
+    Guid UserId,
+    Guid EntryId,
+    Guid RoundId,
+    string? Company,
+    int RoundNo,
+    string? RoundStage,
+    DateOnly? Date,
+    Guid? ApplicationId,
+    IReadOnlyList<WeakQuestion> Questions
 ) : IntegrationEvent;
+
+/// <summary>WeakQuestionsIdentified 的单题负载。Type 为题目分类(QuestionCategory 枚举名)。</summary>
+public sealed record WeakQuestion(
+    string Text,
+    string? SuggestedAnswer,
+    int Relevance,
+    int Depth,
+    int Expression,
+    string Type
+);
 
 /// <summary>Knowledge 服务:知识点掌握度变化(int 等级版,给 Analytics 用)。</summary>
 public sealed record KnowledgeLevelChanged(

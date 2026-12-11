@@ -12,6 +12,7 @@ using YourInterview.Services.Interviews.Infrastructure.Persistence;
 using YourInterview.Services.Interviews.Infrastructure.Services;
 using YourInterview.Services.Interviews.Infrastructure.Storage;
 using YourInterview.SharedContracts.Ai;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Application;
 
@@ -22,6 +23,14 @@ public sealed record ListEntriesQuery(
     string? Search = null) : IRequest<Result<PagedResult<InterviewEntryListItemDto>>>;
 
 public sealed record GetEntryQuery(Guid UserId, Guid Id, Guid? OwnerUserId = null) : IRequest<Result<InterviewEntryDto>>;
+
+/// <summary>S10:按 Tracker 投递反查 Playbook 条目(Tracker 抽屉只读轮次区)。</summary>
+public sealed record GetEntryByApplicationQuery(Guid UserId, Guid JobApplicationId)
+    : IRequest<Result<EntryByApplicationDto>>;
+
+/// <summary>S11:批量按投递反查 Playbook 条目 id(Tracker 投递列表/看板的 Playbook chip)。最多 200 个 id。</summary>
+public sealed record GetEntryIdsByApplicationsQuery(Guid UserId, IReadOnlyList<Guid> JobApplicationIds)
+    : IRequest<Result<IReadOnlyList<ApplicationEntryLinkDto>>>;
 
 public sealed record GetCompanySummariesQuery(Guid UserId) : IRequest<Result<IReadOnlyList<CompanySummaryDto>>>;
 
@@ -97,17 +106,28 @@ public sealed record SaveTranscriptCommand(Guid UserId, Guid EntryId, Guid Asset
 /// AssetId 给定时精确转写该录音(COD-07 资产级路由,前端轮次页发起);
 /// 为空时条目级旧语义(Worker 经 transcription/start 重跑,不指定材料)。
 /// </summary>
+/// <param name="SkipSpeechCheck">
+/// S04:服务账号(Worker 回写流程)调用时为 true —— 它没有录音密钥的主人身份,
+/// 且 Worker 只有在已解析到密钥后才会处理音频。用户请求一律预检。
+/// </param>
 public sealed record BeginTranscriptionCommand(Guid UserId, Guid EntryId, Guid? OwnerUserId = null,
-    Guid? AssetId = null) : IRequest<Result>;
+    Guid? AssetId = null, bool SkipSpeechCheck = false) : IRequest<Result>;
 
-public sealed class BeginTranscriptionCommandHandler(InterviewsDbContext db)
+public sealed class BeginTranscriptionCommandHandler(InterviewsDbContext db, IAiGatewayClient ai)
     : IRequestHandler<BeginTranscriptionCommand, Result>
 {
     public async Task<Result> Handle(BeginTranscriptionCommand request, CancellationToken ct)
     {
         var e = await OwnedEntry.LoadAsync(db, request.EntryId, request.UserId, request.OwnerUserId,
             q => q.Include(x => x.Assets).Include(x => x.Questions).Include(x => x.Weaknesses), ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
+
+        // S04:排队录音转写前预检用户自己的 Speech 密钥(未配置 → 409 speech.notConfigured,不入队)
+        if (!request.SkipSpeechCheck)
+        {
+            var block = await SpeechKeyPrecheck.CheckAsync(ai, e, ct);
+            if (block is not null) return block;
+        }
 
         try
         {
@@ -122,7 +142,8 @@ public sealed class BeginTranscriptionCommandHandler(InterviewsDbContext db)
     }
 }
 
-public sealed record RequestAnalysisCommand(Guid UserId, Guid EntryId, Guid? OwnerUserId = null) : IRequest<Result>;
+public sealed record RequestAnalysisCommand(Guid UserId, Guid EntryId, Guid? OwnerUserId = null,
+    bool SkipSpeechCheck = false) : IRequest<Result>;
 
 public sealed record ApplyAnalysisCommand(
     Guid UserId, Guid EntryId, int Overall, int? Pronunciation, int Fluency, int Structure,
@@ -151,33 +172,9 @@ public sealed record UpdateQuestionMasteryCommand(Guid UserId, Guid EntryId, Gui
     uint? Version = null) // 票101 Version:题目行 xmin
     : IRequest<Result>;
 
-/// <summary>A2:待办列表。</summary>
-public sealed record ListActionsQuery(Guid UserId, Guid EntryId) : IRequest<Result<IReadOnlyList<ActionDto>>>;
-
-/// <summary>A2:新增待办。</summary>
-public sealed record CreateActionCommand(
-    Guid UserId, Guid EntryId, string Title, string? Detail = null, DateTimeOffset? DueDate = null)
-    : IRequest<Result<Guid>>;
-
-/// <summary>A2:部分更新待办(null 字段不动)。</summary>
-public sealed record UpdateActionCommand(
-    Guid UserId, Guid EntryId, Guid ActionId, string? Title = null, bool? IsDone = null,
-    DateTimeOffset? DueDate = null) : IRequest<Result>;
-
-/// <summary>A2:删除待办。</summary>
-public sealed record DeleteActionCommand(Guid UserId, Guid EntryId, Guid ActionId) : IRequest<Result>;
-
-/// <summary>A3:分析趋势(按时间 asc 的快照列表)。</summary>
-public sealed record GetAnalysisTrendQuery(Guid UserId, Guid EntryId)
-    : IRequest<Result<IReadOnlyList<AnalysisTrendPointDto>>>;
-
 /// <summary>A3 最新快照:返回最近一条快照全文,没有快照时返回 null(前端显示"首次分析")。</summary>
 public sealed record GetLatestSnapshotQuery(Guid UserId, Guid EntryId)
     : IRequest<Result<AnalysisSnapshotDto?>>;
-
-/// <summary>A4:该题在其它面试中的回答版本(归一化题干精确匹配)。</summary>
-public sealed record GetQuestionHistoryQuery(Guid UserId, Guid EntryId, Guid QuestionId)
-    : IRequest<Result<IReadOnlyList<QuestionHistoryDto>>>;
 
 /// <summary>A5:全局技术覆盖图谱(按 Category 聚合)。</summary>
 public sealed record GetCoverageQuery(Guid UserId) : IRequest<Result<IReadOnlyList<CoverageCategoryDto>>>;
@@ -206,7 +203,8 @@ public sealed record UpdateRoundCommand(
     string? PrepQuestionsJson = null, string? EmailsJson = null,
     string? Transcript = null, string? RecordingUrl = null,
     string? ChecklistJson = null,
-    uint? Version = null) : IRequest<Result>; // 票101 Version:轮次行 xmin
+    uint? Version = null,
+    string? TimeZone = null) : IRequest<Result>; // 票101 Version:轮次行 xmin;S15 TimeZone:轮次时区(IANA),空串清空
 
 public sealed record RemoveRoundCommand(Guid UserId, Guid EntryId, Guid RoundId) : IRequest<Result>;
 

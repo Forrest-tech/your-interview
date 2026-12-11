@@ -16,8 +16,9 @@ namespace YourInterview.Services.Interviews.Tests;
 /// </summary>
 public sealed class JsonFieldDbCharacterizationTests : IAsyncLifetime
 {
-    private const string Cs =
-        "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=<redacted>";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
     private InterviewsDbContext _db = null!;
     private bool _available;
 
@@ -31,8 +32,9 @@ public sealed class JsonFieldDbCharacterizationTests : IAsyncLifetime
     {
         var opts = new DbContextOptionsBuilder<InterviewsDbContext>().UseNpgsql(Cs).Options;
         _db = new InterviewsDbContext(opts, new TestCurrentUser());
-        try { _available = await _db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await _db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
+        if (_available) await TestDbMigrator.MigrateOnceAsync(_db);
     }
 
     public async Task DisposeAsync() => await _db.DisposeAsync();
@@ -78,60 +80,6 @@ public sealed class JsonFieldDbCharacterizationTests : IAsyncLifetime
         r.ToDto().PrepQuestionsJson.Should().Be(PrepItems);
         r.ToDto().EmailsJson.Should().Be(EmailItems);
         r.ToDto().ChecklistJson.Should().Be(ChecklistItems);
-    }
-
-    [Fact] // 旧形状 "[]" vs 非空数组:轮次通过概率的准备度因子结论与迁移前一致
-    public async Task LegacyRoundFields_PassProbabilityFactors()
-    {
-        if (!_available) return;
-        var (entryId, roundId) = await SeedEntryWithRoundAsync();
-
-        await SetLegacyRoundColumnsAsync(roundId, "[]", "[]", null);
-        await using (var ctx = NewCtx())
-        {
-            var res = await new GetRoundPassProbabilityQueryHandler(ctx)
-                .Handle(new GetRoundPassProbabilityQuery(Guid.Empty, roundId), default);
-            res.IsSuccess.Should().BeTrue();
-            res.Value!.Factors.Select(f => f.Key)
-                .Should().NotContain("pp_prep_list").And.NotContain("pp_has_email");
-        }
-
-        await SetLegacyRoundColumnsAsync(roundId, PrepItems, EmailItems, null);
-        await using (var ctx = NewCtx())
-        {
-            var res = await new GetRoundPassProbabilityQueryHandler(ctx)
-                .Handle(new GetRoundPassProbabilityQuery(Guid.Empty, roundId), default);
-            res.IsSuccess.Should().BeTrue();
-            res.Value!.Factors.Select(f => f.Key)
-                .Should().Contain("pp_prep_list").And.Contain("pp_has_email");
-            // 概率绝对值取决于共享测试库里同用户(Guid.Empty)的历史轮次,不作断言;
-            // 本票口径 = 同组样本下因子结论迁移前后一致。
-        }
-    }
-
-    [Fact] // 旧形状 "[]" vs 非空数组:Offer 概率 prep_bonus 结论与迁移前一致
-    public async Task LegacyRoundFields_OfferProbabilityPrepBonus()
-    {
-        if (!_available) return;
-        var (entryId, roundId) = await SeedEntryWithRoundAsync();
-
-        await SetLegacyRoundColumnsAsync(roundId, "[]", null, null);
-        await using (var ctx = NewCtx())
-        {
-            var res = await new GetOfferProbabilityQueryHandler(ctx)
-                .Handle(new GetOfferProbabilityQuery(Guid.Empty, entryId), default);
-            res.IsSuccess.Should().BeTrue();
-            res.Value!.Factors.Select(f => f.Key).Should().NotContain("prep_bonus");
-        }
-
-        await SetLegacyRoundColumnsAsync(roundId, PrepItems, null, null);
-        await using (var ctx = NewCtx())
-        {
-            var res = await new GetOfferProbabilityQueryHandler(ctx)
-                .Handle(new GetOfferProbabilityQuery(Guid.Empty, entryId), default);
-            res.IsSuccess.Should().BeTrue();
-            res.Value!.Factors.Select(f => f.Key).Should().Contain("prep_bonus");
-        }
     }
 
     [Fact] // 旧形状:最新快照查询 DTO 携带原文逐字一致

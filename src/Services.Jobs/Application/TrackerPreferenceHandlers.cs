@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -66,8 +67,8 @@ public sealed class AddApplicationQuestionCommandValidator : AbstractValidator<A
     public AddApplicationQuestionCommandValidator()
     {
         // 票107:必填/长度文案分挂两条规则(WithMessage 只挂紧邻的前一条规则)。
-        RuleFor(x => x.Text).NotEmpty().WithMessage("问题必填")
-            .MaximumLength(4000).WithMessage("问题长度不能超过 {MaxLength} 个字符");
+        RuleFor(x => x.Text).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.validation.questionRequired"))
+            .MaximumLength(4000).WithMessage(_ => JobsMessages.Get("jobs.validation.questionTooLong"));
     }
 }
 
@@ -78,7 +79,7 @@ public sealed class ImportFavoritesCommandValidator : AbstractValidator<ImportFa
         // Must 谓词须 null-safe:FluentValidation 同链后续规则在 NotNull 失败后仍会执行,
         // 直接 ids.Count 会在 null 列表上抛 NRE 把 400 变成 500(boundary 补测抓到)。
         RuleFor(x => x.ApplicationIds).NotNull().Must(ids => ids is null || ids.Count <= 5000)
-            .WithMessage("一次导入的收藏数过多");
+            .WithMessage(_ => JobsMessages.Get("jobs.validation.tooManyFavorites"));
     }
 }
 
@@ -87,8 +88,8 @@ public sealed class ImportApplicationQuestionsCommandValidator : AbstractValidat
     public ImportApplicationQuestionsCommandValidator()
     {
         RuleFor(x => x.Questions).NotNull().Must(qs => qs is null || qs.Count <= 1000)
-            .WithMessage("一次导入的问题数过多");
-        RuleForEach(x => x.Questions).MaximumLength(4000).WithMessage("问题过长");
+            .WithMessage(_ => JobsMessages.Get("jobs.validation.tooManyQuestions"));
+        RuleForEach(x => x.Questions).MaximumLength(4000).WithMessage(_ => JobsMessages.Get("jobs.validation.questionItemTooLong"));
     }
 }
 
@@ -115,7 +116,7 @@ public sealed class AddFavoriteCommandHandler(JobsDbContext db)
     {
         if (!await db.Applications.AsNoTracking()
                 .AnyAsync(a => a.Id == request.ApplicationId && a.UserId == request.UserId, ct))
-            return Result.Failure(Error.NotFound("投递记录"));
+            return Result.Failure(JobsMessages.ApplicationNotFound());
 
         // 含软删行查:取消收藏是软删,重加必须恢复原行 —— (UserId, ApplicationId)
         // 唯一索引不允许第二行。IgnoreQueryFilters 后谓词自带归属,不放宽隔离。
@@ -192,7 +193,7 @@ public sealed class ListApplicationQuestionsQueryHandler(JobsDbContext db)
     {
         if (!await db.Applications.AsNoTracking()
                 .AnyAsync(a => a.Id == request.ApplicationId && a.UserId == request.UserId, ct))
-            return Result.Failure<IReadOnlyList<ApplicationQuestionDto>>(Error.NotFound("投递记录"));
+            return Result.Failure<IReadOnlyList<ApplicationQuestionDto>>(JobsMessages.ApplicationNotFound());
 
         var items = await db.ApplicationQuestions.AsNoTracking()
             .Where(q => q.ApplicationId == request.ApplicationId && q.UserId == request.UserId)
@@ -210,7 +211,7 @@ public sealed class AddApplicationQuestionCommandHandler(JobsDbContext db)
     {
         var app = await db.Applications.AsNoTracking()
             .FirstOrDefaultAsync(a => a.Id == request.ApplicationId && a.UserId == request.UserId, ct);
-        if (app is null) return Result.Failure<Guid>(Error.NotFound("投递记录"));
+        if (app is null) return Result.Failure<Guid>(JobsMessages.ApplicationNotFound());
 
         var nextOrder = await db.ApplicationQuestions.AsNoTracking()
             .Where(q => q.ApplicationId == request.ApplicationId && q.UserId == request.UserId)
@@ -232,7 +233,7 @@ public sealed class DeleteApplicationQuestionCommandHandler(JobsDbContext db)
         var q = await db.ApplicationQuestions.FirstOrDefaultAsync(
             x => x.Id == request.QuestionId && x.ApplicationId == request.ApplicationId
                  && x.UserId == request.UserId, ct);
-        if (q is null) return Result.Failure(Error.NotFound("自备问题"));
+        if (q is null) return Result.Failure(JobsMessages.NotFound("自备问题", "jobs.notFound.applicationQuestion"));
 
         q.MarkDeleted();
         await db.SaveChangesAsync(ct);
@@ -248,7 +249,7 @@ public sealed class ImportApplicationQuestionsCommandHandler(JobsDbContext db)
     {
         var app = await db.Applications.AsNoTracking()
             .FirstOrDefaultAsync(a => a.Id == request.ApplicationId && a.UserId == request.UserId, ct);
-        if (app is null) return Result.Failure<ImportResultDto>(Error.NotFound("投递记录"));
+        if (app is null) return Result.Failure<ImportResultDto>(JobsMessages.ApplicationNotFound());
 
         var existing = await db.ApplicationQuestions.AsNoTracking()
             .Where(q => q.ApplicationId == request.ApplicationId && q.UserId == request.UserId)

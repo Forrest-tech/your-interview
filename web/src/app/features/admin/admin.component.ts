@@ -20,10 +20,14 @@ import { AdminApiService } from '../../core/api/admin-api.service';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { AuthService } from '../../core/auth/auth.service';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { environment } from '../../../environments/environment';
 import {
   AdminPermission, AdminRole, AdminStats, AdminUser, AuditLog, Paged
 } from '../../core/models/api.models';
 import { AdminResetPasswordDialogComponent } from './admin-reset-password-dialog.component';
+import { AdminContentReasonDialogComponent, AdminContentReasonDialogData } from './admin-content-reason-dialog.component';
+import { ContentViewerSessionService } from '../../core/auth/content-viewer-session.service';
+import { Router } from '@angular/router';
 import {
   AdminRoleDialogComponent, AdminRoleForm
 } from './admin-role-dialog.component';
@@ -58,6 +62,8 @@ export class AdminComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly i18n = inject(I18nService);
   private readonly dialog = inject(MatDialog);
+  private readonly contentSessions = inject(ContentViewerSessionService);
+  private readonly router = inject(Router);
   private readonly snack = inject(MatSnackBar);
 
   t = (key: string): string => this.i18n.t(key);
@@ -67,6 +73,16 @@ export class AdminComponent implements OnInit {
   // -------- 权限:按钮级显隐,与后端 perm 策略同源 --------
   readonly canWriteUsers = computed(() => this.auth.can('admin.users.write'));
   readonly canWriteRoles = computed(() => this.auth.can('admin.roles.write'));
+  /** S09:查看用户内容(只读)需要 admin.content.moderate。 */
+  readonly canModerateContent = computed(() => this.auth.can('admin.content.moderate') && !this.logtoCutover);
+
+  // -------- 票241 割接期只读 --------
+  /** true 时旧 /admin 只读：新建/编辑/删除/启用停用动作全部隐藏，写操作走 Logto Console。 */
+  readonly logtoCutover = environment.logtoCutover;
+  readonly logtoConsoleUrl = environment.logtoConsoleUrl;
+  /** 割接期即使有写权限也不显示旧写入口（与 canWrite* 的后端策略无关，是前端割接开关）。 */
+  readonly canWriteUsersEffective = computed(() => this.canWriteUsers() && !this.logtoCutover);
+  readonly canWriteRolesEffective = computed(() => this.canWriteRoles() && !this.logtoCutover);
   private readonly meId = computed(() => this.auth.user()?.id ?? null);
 
   // -------- 统计 --------
@@ -333,9 +349,22 @@ export class AdminComponent implements OnInit {
     });
   }
 
+  /** S08:撤销删除申请(宽限期内)。 */
+  cancelDeletion(u: AdminUser, ev?: Event): void {
+    ev?.stopPropagation();
+    this.adminApi.cancelUserDeletion(u.id).subscribe({
+      next: () => {
+        this.notify(this.t('admin.deletionUndone'));
+        this.loadUsers();
+        this.loadStats();
+      },
+      error: (e: Error) => this.notify(e.message, true)
+    });
+  }
+
   deleteUser(u: AdminUser, ev?: Event): void {
     ev?.stopPropagation();
-    void this.confirmDlg(this.tn('admin.confirmDelete', u.email), true).then((ok) => {
+    void this.confirmDlg(this.tn('admin.confirmDeleteScheduled', u.email), true).then((ok) => {
       if (!ok) return;
 
       this.adminApi.deleteUser(u.id, u.version ?? null).subscribe({
@@ -397,6 +426,32 @@ export class AdminComponent implements OnInit {
           this.notify(this.t('admin.roleSaved'));
           this.loadRoles();
           this.loadStats();
+        },
+        error: (e: Error) => this.notify(e.message, true)
+      });
+    });
+  }
+
+  /** S09:先填理由(审计),再以只读授权进入内容查看页。 */
+  openContentView(u: AdminUser, ev?: Event): void {
+    ev?.stopPropagation();
+    const ref = this.dialog.open(AdminContentReasonDialogComponent, {
+      data: { targetLabel: u.displayName || u.email } as AdminContentReasonDialogData,
+      autoFocus: 'first-tabbable'
+    });
+    ref.afterClosed().subscribe((reason?: string | null) => {
+      if (!reason) return;
+      this.adminApi.issueContentAccess(u.id, reason).subscribe({
+        next: (grant) => {
+          this.contentSessions.start({
+            grantId: grant.grantId,
+            targetUserId: u.id,
+            targetLabel: u.displayName || u.email,
+            token: grant.token,
+            reason,
+            expiresAt: new Date(grant.expiresAt).getTime()
+          });
+          void this.router.navigate(['/admin/users', u.id, 'content']);
         },
         error: (e: Error) => this.notify(e.message, true)
       });

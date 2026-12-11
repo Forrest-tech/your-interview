@@ -33,13 +33,15 @@ import {
 } from '../../core/models/api.models';
 import { TechStackLocalService } from '../../core/api/techstack-local.service';
 import {
-  UNCATEGORIZED_TOPIC, heatmapLevel, localDateKey, remapDeletedCategoryTopic, remapTopicName,
+  UNCATEGORIZED_TOPIC, remapDeletedCategoryTopic, remapTopicName,
   topicDetailsAfterCategoryDelete, topicDetailsAfterCategoryRename,
   topicNamesAfterCategoryDelete, topicNamesAfterCategoryRename,
 } from '../../core/api/techstack-local.helpers';
 import { KnowledgeDialogComponent, KnowledgeForm } from './knowledge-dialog.component';
 import { fieldErrorFromServer, textLengthError } from '../../core/api/validation-errors.helpers';
 import { DuplicatesDialogComponent } from './duplicates-dialog.component';
+import { SuggestionsDialogComponent } from './suggestions-dialog.component';
+import { suggestionBadge } from './suggestions.helpers';
 import { SubnavService } from '../../layout/subnav.service';
 
 /** 熟练度等级顺序 —— 用于展示顺序、进度和"提升一级"的目标值。 */
@@ -145,8 +147,6 @@ export class TechStackComponent implements OnInit, OnDestroy {
 
   /** 是否进入"今日复习"专注模式:进入后隐藏列表/筛选,改走闪卡队列。 */
   readonly reviewMode = signal(false);
-  /** 票 138:复习热力图先隐藏（用户 2026-10-25 令）——面板代码保留，改 true 即恢复；数据记录（recordReview）不受影响。 */
-  readonly showReviewHeatmap = false;
   /** ★ 回收站模式:显示已删除的卡片,可恢复。 */
   readonly trashMode = signal(false);
   readonly trashItems = signal<KnowledgeItem[]>([]);
@@ -219,6 +219,33 @@ export class TechStackComponent implements OnInit, OnDestroy {
       } catch { return 340; }
     })());
 
+  /** 票 181：左列表整列折叠状态，记 localStorage（默认展开；与拖拽调宽、筛选区收起互不读写）。 */
+  readonly listCollapsed = signal(
+    (() => {
+      try {
+        return typeof localStorage !== 'undefined' && localStorage.getItem('ui.navCollapsed.techList') === '1';
+      } catch { return false; }
+    })());
+  /** 票 181：窄屏（≤900px）下列表折叠不生效——沿用已有单列形态，回到宽屏时按存值恢复。 */
+  readonly isListNarrow = signal(false);
+  private listMql: MediaQueryList | null = null;
+  private readonly onListMqlChange = (e: MediaQueryListEvent): void => { this.isListNarrow.set(e.matches); };
+
+  constructor() {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      this.listMql = window.matchMedia('(max-width: 900px)');
+      this.isListNarrow.set(this.listMql.matches);
+      this.listMql.addEventListener('change', this.onListMqlChange);
+    }
+  }
+
+  /** 票 181：翻转左列表折叠并写回 localStorage（listWidth 原样保留，展开即恢复原宽）。 */
+  toggleList(): void {
+    const next = !this.listCollapsed();
+    this.listCollapsed.set(next);
+    try { localStorage.setItem('ui.navCollapsed.techList', next ? '1' : '0'); } catch { /* ignore */ }
+  }
+
   startListResize(ev: MouseEvent): void {
     ev.preventDefault();
     const startX = ev.clientX;
@@ -248,33 +275,11 @@ export class TechStackComponent implements OnInit, OnDestroy {
 
   /** 打开分类管理弹窗 */
   openCategoryManager(): void {
-    // 用 topics 接口的全量计数,不用当前页条目(分页会导致计数错)
-    const counts = new Map<string, number>();
-    for (const t of this.topicDetails()) {
-      if (t.topic) counts.set(t.topic, t.total ?? 0);
-    }
-    // 兜底:接口不可用时从当前页推导
-    if (counts.size === 0) {
-      for (const it of this.items()) {
-        const tp = (it.topic || '').trim() || 'Uncategorized';
-        counts.set(tp, (counts.get(tp) ?? 0) + 1);
-      }
-      for (const tp of this.topics()) {
-        if (!counts.has(tp)) counts.set(tp, 0);
-      }
-    }
-    // 加上用户手动建的空分类(票16:后端真源,经 TechStackLocalService 信号)
-    for (const n of this.tsLocal.customCategories()) {
-      if (![...counts.keys()].some(k => k.toLowerCase() === n.toLowerCase())) {
-        counts.set(n, 0);
-      }
-    }
+    // S19:分类弹窗直接读分类实体(含空分类与计数),页面不再拼合两路分类源。
     const dialogRef = this.dialog.open(CategoryManagerComponent, {
       width: '520px',
       data: {}
     });
-    dialogRef.componentInstance.categories.set(
-      [...counts.entries()].map(([name, count]) => ({ name, count })));
     dialogRef.afterClosed().subscribe((changed) => {
       if (changed) {
         this.load();
@@ -428,6 +433,7 @@ export class TechStackComponent implements OnInit, OnDestroy {
     this.loadBuckets();
     this.loadSources();
     this.loadDuplicates();
+    this.loadSuggestionCount();
     this.loadTopics();
     // ★ 子导航:按模式显示可用项 —— 列表模式显示 Concepts/Due review,
     //   复习模式显示 Exit review。解决默认锚点在隐藏 DOM 上失效的问题。
@@ -497,6 +503,31 @@ export class TechStackComponent implements OnInit, OnDestroy {
       .pipe(catchError(() => of(null)))
       .subscribe((groups) => this.duplicateGroups.set(
         Array.isArray(groups) ? groups : []));
+  }
+
+  /** S20:待确认的知识点建议数(角标)。 */
+  readonly suggestionCount = signal(0);
+  suggestionBadge = suggestionBadge;
+
+  loadSuggestionCount(): void {
+    this.knowledgeApi.getSuggestions('pending')
+      .pipe(catchError(() => of(null)))
+      .subscribe((res) => this.suggestionCount.set(res?.count ?? 0));
+  }
+
+  openSuggestions(): void {
+    const ref = this.dialog.open(SuggestionsDialogComponent, {
+      position: { top: '0', right: '0' },
+      height: '100vh',
+      width: 'min(440px, 100vw)',
+      maxWidth: '100vw',
+      panelClass: 'suggestions-drawer',
+      autoFocus: false
+    });
+    ref.afterClosed().subscribe((changed?: boolean) => {
+      this.loadSuggestionCount();
+      if (changed) this.reload();
+    });
   }
 
   openDuplicates(): void {
@@ -1251,7 +1282,6 @@ export class TechStackComponent implements OnInit, OnDestroy {
               .replace('{grade}', this.reviewLabel(result))
               .replace('{date}', this.fmtDate(outcome.nextReviewAt)));
           this.applyReviewOutcome(item.id, outcome);
-          this.recordReviewActivity(); // ★ #9:记录复习活动(热力图)——与 grade() 同接线,此前 Log review 漏调致热力图无痕(票81)
         },
         error: (e: Error) => {
           this.acting.set(false);
@@ -1377,7 +1407,6 @@ export class TechStackComponent implements OnInit, OnDestroy {
           this.reviewLoading.set(false);
           this.reviewReviewed.update((n) => n + 1);
           this.updateQueueItem(card.id, o);
-          this.recordReviewActivity(); // ★ #9:记录复习活动(热力图)
           this.advance();
         },
         error: (e: Error) => {
@@ -1405,66 +1434,9 @@ export class TechStackComponent implements OnInit, OnDestroy {
     );
   }
 
-  /** ★ #9:记录每日复习数 (票16:后端真源,经 TechStackLocalService;日期仍按本地口径)。 */
-  private recordReviewActivity(): void {
-    this.tsLocal.recordReview();
-  }
 
-  /** ★ #9:过去 12 周的热力图数据。(票16:数据源改后端信号;网格/档位规则逐字不变,键统一走 localDateKey 本地口径) */
-  readonly heatmapWeeks = computed(() => {
-    const data: Record<string, number> = this.tsLocal.reviewActivity();
-    const weeks: { date: string; count: number; level: number }[][] = [];
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const dayOfWeek = (today.getDay() + 6) % 7;
-    const start = new Date(today);
-    start.setDate(start.getDate() - dayOfWeek - 7 * 11);
-    for (let w = 0; w < 12; w++) {
-      const week: { date: string; count: number; level: number }[] = [];
-      for (let d = 0; d < 7; d++) {
-        const dt = new Date(start);
-        dt.setDate(dt.getDate() + w * 7 + d);
-        const key = localDateKey(dt);
-        const count = dt > today ? -1 : (data[key] || 0);
-        const level = count < 0 ? -1 : heatmapLevel(count);
-        week.push({ date: key, count, level });
-      }
-      weeks.push(week);
-    }
-    return weeks;
-  });
 
-  /**
-   * ★ 票123 R-10:热力图窗口内的复习总数 —— 窗口内过去的日子 count 之和。
-   *
-   * 未来日子 count 为 -1(不是 0),不参与求和。
-   * 为 0 时热力图是一片灰格,没有一句话也没有一个行动 —— 面板要改成一次邀请。
-   */
-  readonly heatmapTotalCount = computed(() => {
-    let total = 0;
-    for (const week of this.heatmapWeeks()) {
-      for (const day of week) {
-        if (day.count > 0) total += day.count;
-      }
-    }
-    return total;
-  });
 
-  /** ★ #9:当前连击 (连续复习天数)。(票16:数据源改后端信号;算法逐字不变) */
-  readonly reviewStreak = computed(() => {
-    const data: Record<string, number> = this.tsLocal.reviewActivity();
-    let streak = 0;
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    const todayKey = localDateKey(d);
-    if (!data[todayKey]) d.setDate(d.getDate() - 1);
-    while (true) {
-      const key = localDateKey(d);
-      if (data[key]) { streak++; d.setDate(d.getDate() - 1); }
-      else break;
-    }
-    return streak;
-  });
 
   /** ★ #11:冲刺模式 (按面试倒计时重排复习优先级)。 */
   /** 推进到下一张:收起答案;若已是最后一张则结束本轮。 */
@@ -1587,5 +1559,6 @@ export class TechStackComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.categorySubs.unsubscribe();
     this.subnav.unregister('/tech-stack');
+    this.listMql?.removeEventListener('change', this.onListMqlChange);
   }
 }

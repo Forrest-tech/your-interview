@@ -28,6 +28,10 @@ public sealed class KnowledgeDbContext(
     // ---- COD-10c/票16:Tech Stack 本地数据(原 localStorage 孤岛上后端)----
     public DbSet<TechStackCategory> CustomCategories => Set<TechStackCategory>();
     public DbSet<ReviewActivityDay> ReviewActivities => Set<ReviewActivityDay>();
+    public DbSet<KnowledgeCategory> Categories => Set<KnowledgeCategory>();
+
+    /// <summary>待确认的知识点建议(S20,由逐题复盘事件产生)。</summary>
+    public DbSet<KnowledgeSuggestion> Suggestions => Set<KnowledgeSuggestion>();
 
     /// <summary>
     /// 把"新加进聚合子集合、但 Id 由 C# 端生成"的子实体显式标成 Added。
@@ -75,6 +79,10 @@ public sealed class KnowledgeDbContext(
 
             e.Property(x => x.Title).HasMaxLength(500).IsRequired();
             e.Property(x => x.Topic).HasMaxLength(100).IsRequired();
+            e.Property(x => x.CategoryId).IsRequired();
+            // S19:卡片 → 分类外键(分类软删不级联,卡片不会因分类删除而丢失)。
+            e.HasOne<KnowledgeCategory>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.UserId, x.CategoryId });
             e.Property(x => x.SubTopic).HasMaxLength(200);
             e.Property(x => x.Question).HasMaxLength(8000);
             e.Property(x => x.Source).HasConversion<string>().HasMaxLength(30);
@@ -149,6 +157,40 @@ public sealed class KnowledgeDbContext(
         // 观察项)。模型层不再声明该大小写敏感唯一索引;真正的约束是迁移里
         // 的 lower(Name) 函数唯一索引(见 CaseInsensitiveCategoryNameUniqueIndex
         // 迁移 Up/Down),与 Handler 层 ToLower 回查同口径。
+        // S19:知识点分类。(UserId, NormalizedName) 在未软删行上唯一 —— 大小写不敏感去重。
+        b.Entity<KnowledgeSuggestion>(e =>
+        {
+            e.ToTable("knowledge_suggestions");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.UserId).IsRequired();
+            e.Property(x => x.Fingerprint).HasMaxLength(64).IsRequired();
+            e.Property(x => x.QuestionText).HasMaxLength(4000).IsRequired();
+            e.Property(x => x.SuggestedAnswer).HasColumnType("text");
+            e.Property(x => x.CategoryName).HasMaxLength(100).IsRequired();
+            e.Property(x => x.SourceJson).HasColumnType("text").IsRequired();
+            e.Property(x => x.ScoresJson).HasColumnType("text").IsRequired();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            // 幂等:同一用户、同一题面、同一轮次只建议一次
+            e.HasIndex(x => new { x.UserId, x.Fingerprint, x.SourceRoundId }).IsUnique();
+            e.HasIndex(x => new { x.UserId, x.Status });
+            e.HasQueryFilter(x => x.UserId == CurrentUserId);
+        });
+
+        b.Entity<KnowledgeCategory>(e =>
+        {
+            e.ToTable("knowledge_categories");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.UserId).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.Property(x => x.NormalizedName).HasMaxLength(100).IsRequired();
+            e.HasIndex(x => new { x.UserId, x.NormalizedName })
+                .IsUnique()
+                .HasFilter("NOT \"IsDeleted\"")
+                .HasDatabaseName("IX_knowledge_categories_UserId_NormalizedName_Active");
+            e.UseXminAsConcurrencyToken();
+            e.HasQueryFilter(x => !x.IsDeleted && x.UserId == CurrentUserId);
+        });
+
         b.Entity<TechStackCategory>(e =>
         {
             e.ToTable("tech_stack_categories");

@@ -25,7 +25,9 @@ namespace YourInterview.Services.Knowledge.Tests;
 /// </summary>
 public sealed class Ticket91PublishPointTests : IAsyncLifetime
 {
-    private const string Cs = "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=<redacted>";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
 
     private static readonly Guid Owner = Guid.NewGuid();
     private KnowledgeDbContext _db = null!;
@@ -34,8 +36,8 @@ public sealed class Ticket91PublishPointTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _db = NewDb();
-        try { _available = await _db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await _db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
     }
 
     public async Task DisposeAsync()
@@ -47,6 +49,15 @@ public sealed class Ticket91PublishPointTests : IAsyncLifetime
             await _db.SaveChangesAsync();
         }
         await _db.DisposeAsync();
+    }
+
+
+    /// <summary>S19:卡片必须挂分类才能落库;测试直接造卡时经 KnowledgeCategoryOps 解析分类。</summary>
+    private async Task AddItemAsync(KnowledgeItem item)
+    {
+        var cat = await KnowledgeCategoryOps.ResolveAsync(_db, item.UserId, item.Topic, default);
+        KnowledgeCategoryOps.Assign(item, cat);
+        _db.Items.Add(item);
     }
 
     private static KnowledgeDbContext NewDb()
@@ -214,7 +225,7 @@ public sealed class Ticket91PublishPointTests : IAsyncLifetime
     {
         if (!_available) return;
         var item = new KnowledgeItem("t91-pub", "T91Topic", "q", userId: Owner);
-        _db.Items.Add(item);
+        await AddItemAsync(item);
         await _db.SaveChangesAsync();
         item.PromoteMastery(MasteryLevel.Mastered);
         await _db.SaveChangesAsync();
@@ -244,7 +255,7 @@ public sealed class Ticket91PublishPointTests : IAsyncLifetime
     {
         if (!_available) return;
         var item = new KnowledgeItem("t91-pub-del", "T91Topic", "q", userId: Owner);
-        _db.Items.Add(item);
+        await AddItemAsync(item);
         await _db.SaveChangesAsync();
         item.PromoteMastery(MasteryLevel.Familiar);
         item.MarkDeleted();

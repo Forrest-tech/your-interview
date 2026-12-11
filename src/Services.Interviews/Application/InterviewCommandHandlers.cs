@@ -12,6 +12,7 @@ using YourInterview.Services.Interviews.Infrastructure.Persistence;
 using YourInterview.Services.Interviews.Infrastructure.Services;
 using YourInterview.Services.Interviews.Infrastructure.Storage;
 using YourInterview.SharedContracts.Ai;
+using YourInterview.Services.Interviews.Localization;
 
 namespace YourInterview.Services.Interviews.Application;
 
@@ -92,15 +93,18 @@ public sealed class UpdateEntryCommandHandler(InterviewsDbContext db)
         // 票04:UpdateBasicInfo 要按 RoundNo 找对应轮次的定论枚举填结构化 outcome,
         // 必须带 Rounds 加载,否则 _rounds 为空、事件永远无枚举。
         var e = await db.Entries.Include(x => x.Rounds).FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
         ConcurrencyPin.Pin(db, e, request.Version);
 
+        // 票186 W3:变异前取派生 Outcome,变异后、保存前按变前/变后对比刷新进入时刻。
+        var beforeOutcome = InterviewMappingExtensions.DeriveOutcome(e);
         e.UpdateBasicInfo(request.CompanyName, request.Role, request.CompanyProfile,
             request.JdText, request.JdSummary, request.RoundNo, request.InterviewDate,
             request.InterviewFormat, request.Interviewers, request.Location, request.Result,
             request.Notes, request.QuestionsToAskJson);
         if (request.DebriefJson is not null)
             e.SetDebrief(request.DebriefJson);
+        InterviewMappingExtensions.RefreshEnteredActiveAt(e, beforeOutcome);
 
         await db.SaveChangesAsync(ct);
         // CONF-CAL-2:基本信息里的日期/结果变更可能影响轮次排期与终态,同步提醒。
@@ -115,7 +119,7 @@ public sealed class LinkJobApplicationCommandHandler(InterviewsDbContext db)
     public async Task<Result> Handle(LinkJobApplicationCommand request, CancellationToken ct)
     {
         var e = await db.Entries.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
         if (e.LinkJobApplication(request.JobApplicationId))
             await db.SaveChangesAsync(ct);
         return Result.Success();
@@ -128,7 +132,7 @@ public sealed class DeleteEntryCommandHandler(InterviewsDbContext db)
     public async Task<Result> Handle(DeleteEntryCommand request, CancellationToken ct)
     {
         var e = await db.Entries.FirstOrDefaultAsync(x => x.Id == request.Id && x.UserId == request.UserId, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
         ConcurrencyPin.Pin(db, e, request.Version);
         e.MarkDeleted();   // 软删除:全局查询过滤器会自动隐藏
         await db.SaveChangesAsync(ct);
@@ -147,17 +151,17 @@ public sealed class AttachAssetCommandHandler(InterviewsDbContext db)
         var e = await db.Entries.Include(x => x.Assets).Include(x => x.Questions)
             .Include(x => x.Weaknesses).Include(x => x.Rounds)
             .FirstOrDefaultAsync(x => x.Id == request.EntryId && x.UserId == request.UserId, ct);
-        if (e is null) return Result.Failure<Guid>(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure<Guid>(InterviewsErrors.EntryNotFound());
 
         if (!Enum.TryParse<AssetKind>(request.Kind, true, out var kind))
-            return Result.Failure<Guid>(Error.Validation("Asset.InvalidKind", "材料类型无效"));
+            return Result.Failure<Guid>(InterviewsErrors.Validation("Asset.InvalidKind", "interviews.asset.invalidKind"));
 
         // 2026-10-19:阶段枚举(Pre=面试前 / Post=面试后),大小写不敏感
         AssetPhase? phase = null;
         if (!string.IsNullOrWhiteSpace(request.Phase))
         {
             if (!Enum.TryParse<AssetPhase>(request.Phase, true, out var p))
-                return Result.Failure<Guid>(Error.Validation("Asset.InvalidPhase", "阶段只能是 Pre / Post"));
+                return Result.Failure<Guid>(InterviewsErrors.Validation("Asset.InvalidPhase", "interviews.asset.invalidPhase"));
             phase = p;
         }
 
@@ -186,16 +190,16 @@ public sealed class UploadAssetFileCommandHandler(
     public async Task<Result<Guid>> Handle(UploadAssetFileCommand request, CancellationToken ct)
     {
         if (request.Content is null || request.Content.CanRead == false)
-            return Result.Failure<Guid>(Error.Validation("Asset.EmptyFile", "没有收到音频内容"));
+            return Result.Failure<Guid>(InterviewsErrors.Validation("Asset.EmptyFile", "interviews.audio.empty"));
 
         if (request.Content.Length > LocalInterviewAudioStore.MaxFileBytes)
-            return Result.Failure<Guid>(Error.Validation("Asset.TooLarge",
-                $"录音超过上限 {LocalInterviewAudioStore.MaxFileBytes / 1024 / 1024}MB"));
+            return Result.Failure<Guid>(InterviewsErrors.Validation("Asset.TooLarge",
+                "interviews.audio.tooLarge", LocalInterviewAudioStore.MaxFileBytes / 1024 / 1024));
 
         var e = await db.Entries.Include(x => x.Assets).Include(x => x.Questions)
             .Include(x => x.Weaknesses).Include(x => x.Rounds)
             .FirstOrDefaultAsync(x => x.Id == request.EntryId && x.UserId == request.UserId, ct);
-        if (e is null) return Result.Failure<Guid>(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure<Guid>(InterviewsErrors.EntryNotFound());
 
         // 1) 先落盘(文件名由存储层生成,天然唯一;tmp+原子改名,崩溃不留半截文件)
         StoredAudioFile stored;
@@ -214,7 +218,7 @@ public sealed class UploadAssetFileCommandHandler(
         if (!string.IsNullOrWhiteSpace(request.Phase))
         {
             if (!Enum.TryParse<AssetPhase>(request.Phase, true, out var p2))
-                return Result.Failure<Guid>(Error.Validation("Asset.InvalidPhase", "阶段只能是 Pre / Post"));
+                return Result.Failure<Guid>(InterviewsErrors.Validation("Asset.InvalidPhase", "interviews.asset.invalidPhase"));
             phase = p2;
         }
         try
@@ -255,21 +259,21 @@ public sealed class GetAssetAudioQueryHandler(
         CancellationToken ct)
     {
         if (!await OwnedEntry.ExistsAsync(db, request.EntryId, request.UserId, ct))
-            return Result.Failure<(Stream, string, string)>(Error.NotFound("材料"));
+            return Result.Failure<(Stream, string, string)>(InterviewsErrors.AssetNotFound());
 
         var a = await db.Assets.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == request.AssetId
                 && x.InterviewEntryId == request.EntryId, ct);
-        if (a is null) return Result.Failure<(Stream, string, string)>(Error.NotFound("材料"));
+        if (a is null) return Result.Failure<(Stream, string, string)>(InterviewsErrors.AssetNotFound());
 
         if (string.IsNullOrWhiteSpace(a.StoragePath))
-            return Result.Failure<(Stream, string, string)>(new Error("AssetAudio.NotFound",
-                "该材料没有本地文件(可能是外部链接或纯文本)", ErrorType.NotFound));
+            return Result.Failure<(Stream, string, string)>(InterviewsErrors.NotFound("AssetAudio",
+                "interviews.asset.noLocalFile"));
 
         var stream = await store.OpenReadAsync(a.StoragePath, ct);
         if (stream is null)
-            return Result.Failure<(Stream, string, string)>(new Error("AssetAudio.NotFound",
-                "录音文件已丢失,可重新上传;系统巡检会标记此类资产", ErrorType.NotFound));
+            return Result.Failure<(Stream, string, string)>(InterviewsErrors.NotFound("AssetAudio",
+                "interviews.audio.fileMissing"));
 
         return Result.Success((stream,
             a.ContentType ?? "application/octet-stream", a.FileName));
@@ -290,9 +294,9 @@ public sealed class GetTranscriptQueryHandler(InterviewsDbContext db)
     {
         var e = await OwnedEntry.LoadNoTrackingAsync(db, request.EntryId, request.UserId, request.OwnerUserId,
             q => q.Include(x => x.Assets), ct);
-        if (e is null) return Result.Failure<TranscriptPayload>(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure<TranscriptPayload>(InterviewsErrors.EntryNotFound());
         var a = e.Assets.FirstOrDefault(x => x.Id == request.AssetId);
-        if (a is null) return Result.Failure<TranscriptPayload>(Error.NotFound("材料"));
+        if (a is null) return Result.Failure<TranscriptPayload>(InterviewsErrors.AssetNotFound());
         return Result.Success(new TranscriptPayload(a.TranscriptText, a.TranscriptSegmentsJson));
     }
 }
@@ -304,7 +308,7 @@ public sealed class SaveTranscriptCommandHandler(InterviewsDbContext db)
     {
         var e = await OwnedEntry.LoadAsync(db, request.EntryId, request.UserId, request.OwnerUserId,
             q => q.Include(x => x.Assets).Include(x => x.Questions).Include(x => x.Weaknesses), ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
 
         try
         {
@@ -321,14 +325,55 @@ public sealed class SaveTranscriptCommandHandler(InterviewsDbContext db)
     }
 }
 
-public sealed class RequestAnalysisCommandHandler(InterviewsDbContext db)
+/// <summary>
+/// S04:排队录音转写前的 Speech 密钥预检(module-review 2026-12)。
+/// 只在条目含录音材料时检查 —— 纯文本条目不需要 Speech 密钥,行为不变。
+/// 检查的是**调用者自己**的密钥(转发其 JWT 到 AiGateway 的 /api/ai/speech/status),
+/// 因此服务账号调用须由调用方通过 SkipSpeechCheck 跳过。
+/// </summary>
+internal static class SpeechKeyPrecheck
+{
+    public const string NotConfiguredCode = "speech.notConfigured";
+
+    /// <summary>返回 null = 放行;否则返回应直接回给调用方的失败结果。</summary>
+    public static async Task<Result?> CheckAsync(IAiGatewayClient ai, InterviewEntry e, CancellationToken ct)
+    {
+        var hasAudio = e.Assets.Any(a => a.Kind == AssetKind.Audio && !string.IsNullOrWhiteSpace(a.StoragePath));
+        if (!hasAudio) return null;
+
+        bool configured;
+        try
+        {
+            configured = await ai.GetSpeechConfiguredAsync(ct);
+        }
+        catch (AiGatewayException)
+        {
+            // 无法确认密钥状态:不放行(避免入队后 Worker 才失败),也不误报"未配置"
+            return Result.Failure(new Error("speech.statusUnavailable",
+                "Could not verify the Azure Speech key status. Try again shortly.", ErrorType.Failure));
+        }
+
+        return configured
+            ? null
+            : Result.Failure(Error.Conflict(NotConfiguredCode,
+                "Azure Speech key is not set. Add your key under Settings > AI before analysing recordings."));
+    }
+}
+
+public sealed class RequestAnalysisCommandHandler(InterviewsDbContext db, IAiGatewayClient ai)
     : IRequestHandler<RequestAnalysisCommand, Result>
 {
     public async Task<Result> Handle(RequestAnalysisCommand request, CancellationToken ct)
     {
         var e = await OwnedEntry.LoadAsync(db, request.EntryId, request.UserId, request.OwnerUserId,
             q => q.Include(x => x.Assets).Include(x => x.Questions).Include(x => x.Weaknesses), ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
+
+        if (!request.SkipSpeechCheck)
+        {
+            var block = await SpeechKeyPrecheck.CheckAsync(ai, e, ct);
+            if (block is not null) return block;
+        }
 
         try
         {
@@ -343,15 +388,15 @@ public sealed class RequestAnalysisCommandHandler(InterviewsDbContext db)
     }
 }
 
-public sealed class ApplyAnalysisCommandHandler(InterviewsDbContext db)
+public sealed class ApplyAnalysisCommandHandler(InterviewsDbContext db, IAiGatewayClient ai)
     : IRequestHandler<ApplyAnalysisCommand, Result>
 {
     public async Task<Result> Handle(ApplyAnalysisCommand request, CancellationToken ct)
     {
         var e = await OwnedEntry.LoadAsync(db, request.EntryId, request.UserId, request.OwnerUserId,
-            q => q.Include(x => x.Assets).Include(x => x.Questions)
+            q => q.Include(x => x.Assets).Include(x => x.Questions).Include(x => x.Rounds)
                 .Include(x => x.Weaknesses).Include(x => x.Snapshots), ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
 
         try
         {
@@ -368,6 +413,8 @@ public sealed class ApplyAnalysisCommandHandler(InterviewsDbContext db)
                 PlaybookText.SummaryToBulletsJson(request.Summary));
             // 分析结果回写 = 流水线终点:同事务关单
             await db.StageCloseOpenJobsAsync(request.EntryId, AnalysisJobStatus.Succeeded, null, ct);
+            // S20:用户配置了 LLM 凭据时,为本条目各可复盘轮次入队逐题自动复盘(同事务落库)
+            await QuestionReviewJobs.EnqueueAfterAnalysisAsync(db, ai, e, DateTimeOffset.UtcNow, ct);
             await db.SaveChangesAsync(ct);
             return Result.Success();
         }
@@ -384,7 +431,7 @@ public sealed class MarkEntryFailedCommandHandler(InterviewsDbContext db)
     public async Task<Result> Handle(MarkEntryFailedCommand request, CancellationToken ct)
     {
         var e = await OwnedEntry.LoadAsync(db, request.EntryId, request.UserId, request.OwnerUserId, null, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
         try
         {
             e.MarkFailed(request.Reason);
@@ -408,10 +455,10 @@ public sealed class AddQuestionCommandHandler(InterviewsDbContext db)
     {
         var e = await db.Entries.Include(x => x.Questions).Include(x => x.Rounds)
             .FirstOrDefaultAsync(x => x.Id == request.EntryId && x.UserId == request.UserId, ct);
-        if (e is null) return Result.Failure<Guid>(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure<Guid>(InterviewsErrors.EntryNotFound());
 
         if (!Enum.TryParse<QuestionCategory>(request.Category, true, out var cat))
-            return Result.Failure<Guid>(Error.Validation("Question.InvalidCategory", "问题类型无效"));
+            return Result.Failure<Guid>(InterviewsErrors.Validation("Question.InvalidCategory", "interviews.question.invalidCategory"));
 
         InterviewQuestion q;
         try
@@ -438,10 +485,10 @@ public sealed class UpdateQuestionCommandHandler(InterviewsDbContext db)
     public async Task<Result> Handle(UpdateQuestionCommand request, CancellationToken ct)
     {
         var e = await db.Entries.Include(x => x.Questions).FirstOrDefaultAsync(x => x.Id == request.EntryId && x.UserId == request.UserId, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
 
         if (!Enum.TryParse<QuestionCategory>(request.Category, true, out var cat))
-            return Result.Failure(Error.Validation("Question.InvalidCategory", "问题类型无效"));
+            return Result.Failure(InterviewsErrors.Validation("Question.InvalidCategory", "interviews.question.invalidCategory"));
 
         // 票101:钉版对象是题目行本身。
         if (request.Version is { } qv)
@@ -460,7 +507,7 @@ public sealed class UpdateQuestionCommandHandler(InterviewsDbContext db)
         }
         catch (InvalidOperationException ex)
         {
-            return Result.Failure(Error.NotFound(ex.Message));
+            return Result.Failure(InterviewsErrors.NotFoundFrom(ex));
         }
     }
 }
@@ -471,7 +518,7 @@ public sealed class RemoveQuestionCommandHandler(InterviewsDbContext db)
     public async Task<Result> Handle(RemoveQuestionCommand request, CancellationToken ct)
     {
         var e = await db.Entries.Include(x => x.Questions).FirstOrDefaultAsync(x => x.Id == request.EntryId && x.UserId == request.UserId, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
         try
         {
             e.RemoveQuestion(request.QuestionId);
@@ -480,7 +527,7 @@ public sealed class RemoveQuestionCommandHandler(InterviewsDbContext db)
         }
         catch (InvalidOperationException ex)
         {
-            return Result.Failure(Error.NotFound(ex.Message));
+            return Result.Failure(InterviewsErrors.NotFoundFrom(ex));
         }
     }
 }
@@ -491,7 +538,7 @@ public sealed class AddRoundCommandHandler(InterviewsDbContext db)
     public async Task<Result<Guid>> Handle(AddRoundCommand request, CancellationToken ct)
     {
         var e = await db.Entries.Include(x => x.Rounds).FirstOrDefaultAsync(x => x.Id == request.EntryId && x.UserId == request.UserId, ct);
-        if (e is null) return Result.Failure<Guid>(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure<Guid>(InterviewsErrors.EntryNotFound());
 
         var r = e.AddRound(request.Stage);
         // ★ 一次性设置日期/面试官/形式/地点,避免建完再改两步走
@@ -521,7 +568,8 @@ public sealed class GetUpcomingRoundsQueryHandler(InterviewsDbContext db)
         GetUpcomingRoundsQuery request, CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow.Date);
-        var limit = today.AddDays(request.Days);
+        // 天数夹到 1–365:不限上界时单次查询可被放大成全表扫描。
+        var limit = today.AddDays(Math.Clamp(request.Days, 1, 365));
 
         var rows = await db.Entries.AsNoTracking()
             .Where(e => e.UserId == request.UserId)
@@ -541,6 +589,62 @@ public sealed class GetUpcomingRoundsQueryHandler(InterviewsDbContext db)
     }
 }
 
+/// <summary>日历按月取数:闭区间内带日期的轮次,含过去与结果;跨度超过 62 天(含首尾)或 to 早于 from 返回 400。</summary>
+public sealed class GetRoundsInRangeQueryHandler(InterviewsDbContext db)
+    : IRequestHandler<GetRoundsInRangeQuery, Result<List<UpcomingRoundDto>>>
+{
+    /// <summary>42 格月历 + 首尾留白;超出即拒绝,防止无界查询。</summary>
+    public const int MaxSpanDays = 62;
+
+    public async Task<Result<List<UpcomingRoundDto>>> Handle(GetRoundsInRangeQuery request, CancellationToken ct)
+    {
+        if (request.To < request.From)
+            return Result.Failure<List<UpcomingRoundDto>>(InterviewsErrors.Validation("Rounds.RangeReversed", "interviews.rounds.rangeReversed"));
+        var span = request.To.DayNumber - request.From.DayNumber + 1;
+        if (span > MaxSpanDays)
+            return Result.Failure<List<UpcomingRoundDto>>(
+                InterviewsErrors.Validation("Rounds.RangeTooLong", "interviews.rounds.rangeTooLong", MaxSpanDays));
+
+        var rows = await db.Entries.AsNoTracking()
+            .Where(e => e.UserId == request.UserId)
+            .SelectMany(e => e.Rounds, (e, r) => new { e, r })
+            .Where(x => x.r.ScheduledDate != null
+                && x.r.ScheduledDate >= request.From
+                && x.r.ScheduledDate <= request.To)
+            .OrderBy(x => x.r.ScheduledDate).ThenBy(x => x.r.ScheduledTime)
+            .Select(x => new UpcomingRoundDto(
+                x.r.Id, x.e.Id, x.e.CompanyName, x.e.Role,
+                x.r.Order, x.r.Stage, x.r.ScheduledDate, x.r.ScheduledTime,
+                x.r.Interviewers, x.r.Format, x.r.Location,
+                x.r.MeetingLink, x.r.Outcome.ToString()))
+            .ToListAsync(ct);
+
+        return Result.Success(rows);
+    }
+}
+
+/// <summary>日历「无日期轮次」:该用户全部 ScheduledDate 为空的轮次(不限时间窗),按公司、轮次序排列。</summary>
+public sealed class GetUndatedRoundsQueryHandler(InterviewsDbContext db)
+    : IRequestHandler<GetUndatedRoundsQuery, Result<List<UpcomingRoundDto>>>
+{
+    public async Task<Result<List<UpcomingRoundDto>>> Handle(GetUndatedRoundsQuery request, CancellationToken ct)
+    {
+        var rows = await db.Entries.AsNoTracking()
+            .Where(e => e.UserId == request.UserId)
+            .SelectMany(e => e.Rounds, (e, r) => new { e, r })
+            .Where(x => x.r.ScheduledDate == null)
+            .OrderBy(x => x.e.CompanyName).ThenBy(x => x.r.Order)
+            .Select(x => new UpcomingRoundDto(
+                x.r.Id, x.e.Id, x.e.CompanyName, x.e.Role,
+                x.r.Order, x.r.Stage, x.r.ScheduledDate, x.r.ScheduledTime,
+                x.r.Interviewers, x.r.Format, x.r.Location,
+                x.r.MeetingLink, x.r.Outcome.ToString()))
+            .ToListAsync(ct);
+
+        return Result.Success(rows);
+    }
+}
+
 /// <summary>轮次通过概率:基于用户历史同 stage 轮次的通过率 + 本轮准备度信号。</summary>
 public sealed record PassProbabilityDto(
     int Probability,           // 0-100
@@ -548,89 +652,6 @@ public sealed record PassProbabilityDto(
     int PassedCount,
     string Stage,
     List<OfferFactorDto> Factors);     // 影响因素说明(Key 由前端按 locale 格式化)
-
-public sealed record GetRoundPassProbabilityQuery(Guid UserId, Guid RoundId) : IRequest<Result<PassProbabilityDto>>;
-
-public sealed class GetRoundPassProbabilityQueryHandler(InterviewsDbContext db)
-    : IRequestHandler<GetRoundPassProbabilityQuery, Result<PassProbabilityDto>>
-{
-    public async Task<Result<PassProbabilityDto>> Handle(
-        GetRoundPassProbabilityQuery request, CancellationToken ct)
-    {
-        // 找到本轮,取其 stage
-        var round = await db.Entries.AsNoTracking()
-            .Where(e => e.UserId == request.UserId)
-            .SelectMany(e => e.Rounds, (e, r) => new { e, r })
-            .Where(x => x.r.Id == request.RoundId)
-            .Select(x => new { x.r.Stage, RoundId = x.r.Id })
-            .FirstOrDefaultAsync(ct);
-        if (round is null) return Result.Failure<PassProbabilityDto>(Error.NotFound("Round"));
-
-        // 历史同 stage 轮次:只算有定论的 (Passed / Rejected)
-        var history = await db.Entries.AsNoTracking()
-            .Where(e => e.UserId == request.UserId)
-            .SelectMany(e => e.Rounds)
-            .Where(r => r.Stage == round.Stage
-                && r.Id != round.RoundId
-                && (r.Outcome == InterviewRoundOutcome.Passed
-                    || r.Outcome == InterviewRoundOutcome.Rejected))
-            .ToListAsync(ct);
-
-        var factors = new List<OfferFactorDto>();
-        int baseProb;
-        int historyCount = history.Count;
-        if (historyCount == 0)
-        {
-            // 无历史数据:中性 50%,提示多攒数据
-            baseProb = 50;
-            factors.Add(new OfferFactorDto("pp_no_history"));
-        }
-        else
-        {
-            var passed = history.Count(r => r.Outcome == InterviewRoundOutcome.Passed);
-            baseProb = (int)Math.Round(100.0 * passed / historyCount);
-            factors.Add(new OfferFactorDto("pp_history_rate", passed, historyCount));
-        }
-
-        // 准备度信号:本轮的准备越充分,微调概率
-        // 票19:同上 —— 加载轮次实体,Json 字段经属性 getter(原始载荷)判定
-        var target = await db.Entries.AsNoTracking()
-            .Where(e => e.UserId == request.UserId)
-            .SelectMany(e => e.Rounds)
-            .Where(r => r.Id == request.RoundId)
-            .FirstOrDefaultAsync(ct);
-
-        int adjustment = 0;
-        if (target is not null)
-        {
-            if (!JsonFieldAdapter.IsEmptyArray(target.PrepQuestionsJson))
-            { adjustment += 5; factors.Add(new OfferFactorDto("pp_prep_list")); }
-
-            if (!string.IsNullOrWhiteSpace(target.Notes))
-            { adjustment += 3; factors.Add(new OfferFactorDto("pp_has_notes")); }
-
-            if (!JsonFieldAdapter.IsEmptyArray(target.EmailsJson))
-            { adjustment += 2; factors.Add(new OfferFactorDto("pp_has_email")); }
-        }
-
-        // 查本轮所属条目的 Q&A 积累情况
-        var entry = await db.Entries.AsNoTracking()
-            .Where(e => e.UserId == request.UserId && e.Rounds.Any(r => r.Id == request.RoundId))
-            .Select(e => new { e.Id, QaCount = e.Questions.Count })
-            .FirstOrDefaultAsync(ct);
-        if (entry is not null)
-        {
-            if (entry.QaCount > 0)
-            { adjustment += Math.Min(5, entry.QaCount); factors.Add(new OfferFactorDto("pp_qa_accum", entry.QaCount, Math.Min(5, entry.QaCount))); }
-        }
-
-        var prob = Math.Clamp(baseProb + adjustment, 5, 95);
-        var passedTotal = history.Count(r => r.Outcome == InterviewRoundOutcome.Passed);
-        return Result.Success(new PassProbabilityDto(
-            prob, historyCount, passedTotal,
-            round.Stage, factors));
-    }
-}
 
 /// <summary>整单 offer 概率:漏斗模型 —— 走到当前轮次的人,历史上有多少拿到 offer。</summary>
 public sealed record OfferProbabilityDto(
@@ -643,98 +664,21 @@ public sealed record OfferProbabilityDto(
 /// <summary>概率因子:Key 由前端按 locale 格式化,避免后端硬编码中文。</summary>
 public sealed record OfferFactorDto(string Key, int Arg1 = 0, int Arg2 = 0, int Arg3 = 0);
 
-public sealed record GetOfferProbabilityQuery(Guid UserId, Guid EntryId) : IRequest<Result<OfferProbabilityDto>>;
-
-public sealed class GetOfferProbabilityQueryHandler(InterviewsDbContext db)
-    : IRequestHandler<GetOfferProbabilityQuery, Result<OfferProbabilityDto>>
-{
-    public async Task<Result<OfferProbabilityDto>> Handle(
-        GetOfferProbabilityQuery request, CancellationToken ct)
-    {
-        // 当前条目:第几轮(按 rounds 数量)
-        var current = await db.Entries.AsNoTracking()
-            .Where(e => e.Id == request.EntryId && e.UserId == request.UserId)
-            .Select(e => new { RoundCount = e.Rounds.Count, e.Result })
-            .FirstOrDefaultAsync(ct);
-        if (current is null) return Result.Failure<OfferProbabilityDto>(Error.NotFound("Entry"));
-
-        int currentRound = Math.Max(1, current.RoundCount);
-        var factors = new List<OfferFactorDto>();
-
-        // 历史漏斗:走到 >= 当前轮次 且已有定论的条目
-        var history = await db.Entries.AsNoTracking()
-            .Where(e => e.Id != request.EntryId && e.UserId == request.UserId
-                && e.Rounds.Count >= currentRound
-                && (e.Result == "Passed" || e.Result == "Rejected"))
-            .Select(e => e.Result)
-            .ToListAsync(ct);
-
-        int baseProb;
-        if (history.Count == 0)
-        {
-            baseProb = 50;
-            factors.Add(new OfferFactorDto("no_history", currentRound));
-        }
-        else
-        {
-            var offers = history.Count(r => r == "Passed");
-            baseProb = (int)Math.Round(100.0 * offers / history.Count);
-            factors.Add(new OfferFactorDto("history_rate", currentRound, offers, history.Count));
-        }
-
-        // 准备度:整单的 Q&A、轮次准备完整度微调
-        var prep = await db.Entries.AsNoTracking()
-            .Where(e => e.Id == request.EntryId && e.UserId == request.UserId)
-            .Select(e => new { QaCount = e.Questions.Count })
-            .FirstOrDefaultAsync(ct);
-        // 票19:PrepQuestionsJson 存版本信封后 SQL 侧字符串判定失效 —— 拉本条目轮次(个人量级)
-        // 经属性 getter + adapter 类型化判定计数,与迁移前口径逐项一致(文件内 GetQuestionHistory 同先例)
-        var roundPrepDone = 0;
-        if (prep is not null)
-        {
-            var rounds = await db.Entries.AsNoTracking()
-                .Where(e => e.Id == request.EntryId && e.UserId == request.UserId)
-                .SelectMany(e => e.Rounds)
-                .ToListAsync(ct);
-            roundPrepDone = rounds.Count(r => !JsonFieldAdapter.IsEmptyArray(r.PrepQuestionsJson));
-        }
-
-        int adjustment = 0;
-        if (prep is not null)
-        {
-            if (prep.QaCount >= 5)
-            { adjustment += 5; factors.Add(new OfferFactorDto("qa_bonus", prep.QaCount)); }
-            if (roundPrepDone > 0)
-            {
-                int prepBonus = 3 * Math.Min(3, roundPrepDone);
-                adjustment += prepBonus;
-                factors.Add(new OfferFactorDto("prep_bonus", roundPrepDone, prepBonus));
-            }
-        }
-
-        // 越往后的轮次,基础概率自然越高(已经筛掉了前面的人)
-        int funnelBonus = Math.Min(15, (currentRound - 1) * 5);
-        if (funnelBonus > 0)
-        { adjustment += funnelBonus; factors.Add(new OfferFactorDto("funnel_bonus", currentRound, funnelBonus)); }
-
-        var prob = Math.Clamp(baseProb + adjustment, 5, 95);
-        return Result.Success(new OfferProbabilityDto(
-            prob, history.Count,
-            history.Count(r => r == "Passed"),
-            currentRound, factors));
-    }
-}
-
 public sealed class UpdateRoundCommandHandler(InterviewsDbContext db)
     : IRequestHandler<UpdateRoundCommand, Result>
 {
     public async Task<Result> Handle(UpdateRoundCommand request, CancellationToken ct)
     {
         var e = await db.Entries.Include(x => x.Rounds).FirstOrDefaultAsync(x => x.Id == request.EntryId && x.UserId == request.UserId, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
 
-        if (!Enum.TryParse<InterviewRoundOutcome>(request.Outcome, true, out var outcome))
-            return Result.Failure(Error.Validation("Round.InvalidOutcome", "轮次结果无效"));
+        // 票216 + S10:下拉框发 'Failed'、枚举无此值——经 RoundOutcomeParser 归一化为 Rejected 别名。
+        if (!RoundOutcomeParser.TryParse(request.Outcome, out var outcome))
+            return Result.Failure(InterviewsErrors.Validation("Round.InvalidOutcome", "interviews.round.invalidOutcome"));
+
+        // S15:轮次时区必须是可解析的 IANA ID(空串 = 清空,null = 不改)。
+        if (!string.IsNullOrWhiteSpace(request.TimeZone) && !ReminderSchedule.IsValidTimeZone(request.TimeZone))
+            return Result.Failure(InterviewsErrors.Validation("Round.InvalidTimeZone", "interviews.round.invalidTimeZone"));
 
         // 票101:钉版对象是轮次行本身。
         if (request.Version is { } rv)
@@ -745,11 +689,15 @@ public sealed class UpdateRoundCommandHandler(InterviewsDbContext db)
 
         try
         {
+            // 票186 W2:变异前取派生 Outcome,变异后、保存前按变前/变后对比刷新进入时刻。
+            var beforeOutcome = InterviewMappingExtensions.DeriveOutcome(e);
             e.UpdateRound(request.RoundId, request.Stage, request.ScheduledDate, request.Interviewers,
                 request.Format, request.Location, outcome, request.Notes, request.Feedback);
             var round = e.Rounds.FirstOrDefault(r => r.Id == request.RoundId);
             round?.UpdateDetails(request.MeetingLink, request.ScheduledTime, request.PrepQuestionsJson,
-                request.EmailsJson, request.Transcript, request.RecordingUrl, request.ChecklistJson);
+                request.EmailsJson, request.Transcript, request.RecordingUrl, request.ChecklistJson,
+                request.TimeZone?.Trim());
+            InterviewMappingExtensions.RefreshEnteredActiveAt(e, beforeOutcome);
             await db.SaveChangesAsync(ct);
             // CONF-CAL-2:改期 → 提醒重算;出终态 → 取消待触发提醒。
             await ReminderSync.SafeSyncEntryAsync(db, request.UserId, e.Id, ct);
@@ -757,7 +705,7 @@ public sealed class UpdateRoundCommandHandler(InterviewsDbContext db)
         }
         catch (InvalidOperationException ex)
         {
-            return Result.Failure(Error.NotFound(ex.Message));
+            return Result.Failure(InterviewsErrors.NotFoundFrom(ex));
         }
     }
 }
@@ -768,10 +716,13 @@ public sealed class RemoveRoundCommandHandler(InterviewsDbContext db)
     public async Task<Result> Handle(RemoveRoundCommand request, CancellationToken ct)
     {
         var e = await db.Entries.Include(x => x.Rounds).FirstOrDefaultAsync(x => x.Id == request.EntryId && x.UserId == request.UserId, ct);
-        if (e is null) return Result.Failure(Error.NotFound("面试条目"));
+        if (e is null) return Result.Failure(InterviewsErrors.EntryNotFound());
         try
         {
+            // 票186 W4:变异前取派生 Outcome,变异后、保存前按变前/变后对比刷新进入时刻。
+            var beforeOutcome = InterviewMappingExtensions.DeriveOutcome(e);
             e.RemoveRound(request.RoundId);
+            InterviewMappingExtensions.RefreshEnteredActiveAt(e, beforeOutcome);
             await db.SaveChangesAsync(ct);
             // CONF-CAL-2:轮次删除 → 其待触发提醒取消。
             await ReminderSync.SafeSyncEntryAsync(db, request.UserId, e.Id, ct);
@@ -779,8 +730,25 @@ public sealed class RemoveRoundCommandHandler(InterviewsDbContext db)
         }
         catch (InvalidOperationException ex)
         {
-            return Result.Failure(Error.NotFound(ex.Message));
+            return Result.Failure(InterviewsErrors.NotFoundFrom(ex));
         }
     }
 }
 
+/// <summary>
+/// 轮次结果解析(S10):接受旧客户端的别名 "Failed"(Jobs 侧命名)= Rejected,其余按枚举名忽略大小写解析。
+/// 旧前端仍发 Failed 时不再 400;新前端改发 Rejected。
+/// </summary>
+public static class RoundOutcomeParser
+{
+    public static bool TryParse(string? raw, out InterviewRoundOutcome outcome)
+    {
+        // 票216 口径:Trim 后忽略大小写全等于 "Failed" 才归一化;不认子串与自由文本。
+        if (string.Equals(raw?.Trim(), "Failed", StringComparison.OrdinalIgnoreCase))
+        {
+            outcome = InterviewRoundOutcome.Rejected;
+            return true;
+        }
+        return Enum.TryParse(raw, ignoreCase: true, out outcome);
+    }
+}

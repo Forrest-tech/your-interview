@@ -141,66 +141,29 @@ export interface RecordingDto {
   score: RecordingScoreDto | null;
   /** ★ 票111 段3(A11):录音行自身读时 xmin(区别于 score.version),删除时 If-Match 回传。 */
   version?: number | null;
+  /** ★ 票258 S1:服务端跟读标识(缺省 = 历史行/非跟读,按 false 处理)。 */
+  isShadow?: boolean;
+  /** ★ 票269:一句话模式标识 + 选区文本(缺省 = 历史行/普通 take)。 */
+  isSentence?: boolean;
+  sentenceText?: string | null;
+  /** ★ 票259 S2:人声轨存在 + 双轨对齐参数（NULL = 非跟读行或旧行）。 */
+  hasVoiceTrack?: boolean;
+  /** ★ 票260 S3:混音存在（StoragePath 非空）。与 hasVoiceTrack 一起构成行 kind 派生。 */
+  hasMixTrack?: boolean;
+  takeRate?: number | null;
+  laneShiftSec?: number | null;
+}
+
+/** 票259 S2：人声轨上传结果（行 + 文件三元组 + 对齐参数）。 */
+export interface VoiceTrackDto {
+  recordingId: string;
+  contentType: string;
+  sizeBytes: number;
+  takeRate?: number | null;
+  laneShiftSec?: number | null;
 }
 
 // ---------- LLM 设置(2026-09-18 新增;M2.3 起收敛到 AiGateway:/api/ai/*) ----------
-
-/**
- * LLM 配置状态(AiGateway 返回)。⚠️ 同 SpeechSettingStatusDto 的原则:
- * 只有掩码,没有明文 key —— 任何接口都不下发 key 本身。
- *
- * configured = 用户在设置页保存过凭据;updatedAt = 最近一次保存时间。
- * (M2.3 前 Assessment 侧的 hasKey/source 字段已随收敛移除,统一为 configured)
- */
-export interface AiSettingStatusDto {
-  configured: boolean;
-  protocol: string | null;
-  displayName: string | null;
-  baseUrl: string | null;
-  model: string | null;
-  endpoint: string | null;
-  apiVersion: string | null;
-  maskedKey: string | null;
-  updatedAt: string | null;
-}
-
-/** 一个 provider 预设(静态数据,无密钥)。 */
-export interface AiProviderPresetDto {
-  /** 协议类型:openai-compatible / azure-openai / anthropic。决定后端用哪个客户端。 */
-  protocol: string;
-  /** 显示名,如 "DeepSeek" / "Qwen (DashScope)"。 */
-  name: string;
-  defaultBaseUrl: string;
-  models: string[];
-}
-
-/** 提交给后端的 LLM 配置(保存与测试共用同一形状)。 */
-export interface AiCredentialIn {
-  protocol: string;
-  apiKey: string;
-  baseUrl: string | null;
-  model: string;
-  endpoint: string | null;
-  apiVersion: string | null;
-  /** 仅保存时带,用于界面回显"配置的是哪一家"。 */
-  displayName?: string | null;
-}
-
-/**
- * 备考数据源配置(AiGateway 用户级,2026-10-21)。
- * ⚠️ 搜索密钥同 LLM 口径:只回掩码,永不下发明文。
- */
-export interface PrepSourceSettingsDto {
-  questionBankEnabled: boolean;
-  companyBackgroundEnabled: boolean;
-  webExperiencesEnabled: boolean;
-  glassdoorEnabled: boolean;
-  /** tavily | serper | null(未配置) */
-  searchProvider: string | null;
-  hasSearchKey: boolean;
-  maskedSearchKey: string | null;
-  updatedAt: string | null;
-}
 
 /** 截图视觉 OCR 结果(AiGateway,2026-10-21):status ok 时 text 为识别全文。 */
 export interface ImageTextDto {
@@ -220,17 +183,6 @@ export interface SharedOcrDto {
   text: string | null;
   droppedLines?: number;
   elapsedMs?: number;
-}
-
-// ---------- Azure 语音设置 ----------
-
-export interface SpeechSettingStatusDto {
-  hasKey: boolean;
-  region: string | null;
-  maskedKey: string | null;
-  /** 'database' | 'configuration' | 'none' —— 让界面能说清 key 是从哪来的。 */
-  source: string;
-  endpoint: string | null;
 }
 
 /**
@@ -274,10 +226,18 @@ export interface StorageMigrationDto {
 }
 
 @Injectable({ providedIn: 'root' })
-export class PracticeApi {
+export class PracticeApiService {
   private readonly api = inject(ApiClient);
 
   private static readonly BASE = '/api/assessment';
+
+  /**
+   * åé³è¯ä¼°(Azure):éè¯ wav(base64)+ åèææ¬ + è¯­è¨,è¿åéè¯è¯åã
+   * è°ç¨æ¹(recorder)æç´ æè¯­è¨ä¼ å¥;è®¡è´¹å£å¾è§åç«¯ billedSeconds / billedBytesã
+   */
+  assessPronunciation<T>(body: { wavBase64: string; referenceText: string; language: string }): Observable<T> {
+    return this.api.post<T>(`${PracticeApiService.BASE}/pronunciation/assess`, body);
+  }
 
   // ---------- 素材树 ----------
 
@@ -289,9 +249,9 @@ export class PracticeApi {
 
   /** 取整棵素材树(包对象 { treeVersion, nodes },摘要在此留存供保存回传)。 */
   getMaterials(): Observable<MaterialNodeDto[]> {
-    return this.api.get<{ treeVersion: string; nodes: MaterialNodeDto[] }>(`${PracticeApi.BASE}/materials`)
+    return this.api.get<{ treeVersion: string; nodes: MaterialNodeDto[] }>(`${PracticeApiService.BASE}/materials`)
       .pipe(map((r) => {
-        const nodes = PracticeApi.treePackageNodes(r);
+        const nodes = PracticeApiService.treePackageNodes(r);
         this.treeVersion = r.treeVersion ?? null;
         return nodes;
       }));
@@ -322,7 +282,7 @@ export class PracticeApi {
    *   响应体附有当前摘要 —— 先刷新本地留存,组件侧再回读整树对齐。
    */
   saveMaterials(nodes: MaterialNodeIn[], force = false): Observable<{ saved: number }> {
-    return this.api.put<{ saved: number; treeVersion?: string }>(`${PracticeApi.BASE}/materials`,
+    return this.api.put<{ saved: number; treeVersion?: string }>(`${PracticeApiService.BASE}/materials`,
       { nodes, force, treeVersion: this.treeVersion })
       .pipe(
         map((r) => {
@@ -346,7 +306,7 @@ export class PracticeApi {
    * 任何列出/恢复已删素材的入口(用户只能求助并靠一条经批准的 UPDATE 才恢复)。
    */
   getMaterialTrash(): Observable<DeletedMaterialDto[]> {
-    return this.api.get<DeletedMaterialDto[]>(`${PracticeApi.BASE}/materials/trash`);
+    return this.api.get<DeletedMaterialDto[]>(`${PracticeApiService.BASE}/materials/trash`);
   }
 
   /**
@@ -360,7 +320,7 @@ export class PracticeApi {
    */
   restoreMaterial(id: string): Observable<MaterialRestoreResult> {
     return this.api.post<{ restored: number; treeVersion: string; nodes: MaterialNodeDto[] }>(
-      `${PracticeApi.BASE}/materials/${id}/restore`, {})
+      `${PracticeApiService.BASE}/materials/${id}/restore`, {})
       .pipe(map((r) => this.adoptTreePackage(r)));
   }
 
@@ -370,7 +330,7 @@ export class PracticeApi {
    */
   restoreAllMaterials(): Observable<MaterialRestoreResult> {
     return this.api.post<{ restored: number; treeVersion: string; nodes: MaterialNodeDto[] }>(
-      `${PracticeApi.BASE}/materials/trash/restore-all`, {})
+      `${PracticeApiService.BASE}/materials/trash/restore-all`, {})
       .pipe(map((r) => this.adoptTreePackage(r)));
   }
 
@@ -384,30 +344,30 @@ export class PracticeApi {
 
   /** 我的类别列表(升序)。首次调用服务端会播种默认类别。 */
   getCategories(): Observable<PracticeCategoryDto[]> {
-    return this.api.get<PracticeCategoryDto[]>(`${PracticeApi.BASE}/categories`);
+    return this.api.get<PracticeCategoryDto[]>(`${PracticeApiService.BASE}/categories`);
   }
 
   createCategory(name: string): Observable<PracticeCategoryDto> {
-    return this.api.post<PracticeCategoryDto>(`${PracticeApi.BASE}/categories`, { name });
+    return this.api.post<PracticeCategoryDto>(`${PracticeApiService.BASE}/categories`, { name });
   }
 
   renameCategory(id: string, name: string): Observable<{ saved: boolean }> {
-    return this.api.put<{ saved: boolean }>(`${PracticeApi.BASE}/categories/${id}`, { name });
+    return this.api.put<{ saved: boolean }>(`${PracticeApiService.BASE}/categories/${id}`, { name });
   }
 
   /** 按提交顺序整体重排(管理弹窗拖拽后调用)。 */
   reorderCategories(orderedIds: string[]): Observable<{ saved: boolean }> {
-    return this.api.put<{ saved: boolean }>(`${PracticeApi.BASE}/categories/reorder`, { orderedIds });
+    return this.api.put<{ saved: boolean }>(`${PracticeApiService.BASE}/categories/reorder`, { orderedIds });
   }
 
   /** 删除类别;其下素材由服务端自动归入"未分类"。 */
   deleteCategory(id: string, version?: number | null): Observable<{ deleted: boolean }> {
-    return this.api.delete<{ deleted: boolean }>(`${PracticeApi.BASE}/categories/${id}`, ApiClient.ifMatch(version));
+    return this.api.delete<{ deleted: boolean }>(`${PracticeApiService.BASE}/categories/${id}`, ApiClient.ifMatch(version));
   }
 
   /** 设置/取消类别的数据源链接(如 "techstack")。null = 取消链接。 */
   setCategoryLink(id: string, linkedSource: string | null): Observable<{ saved: boolean }> {
-    return this.api.put<{ saved: boolean }>(`${PracticeApi.BASE}/categories/${id}/link`, { linkedSource });
+    return this.api.put<{ saved: boolean }>(`${PracticeApiService.BASE}/categories/${id}/link`, { linkedSource });
   }
 
   /**
@@ -417,14 +377,14 @@ export class PracticeApi {
    */
   setMaterialMark(materialId: string, color: string): Observable<{ saved: boolean }> {
     return this.api.patch<{ saved: boolean }>(
-      `${PracticeApi.BASE}/materials/${materialId}/mark`, { color });
+      `${PracticeApiService.BASE}/materials/${materialId}/mark`, { color });
   }
 
   // ---------- 录音 ----------
 
   listRecordings(materialId: string): Observable<RecordingDto[]> {
     return this.api.get<RecordingDto[]>(
-      `${PracticeApi.BASE}/materials/${materialId}/recordings`);
+      `${PracticeApiService.BASE}/materials/${materialId}/recordings`);
   }
 
   /**
@@ -432,7 +392,7 @@ export class PracticeApi {
    * 数据安全兜底 —— 素材被删/ID 变动时,录音也不会在前端"消失"。
    */
   listAllRecordings(): Observable<RecordingDto[]> {
-    return this.api.get<RecordingDto[]>(`${PracticeApi.BASE}/recordings`);
+    return this.api.get<RecordingDto[]>(`${PracticeApiService.BASE}/recordings`);
   }
 
   /**
@@ -440,15 +400,23 @@ export class PracticeApi {
    * durationSeconds 走查询参数之外的表单字段,与后端 [FromForm] 对齐。
    */
   uploadRecording(materialId: string, blob: Blob, durationSeconds: number,
-    fileName: string, contentType: string): Observable<RecordingDto> {
+    fileName: string, contentType: string, isShadow?: boolean,
+    isSentence?: boolean, sentenceText?: string): Observable<RecordingDto> {
     const fd = new FormData();
     fd.append('file', blob, fileName);
     fd.append('durationSeconds', String(durationSeconds));
     fd.append('contentType', contentType);
     fd.append('language', 'en-US');
+    // ★ 票258 S1:跟读混音上传传 isShadow=true;普通上传不传该字段(后端缺省 false),
+    //   普通上传的请求体一字不变。
+    if (isShadow !== undefined) fd.append('isShadow', String(isShadow));
+    // ★ 票269:一句话 take 上传传 isSentence=true + sentenceText;普通上传不传，
+    //   请求体一字不变（照抄 isShadow 的 append 口径）。
+    if (isSentence !== undefined) fd.append('isSentence', String(isSentence));
+    if (sentenceText !== undefined) fd.append('sentenceText', sentenceText);
     // 必须走 postForm —— FormData 交给普通 post 会被当成 JSON 序列化,后端收不到文件
     return this.api.postForm<RecordingDto>(
-      `${PracticeApi.BASE}/materials/${materialId}/recordings`, fd);
+      `${PracticeApiService.BASE}/materials/${materialId}/recordings`, fd);
   }
 
   /**
@@ -460,7 +428,7 @@ export class PracticeApi {
    * 正常回放请用 fetchRecordingAudio() 拿 blob。
    */
   audioUrl(recordingId: string): string {
-    return `${PracticeApi.BASE}/recordings/${recordingId}/audio`;
+    return `${PracticeApiService.BASE}/recordings/${recordingId}/audio`;
   }
 
   /**
@@ -471,7 +439,42 @@ export class PracticeApi {
    *   401 时还会触发全局刷新链路。拿到 blob 后由调用方 createObjectURL。
    */
   fetchRecordingAudio(recordingId: string): Observable<Blob> {
-    return this.api.getBlob(`${PracticeApi.BASE}/recordings/${recordingId}/audio`);
+    return this.api.getBlob(`${PracticeApiService.BASE}/recordings/${recordingId}/audio`);
+  }
+
+  /**
+   * 票259 S2：上传/覆盖一条录音的人声轨（跟读跨设备：人声跟人走）。
+   * 对齐参数缺省不传 = 保留服务端既有值（重传不带参数时不抹对齐）。
+   */
+  uploadVoiceTrack(recordingId: string, blob: Blob, fileName: string,
+    contentType: string, takeRate?: number, laneShiftSec?: number): Observable<VoiceTrackDto> {
+    const fd = new FormData();
+    fd.append('file', blob, fileName);
+    if (takeRate !== undefined) fd.append('takeRate', String(takeRate));
+    if (laneShiftSec !== undefined) fd.append('laneShiftSec', String(laneShiftSec));
+    return this.api.postForm<VoiceTrackDto>(
+      `${PracticeApiService.BASE}/recordings/${recordingId}/voice-track`, fd);
+  }
+
+  /**
+   * 票259 S2：取一条录音的人声轨（另一设备打开时取回人声）。
+   * 无人声轨时后端回 404，调用方回落 S1 降级态，绝不抛到界面当 500。
+   */
+  fetchVoiceTrack(recordingId: string): Observable<Blob> {
+    return this.api.getBlob(`${PracticeApiService.BASE}/recordings/${recordingId}/voice-track`);
+  }
+
+  /**
+   * 票260 S3：创建跟读-only 行（两步创建的第一步，纯元数据，无文件）。
+   * durationSeconds = §5 联合时长（客户端按 max 公式算、服务端如实存）；
+   * takeRate 有限且 (0, 2]、laneShiftSec 有限，否则后端 400。
+   * 返回新 GUID，行状态 = 未完成；第二步经 uploadVoiceTrack 传人声轨。
+   */
+  createShadowRow(materialId: string, durationSeconds: number,
+    takeRate: number, laneShiftSec: number): Observable<RecordingDto> {
+    return this.api.post<RecordingDto>(
+      `${PracticeApiService.BASE}/materials/${materialId}/shadow-rows`,
+      { durationSeconds, takeRate, laneShiftSec });
   }
 
   // ---------- 票119 词典(点词查词典) ----------
@@ -479,28 +482,40 @@ export class PracticeApi {
   /** 查词:命中任一层回 schema v2 词卡;全层未命中后端回 404(调用方据状态码分简卡)。 */
   lookupDictionaryWord(word: string): Observable<DictionaryCardDto> {
     return this.api.get<DictionaryCardDto>(
-      `${PracticeApi.BASE}/dictionary/${encodeURIComponent(word)}`);
+      `${PracticeApiService.BASE}/dictionary/${encodeURIComponent(word)}`);
   }
 
-  /** 发音链单点解析(票126 §8.2):只供卡内播放入口;链耗尽回 {available:false}。 */
-  pronounceDictionaryWord(word: string, accent: 'us' | 'uk'): Observable<DictionaryPronounceDto> {
+  /** 发音链单点解析(票254 §4):只供卡内播放入口;链耗尽回 {available:false}。 */
+  pronounceDictionaryWord(
+    word: string, accent: 'us' | 'uk',
+    opts: { excludeKeys?: string[]; humanOnly?: boolean } = {},
+  ): Observable<DictionaryPronounceDto> {
+    const params = [`accent=${accent}`];
+    if (opts.excludeKeys?.length)
+      params.push(`excludeKeys=${encodeURIComponent(opts.excludeKeys.join(','))}`);
+    if (opts.humanOnly) params.push('humanOnly=true');
     return this.api.get<DictionaryPronounceDto>(
-      `${PracticeApi.BASE}/dictionary/${encodeURIComponent(word)}/pronounce?accent=${accent}`);
+      `${PracticeApiService.BASE}/dictionary/${encodeURIComponent(word)}/pronounce?${params.join('&')}`);
   }
 
   /** 词典音频流:走 ApiClient 附鉴权头拿 Blob(同 fetchRecordingAudio 口径),调用方转 ObjectURL 播放。 */
-  fetchDictionaryAudio(key: string): Observable<Blob> {
-    return this.api.getBlob(`${PracticeApi.BASE}/dictionary/audio/${encodeURIComponent(key)}`);
+  fetchDictionaryAudio(key: string, word?: string, accent?: 'us' | 'uk'): Observable<Blob> {
+    // 票254 §1:word/accent 仅供合成键 serve-time 物化校验；真人键后端忽略两参数。
+    const params = [];
+    if (word !== undefined) params.push(`word=${encodeURIComponent(word)}`);
+    if (accent !== undefined) params.push(`accent=${accent}`);
+    const qs = params.length ? `?${params.join('&')}` : '';
+    return this.api.getBlob(`${PracticeApiService.BASE}/dictionary/audio/${encodeURIComponent(key)}${qs}`);
   }
 
   deleteRecording(recordingId: string, version?: number | null): Observable<void> {
-    return this.api.delete<void>(`${PracticeApi.BASE}/recordings/${recordingId}`, ApiClient.ifMatch(version));
+    return this.api.delete<void>(`${PracticeApiService.BASE}/recordings/${recordingId}`, ApiClient.ifMatch(version));
   }
 
   /** 读已缓存的评分(不调 Azure)。命中就不必重新花额度。 */
   getRecordingScore(recordingId: string): Observable<RecordingScoreDto> {
     return this.api.get<RecordingScoreDto>(
-      `${PracticeApi.BASE}/recordings/${recordingId}/score`);
+      `${PracticeApiService.BASE}/recordings/${recordingId}/score`);
   }
 
   /**
@@ -522,7 +537,7 @@ export class PracticeApi {
     version?: number | null;
   }): Observable<RecordingScoreDto> {
     return this.api.post<RecordingScoreDto>(
-      `${PracticeApi.BASE}/recordings/${recordingId}/score`, {
+      `${PracticeApiService.BASE}/recordings/${recordingId}/score`, {
         pronScore: score.pronScore,
         accuracyScore: score.accuracyScore,
         fluencyScore: score.fluencyScore,
@@ -537,18 +552,6 @@ export class PracticeApi {
       });
   }
 
-  // ---------- Azure 语音设置 ----------
-
-  getSpeechSettings(): Observable<SpeechSettingStatusDto> {
-    return this.api.get<SpeechSettingStatusDto>(`${PracticeApi.BASE}/speech/settings`);
-  }
-
-  saveSpeechSettings(key: string, region: string, endpoint?: string):
-    Observable<SpeechSettingStatusDto> {
-    return this.api.put<SpeechSettingStatusDto>(
-      `${PracticeApi.BASE}/speech/settings`, { key, region, endpoint });
-  }
-
   // ---------- 本机录音存储目录(★ 2026-09-27 Forrest:"我的账户"里可自选) ----------
 
   /**
@@ -558,7 +561,7 @@ export class PracticeApi {
    *    不是前端自己猜的。界面显示"已生效"就必须真的生效。
    */
   getStorageSettings(): Observable<StorageSettingDto> {
-    return this.api.get<StorageSettingDto>(`${PracticeApi.BASE}/storage/settings`);
+    return this.api.get<StorageSettingDto>(`${PracticeApiService.BASE}/storage/settings`);
   }
 
   /**
@@ -568,78 +571,12 @@ export class PracticeApi {
    */
   saveStorageSettings(rootPath: string | null, version?: number | null): Observable<StorageSettingDto> {
     return this.api.put<StorageSettingDto>(
-      `${PracticeApi.BASE}/storage/settings`, { rootPath, version: version ?? null });
+      `${PracticeApiService.BASE}/storage/settings`, { rootPath, version: version ?? null });
   }
 
   /** 把已有录音搬到自选目录(相对路径不变,数据库记录不受影响)。 */
   migrateStorage(): Observable<StorageMigrationDto> {
-    return this.api.post<StorageMigrationDto>(`${PracticeApi.BASE}/storage/migrate`);
-  }
-
-  /**
-   * 测试一把**尚未保存**的候选凭据(先测后存)。
-   *
-   * 2026-09-16(Forrest 第 1 条):测请求体里这把**候选** key,不落库。
-   * 失败时后端返回 502(凭据错)或 400(没填全)。
-   */
-  testSpeechCredential(key: string, region: string): Observable<{ ok: boolean; message: string }> {
-    return this.api.post<{ ok: boolean; message: string }>(
-      `${PracticeApi.BASE}/speech/test-credential`, { key, region });
-  }
-
-  // ---------- LLM 设置(M2.3:凭据统一存 AiGateway,走 /api/ai/*) ----------
-  // 与 speech/* 严格同构:先测后存、key 只入不出。
-  // ⚠️ 2026-09-24 M2.3 收敛:此前这组方法打 /api/assessment/ai/*(Assessment 自己
-  //    的凭据栈),而 Jobs 的 Cover Letter 生成读的是 AiGateway —— 存的 key 永远
-  //    不生效(脑裂)。现在唯一入口是 AiGateway:凭据一份、补全一份。
-
-  /** 查 LLM 配置状态。只返回掩码,永远不下发明文 key。 */
-  getAiSettings(): Observable<AiSettingStatusDto> {
-    return this.api.get<AiSettingStatusDto>('/api/ai/settings');
-  }
-
-  /** 列出内置 provider 预设与常用模型(供下拉)。无密钥,可安全下发。 */
-  listAiProviders(): Observable<AiProviderPresetDto[]> {
-    return this.api.get<AiProviderPresetDto[]>('/api/ai/providers');
-  }
-
-  /**
-   * 测试一把**尚未保存**的候选凭据(不落库)。
-   * 失败时后端返回 502(凭据错)或 400(没填全),绝不用 401/403。
-   */
-  testAiCredential(body: AiCredentialIn):
-    Observable<{ ok: boolean; message: string; sample?: string }> {
-    return this.api.post<{ ok: boolean; message: string; sample?: string }>(
-      '/api/ai/test-credential', body);
-  }
-
-  /** 保存 LLM 配置。后端会在保存前真测一次,不通不入库。 */
-  saveAiSettings(body: AiCredentialIn): Observable<AiSettingStatusDto> {
-    return this.api.put<AiSettingStatusDto>('/api/ai/settings', body);
-  }
-
-  /** 删除 LLM 配置(回到未配置状态)。 */
-  deleteAiSettings(): Observable<void> {
-    return this.api.delete<void>('/api/ai/settings');
-  }
-
-  // ---------- 备考数据源(2026-10-21:AiGateway 用户级配置) ----------
-
-  /** 读备考数据源配置(开关 + 搜索服务;密钥只回掩码)。 */
-  getPrepSourceSettings(): Observable<PrepSourceSettingsDto> {
-    return this.api.get<PrepSourceSettingsDto>('/api/ai/prep-sources/settings');
-  }
-
-  /** 保存备考数据源配置。searchApiKey 为空 = 不改原密钥。 */
-  savePrepSourceSettings(body: {
-    questionBankEnabled: boolean;
-    companyBackgroundEnabled: boolean;
-    webExperiencesEnabled: boolean;
-    glassdoorEnabled: boolean;
-    searchProvider: string | null;
-    searchApiKey: string | null;
-  }): Observable<PrepSourceSettingsDto> {
-    return this.api.put<PrepSourceSettingsDto>('/api/ai/prep-sources/settings', body);
+    return this.api.post<StorageMigrationDto>(`${PracticeApiService.BASE}/storage/migrate`);
   }
 
   // ---------- 截图视觉 OCR(2026-10-21:AiGateway 视觉通道) ----------
@@ -648,6 +585,11 @@ export class PracticeApi {
    * 把截图经用户配置的视觉模型转成文字。status 如实返回:
    * ok / notConfigured / unsupported / failed —— 失败时 text 为 null,不编造。
    */
+  /** LLM 配置是否就绪(只看 configured,不含密钥)。OCR 运行器的视觉/补全可用性判断用。 */
+  getAiSettings(): Observable<{ configured: boolean }> {
+    return this.api.get<{ configured: boolean }>('/api/ai/settings');
+  }
+
   extractImageText(imageBase64: string, mimeType: string): Observable<ImageTextDto> {
     return this.api.post<ImageTextDto>('/api/ai/vision/extract-text', { imageBase64, mimeType });
   }
@@ -682,7 +624,7 @@ export class PracticeApi {
   synthesize(text: string, voice?: string, speed?: number,
              force = false, language?: string): Observable<TtsSynthesisResult> {
     return this.api
-      .postBlobWithHeaders(`${PracticeApi.BASE}/tts`, { text, voice, speed, force, language })
+      .postBlobWithHeaders(`${PracticeApiService.BASE}/tts`, { text, voice, speed, force, language })
       .pipe(map((res) => {
         const num = (k: string): number | null => {
           const v = res.headers.get(k);
@@ -706,10 +648,15 @@ export class PracticeApi {
 /** 示范朗读合成结果:音频字节 + 是否来自本地缓存(诚实来源标记)。 */
 /** 票119 词典卡 DTO(后端 schema v2,GET /dictionary/{word})。 */
 export interface DictionaryAudioOptionDto {
-  /** 票126 §8.1:呈现 kind 只余真人录音两档;无真人录音时后端省略此字段(available=false)。 */
-  kind?: 'oxford' | 'commons' | null;
+  /** 票254 起 kind 含带标注合成档;无可用音频时后端省略此字段(available=false)。 */
+  kind?: 'oxford' | 'commons' | 'synthetic' | null;
   key?: string | null;
   available: boolean;
+  /** S25 署名:仅 Wikimedia 真人录音携带;合成与牛津音频为空。 */
+  license?: string | null;
+  artist?: string | null;
+  sourceFile?: string | null;
+  sourcePageUrl?: string | null;
 }
 
 export interface DictionarySenseDto {
@@ -732,6 +679,8 @@ export interface DictionaryCardDto {
   matchedVia: string;
   tier: 'oxford' | 'open';
   phonetics: { uk?: string | null; us?: string | null };
+  /** 票254 P3:所点词形本形音标（仅词形卡有；词元卡为 null）。 */
+  formPhonetics?: { uk?: string | null; us?: string | null } | null;
   posBlocks: DictionaryPosBlockDto[];
   /** 票128:逐词形音频可用性(additive;旧后端无此字段,前端按缺失处理——无钮)。 */
   forms: { label: string; text: string; audio?: { us: boolean; uk: boolean } }[];
@@ -740,8 +689,8 @@ export interface DictionaryCardDto {
 }
 
 export interface DictionaryPronounceDto {
-  /** 票126 §8.2:链耗尽 → available=false 且无 kind/key(端点回 200,不再有 device/neural 兜底)。 */
-  kind?: 'oxford' | 'commons' | null;
+  /** 票254 §4:链耗尽 → available=false 且无 kind/key(端点回 200);kind 含带标注合成档。 */
+  kind?: 'oxford' | 'commons' | 'synthetic' | null;
   key?: string | null;
   available: boolean;
 }

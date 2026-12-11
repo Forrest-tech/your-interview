@@ -34,6 +34,18 @@ public static class Permissions
     // 判定 ?ownerUserId= 是否 honoured —— 普通人类角色(含 PowerUser)不持有,带了也忽略。
     public const string AnalyticsWriteback = "analytics.writeback";
 
+    // 服务间读取专用(S22):Service 角色持有。Jobs 的 internal 端点(投递状态历史,供 Analytics
+    // 重建漏斗读模型)以此 claim 守卫。Service 角色持有;Admin 按 All 亦持有;其余人类角色不持有。
+    public const string JobsInternalRead = "jobs.internal.read";
+
+    // 自有设置写入(S02 / 票68):用户管理自己的 AI / 语音 / 检索 / 存储设置。
+    // 普通用户角色持有;不再借用 mock.manage 或 jobs.write 这类无关权限。
+    public const string SettingsWrite = "settings.write";
+
+    // 服务间凭据解析(module-review 2026-12 · S03):AiGateway /api/ai/internal/credentials/{kind}。
+    // 仅 Service 角色持有;网关对外返回 404,人类账号即使持有也无法经网关访问。
+    public const string AiCredentialsResolve = "ai.credentials.resolve";
+
     // 管理面
     public const string AdminUsersRead = "admin.users.read";
     public const string AdminUsersWrite = "admin.users.write";
@@ -42,6 +54,11 @@ public static class Permissions
     public const string AdminAuditRead = "admin.audit.read";
     public const string AdminSystemWrite = "admin.system.write";
 
+    // 管理员内容查看授权核验(module-review 2026-12 · S09):服务间专用。
+    // 各服务的 ContentGrantMiddleware 用它向 Identity 核验 view_grant 是否仍有效并记审计。
+    // 仅 Service 角色持有;人类角色(含 Admin 的常规会话)不直接使用。
+    public const string ContentGrantVerify = "content.grant.verify";
+
     public static readonly string[] All =
     [
         JobsRead, JobsWrite, JobsDelete,
@@ -49,8 +66,11 @@ public static class Permissions
         KnowledgeRead, KnowledgeWrite, KnowledgeDelete,
         MockRead, MockAnswer, MockManage,
         AnalyticsRead, AnalyticsWrite, AnalyticsWriteback,
+        JobsInternalRead,
+        SettingsWrite, AiCredentialsResolve,
         AdminUsersRead, AdminUsersWrite, AdminRolesWrite,
-        AdminContentModerate, AdminAuditRead, AdminSystemWrite
+        AdminContentModerate, AdminAuditRead, AdminSystemWrite,
+        ContentGrantVerify
     ];
 }
 
@@ -76,6 +96,7 @@ public static class Roles
             Permissions.KnowledgeRead, Permissions.KnowledgeWrite, Permissions.KnowledgeDelete,
             Permissions.MockRead, Permissions.MockAnswer, Permissions.MockManage,
             Permissions.AnalyticsRead, Permissions.AnalyticsWrite,
+            Permissions.SettingsWrite,
             Permissions.AdminAuditRead
         ],
         [User] =
@@ -84,7 +105,8 @@ public static class Roles
             Permissions.InterviewsRead, Permissions.InterviewsWrite, Permissions.InterviewsAnalyze,
             Permissions.KnowledgeRead, Permissions.KnowledgeWrite,
             Permissions.MockRead, Permissions.MockAnswer,
-            Permissions.AnalyticsRead
+            Permissions.AnalyticsRead,
+            Permissions.SettingsWrite
         ],
         [Viewer] =
         [
@@ -97,7 +119,10 @@ public static class Roles
         [Service] =
         [
             Permissions.InterviewsRead, Permissions.InterviewsWrite, Permissions.InterviewsAnalyze,
-            Permissions.AnalyticsWrite, Permissions.AnalyticsWriteback
+            Permissions.AnalyticsWrite, Permissions.AnalyticsWriteback,
+            Permissions.AiCredentialsResolve,
+            Permissions.JobsInternalRead,
+            Permissions.ContentGrantVerify
         ]
     };
 }

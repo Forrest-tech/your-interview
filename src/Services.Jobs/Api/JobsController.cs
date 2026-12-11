@@ -1,3 +1,4 @@
+using YourInterview.Services.Jobs.Localization;
 using Microsoft.AspNetCore.Authorization;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
@@ -97,6 +98,19 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
     }
 
     /// <summary>
+    /// S11 回填:对处于面试中/Offer/已录用的投递补发 InterviewInviteRecorded(RoundNo=0),
+    /// 由 Interviews 为缺条目的投递建 Playbook 条目(已有条目的幂等跳过)。返回符合条件与已发布的数量。
+    /// 跨用户维护操作,故要求 AdminSystemWrite。
+    /// </summary>
+    [HttpPost("maintenance/republish-interview-invites")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.AdminSystemWrite)]
+    public async Task<IResult> RepublishInterviewInvites(CancellationToken ct)
+    {
+        var r = await sender.Send(new RepublishInterviewInvitesCommand(), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>
     /// 票 150:按公司显式触发 logo 刷新(§2.3 乙)。
     /// 路由 {id:guid} 约束:把任意 URL 当 id 传时路由即不匹配(404)、不发生任何
     /// 站外抓取,满足 A-150-10 的“任意 URL 拒绝”口径(批量端点无入参,天然免疫)。
@@ -131,9 +145,10 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
     public async Task<IResult> ListApplications([FromQuery] string? search, [FromQuery] string? status,
         [FromQuery] string? priority, [FromQuery] Guid? companyId, [FromQuery] string? sortBy = "updated",
         [FromQuery] int page = 1, [FromQuery] int pageSize = 50, [FromQuery] bool? archived = null,
+        [FromQuery] bool? stale = null,
         CancellationToken ct = default)
     {
-        var r = await sender.Send(new ListApplicationsQuery(Me, search, status, priority, companyId, sortBy, page, pageSize, archived), ct);
+        var r = await sender.Send(new ListApplicationsQuery(Me, search, status, priority, companyId, sortBy, page, pageSize, archived, stale), ct);
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
@@ -249,28 +264,6 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.NoContent() : r.ToProblemDetails();
     }
 
-    // ---------- 面试轮次 ----------
-
-    [HttpPost("applications/{id:guid}/rounds")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
-    public async Task<IResult> AddRound(Guid id, [FromBody] AddRoundBody body, CancellationToken ct)
-    {
-        var r = await sender.Send(new AddInterviewRoundCommand(Me, id, body.Stage, body.ScheduledDate,
-            body.Interviewer, body.Format, body.Notes), ct);
-        return r.IsSuccess
-            ? Microsoft.AspNetCore.Http.Results.Created($"/api/jobs/applications/{id}/rounds/{r.Value}", new { id = r.Value })
-            : r.ToProblemDetails();
-    }
-
-    [HttpPut("applications/{id:guid}/rounds/{roundId:guid}")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
-    public async Task<IResult> UpdateRound(Guid id, Guid roundId, [FromBody] UpdateRoundBody body, CancellationToken ct)
-    {
-        var r = await sender.Send(new UpdateInterviewRoundCommand(Me, id, roundId, body.Stage, body.ScheduledDate,
-            body.Interviewer, body.Format, body.Outcome, body.Notes, body.Version), ct);
-        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.NoContent() : r.ToProblemDetails();
-    }
-
     // ---------- 统计 / 看板 ----------
 
     [HttpGet("stats")]
@@ -278,6 +271,18 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
     public async Task<IResult> Stats(CancellationToken ct)
     {
         var r = await sender.Send(new GetTrackerStatsQuery(Me), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>
+    /// 服务间:某用户投递的状态历史(S22,Analytics 重建漏斗读模型用)。
+    /// 仅 Service 角色持有 jobs.internal.read;网关不转发 /api/jobs/internal/**。
+    /// </summary>
+    [HttpGet("internal/status-history")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsInternalRead)]
+    public async Task<IResult> InternalStatusHistory([FromQuery] Guid ownerUserId, CancellationToken ct)
+    {
+        var r = await sender.Send(new GetStatusHistoryQuery(ownerUserId), ct);
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
@@ -314,6 +319,32 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
+    // ---------- S30:Tracker 备份(后端为准,替代 localStorage 备份) ----------
+
+    /// <summary>
+    /// 当前用户的 Tracker 备份:公司、投递(含流转历史)、收藏、自备问题、问答库、
+    /// 沟通记录、偏好。形状与 backup/restore 的请求体一致,导出即可原样恢复。
+    /// </summary>
+    [HttpGet("backup")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsRead)]
+    public async Task<IResult> GetBackup(CancellationToken ct)
+    {
+        var r = await sender.Send(new GetJobsBackupQuery(Me), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>
+    /// 从备份恢复(按 Id 幂等 upsert,只写当前用户的行)。任何 Id 已属于其他账号 →
+    /// 409 整份拒绝、不写入;返回对账 { created, updated },重复恢复两者为 0。
+    /// </summary>
+    [HttpPost("backup/restore")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
+    public async Task<IResult> RestoreBackup([FromBody] JobsBackupDto body, CancellationToken ct)
+    {
+        var r = await sender.Send(new RestoreJobsBackupCommand(Me, body), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
     // ---------- 智能粘贴(需求 6.2.2 / 6.2.3) ----------
 
     /// <summary>
@@ -345,7 +376,7 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         if (!url.Contains("linkedin.com/jobs/view/"))
             return Microsoft.AspNetCore.Http.Results.Problem(
                 title: "Not a LinkedIn job URL",
-                detail: "Only LinkedIn job page URLs (linkedin.com/jobs/view/...) can be fetched.",
+                detail: JobsMessages.Get("jobs.linkedin.notJobUrl"),
                 statusCode: Microsoft.AspNetCore.Http.StatusCodes.Status400BadRequest,
                 extensions: new Dictionary<string, object?>
                     { ["code"] = Application.LinkedInFetchFailure.NotLinkedInJobUrlCode });
@@ -466,9 +497,6 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
     public sealed record AnalysisBody(int? ResumeScore, string? PassRateEstimate, string? MatchKeywords, uint? Version = null); // 票101
     public sealed record OutreachBody(string? PosterName, bool NeedsConnectFirst, string? Message, uint? Version = null); // 票101
     public sealed record FollowUpBody(DateTimeOffset? At, uint? Version = null); // 票101
-    public sealed record AddRoundBody(string Stage, DateOnly? ScheduledDate, string? Interviewer, string? Format, string? Notes);
-    public sealed record UpdateRoundBody(string? Stage, DateOnly? ScheduledDate, string? Interviewer,
-        string? Format, string Outcome, string? Notes, uint? Version = null); // 票101:轮次行 xmin
 
     // ---- 智能粘贴请求体 ----
 
@@ -525,7 +553,13 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
     {
         var r = await sender.Send(new SaveResumeCommand(Me, body.ResumeText ?? string.Empty, body.RowVersion), ct);
         return r.IsSuccess
-            ? Microsoft.AspNetCore.Http.Results.Ok(new { version = r.Value.Version, updatedAt = r.Value.UpdatedAt })
+            // S17:回传新的 rowVersion,前端据此继续下一次保存,不必再 GET 一次(否则第二次保存必 409)。
+            ? Microsoft.AspNetCore.Http.Results.Ok(new
+              {
+                  version = r.Value.Version,
+                  updatedAt = r.Value.UpdatedAt,
+                  rowVersion = r.Value.RowVersion
+              })
             : r.ToProblemDetails();
     }
 
@@ -560,11 +594,11 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         [FromHeader(Name = "If-Match")] string? ifMatch = null)
     {
         if (file is null || file.Length == 0)
-            return Microsoft.AspNetCore.Http.Results.Problem(title: "没有收到文件",
-                detail: "请选择 PDF 简历再上传。", statusCode: StatusCodes.Status400BadRequest);
+            return Microsoft.AspNetCore.Http.Results.Problem(title: JobsMessages.Get("jobs.upload.noFileTitle"),
+                detail: JobsMessages.Get("jobs.upload.noFile"), statusCode: StatusCodes.Status400BadRequest);
         if (!IsPdf(file))
-            return Microsoft.AspNetCore.Http.Results.Problem(title: "只支持 PDF",
-                detail: "请上传 .pdf 文件。", statusCode: StatusCodes.Status400BadRequest);
+            return Microsoft.AspNetCore.Http.Results.Problem(title: JobsMessages.Get("jobs.upload.pdfOnlyTitle"),
+                detail: JobsMessages.Get("jobs.upload.pdfOnly"), statusCode: StatusCodes.Status400BadRequest);
 
         await using var ms = new MemoryStream();
         await file.CopyToAsync(ms, ct);
@@ -645,6 +679,19 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
     }
 
     /// <summary>
+    /// S24:模拟面试的投递上下文(公司 + 岗位 + JD + 简历 + 外链抓取结果)。owner-only:他人投递返回 404。
+    /// refresh=true 绕过 24 小时缓存重抓外链。
+    /// </summary>
+    [HttpGet("applications/{id:guid}/interview-context")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsRead)]
+    public async Task<IResult> GetInterviewContext(Guid id, [FromQuery] bool refresh = false,
+        [FromQuery] bool links = true, CancellationToken ct = default)
+    {
+        var r = await sender.Send(new GetInterviewContextQuery(Me, id, refresh, links), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>
     /// 下载某条投递的有效简历 PDF —— 有 tailored 下 tailored,没有回落基础(去重:不复制)。
     /// </summary>
     [HttpGet("applications/{applicationId:guid}/resume-file")]
@@ -671,11 +718,11 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         [FromHeader(Name = "If-Match")] string? ifMatch = null)
     {
         if (file is null || file.Length == 0)
-            return Microsoft.AspNetCore.Http.Results.Problem(title: "没有收到文件",
-                detail: "请选择 PDF 简历再上传。", statusCode: StatusCodes.Status400BadRequest);
+            return Microsoft.AspNetCore.Http.Results.Problem(title: JobsMessages.Get("jobs.upload.noFileTitle"),
+                detail: JobsMessages.Get("jobs.upload.noFile"), statusCode: StatusCodes.Status400BadRequest);
         if (!IsPdf(file))
-            return Microsoft.AspNetCore.Http.Results.Problem(title: "只支持 PDF",
-                detail: "请上传 .pdf 文件。", statusCode: StatusCodes.Status400BadRequest);
+            return Microsoft.AspNetCore.Http.Results.Problem(title: JobsMessages.Get("jobs.upload.pdfOnlyTitle"),
+                detail: JobsMessages.Get("jobs.upload.pdfOnly"), statusCode: StatusCodes.Status400BadRequest);
 
         await using var ms = new MemoryStream();
         await file.CopyToAsync(ms, ct);
@@ -695,6 +742,23 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         var r = await sender.Send(new DeleteResumeFileCommand(Me, applicationId), ct);
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.NoContent() : r.ToProblemDetails();
     }
+
+    /// <summary>
+    /// S13:粘贴定制简历文本(无 PDF)。文本存为该投递的 tailored 简历(text/plain),
+    /// 有效简历与评分口径不变;PDF 上传端点不受影响。
+    /// </summary>
+    [HttpPost("applications/{applicationId:guid}/resume-text")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
+    public async Task<IResult> SaveTailoredResumeText(Guid applicationId,
+        [FromBody] TailoredResumeTextBody body, CancellationToken ct)
+    {
+        var r = await sender.Send(new SaveTailoredResumeTextCommand(Me, applicationId, body.TextContent ?? string.Empty), ct);
+        return r.IsSuccess
+            ? Microsoft.AspNetCore.Http.Results.Ok(new { fileName = r.Value.FileName, size = r.Value.Size })
+            : r.ToProblemDetails();
+    }
+
+    public sealed record TailoredResumeTextBody(string? TextContent);
 
     private static bool IsPdf(IFormFile file)
     {
@@ -889,6 +953,62 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
+    // ---------- 票73 / S16:Tracker 账号偏好(停滞阈值、每周目标)与「不再提示」 ----------
+
+    /// <summary>当前账号的 Tracker 偏好;首读自动建默认行。</summary>
+    [HttpGet("preferences")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsRead)]
+    public async Task<IResult> GetTrackerPreferences(CancellationToken ct)
+    {
+        var r = await sender.Send(new GetTrackerPreferencesQuery(Me), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>整体保存停滞阈值与每周目标(校验区间见 PutTrackerPreferencesCommandValidator)。</summary>
+    [HttpPut("preferences")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
+    public async Task<IResult> PutTrackerPreferences([FromBody] TrackerPreferencesBody body, CancellationToken ct)
+    {
+        var r = await sender.Send(new PutTrackerPreferencesCommand(Me, body.StaleDays, body.WeeklyGoal, body.Version), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>一次性导入 localStorage 旧数据(只填补缺失值,幂等)。</summary>
+    [HttpPost("preferences/import")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
+    public async Task<IResult> ImportTrackerPreferences([FromBody] TrackerPreferencesImportBody body, CancellationToken ct)
+    {
+        var r = await sender.Send(new ImportTrackerPreferencesCommand(Me, body.WeeklyGoal, body.GhostingDismissed ?? []), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>幽灵横幅「不再提示」的投递 id 列表。</summary>
+    [HttpGet("ghosting-dismissals")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsRead)]
+    public async Task<IResult> ListGhostingDismissals(CancellationToken ct)
+    {
+        var r = await sender.Send(new ListGhostingDismissalsQuery(Me), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>对某条投递加「不再提示」(幂等)。</summary>
+    [HttpPut("ghosting-dismissals/{applicationId:guid}")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
+    public async Task<IResult> AddGhostingDismissal(Guid applicationId, CancellationToken ct)
+    {
+        var r = await sender.Send(new AddGhostingDismissalCommand(Me, applicationId), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.NoContent() : r.ToProblemDetails();
+    }
+
+    /// <summary>取消某条投递的「不再提示」(幂等)。</summary>
+    [HttpDelete("ghosting-dismissals/{applicationId:guid}")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
+    public async Task<IResult> RemoveGhostingDismissal(Guid applicationId, CancellationToken ct)
+    {
+        var r = await sender.Send(new RemoveGhostingDismissalCommand(Me, applicationId), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.NoContent() : r.ToProblemDetails();
+    }
+
     /// <summary>某条投递的自备问题(按 SortOrder 升序)。</summary>
     [HttpGet("applications/{id:guid}/questions")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsRead)]
@@ -935,6 +1055,8 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
     }
 
     public sealed record ImportFavoritesBody(Guid[]? ApplicationIds);
+    public sealed record TrackerPreferencesBody(int StaleDays, int WeeklyGoal, uint? Version = null);
+    public sealed record TrackerPreferencesImportBody(int? WeeklyGoal, Guid[]? GhostingDismissed);
     public sealed record ApplicationQuestionBody(string? Text);
     public sealed record ImportQuestionsBody(string[]? Questions);
 

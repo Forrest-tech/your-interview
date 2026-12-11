@@ -18,16 +18,17 @@ namespace YourInterview.Services.Jobs.Tests;
 /// </summary>
 public sealed class Ticket101ConcurrencyTests : IAsyncLifetime
 {
-    private const string Cs =
-        "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=<redacted>";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
     private bool _available;
     private readonly List<Guid> _users = [];
 
     public async Task InitializeAsync()
     {
         await using var db = NewDb(Guid.NewGuid());
-        try { _available = await db.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
     }
 
     public async Task DisposeAsync()
@@ -287,42 +288,6 @@ public sealed class Ticket101ConcurrencyTests : IAsyncLifetime
         r.Error.Type.Should().Be(ErrorType.NotFound);
     }
 
-    [Fact] // 轮次(子实体,票101 新增 xmin):DTO 带轮次 Version,B 持旧轮次版本更新应冲突
-    public async Task Round_DualTab_StaleVersion_Throws()
-    {
-        if (!_available) return;
-        var user = NewUser();
-        var cid = await CreateCompanyAsync(user, Uq("T101CoR"));
-        var id = await CreateApplicationAsync(user, cid);
-
-        Guid roundId;
-        await using (var db = NewDb(user))
-        {
-            var r = await new AddInterviewRoundCommandHandler(db).Handle(
-                new AddInterviewRoundCommand(user, id, "Phone", null, "OrigInt", "Phone", "orig round notes"), default);
-            r.IsSuccess.Should().BeTrue(r.Error.Description);
-            roundId = r.Value;
-        }
-
-        var dto = await GetApplicationAsync(user, id);
-        var round = dto.Rounds.Single(x => x.Id == roundId);
-        round.Version.Should().BeGreaterThan(0u);
-
-        await using (var dbA = NewDb(user))
-        {
-            var r = await new UpdateInterviewRoundCommandHandler(dbA).Handle(
-                new UpdateInterviewRoundCommand(user, id, roundId, "Phone", null, "A-Interviewer", "Phone", "Pending", "orig round notes", round.Version), default);
-            r.IsSuccess.Should().BeTrue(r.Error.Description);
-        }
-        await using var dbB = NewDb(user);
-        var act = () => new UpdateInterviewRoundCommandHandler(dbB).Handle(
-            new UpdateInterviewRoundCommand(user, id, roundId, "Phone", null, "OrigInt", "Phone", "Pending", "B notes", round.Version), default);
-        await act.Should().ThrowAsync<DbUpdateConcurrencyException>();
-
-        var final = await GetApplicationAsync(user, id);
-        final.Rounds.Single(x => x.Id == roundId).Interviewer.Should().Be("A-Interviewer");
-    }
-
     [Fact] // 问答模板:B 持旧版本应冲突
     public async Task AnswerTemplate_StaleVersion_Throws()
     {
@@ -445,5 +410,25 @@ public sealed class Ticket101ConcurrencyTests : IAsyncLifetime
         await using var dbB = NewDb(user);
         var act = () => new SaveResumeCommandHandler(dbB).Handle(new SaveResumeCommand(user, "RESUME-B-stale", rv), default);
         await act.Should().ThrowAsync<DbUpdateConcurrencyException>();
+    }
+
+    [Fact] // S17:保存返回的 RowVersion 必须可用于下一次保存（否则前端第二次保存必 409）
+    public async Task ResumeText_SaveReturnsRowVersion_UsableForNextSave()
+    {
+        if (!_available) return;
+        var user = NewUser();
+        uint first;
+        await using (var db = NewDb(user))
+        {
+            var r = await new SaveResumeCommandHandler(db).Handle(new SaveResumeCommand(user, "RESUME-1"), default);
+            r.IsSuccess.Should().BeTrue(r.Error.Description);
+            first = r.Value.RowVersion;
+        }
+        first.Should().BeGreaterThan(0u);
+
+        await using var db2 = NewDb(user);
+        var second = await new SaveResumeCommandHandler(db2).Handle(new SaveResumeCommand(user, "RESUME-2", first), default);
+        second.IsSuccess.Should().BeTrue(second.Error.Description);
+        second.Value.RowVersion.Should().BeGreaterThan(0u);
     }
 }

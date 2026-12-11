@@ -76,6 +76,13 @@ namespace YourInterview.Services.Assessment.Infrastructure.Persistence.Migration
                     b.Property<double?>("AnswerDurationSeconds")
                         .HasColumnType("double precision");
 
+                    b.Property<string>("AnswerMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("text");
+
                     b.Property<string>("AnswerText")
                         .HasColumnType("text");
 
@@ -119,6 +126,9 @@ namespace YourInterview.Services.Assessment.Infrastructure.Persistence.Migration
                     b.Property<Guid>("SessionId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("SpeechScoresJson")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("State")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -148,12 +158,18 @@ namespace YourInterview.Services.Assessment.Infrastructure.Persistence.Migration
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("ApplicationId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("CompanyStyle")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
                     b.Property<DateTimeOffset?>("CompletedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ContextSnapshotJson")
+                        .HasColumnType("text");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
@@ -341,8 +357,20 @@ namespace YourInterview.Services.Assessment.Infrastructure.Persistence.Migration
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
+                    b.Property<bool?>("IsSentence")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("IsShadow")
+                        .HasColumnType("boolean");
+
+                    b.Property<double?>("LaneShiftSec")
+                        .HasColumnType("double precision");
+
                     b.Property<Guid>("MaterialId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("SentenceText")
+                        .HasColumnType("text");
 
                     b.Property<long>("SizeBytes")
                         .HasColumnType("bigint");
@@ -353,12 +381,23 @@ namespace YourInterview.Services.Assessment.Infrastructure.Persistence.Migration
                         .HasColumnType("character varying(10)");
 
                     b.Property<string>("StoragePath")
-                        .IsRequired()
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<double?>("TakeRate")
+                        .HasColumnType("double precision");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("VoiceContentType")
+                        .HasColumnType("text");
+
+                    b.Property<long?>("VoiceSizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("VoiceStoragePath")
+                        .HasColumnType("text");
 
                     b.Property<uint>("xmin")
                         .IsConcurrencyToken()
@@ -559,11 +598,11 @@ namespace YourInterview.Services.Assessment.Infrastructure.Persistence.Migration
                             b1.Property<Guid>("MockQuestionId")
                                 .HasColumnType("uuid");
 
-                            b1.Property<int>("Fluency")
+                            b1.Property<int?>("Fluency")
                                 .HasColumnType("integer")
                                 .HasColumnName("score_fluency");
 
-                            b1.Property<int>("Pronunciation")
+                            b1.Property<int?>("Pronunciation")
                                 .HasColumnType("integer")
                                 .HasColumnName("score_pronunciation");
 
@@ -571,7 +610,7 @@ namespace YourInterview.Services.Assessment.Infrastructure.Persistence.Migration
                                 .HasColumnType("integer")
                                 .HasColumnName("score_relevance");
 
-                            b1.Property<int>("SentenceIntegrity")
+                            b1.Property<int?>("SentenceIntegrity")
                                 .HasColumnType("integer")
                                 .HasColumnName("score_sentence_integrity");
 

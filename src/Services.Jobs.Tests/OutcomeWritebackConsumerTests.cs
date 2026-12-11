@@ -19,8 +19,9 @@ namespace YourInterview.Services.Jobs.Tests;
 /// </summary>
 public sealed class OutcomeWritebackConsumerTests : IAsyncLifetime
 {
-    private const string Cs =
-        "Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=postgres";
+    private static readonly string Cs =
+        Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+        ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
 
     private static readonly Guid Owner = Guid.NewGuid();
     private readonly List<Guid> _appIds = [];
@@ -30,8 +31,8 @@ public sealed class OutcomeWritebackConsumerTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _seedDb = NewDb(Owner);
-        try { _available = await _seedDb.Database.CanConnectAsync(); }
-        catch { _available = false; }
+        try { _available = await _seedDb.Database.CanConnectAsync(); TestDbGate.Check(_available); }
+        catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
     }
 
     public async Task DisposeAsync()
@@ -65,7 +66,7 @@ public sealed class OutcomeWritebackConsumerTests : IAsyncLifetime
 
         var app = new JobApplication(company.Id, "Senior .NET Developer", userId: Owner);
         if (applied || withRound) app.MarkApplied();
-        if (withRound) app.AddRound("Technical", null, null, null, null);
+        if (withRound) app.RegisterInvitation("Technical", null, null, null);
         _seedDb.Applications.Add(app);
         await _seedDb.SaveChangesAsync();
         _seedDb.ChangeTracker.Clear();
@@ -85,7 +86,7 @@ public sealed class OutcomeWritebackConsumerTests : IAsyncLifetime
     private async Task<JobApplication> ReloadAsync(Guid appId)
     {
         await using var db = NewDb(Owner);
-        return await db.Applications.IgnoreQueryFilters().Include(a => a.Rounds)
+        return await db.Applications.IgnoreQueryFilters().Include(a => a.History)
             .FirstAsync(a => a.Id == appId);
     }
 
@@ -94,7 +95,7 @@ public sealed class OutcomeWritebackConsumerTests : IAsyncLifetime
         => new(appId, Guid.NewGuid(), userId, roundNo, result, outcome);
 
     [Fact]
-    public async Task EnumPassed_NoJobsRound_CreatesProjection_AndMovesSavedToInterview()
+    public async Task EnumPassed_NoJobsRound_AndMovesSavedToInterview()
     {
         if (!_available) return;
         var app = await SeedAppAsync(withRound: false);
@@ -102,14 +103,12 @@ public sealed class OutcomeWritebackConsumerTests : IAsyncLifetime
         await ConsumeAsync(Evt(app.Id, Owner, 1, "Passed", InterviewOutcome.Passed));
 
         var stored = await ReloadAsync(app.Id);
-        stored.Rounds.Should().ContainSingle(r => r.Order == 1);
-        stored.Rounds.Single().Outcome.Should().Be(RoundOutcome.Passed);
         // 状态随之变化:Tracker interviewed 口径(状态 Interview 或 Rounds>0)与 Playbook 不再矛盾
         stored.Status.Should().Be(ApplicationStatus.Interview);
     }
 
     [Fact]
-    public async Task EnumRejected_NoJobsRound_CreatesProjection_AndRejectsFromSaved()
+    public async Task EnumRejected_NoJobsRound_AndRejectsFromSaved()
     {
         if (!_available) return;
         // 修复前复现点:Jobs 侧无对应轮次 → RecordRoundOutcome 抛 KeyNotFound 被吞,
@@ -119,8 +118,6 @@ public sealed class OutcomeWritebackConsumerTests : IAsyncLifetime
         await ConsumeAsync(Evt(app.Id, Owner, 1, "Rejected", InterviewOutcome.Rejected));
 
         var stored = await ReloadAsync(app.Id);
-        stored.Rounds.Should().ContainSingle(r => r.Order == 1);
-        stored.Rounds.Single().Outcome.Should().Be(RoundOutcome.Failed);
         stored.Status.Should().Be(ApplicationStatus.Rejected);
     }
 
@@ -134,7 +131,6 @@ public sealed class OutcomeWritebackConsumerTests : IAsyncLifetime
         await ConsumeAsync(Evt(app.Id, Owner, 1, "Rejected", InterviewOutcome.Rejected));
 
         var stored = await ReloadAsync(app.Id);
-        stored.Rounds.Single().Outcome.Should().Be(RoundOutcome.Failed);
         stored.Status.Should().Be(ApplicationStatus.Rejected);
     }
 
@@ -148,12 +144,11 @@ public sealed class OutcomeWritebackConsumerTests : IAsyncLifetime
         await ConsumeAsync(Evt(app.Id, Owner, 1, "未通过", InterviewOutcome.Passed));
 
         var stored = await ReloadAsync(app.Id);
-        stored.Rounds.Single().Outcome.Should().Be(RoundOutcome.Passed);
         stored.Status.Should().Be(ApplicationStatus.Interview);
     }
 
     [Fact]
-    public async Task EnumGhosted_NoJobsRound_CreatesProjection_AndGhostsApplication()
+    public async Task EnumGhosted_NoJobsRound_AndGhostsApplication()
     {
         if (!_available) return;
         var app = await SeedAppAsync(withRound: false, applied: true);
@@ -161,8 +156,6 @@ public sealed class OutcomeWritebackConsumerTests : IAsyncLifetime
         await ConsumeAsync(Evt(app.Id, Owner, 1, "Ghosted", InterviewOutcome.Ghosted));
 
         var stored = await ReloadAsync(app.Id);
-        stored.Rounds.Should().ContainSingle(r => r.Order == 1);
-        stored.Rounds.Single().Outcome.Should().Be(RoundOutcome.Ghosted);
         stored.Status.Should().Be(ApplicationStatus.Ghosted);
     }
 
@@ -176,7 +169,6 @@ public sealed class OutcomeWritebackConsumerTests : IAsyncLifetime
         await ConsumeAsync(Evt(app.Id, Owner, 1, "被拒", null));
 
         var stored = await ReloadAsync(app.Id);
-        stored.Rounds.Single().Outcome.Should().Be(RoundOutcome.Failed);
         stored.Status.Should().Be(ApplicationStatus.Rejected);
     }
 
@@ -189,7 +181,6 @@ public sealed class OutcomeWritebackConsumerTests : IAsyncLifetime
         await ConsumeAsync(Evt(app.Id, Owner, 1, "等回复", null));
 
         var stored = await ReloadAsync(app.Id);
-        stored.Rounds.Single().Outcome.Should().Be(RoundOutcome.Pending);
         stored.Status.Should().Be(ApplicationStatus.Interview);
     }
 
@@ -205,8 +196,6 @@ public sealed class OutcomeWritebackConsumerTests : IAsyncLifetime
         await ConsumeAsync(Evt(app.Id, Owner, 1, "Rejected", null));
 
         var stored = await ReloadAsync(app.Id);
-        stored.Rounds.Should().ContainSingle(r => r.Order == 1);
-        stored.Rounds.Single().Outcome.Should().Be(RoundOutcome.Failed);
         stored.Status.Should().Be(ApplicationStatus.Rejected);
     }
 
@@ -221,8 +210,6 @@ public sealed class OutcomeWritebackConsumerTests : IAsyncLifetime
         await ConsumeAsync(Evt(app.Id, Owner, 1, "Passed", null));
 
         var stored = await ReloadAsync(app.Id);
-        stored.Rounds.Should().ContainSingle(r => r.Order == 1);
-        stored.Rounds.Single().Outcome.Should().Be(RoundOutcome.Passed);
         stored.Status.Should().Be(ApplicationStatus.Interview);
     }
 
@@ -238,8 +225,6 @@ public sealed class OutcomeWritebackConsumerTests : IAsyncLifetime
         await ConsumeAsync(Evt(app.Id, Owner, 1, "Pending", null));
 
         var stored = await ReloadAsync(app.Id);
-        stored.Rounds.Should().ContainSingle(r => r.Order == 1);
-        stored.Rounds.Single().Outcome.Should().Be(RoundOutcome.Pending);
         stored.Status.Should().Be(ApplicationStatus.Applied);
     }
 
@@ -253,8 +238,6 @@ public sealed class OutcomeWritebackConsumerTests : IAsyncLifetime
         await ConsumeAsync(Evt(app.Id, Owner, 1, " rejected ", null));
 
         var stored = await ReloadAsync(app.Id);
-        stored.Rounds.Should().ContainSingle(r => r.Order == 1);
-        stored.Rounds.Single().Outcome.Should().Be(RoundOutcome.Failed);
         stored.Status.Should().Be(ApplicationStatus.Rejected);
     }
 
@@ -268,7 +251,6 @@ public sealed class OutcomeWritebackConsumerTests : IAsyncLifetime
         await ConsumeAsync(Evt(app.Id, Guid.NewGuid(), 1, "Rejected", InterviewOutcome.Rejected));
 
         var stored = await ReloadAsync(app.Id);
-        stored.Rounds.Should().BeEmpty();
         stored.Status.Should().Be(ApplicationStatus.Saved);
     }
 }

@@ -4,6 +4,7 @@ using YourInterview.BuildingBlocks.Ai;
 using YourInterview.BuildingBlocks.Hosting;
 using YourInterview.BuildingBlocks.Persistence;
 using YourInterview.BuildingBlocks.Security;
+using YourInterview.BuildingBlocks.ServiceClients;
 using YourInterview.Services.Assessment.Infrastructure.Persistence;
 using YourInterview.SharedContracts;   // AddMassTransitWithRabbitMq 扩展所在命名空间
 
@@ -37,6 +38,19 @@ builder.Services.AddHttpClient("azure-speech", c =>
     ConnectTimeout = TimeSpan.FromSeconds(30),
 });
 builder.Services.AddSingleton<YourInterview.Services.Assessment.Application.PronunciationAssessor>();
+// 口述作答的语音转写(S23):用户自己的 Speech key,经 ISpeechKeyProvider 每次解析
+// module-review S23:Speech:Provider=Fake 时使用假转写(本地验证,无需密钥);默认走 Azure(生产行为不变)。
+if (string.Equals(builder.Configuration["Speech:Provider"], "Fake", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddSingleton<YourInterview.Services.Assessment.Infrastructure.Speech.ISttClient,
+        YourInterview.Services.Assessment.Infrastructure.Speech.FakeSttClient>();
+}
+else
+{
+    builder.Services.AddSingleton<YourInterview.Services.Assessment.Infrastructure.Speech.AzureSttClient>();
+    builder.Services.AddSingleton<YourInterview.Services.Assessment.Infrastructure.Speech.ISttClient>(sp =>
+        sp.GetRequiredService<YourInterview.Services.Assessment.Infrastructure.Speech.AzureSttClient>());
+}
 
 // ---------- 录音存储(2026-09-15 第十七轮) ----------
 // 音频落文件系统,元数据落库 —— 见 IAudioStore 注释里的取舍说明。
@@ -55,8 +69,16 @@ builder.Services.AddSingleton<YourInterview.Services.Assessment.Application.Spee
 // M2.3:LLM 凭据仍只存 AiGateway;票95 起 Assessment 经票38 单一 AiGatewayClient
 // 编排 Mock 出题/评分(凭据不落本服务,JWT 透传由客户端处理)。
 builder.Services.AddHttpContextAccessor();
+// S24:模拟出题上下文(JD/简历/历史题/雷达/知识卡)经用户 JWT 转发的只读服务间客户端取数。
+builder.Services.AddUserBearerServiceClients();
+builder.Services.AddScoped<YourInterview.Services.Assessment.Application.IMockContextGatherer,
+    YourInterview.Services.Assessment.Application.MockContextGatherer>();
 builder.Services.AddAiGatewayClient(builder.Configuration["AiGateway:BaseUrl"]);
-builder.Services.AddMassTransitWithRabbitMq(builder.Configuration);
+builder.Services.AddMassTransitWithRabbitMq(builder.Configuration, x =>
+{
+    // S08:账号删除的跨服务清理(录音/缓存文件 + 练习数据)
+    x.AddConsumer<YourInterview.Services.Assessment.Application.AssessmentUserDataPurgeConsumer>();
+});
 
 // ---------- 鉴权 ----------
 // ---------- JWT 认证(校验参数唯一定义在 ServiceDefaults,ARC-09/票18) ----------

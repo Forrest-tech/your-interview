@@ -1,0 +1,316 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true"></xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="identity.auth.tokenMissingOrInvalid" xml:space="preserve">
+    <value>Your access token is missing or invalid. Please sign in again.</value>
+  </data>
+  <data name="identity.auth.roleLacksPermission" xml:space="preserve">
+    <value>Your role does not have permission for this action.</value>
+  </data>
+  <data name="identity.auth.botCheckFailed" xml:space="preserve">
+    <value>Human verification failed. Please try again.</value>
+  </data>
+  <data name="identity.auth.emailTaken" xml:space="preserve">
+    <value>This email is already registered.</value>
+  </data>
+  <data name="identity.auth.invalidCredentials" xml:space="preserve">
+    <value>Incorrect email or password.</value>
+  </data>
+  <data name="identity.auth.lockedOut" xml:space="preserve">
+    <value>This account is temporarily locked after too many failed sign-in attempts. Please try again later.</value>
+  </data>
+  <data name="identity.auth.emailNotVerified" xml:space="preserve">
+    <value>Your email address is not verified yet. Please click the link in the verification email first.</value>
+  </data>
+  <data name="identity.auth.refreshTokenInvalid" xml:space="preserve">
+    <value>Invalid refresh token.</value>
+  </data>
+  <data name="identity.auth.refreshTokenReused" xml:space="preserve">
+    <value>Security alert: this token has already been used. Please sign in again.</value>
+  </data>
+  <data name="identity.auth.refreshTokenExpired" xml:space="preserve">
+    <value>Your refresh token has expired. Please sign in again.</value>
+  </data>
+  <data name="identity.auth.userUnavailable" xml:space="preserve">
+    <value>This user is unavailable.</value>
+  </data>
+  <data name="identity.auth.currentPasswordIncorrect" xml:space="preserve">
+    <value>The current password is incorrect.</value>
+  </data>
+  <data name="identity.auth.passwordIncorrect" xml:space="preserve">
+    <value>Incorrect password.</value>
+  </data>
+  <data name="identity.google.notConfigured" xml:space="preserve">
+    <value>Google sign-in is not configured yet. Please sign in with your email.</value>
+  </data>
+  <data name="identity.google.notCompleted" xml:space="preserve">
+    <value>Google sign-in was not completed.</value>
+  </data>
+  <data name="identity.google.missingParameters" xml:space="preserve">
+    <value>Google sign-in parameters are missing.</value>
+  </data>
+  <data name="identity.google.sessionExpired" xml:space="preserve">
+    <value>Your sign-in session has expired. Please try again.</value>
+  </data>
+  <data name="identity.google.failed" xml:space="preserve">
+    <value>Google sign-in failed. Please try again.</value>
+  </data>
+  <data name="identity.google.emailNotVerified" xml:space="preserve">
+    <value>The email address of this Google account is not verified, so it cannot be used to sign in.</value>
+  </data>
+  <data name="identity.google.registerViaLogto" xml:space="preserve">
+    <value>New users must sign up through Logto (Google sign-in and administrator approval included).</value>
+  </data>
+  <data name="identity.legacy.registrationClosedTitle" xml:space="preserve">
+    <value>Legacy registration is closed</value>
+  </data>
+  <data name="identity.legacy.registrationClosed" xml:space="preserve">
+    <value>Please sign up through Logto. You can sign in after verifying your email and receiving administrator approval.</value>
+  </data>
+  <data name="identity.legacy.loginClosedTitle" xml:space="preserve">
+    <value>Legacy sign-in is closed</value>
+  </data>
+  <data name="identity.legacy.refreshClosedTitle" xml:space="preserve">
+    <value>Legacy session refresh is closed</value>
+  </data>
+  <data name="identity.legacy.useLogto" xml:space="preserve">
+    <value>Please sign in with Logto. Existing accounts have been migrated and your password is unchanged.</value>
+  </data>
+  <data name="identity.verification.expiredTitle" xml:space="preserve">
+    <value>Verification link expired</value>
+  </data>
+  <data name="identity.verification.invalid" xml:space="preserve">
+    <value>The verification link is invalid or has already been used. Please request a new verification email.</value>
+  </data>
+  <data name="identity.verification.expired" xml:space="preserve">
+    <value>The verification link has expired. Please request a new verification email.</value>
+  </data>
+  <data name="identity.verification.accountUnavailable" xml:space="preserve">
+    <value>The verification link is invalid or the account is unavailable.</value>
+  </data>
+  <data name="identity.reset.invalid" xml:space="preserve">
+    <value>Reset link is invalid or has already been used. Request a new one.</value>
+  </data>
+  <data name="identity.reset.expired" xml:space="preserve">
+    <value>Reset link has expired. Request a new one.</value>
+  </data>
+  <data name="identity.validation.emailRequired" xml:space="preserve">
+    <value>Email is required.</value>
+  </data>
+  <data name="identity.validation.emailInvalid" xml:space="preserve">
+    <value>Please enter a valid email address.</value>
+  </data>
+  <data name="identity.validation.emailTooLong" xml:space="preserve">
+    <value>Email must be {MaxLength} characters or fewer.</value>
+  </data>
+  <data name="identity.validation.displayNameRequired" xml:space="preserve">
+    <value>Display name is required.</value>
+  </data>
+  <data name="identity.validation.displayNameTooLong" xml:space="preserve">
+    <value>Display name must be {MaxLength} characters or fewer.</value>
+  </data>
+  <data name="identity.validation.languageUnsupported" xml:space="preserve">
+    <value>Language must be zh, en or fr.</value>
+  </data>
+  <data name="identity.validation.passwordMinLength" xml:space="preserve">
+    <value>Password must be at least 12 characters (OWASP recommendation).</value>
+  </data>
+  <data name="identity.validation.passwordUppercase" xml:space="preserve">
+    <value>Password must contain an uppercase letter.</value>
+  </data>
+  <data name="identity.validation.passwordLowercase" xml:space="preserve">
+    <value>Password must contain a lowercase letter.</value>
+  </data>
+  <data name="identity.validation.passwordDigit" xml:space="preserve">
+    <value>Password must contain a digit.</value>
+  </data>
+  <data name="identity.validation.passwordSpecial" xml:space="preserve">
+    <value>Password must contain a special character.</value>
+  </data>
+  <data name="identity.validation.newPasswordSameAsCurrent" xml:space="preserve">
+    <value>The new password must be different from the current password.</value>
+  </data>
+  <data name="identity.validation.rolesRequired" xml:space="preserve">
+    <value>At least one role is required.</value>
+  </data>
+  <data name="identity.validation.unknownPermissions" xml:space="preserve">
+    <value>Unknown permissions: {PropertyValue}</value>
+  </data>
+  <data name="identity.notFound.user" xml:space="preserve">
+    <value>User not found.</value>
+  </data>
+  <data name="identity.notFound.role" xml:space="preserve">
+    <value>Role not found.</value>
+  </data>
+  <data name="identity.account.disabled" xml:space="preserve">
+    <value>This account is disabled. Please contact an administrator.</value>
+  </data>
+  <data name="identity.account.gracePeriodEnded" xml:space="preserve">
+    <value>The grace period has ended, so the account can no longer be restored.</value>
+  </data>
+  <data name="identity.account.pendingDeletion" xml:space="preserve">
+    <value>This account is scheduled for deletion. You can restore it before the deadline.</value>
+  </data>
+  <data name="identity.account.alreadyScheduled" xml:space="preserve">
+    <value>This account is already scheduled for deletion.</value>
+  </data>
+  <data name="identity.account.purging" xml:space="preserve">
+    <value>This account is being purged.</value>
+  </data>
+  <data name="identity.account.confirmationRequired" xml:space="preserve">
+    <value>Enter your current password, or your account email, to confirm the deletion.</value>
+  </data>
+  <data name="identity.account.notInGracePeriod" xml:space="preserve">
+    <value>This account is not in the deletion grace period.</value>
+  </data>
+  <data name="identity.account.cancelOnlyPending" xml:space="preserve">
+    <value>Only accounts pending deletion can have their deletion cancelled.</value>
+  </data>
+  <data name="identity.account.retryOnlyPurging" xml:space="preserve">
+    <value>Only accounts that are being purged can retry the purge.</value>
+  </data>
+  <data name="identity.admin.legacyCreationClosed" xml:space="preserve">
+    <value>During the migration period the legacy admin console no longer creates accounts. Please use Logto sign-up and approval.</value>
+  </data>
+  <data name="identity.admin.emailExists" xml:space="preserve">
+    <value>This email already exists.</value>
+  </data>
+  <data name="identity.admin.rolesNotFound" xml:space="preserve">
+    <value>These roles do not exist: {0}</value>
+  </data>
+  <data name="identity.admin.idTaken" xml:space="preserve">
+    <value>A legacy account with this GUID already exists, so there is nothing to re-import.</value>
+  </data>
+  <data name="identity.admin.logtoIdTaken" xml:space="preserve">
+    <value>This Logto ID is already mapped.</value>
+  </data>
+  <data name="identity.admin.selfDeactivate" xml:space="preserve">
+    <value>You cannot deactivate your own account.</value>
+  </data>
+  <data name="identity.admin.selfDemote" xml:space="preserve">
+    <value>You cannot remove your own administrator role.</value>
+  </data>
+  <data name="identity.admin.selfDelete" xml:space="preserve">
+    <value>You cannot delete your own account.</value>
+  </data>
+  <data name="identity.admin.lastAdmin" xml:space="preserve">
+    <value>The system must keep at least one active administrator.</value>
+  </data>
+  <data name="identity.admin.logtoNotConfigured" xml:space="preserve">
+    <value>Activating or deactivating a migrated user must be synced to Logto, but Management credentials are not configured. Nothing was saved.</value>
+  </data>
+  <data name="identity.admin.logtoSyncFailed" xml:space="preserve">
+    <value>Logto sync failed and nothing was saved. Please try again (reason: {0}).</value>
+  </data>
+  <data name="identity.admin.saveFailed" xml:space="preserve">
+    <value>Saving failed. The Logto change was rolled back where possible; check both sides and try again.</value>
+  </data>
+  <data name="identity.admin.mappedUserResetPassword" xml:space="preserve">
+    <value>Reset passwords for migrated users in the Logto admin console. The legacy console no longer handles this.</value>
+  </data>
+  <data name="identity.admin.mappedUserUnlock" xml:space="preserve">
+    <value>Unlock migrated users in the Logto admin console. The legacy console no longer handles this.</value>
+  </data>
+  <data name="identity.admin.mappedUserDelete" xml:space="preserve">
+    <value>Delete migrated users in the Logto Console. The legacy console no longer handles this.</value>
+  </data>
+  <data name="identity.role.systemRename" xml:space="preserve">
+    <value>Built-in system roles cannot be renamed.</value>
+  </data>
+  <data name="identity.role.adminLock" xml:space="preserve">
+    <value>The Admin role must keep its user-management permissions.</value>
+  </data>
+  <data name="identity.role.selfLockout" xml:space="preserve">
+    <value>You cannot remove {0} from a role you belong to, or you would lose access to the admin console.</value>
+  </data>
+  <data name="identity.role.exists" xml:space="preserve">
+    <value>A role with this name already exists.</value>
+  </data>
+  <data name="identity.role.inUse" xml:space="preserve">
+    <value>This role is still assigned to users. Change their roles first.</value>
+  </data>
+  <data name="identity.permission.action.read" xml:space="preserve">
+    <value>View</value>
+  </data>
+  <data name="identity.permission.action.write" xml:space="preserve">
+    <value>Manage</value>
+  </data>
+  <data name="identity.permission.jobs.read" xml:space="preserve">
+    <value>View job tracking data</value>
+  </data>
+  <data name="identity.permission.jobs.write" xml:space="preserve">
+    <value>Create and edit applications</value>
+  </data>
+  <data name="identity.permission.jobs.delete" xml:space="preserve">
+    <value>Delete applications</value>
+  </data>
+  <data name="identity.permission.interviews.read" xml:space="preserve">
+    <value>View interview notes</value>
+  </data>
+  <data name="identity.permission.interviews.write" xml:space="preserve">
+    <value>Add and edit interview notes and materials</value>
+  </data>
+  <data name="identity.permission.interviews.analyze" xml:space="preserve">
+    <value>Run recording and text analysis</value>
+  </data>
+  <data name="identity.permission.interviews.delete" xml:space="preserve">
+    <value>Delete interview notes</value>
+  </data>
+  <data name="identity.permission.knowledge.read" xml:space="preserve">
+    <value>View the tech knowledge base</value>
+  </data>
+  <data name="identity.permission.knowledge.write" xml:space="preserve">
+    <value>Edit tech entries</value>
+  </data>
+  <data name="identity.permission.knowledge.delete" xml:space="preserve">
+    <value>Delete tech entries</value>
+  </data>
+  <data name="identity.permission.mock.read" xml:space="preserve">
+    <value>View AI mock interviews</value>
+  </data>
+  <data name="identity.permission.mock.answer" xml:space="preserve">
+    <value>Take part in mock interviews</value>
+  </data>
+  <data name="identity.permission.mock.manage" xml:space="preserve">
+    <value>Manage the mock question bank and sessions</value>
+  </data>
+  <data name="identity.permission.admin.users.read" xml:space="preserve">
+    <value>View the user list</value>
+  </data>
+  <data name="identity.permission.admin.users.write" xml:space="preserve">
+    <value>Create, edit and delete users</value>
+  </data>
+  <data name="identity.permission.admin.roles.write" xml:space="preserve">
+    <value>Manage roles and permissions</value>
+  </data>
+  <data name="identity.permission.admin.content.moderate" xml:space="preserve">
+    <value>Moderate content</value>
+  </data>
+  <data name="identity.permission.admin.audit.read" xml:space="preserve">
+    <value>View the audit log</value>
+  </data>
+  <data name="identity.permission.admin.system.write" xml:space="preserve">
+    <value>Change system settings</value>
+  </data>
+  <data name="identity.role.systemReadOnly" xml:space="preserve">
+    <value>Built-in system roles are read-only. Create a custom role instead.</value>
+  </data>
+  <data name="identity.role.systemReadOnlyDelete" xml:space="preserve">
+    <value>Built-in system roles are read-only and cannot be deleted.</value>
+  </data>
+  <data name="identity.contentAccess.reasonLength" xml:space="preserve">
+    <value>The reason for viewing must be between {0} and {1} characters.</value>
+  </data>
+  <data name="identity.contentAccess.selfView" xml:space="preserve">
+    <value>You cannot view your own content as an administrator.</value>
+  </data>
+  <data name="identity.notFound.contentGrant" xml:space="preserve">
+    <value>Content access grant not found.</value>
+  </data>
+</root>

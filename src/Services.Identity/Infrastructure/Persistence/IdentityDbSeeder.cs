@@ -60,6 +60,7 @@ public static class IdentityDbSeeder
             var hasher = scope.ServiceProvider.GetRequiredService<Infrastructure.Security.IPasswordHasher>();
             admin = new AppUser(normalized, "System Administrator", hasher.Hash(adminPassword));
             admin.RequirePasswordChange();
+            admin.MarkEmailVerified(DateTimeOffset.UtcNow); // S05:种子账号视为已验证,否则初始管理员登不进来
 
             var adminRole = await db.Roles.FirstAsync(r => r.Name == Roles.Admin);
             admin.AssignRole(adminRole.Id);
@@ -67,6 +68,11 @@ public static class IdentityDbSeeder
             await db.SaveChangesAsync();
             logger.LogWarning("已创建初始管理员 {Email} —— 请尽快登录并修改密码", normalized);
         }
+
+        // 2b) 服务账号(ServiceAccount:Email / Password,即 SERVICE_ACCOUNT_*):不存在才建,存在不动;密码永不记日志
+        var serviceHasher = scope.ServiceProvider.GetRequiredService<Infrastructure.Security.IPasswordHasher>();
+        await EnsureServiceAccountAsync(db, serviceHasher, config["ServiceAccount:Email"],
+            config["ServiceAccount:Password"], logger);
 
         // 3) 演示账号(仅开发环境)
         if ((config["Seed:CreateDemoData"] ?? "false").Equals("true", StringComparison.OrdinalIgnoreCase))
@@ -76,6 +82,32 @@ public static class IdentityDbSeeder
 
         logger.LogInformation("Identity 数据库就绪:角色 {Roles} 个,用户 {Users} 个",
             await db.Roles.CountAsync(), await db.Users.CountAsync());
+    }
+
+    /// <summary>
+    /// 幂等播种服务账号:账号不存在且邮箱、密码都已配置时才创建(Service 角色、邮箱视为已验证)。
+    /// 已存在则什么也不做(不改密码、不改角色)。返回是否新建。密码只参与哈希,绝不写入日志。
+    /// </summary>
+    public static async Task<bool> EnsureServiceAccountAsync(IdentityDbContext db, Infrastructure.Security.IPasswordHasher hasher,
+        string? email, string? password, ILogger logger)
+    {
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+        {
+            logger.LogInformation("未配置 ServiceAccount:Email/Password, 跳过服务账号播种");
+            return false;
+        }
+
+        var normalized = AppUser.Normalize(email);
+        if (await db.Users.IgnoreQueryFilters().AnyAsync(u => u.Email == normalized)) return false;
+
+        var service = new AppUser(normalized, "Service Account", hasher.Hash(password));
+        service.MarkEmailVerified(DateTimeOffset.UtcNow); // 服务账号不走邮件验证
+        var serviceRole = await db.Roles.FirstAsync(r => r.Name == Roles.Service);
+        service.AssignRole(serviceRole.Id);
+        db.Users.Add(service);
+        await db.SaveChangesAsync();
+        logger.LogInformation("已创建服务账号 {Email}", normalized);
+        return true;
     }
 
     private static async Task SeedDemoAsync(IdentityDbContext db, IServiceProvider sp, IConfiguration config, ILogger logger)
@@ -95,6 +127,7 @@ public static class IdentityDbSeeder
         }
 
         var demo = new AppUser(demoEmail, "Forrest (Demo)", hasher.Hash(demoPassword));
+        demo.MarkEmailVerified(DateTimeOffset.UtcNow); // S05:演示账号视为已验证
         var role = await db.Roles.FirstAsync(r => r.Name == Roles.PowerUser);
         demo.AssignRole(role.Id);
         db.Users.Add(demo);
@@ -107,6 +140,7 @@ public static class IdentityDbSeeder
         for (var i = 1; i <= 12; i++)
         {
             var u = new AppUser($"user{i:00}@example.com", $"Test User {i:00}", hasher.Hash(demoPassword));
+            u.MarkEmailVerified(DateTimeOffset.UtcNow); // S05:演示账号视为已验证
             u.AssignRole(i % 4 == 0 ? viewerRole.Id : userRole.Id);
             if (i % 5 == 0) u.Deactivate();
             db.Users.Add(u);

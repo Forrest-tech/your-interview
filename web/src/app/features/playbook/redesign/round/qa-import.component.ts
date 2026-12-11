@@ -4,12 +4,14 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import {
   InterviewDetail, InterviewQuestion, InterviewRound, KnowledgeItem
 } from '../../../../core/models/api.models';
-import { PlaybookV2Api } from '../playbook-v2.api';
+import { InterviewsApiService } from '../../../../core/api/interviews-api.service';
+import { KnowledgeApiService } from '../../../../core/api/knowledge-api.service';
 import { serverFieldErrorSummary } from '../../../../core/api/validation-errors.helpers';
 import { parseQuestionReview } from '../v2.models';
 import { I18nService } from '../../../../core/i18n/i18n.service';
@@ -36,20 +38,22 @@ const BEHAVIORAL_HINTS = [
 @Component({
   selector: 'app-qa-import',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatButtonModule, MatCheckboxModule],
+  imports: [CommonModule, FormsModule, MatButtonModule, MatIconModule, MatCheckboxModule],
   template: `
     <div class="qa-import">
       <div class="qi-head">
         <div>
           <div class="qi-title">{{ t('pb.v2.q.title') }}</div>
-          <p class="qi-sub">{{ t('pb.v2.q.sub') }}</p>
         </div>
         <span class="spacer"></span>
-        <button mat-stroked-button (click)="extract()" [disabled]="busy()">{{ t('pb.v2.rec.extractQa') }}</button>
-        <button mat-raised-button color="primary" (click)="importSelected()"
-                [disabled]="busy() || !selectedCount()">
-          {{ fmt('pb.v2.q.importSelected', { n: selectedCount() }) }}
-        </button>
+        <!-- 票212：Import selected 改 36×36 图标方框（196/205 基准），不再是蓝色文字按钮；计数以角标 + tooltip（含计数文案）保留，禁用态不变。 -->
+        <span class="qi-import-wrap">
+          <button type="button" class="qi-icon-btn" (click)="importSelected()"
+                  [disabled]="busy() || !selectedCount()"
+                  [title]="fmt('pb.v2.q.importSelected', { n: selectedCount() })"
+                  [attr.aria-label]="fmt('pb.v2.q.importSelected', { n: selectedCount() })"><mat-icon>library_add</mat-icon></button>
+          <span class="qi-count">{{ selectedCount() }}</span>
+        </span>
       </div>
       @if (notice()) { <p class="notice">{{ notice() }}</p> }
 
@@ -85,8 +89,20 @@ const BEHAVIORAL_HINTS = [
     .qa-import { padding: 4px 2px; }
     .qi-head { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
     .qi-title { font-size: 16px; font-weight: 600; }
-    .qi-sub { font-size: 13px; color: var(--yi-text-muted, #475569); margin: 3px 0 0; max-width: 560px; }
     .spacer { flex: 1; }
+    /* 票212：Import selected 图标方框，照 .rc-icon-btn（196 基准）/ .ph-actions（205 基准）同款：36×36、1px 边框、圆角 10px、白底、19px 图标、悬停同款加深；角标只承载计数，不改按钮尺寸。 */
+    .qi-import-wrap { position: relative; display: inline-flex; flex: 0 0 auto; }
+    .qi-icon-btn { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+                   width: 36px; height: 36px; padding: 0; border: 1px solid var(--yi-border, #e2e8f0); border-radius: 10px;
+                   background: #ffffff; color: var(--yi-text-muted, #475569); cursor: pointer;
+                   transition: background .15s ease, border-color .15s ease, color .15s ease; }
+    .qi-icon-btn:hover { background: #f6f8fb; border-color: var(--yi-border, #e2e8f0); color: var(--yi-text, #0f172a); }
+    .qi-icon-btn:disabled { opacity: .45; cursor: default; }
+    .qi-icon-btn mat-icon { font-size: 19px; width: 19px; height: 19px; }
+    .qi-count { position: absolute; top: -7px; right: -7px; min-width: 17px; height: 17px; padding: 0 4px;
+                display: inline-flex; align-items: center; justify-content: center;
+                font-size: 11px; font-weight: 700; line-height: 1; color: #ffffff;
+                background: var(--yi-accent, #2563eb); border-radius: 999px; pointer-events: none; }
     .notice { font-size: 13px; color: var(--yi-text-muted, #475569); }
     .empty { font-size: 14px; color: var(--yi-text-muted, #475569); padding: 12px 0; }
     .cand { display: flex; gap: 6px; border: 1px solid var(--yi-border, #e2e8f0);
@@ -108,9 +124,13 @@ const BEHAVIORAL_HINTS = [
 export class QaImportComponent {
   readonly entry = input.required<InterviewDetail>();
   readonly round = input.required<InterviewRound>();
+  /** S12:展示编号(日期序位置),由轮次卡透传;缺省回落存储 order。 */
+  readonly displayNo = input<number | null>(null);
+  readonly shownNo = computed(() => this.displayNo() ?? this.round().order);
   @Output() readonly changed = new EventEmitter<void>();
 
-  private readonly api = inject(PlaybookV2Api);
+  private readonly interviewsApi = inject(InterviewsApiService);
+  private readonly knowledgeApi = inject(KnowledgeApiService);
   private readonly snack = inject(MatSnackBar);
   private readonly i18n = inject(I18nService);
   readonly t = makeV2T(this.i18n);
@@ -134,7 +154,7 @@ export class QaImportComponent {
       const already = items.some(k =>
         (k.sourceInterviewEntryId === this.entry().id || !k.sourceInterviewEntryId) &&
         k.question?.trim().toLowerCase() === q.questionText.trim().toLowerCase() &&
-        (k.sourceRoundNo == null || k.sourceRoundNo === this.round().order));
+        (k.sourceRoundNo == null || k.sourceRoundNo === this.shownNo()));
       return {
         question: q,
         checked: !already && !isBehavioral(q),
@@ -145,7 +165,7 @@ export class QaImportComponent {
   });
 
   constructor() {
-    this.api.listKnowledge().subscribe({
+    this.knowledgeApi.listForEntry().subscribe({
       next: items => this.knowledgeItems.set(items),
       error: () => undefined
     });
@@ -164,7 +184,7 @@ export class QaImportComponent {
   async extract(): Promise<void> {
     this.busy.set(true);
     try {
-      const r = await this.api.extractQuestions(this.entry().id, this.round().id).toPromise();
+      const r = await this.interviewsApi.extractQuestions(this.entry().id, this.round().id).toPromise();
       this.notice.set(r && r.created > 0
         ? this.fmt('pb.v2.q.extracted', { n: r.created }) : this.t('pb.v2.q.extractNone'));
       this.changed.emit();
@@ -180,11 +200,11 @@ export class QaImportComponent {
     if (!sel.length) return;
     this.busy.set(true);
     try {
-      const res = await this.api.importCandidates({
+      const res = await this.knowledgeApi.importCandidates({
         entryId: this.entry().id,
         company: this.entry().companyName,
         date: this.round().scheduledDate ?? undefined,
-        roundNo: this.round().order,
+        roundNo: this.shownNo(),
         roundStage: this.round().stage,
         applicationId: this.entry().jobApplicationId ?? undefined,
         items: sel.map(c => ({
@@ -199,7 +219,7 @@ export class QaImportComponent {
         this.fmt('pb.v2.q.imported', { n: res?.created ?? 0 })
           + (res?.skipped ? this.fmt('pb.v2.q.importedSkipped', { n: res.skipped }) : ''),
         this.t('common.close'), { duration: 3000 });
-      const items = await this.api.listKnowledge().toPromise();
+      const items = await this.knowledgeApi.listForEntry().toPromise();
       if (items) this.knowledgeItems.set(items);
       this.changed.emit();
     } catch (e) {

@@ -22,7 +22,10 @@ export interface Auth {
 
 /** 走 API 登录拿令牌(绕开登录页的人机校验,登录页 UI 由其它用例单独覆盖)。 */
 export async function apiLogin(request: APIRequestContext): Promise<Auth> {
-  const r = await request.post(`${API}/api/auth/login`, { data: E2E_USER });
+  // S07:login 需要 turnstileToken。Cloudflare 测试密钥(1x0000…AA)接受其公开的哑令牌 XXXX.DUMMY.TOKEN.XXXX。
+  const r = await request.post(`${API}/api/auth/login`, {
+    data: { ...E2E_USER, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' }
+  });
   if (!r.ok()) {
     throw new Error(`[e2e] 登录失败: HTTP ${r.status()} ${(await r.text()).slice(0, 200)}`);
   }
@@ -117,20 +120,6 @@ export async function deleteKnowledgeItem(
   }
 }
 
-/** 读复习活动(GET /api/knowledge/review-activity)。票81 用它做服务端旁证。 */
-export async function listReviewActivity(
-  request: APIRequestContext,
-  token: string
-): Promise<{ date: string; count: number }[]> {
-  const r = await request.get(`${API}/api/knowledge/review-activity`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!r.ok()) {
-    throw new Error(`[e2e] 读复习活动失败: HTTP ${r.status()}`);
-  }
-  return (await r.json()) as { date: string; count: number }[];
-}
-
 /** 本地日历日期键 YYYY-MM-DD —— 与前端 localDateKey、后端存储口径一致(不用 UTC)。 */
 export function localDateKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -221,4 +210,44 @@ export async function addRound(
   if (!r.ok()) {
     throw new Error(`[e2e] 加轮次失败: HTTP ${r.status()} ${(await r.text()).slice(0, 200)}`);
   }
+}
+
+/**
+ * 票 309：播一封邮件资产（roundId null、channel=email，经票 306 allRoundsMail
+ * 路径在轮次卡 Materials 页可见；随条目删除一并清理，无需单独删除）。
+ * 返回资产 id（供 /html 路由桩匹配与 iframe 定位）。
+ */
+export async function seedMailAsset(
+  request: APIRequestContext,
+  token: string,
+  entryId: string,
+  opts: { subject: string; fromName: string; fromEmail: string; transcriptText: string },
+): Promise<string> {
+  const meta = {
+    channel: 'email',
+    category: 'interview',
+    from: opts.fromName,
+    fromEmail: opts.fromEmail,
+    subject: opts.subject,
+    date: new Date().toISOString(),
+    threadKey: `t309-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
+  };
+  const r = await request.post(`${API}/api/interviews/${entryId}/assets`, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: {
+      kind: 'Text',
+      fileName: 'seed-mail.eml',
+      contentType: 'message/rfc822',
+      transcriptText: opts.transcriptText,
+      metaJson: JSON.stringify(meta),
+      roundId: null,
+    },
+  });
+  if (!r.ok()) {
+    throw new Error(`[e2e] 播邮件资产失败: HTTP ${r.status()} ${(await r.text()).slice(0, 200)}`);
+  }
+  const body = await r.json();
+  const id = body?.id as string | undefined;
+  if (!id) throw new Error('[e2e] 播邮件资产失败: 响应无 id');
+  return id;
 }

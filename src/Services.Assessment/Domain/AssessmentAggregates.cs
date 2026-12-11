@@ -1,3 +1,5 @@
+using Msg = YourInterview.Services.Assessment.Localization.AssessmentMessages;
+
 namespace YourInterview.Services.Assessment.Domain;
 
 /// <summary>
@@ -61,23 +63,27 @@ public sealed class DimensionScores
 {
     private DimensionScores() { }
 
-    public DimensionScores(int pronunciation, int fluency, int sentenceIntegrity, int structure,
+    /// <summary>
+    /// 口述维度(发音/流利度/语句完整性)可为 null:文本作答测不到,不编造(module-review 2026-12 · S23)。
+    /// 结构/技术深度/相关性由 AI 内容评分给出,始终非空。
+    /// </summary>
+    public DimensionScores(int? pronunciation, int? fluency, int? sentenceIntegrity, int structure,
         int technicalDepth, int relevance)
     {
-        Pronunciation = Clamp(pronunciation);
-        Fluency = Clamp(fluency);
-        SentenceIntegrity = Clamp(sentenceIntegrity);
+        Pronunciation = ClampNullable(pronunciation);
+        Fluency = ClampNullable(fluency);
+        SentenceIntegrity = ClampNullable(sentenceIntegrity);
         Structure = Clamp(structure);
         TechnicalDepth = Clamp(technicalDepth);
         Relevance = Clamp(relevance);
     }
 
     /// <summary>发音:术语读音、重音、清晰度。参考值 0-100。</summary>
-    public int Pronunciation { get; private set; }
+    public int? Pronunciation { get; private set; }
     /// <summary>流利度:停顿、填充词、语速、自我重复。</summary>
-    public int Fluency { get; private set; }
+    public int? Fluency { get; private set; }
     /// <summary>语句完整性:句子是否完整、平均句长、有没有残句。</summary>
-    public int SentenceIntegrity { get; private set; }
+    public int? SentenceIntegrity { get; private set; }
     /// <summary>结构:有没有骨架(结论先行 + First/Second/Third + trade-off)。</summary>
     public int Structure { get; private set; }
     /// <summary>技术深度:知识点是否正确、有没有讲到原理与权衡。</summary>
@@ -90,26 +96,34 @@ public sealed class DimensionScores
     /// 权重反映"对拿到 offer 的实际影响":技术深度与结构权重最高
     /// —— 这是历次面试复盘得出的排序(发音 92.8 分但没过,结构与深度是瓶颈)。
     /// </summary>
-    public int Overall => (int)Math.Round(
-        TechnicalDepth * 0.28 +
-        Structure * 0.22 +
-        Relevance * 0.18 +
-        Fluency * 0.14 +
-        SentenceIntegrity * 0.10 +
-        Pronunciation * 0.08);
-
-    /// <summary>最弱的一维 —— 决定了下一步该练什么。</summary>
-    public string WeakestDimension()
+    /// <remarks>
+    /// S23 起:总分 = 非空维度的算术平均(与 Worker 的 DimensionScores.Overall 同口径),
+    /// 未测量的维度不计入,也不按 0 拉低。
+    /// </remarks>
+    public int? Overall
     {
-        var all = new (string Name, int Score)[]
+        get
+        {
+            var vals = new int?[] { Pronunciation, Fluency, SentenceIntegrity, Structure, TechnicalDepth, Relevance }
+                .Where(v => v.HasValue).Select(v => v!.Value).ToArray();
+            return vals.Length == 0 ? null : (int)Math.Round(vals.Average());
+        }
+    }
+
+    /// <summary>最弱的一维(只在非空维度中比较)—— 决定了下一步该练什么。全部未测量时为 null。</summary>
+    public string? WeakestDimension()
+    {
+        var all = new (string Name, int? Score)[]
         {
             ("发音", Pronunciation), ("流利度", Fluency), ("语句完整性", SentenceIntegrity),
             ("结构", Structure), ("技术深度", TechnicalDepth), ("相关性", Relevance)
         };
-        return all.OrderBy(x => x.Score).First().Name;
+        var measured = all.Where(x => x.Score.HasValue).ToArray();
+        return measured.Length == 0 ? null : measured.OrderBy(x => x.Score).First().Name;
     }
 
     private static int Clamp(int v) => Math.Clamp(v, 0, 100);
+    private static int? ClampNullable(int? v) => v.HasValue ? Clamp(v.Value) : null;
 }
 
 /// <summary>六维中的某一维的明细问题(用于"这一维为什么扣分")。</summary>
@@ -155,7 +169,8 @@ public sealed class MockSession
     private MockSession() { }
 
     public MockSession(Guid userId, string title, SessionMode mode, string? topic,
-        string? companyStyle, int targetQuestionCount = 5, string language = "en")
+        string? companyStyle, int targetQuestionCount = 5, string language = "en",
+        Guid? applicationId = null)
     {
         if (string.IsNullOrWhiteSpace(title)) throw new ArgumentException("标题不能为空", nameof(title));
 
@@ -166,6 +181,7 @@ public sealed class MockSession
         CompanyStyle = companyStyle;
         TargetQuestionCount = Math.Clamp(targetQuestionCount, 1, 20);
         Language = language;
+        ApplicationId = applicationId;
         Status = SessionStatus.Draft;
         StartedAt = DateTimeOffset.UtcNow;
     }
@@ -181,6 +197,10 @@ public sealed class MockSession
     public int TargetQuestionCount { get; private set; }
     /// <summary>语言(默认 en —— 练北美面试就用英文)。</summary>
     public string Language { get; private set; } = "en";
+    /// <summary>S24:基于的 Tracker 投递(CompanyStyle / FullLoop 必填;其他模式可空)。</summary>
+    public Guid? ApplicationId { get; private set; }
+    /// <summary>S24:生成出题时实际使用的上下文快照(JSON),便于透明查看与复现。</summary>
+    public string? ContextSnapshotJson { get; private set; }
     public SessionStatus Status { get; private set; }
     public DateTimeOffset StartedAt { get; private set; }
     public DateTimeOffset? CompletedAt { get; private set; }
@@ -195,14 +215,17 @@ public sealed class MockSession
     public IReadOnlyCollection<MockQuestion> Questions => _questions.AsReadOnly();
     public bool IsDeleted { get; private set; }
 
+    /// <summary>S24:记录本次出题实际使用的上下文快照(覆盖式:每次出题补差额时以最新一次为准)。</summary>
+    public void RecordContextSnapshot(string json) => ContextSnapshotJson = json;
+
     /// <summary>出题:AI 生成一道题后加入会话。</summary>
     public MockQuestion AddQuestion(string questionText, Domain.QuestionType type,
         string? expectedPointsJson = null, int difficulty = 3)
     {
         if (Status == SessionStatus.Completed)
-            throw new InvalidOperationException("会话已结束,不能再出题");
+            throw new InvalidOperationException(Msg.Get("assessment.session.closed"));
         if (_questions.Count >= TargetQuestionCount)
-            throw new InvalidOperationException($"本次练习已出满 {TargetQuestionCount} 题");
+            throw new InvalidOperationException(Msg.Get("assessment.session.full", TargetQuestionCount));
 
         var seq = _questions.Count == 0 ? 1 : _questions.Max(q => q.Sequence) + 1;
         var q = new MockQuestion(Id, seq, questionText, type, expectedPointsJson, difficulty);
@@ -215,10 +238,11 @@ public sealed class MockSession
 
     /// <summary>作答:记录我的回答(文本 + 可选音频引用)。</summary>
     public MockQuestion AnswerQuestion(Guid questionId, string? answerText,
-        string? audioPath = null, double? durationSeconds = null, string? transcriptJson = null)
+        string? audioPath = null, double? durationSeconds = null, string? transcriptJson = null,
+        string answerMode = AnswerModes.Text, string? speechScoresJson = null)
     {
         var q = Find(questionId);
-        q.Answer(answerText, audioPath, durationSeconds, transcriptJson);
+        q.Answer(answerText, audioPath, durationSeconds, transcriptJson, answerMode, speechScoresJson);
         Touch();
         return q;
     }
@@ -248,7 +272,12 @@ public sealed class MockSession
 
         var scored = _questions.Where(q => q.Scores is not null).ToList();
         if (scored.Count > 0)
-            OverallScore = (int)Math.Round(scored.Average(q => q.Scores!.Overall));
+        {
+            // S23:只平均测得出总分的题(口述三维为 null 时仍有内容分,全 null 则不计)
+            var overalls = scored.Select(q => q.Scores!.Overall).Where(v => v.HasValue)
+                .Select(v => v!.Value).ToList();
+            OverallScore = overalls.Count == 0 ? null : (int)Math.Round(overalls.Average());
+        }
 
         OverallSummary = overallSummary;
         PriorityAction = priorityAction;
@@ -287,16 +316,23 @@ public sealed class MockSession
     }
 
     /// <summary>跨会话可复用的进步曲线数据点(供 Analytics 用)。</summary>
-    public (int Pronunciation, int Fluency, int SentenceIntegrity, int Structure,
+    public (int? Pronunciation, int? Fluency, int? SentenceIntegrity, int Structure,
         int TechnicalDepth, int Relevance)? AverageScores()
     {
         var scored = _questions.Where(q => q.Scores is not null).Select(q => q.Scores!).ToList();
         if (scored.Count == 0) return null;
 
+        // 口述三维只对测到的题取均值(S23);全部未测则为 null
+        static int? AvgMeasured(IEnumerable<int?> xs)
+        {
+            var v = xs.Where(x => x.HasValue).Select(x => x!.Value).ToList();
+            return v.Count == 0 ? null : (int)Math.Round(v.Average());
+        }
+
         return (
-            (int)Math.Round(scored.Average(s => s.Pronunciation)),
-            (int)Math.Round(scored.Average(s => s.Fluency)),
-            (int)Math.Round(scored.Average(s => s.SentenceIntegrity)),
+            AvgMeasured(scored.Select(s => s.Pronunciation)),
+            AvgMeasured(scored.Select(s => s.Fluency)),
+            AvgMeasured(scored.Select(s => s.SentenceIntegrity)),
             (int)Math.Round(scored.Average(s => s.Structure)),
             (int)Math.Round(scored.Average(s => s.TechnicalDepth)),
             (int)Math.Round(scored.Average(s => s.Relevance)));
@@ -304,7 +340,7 @@ public sealed class MockSession
 
     private MockQuestion Find(Guid questionId) =>
         _questions.FirstOrDefault(q => q.Id == questionId)
-        ?? throw new InvalidOperationException("题目不存在");
+        ?? throw new InvalidOperationException(Msg.Get("assessment.notFound.question"));
 
     private void Touch() { /* 由 DbContext 的审计逻辑接管时间戳 */ }
 }
@@ -324,6 +360,13 @@ public enum QuestionType
     ProjectDeepDive = 4,
     /// <summary>反问环节:我该问面试官什么。</summary>
     ReverseQuestion = 5
+}
+
+/// <summary>作答方式常量(S23),与 mock_questions.AnswerMode 列取值一致。</summary>
+public static class AnswerModes
+{
+    public const string Text = "text";
+    public const string Voice = "voice";
 }
 
 /// <summary>单道模拟题。</summary>
@@ -365,6 +408,10 @@ public sealed class MockQuestion
     /// <summary>我的回答录音路径(如果要分析发音就需要它)。</summary>
     public string? AnswerAudioPath { get; private set; }
     public double? AnswerDurationSeconds { get; private set; }
+    /// <summary>作答方式(S23):text = 打字(无口述维度);voice = 口述(发音/流利度/完整性由规则评分)。</summary>
+    public string AnswerMode { get; private set; } = AnswerModes.Text;
+    /// <summary>口述作答时规则评分出的口述三维(JSON,S23);打字作答恒为 null。评分时并入结果。</summary>
+    public string? SpeechScoresJson { get; private set; }
     /// <summary>回答的分段转写(含说话人/时间戳,JSON)。</summary>
     public string? AnswerTranscriptJson { get; private set; }
     public DateTimeOffset? AnsweredAt { get; private set; }
@@ -386,11 +433,13 @@ public sealed class MockQuestion
         _issues.Count == 0 ? null : _issues.OrderByDescending(i => i.Severity).First();
 
     internal void Answer(string? answerText, string? audioPath, double? durationSeconds,
-        string? transcriptJson)
+        string? transcriptJson, string answerMode = AnswerModes.Text, string? speechScoresJson = null)
     {
         if (State == QuestionState.Scored)
-            throw new InvalidOperationException("该题已评分,不能重复作答");
+            throw new InvalidOperationException(Msg.Get("assessment.question.alreadyScored"));
 
+        AnswerMode = answerMode;
+        SpeechScoresJson = answerMode == AnswerModes.Voice ? speechScoresJson : null;
         AnswerText = answerText;
         AnswerAudioPath = audioPath;
         AnswerDurationSeconds = durationSeconds;

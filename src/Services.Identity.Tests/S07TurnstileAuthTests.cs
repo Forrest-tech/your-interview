@@ -5,6 +5,8 @@ using Microsoft.Extensions.Options;
 using Xunit;
 using YourInterview.BuildingBlocks.Results;
 using YourInterview.BuildingBlocks.Security;
+using YourInterview.Services.Identity.Application.Admin;
+using YourInterview.Services.Identity.Application.Account;
 using YourInterview.Services.Identity.Application.Auth;
 using YourInterview.Services.Identity.Domain;
 using YourInterview.Services.Identity.Infrastructure.Persistence;
@@ -241,6 +243,29 @@ public sealed class S07TurnstileAuthTests : IAsyncLifetime
         result.IsSuccess.Should().BeTrue();
         await using var verify = NewDb();
         (await FailedAudits(verify)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Admin_stats_counts_auth_login_failed_rows_written_by_failed_logins()
+    {
+        if (!_available) return;
+        await using var db = NewDb();
+        // 两个不同账号各错一次,避免触发账号锁定干扰计数
+        var first = await SeedUserAsync(db);
+        var second = await SeedUserAsync(db);
+
+        var turnstile = new FakeTurnstile(result: true);
+        (await BuildLogin(db, turnstile).Handle(new LoginCommand(first.Email, WrongPassword, null, "t1"), default))
+            .IsSuccess.Should().BeFalse();
+        (await BuildLogin(db, turnstile).Handle(new LoginCommand(second.Email, WrongPassword, null, "t2"), default))
+            .IsSuccess.Should().BeFalse();
+
+        await using var after = NewDb();
+        (await FailedAudits(after)).Should().HaveCount(2, "每次密码错误都必须写 auth.login.failed 审计行");
+        var afterStats = new AdminStatsQueryHandler(after, TimeProvider.System, Options.Create(new AccountDeletionOptions()));
+        var counted = (await afterStats.Handle(new AdminStatsQuery(), default)).Value.FailedLoginsLast24h;
+        // 测试库由多个测试类共享:只断言下限(本用例刚写入的两条必须被计入 24 小时窗口)
+        counted.Should().BeGreaterThanOrEqualTo(2);
     }
 
     /// <summary>S07 测试用的人机验证桩:记录调用参数,返回预设结果。</summary>

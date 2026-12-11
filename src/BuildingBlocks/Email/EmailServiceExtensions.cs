@@ -30,6 +30,12 @@ public static class EmailServiceExtensions
                 new AmazonSimpleEmailServiceV2Client(RegionEndpoint.GetBySystemName(region)));
             services.AddSingleton<IEmailSender, SesEmailSender>();
         }
+        else if (options.IsFake)
+        {
+            // 内存记录发信器:单例,测试宿主可经 services.GetRequiredService<FakeEmailSender>() 读取已发邮件
+            services.AddSingleton<FakeEmailSender>();
+            services.AddSingleton<IEmailSender>(sp => sp.GetRequiredService<FakeEmailSender>());
+        }
         else
         {
             services.AddSingleton<IEmailSender, LogEmailSender>();

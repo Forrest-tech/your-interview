@@ -20,6 +20,9 @@ public sealed class EmailOptions
 
     public bool IsSes => string.Equals(Provider, "Ses", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Fake = 内存记录发信器(测试与本地 mock 栈),须显式配置,从不真发。</summary>
+    public bool IsFake => string.Equals(Provider, "Fake", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>区域:配置键 AWS_REGION(环境变量直读),其次 AWS:Region。</summary>
     public static string? ResolveRegion(IConfiguration configuration)
         => configuration["AWS_REGION"] ?? configuration["AWS:Region"];

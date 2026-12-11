@@ -1,5 +1,7 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using YourInterview.BuildingBlocks.Email;
 using Xunit;
@@ -238,6 +240,80 @@ public sealed class EmailOutboxProcessorTests
         await EmailOutboxProcessor.ProcessBatchAsync(db, db.Outbox, sender, renderer, now.AddYears(1),
             NullLogger.Instance, CancellationToken.None);
         (await db.Outbox.SingleAsync()).Attempts.Should().Be(EmailOutboxProcessor.MaxAttempts);
+    }
+
+    [Fact]
+    public async Task Fake_transport_failure_is_retried_with_backoff_then_delivered_and_recorded()
+    {
+        await using var db = NewDb();
+        db.Outbox.Add(new EmailOutboxMessage("ada@test.local", "verify-email", "en", GoodModel, T0));
+        await db.SaveChangesAsync();
+        var fake = new FakeEmailSender();
+        fake.FailNext(2);
+        var renderer = new EmailTemplateRenderer();
+
+        // 第 1、2 次投递失败 → Failed 退避;第 3 次成功
+        await EmailOutboxProcessor.ProcessBatchAsync(db, db.Outbox, fake, renderer, T0, NullLogger.Instance, CancellationToken.None);
+        var afterFirst = await db.Outbox.SingleAsync();
+        afterFirst.Status.Should().Be(EmailOutboxStatus.Failed);
+        afterFirst.Attempts.Should().Be(1);
+        fake.Sent.Should().BeEmpty();
+
+        await EmailOutboxProcessor.ProcessBatchAsync(db, db.Outbox, fake, renderer, T0.AddHours(1), NullLogger.Instance, CancellationToken.None);
+        (await db.Outbox.SingleAsync()).Attempts.Should().Be(2);
+        fake.Sent.Should().BeEmpty();
+
+        await EmailOutboxProcessor.ProcessBatchAsync(db, db.Outbox, fake, renderer, T0.AddHours(2), NullLogger.Instance, CancellationToken.None);
+        var row = await db.Outbox.SingleAsync();
+        row.Status.Should().Be(EmailOutboxStatus.Sent);
+        row.Attempts.Should().Be(3);
+        fake.Sent.Should().ContainSingle();
+        fake.Sent[0].To.Should().Be("ada@test.local");
+    }
+
+    [Fact]
+    public async Task Fake_transport_records_verification_mail_with_the_expected_link_in_both_bodies()
+    {
+        await using var db = NewDb();
+        db.Outbox.Add(new EmailOutboxMessage("ada@test.local", "verify-email", "en", GoodModel, T0));
+        await db.SaveChangesAsync();
+        var fake = new FakeEmailSender();
+
+        await EmailOutboxProcessor.ProcessBatchAsync(db, db.Outbox, fake,
+            new EmailTemplateRenderer(), T0, NullLogger.Instance, CancellationToken.None);
+
+        fake.Sent.Should().ContainSingle();
+        fake.Sent[0].TextBody.Should().Contain("https://x.test/v?token=t");
+        fake.Sent[0].HtmlBody.Should().Contain("https://x.test/v?token=t");
+    }
+
+    [Fact]
+    public void Default_provider_is_Log_and_never_registers_the_ses_client()
+    {
+        var cfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>()).Build();
+        var services = new ServiceCollection().AddLogging();
+        services.AddEmail(cfg);
+        using var sp = services.BuildServiceProvider();
+
+        sp.GetRequiredService<IEmailSender>().Should().BeOfType<LogEmailSender>();
+        sp.GetService<Amazon.SimpleEmailV2.IAmazonSimpleEmailServiceV2>().Should().BeNull();
+        sp.GetService<FakeEmailSender>().Should().BeNull();
+    }
+
+    [Fact]
+    public void Provider_Fake_is_opt_in_and_returns_the_same_recording_instance()
+    {
+        var cfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Email:Provider"] = "Fake",
+        }).Build();
+        var services = new ServiceCollection().AddLogging();
+        services.AddEmail(cfg);
+        using var sp = services.BuildServiceProvider();
+
+        var fake = sp.GetRequiredService<FakeEmailSender>();
+        sp.GetRequiredService<IEmailSender>().Should().BeSameAs(fake);
+        sp.GetService<Amazon.SimpleEmailV2.IAmazonSimpleEmailServiceV2>().Should().BeNull();
     }
 
     [Fact]

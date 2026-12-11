@@ -61,6 +61,42 @@ public sealed class StarStory : AuditableAggregateRoot
         Tags = tags;
         Touch();
     }
+
+    /// <summary>S30 备份恢复:按备份 Id 建空壳(归属 = 当前用户)。</summary>
+    internal static StarStory Rehydrate(Guid id, Guid userId, string clientId)
+        => new() { Id = id, UserId = userId, ClientId = clientId };
+
+    /// <summary>S30 备份恢复:改去重键(调用方已确认本用户名下无冲突)。</summary>
+    internal void SetClientId(string clientId) => ClientId = clientId;
+
+    /// <summary>
+    /// S30 备份恢复:整卡写入备份值,软删的行一并恢复。备份带审计时间(新格式)则原样
+    /// 写回;旧格式备份没有时间 —— 只有内容真变了才 Touch,重复恢复不产生写入。
+    /// </summary>
+    internal void ApplyBackup(string title, string? situation, string? task, string? action,
+        string? result, string? tags, int sortOrder, DateTimeOffset? createdAt, DateTimeOffset? updatedAt)
+    {
+        var changed = Title != title || Situation != situation || Task != task || Action != action
+            || Result != result || Tags != tags;
+        Title = title;
+        Situation = situation;
+        Task = task;
+        Action = action;
+        Result = result;
+        Tags = tags;
+        SortOrder = sortOrder;
+        if (createdAt is { } c)
+        {
+            // 新格式备份(带审计时间):时间原样写回(UpdatedAt 为 null = 从未改过)。
+            CreatedAt = c;
+            UpdatedAt = updatedAt;
+        }
+        else if (changed || IsDeleted)
+        {
+            Touch();
+        }
+        IsDeleted = false;
+    }
 }
 
 /// <summary>
@@ -102,6 +138,22 @@ public sealed class LegacyDebrief : AuditableAggregateRoot
 
     /// <summary>本地原值逐字(JSON 字符串,不解析不改写)。</summary>
     public string PayloadJson { get; private set; } = string.Empty;
+
+    /// <summary>S30 备份恢复:按备份 Id 建一行(归属 = 当前用户)。</summary>
+    internal static LegacyDebrief Rehydrate(Guid id, Guid userId, string entryKey, string payloadJson)
+        => new(userId, entryKey, payloadJson) { Id = id };
+
+    /// <summary>S30 备份恢复:备份值覆盖(恢复 = 放回备份时的样子),软删的行一并恢复。</summary>
+    internal void ApplyBackup(string entryKey, string payloadJson, DateTimeOffset? createdAt)
+    {
+        var changed = EntryKey != entryKey || PayloadJson != payloadJson || IsDeleted;
+        EntryKey = entryKey;
+        EntryId = Guid.TryParse(entryKey, out var g) ? g : Guid.Empty;
+        PayloadJson = payloadJson;
+        if (createdAt is { } c) CreatedAt = c;
+        IsDeleted = false;
+        if (changed) Touch();
+    }
 }
 
 /// <summary>
@@ -135,4 +187,20 @@ public sealed class LegacyPastedMaterial : AuditableAggregateRoot
 
     /// <summary>本地原值逐字(原始字符串,不加工)。</summary>
     public string Content { get; private set; } = string.Empty;
+
+    /// <summary>S30 备份恢复:按备份 Id 建一行(归属 = 当前用户)。</summary>
+    internal static LegacyPastedMaterial Rehydrate(Guid id, Guid userId, string entryKey, string content)
+        => new(userId, entryKey, content) { Id = id };
+
+    /// <summary>S30 备份恢复:备份值覆盖,软删的行一并恢复。</summary>
+    internal void ApplyBackup(string entryKey, string content, DateTimeOffset? createdAt)
+    {
+        var changed = EntryKey != entryKey || Content != content || IsDeleted;
+        EntryKey = entryKey;
+        EntryId = Guid.TryParse(entryKey, out var g) ? g : Guid.Empty;
+        Content = content;
+        if (createdAt is { } c) CreatedAt = c;
+        IsDeleted = false;
+        if (changed) Touch();
+    }
 }

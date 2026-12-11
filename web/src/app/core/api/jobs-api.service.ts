@@ -3,6 +3,13 @@ import { Observable } from 'rxjs';
 import { ApiClient } from './api-client';
 import { ActionCenter, AnswerTemplate, Application, Communication, Company, JdSection, Paged } from '../models/api.models';
 import { ApplicationStatus } from '../models/api.models';
+import type { JobsBackup } from '../../features/tracker/tracker-backup.helpers';
+
+/** S30:备份恢复对账(新建行 / 实际改动行;重复恢复同一份文件两者为 0)。 */
+export interface BackupRestoreResultDto {
+  created: number;
+  updated: number;
+}
 
 /** 后端 ParsedJdDto。Status: Ok / Partial / Failed。 */
 export interface ParsedJd {
@@ -314,6 +321,18 @@ export class JobsApiService {
   deleteCommunication(applicationId: string, commId: string): Observable<void> {
     return this.api.delete<void>(
       `${JobsApiService.BASE}/applications/${applicationId}/communications/${commId}`);
+  }
+
+  // ---------- S30:Tracker 备份(后端为准) ----------
+
+  /** 当前用户的 Tracker 备份(公司、投递含历史、收藏、自备问题、问答库、沟通记录、偏好)。 */
+  getBackup(): Observable<JobsBackup> {
+    return this.api.get<JobsBackup>(`${JobsApiService.BASE}/backup`);
+  }
+
+  /** 从备份恢复:按 id 幂等 upsert;含他人账号 id → 409(整份拒绝)。 */
+  restoreBackup(backup: JobsBackup): Observable<BackupRestoreResultDto> {
+    return this.api.post<BackupRestoreResultDto>(`${JobsApiService.BASE}/backup/restore`, backup);
   }
 
   // ---------- Tracker 收藏(COD-10a/票14,原 localStorage yi-tracker-favorites) ----------

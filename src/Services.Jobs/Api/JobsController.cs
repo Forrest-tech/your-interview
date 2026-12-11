@@ -318,6 +318,32 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
+    // ---------- S30:Tracker 备份(后端为准,替代 localStorage 备份) ----------
+
+    /// <summary>
+    /// 当前用户的 Tracker 备份:公司、投递(含流转历史)、收藏、自备问题、问答库、
+    /// 沟通记录、偏好。形状与 backup/restore 的请求体一致,导出即可原样恢复。
+    /// </summary>
+    [HttpGet("backup")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsRead)]
+    public async Task<IResult> GetBackup(CancellationToken ct)
+    {
+        var r = await sender.Send(new GetJobsBackupQuery(Me), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>
+    /// 从备份恢复(按 Id 幂等 upsert,只写当前用户的行)。任何 Id 已属于其他账号 →
+    /// 409 整份拒绝、不写入;返回对账 { created, updated },重复恢复两者为 0。
+    /// </summary>
+    [HttpPost("backup/restore")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
+    public async Task<IResult> RestoreBackup([FromBody] JobsBackupDto body, CancellationToken ct)
+    {
+        var r = await sender.Send(new RestoreJobsBackupCommand(Me, body), ct);
+        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
     // ---------- 智能粘贴(需求 6.2.2 / 6.2.3) ----------
 
     /// <summary>

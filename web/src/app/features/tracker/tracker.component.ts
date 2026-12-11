@@ -16,12 +16,11 @@ import { Router, ActivatedRoute } from '@angular/router';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
-import { catchError, concat, forkJoin, of, type Observable } from 'rxjs';
+import { catchError, concat, firstValueFrom, forkJoin, of, type Observable } from 'rxjs';
 import { JobsApiService } from '../../core/api/jobs-api.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { InterviewsApiService } from '../../core/api/interviews-api.service';
 import { chunkApplicationIds, toEntryIdMap } from '../../core/api/playbook-entry-links.helpers';
-import { KnowledgeApiService } from '../../core/api/knowledge-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { SubnavService } from '../../layout/subnav.service';
 
@@ -46,6 +45,7 @@ import {
   isGhostingCandidate, isStale as isStaleByRule, parseStaleDaysInput
 } from './tracker-stale.helpers';
 import { hasLegacyGhostingHidden } from '../../core/api/tracker-preferences.helpers';
+import { RestorePlan, backupFileName, buildBackupFile, parseBackupFile } from './tracker-backup.helpers';
 
 /**
  * 投递看板。
@@ -74,7 +74,6 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
   /** 票 150 续：批量回填菜单项仅 admin.system.write 可见（与 backfill-logos 端点同口径）。 */
   readonly auth = inject(AuthService);
   private readonly interviewsApi = inject(InterviewsApiService);
-  private readonly knowledgeApi = inject(KnowledgeApiService);
   private readonly prefs = inject(TrackerPreferencesService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -306,94 +305,97 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
     URL.revokeObjectURL(url);
   }
 
-  /** ★ #19:全量备份 (JSON:申请 + 知识库 + STAR 故事 + 复盘)。 */
-  async exportBackup(): Promise<void> {
-    const data: Record<string, unknown> = {
-      exportedAt: new Date().toISOString(),
-      version: 1
-    };
-    // 申请
-    try {
-      const apps = await this.jobsApi.getApplications<Application>({
-        page: 1, pageSize: 1000
-      }).toPromise();
-      data['applications'] = apps?.items ?? [];
-    } catch { data['applications'] = []; }
-    // 知识库
-    try {
-      const kb = await this.knowledgeApi.getItems({
-        page: 1, pageSize: 1000
-      }).toPromise();
-      data['knowledge'] = kb?.items ?? [];
-    } catch { data['knowledge'] = []; }
-    // STAR 故事 (localStorage)
-    try {
-      data['starStories'] = JSON.parse(localStorage.getItem('pb.starStories') || '[]');
-    } catch { data['starStories'] = []; }
-    // 复盘 (localStorage,所有 pb.debrief.* key)
-    const debriefs: Record<string, unknown> = {};
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k?.startsWith('pb.debrief.')) {
-        try { debriefs[k] = JSON.parse(localStorage.getItem(k) || 'null'); } catch { /* skip */ }
-      }
-    }
-    data['debriefs'] = debriefs;
-    // 粘贴的备战材料 (localStorage,所有 pb-pasted-* key)
-    const pasted: Record<string, unknown> = {};
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k?.startsWith('pb-pasted-')) {
-        try { pasted[k] = localStorage.getItem(k); } catch { /* skip */ }
-      }
-    }
-    data['pastedMaterial'] = pasted;
+  /** 备份/恢复在飞守卫(防双击重复下载/重复恢复)。 */
+  readonly backupBusy = signal(false);
 
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `your-interview-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
-    this.snack.open(this.t('tracker.backupDownloaded'), this.t('common.close'), { duration: 2500 });
+  /**
+   * S30:全量备份走后端 —— 并发取 Jobs 与 Interviews 两段备份,拼成一份 JSON 下载
+   * (形状见 tracker-backup.helpers)。不再读 localStorage(pb.* 已迁到后端)。
+   * 投递的 CSV 导出(exportCsv)保持不变。
+   */
+  async exportBackup(): Promise<void> {
+    if (this.backupBusy()) return;
+    this.backupBusy.set(true);
+    try {
+      const [jobs, interviews] = await firstValueFrom(
+        forkJoin([this.jobsApi.getBackup(), this.interviewsApi.getBackup()]));
+      const now = new Date();
+      const file = buildBackupFile(jobs, interviews, now);
+      const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = backupFileName(now);
+      link.click();
+      URL.revokeObjectURL(url);
+      this.snack.open(this.t('tracker.backupDownloaded'), this.t('common.close'), { duration: 2500 });
+    } catch (e) {
+      this.snack.open(`${this.t('tracker.backupFailed')} ${(e as Error)?.message ?? ''}`.trim(),
+        this.t('common.close'), { duration: 4000 });
+    } finally {
+      this.backupBusy.set(false);
+    }
   }
 
-  /** ★ 从备份恢复 localStorage 数据 (STAR/复盘/粘贴材料)。 */
+  /**
+   * S30:从备份恢复 —— 新格式两段分别交给 Jobs / Interviews 的 backup/restore
+   * (按 id 幂等,重复恢复无副作用);旧格式(localStorage 时代)只有 pb.* 三段,
+   * 映射成 Interviews 恢复体。恢复后刷新列表。
+   */
   importBackup(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
+      input.value = '';
+      let data: unknown;
       try {
-        const data = JSON.parse(reader.result as string);
-        let count = 0;
-        if (Array.isArray(data['starStories'])) {
-          localStorage.setItem('pb.starStories', JSON.stringify(data['starStories']));
-          count++;
-        }
-        const debriefs = data['debriefs'] as Record<string, unknown> | undefined;
-        if (debriefs) {
-          for (const [k, v] of Object.entries(debriefs)) {
-            localStorage.setItem(k, JSON.stringify(v));
-            count++;
-          }
-        }
-        const pasted = data['pastedMaterial'] as Record<string, string> | undefined;
-        if (pasted) {
-          for (const [k, v] of Object.entries(pasted)) {
-            localStorage.setItem(k, v);
-            count++;
-          }
-        }
-        this.snack.open(this.tn('tracker.backupRestored', count), this.t('common.close'), { duration: 3000 });
+        data = JSON.parse(reader.result as string);
       } catch {
         this.snack.open(this.t('tracker.backupParseFailed'), this.t('common.close'), { duration: 3000 });
+        return;
       }
-      input.value = '';
+      const parsed = parseBackupFile(data, new Date());
+      if (!parsed.ok) {
+        const key = parsed.reason === 'unsupportedVersion' ? 'tracker.backupUnsupportedVersion' : 'tracker.backupParseFailed';
+        this.snack.open(this.t(key), this.t('common.close'), { duration: 4000 });
+        return;
+      }
+      void this.runRestore(parsed.plan);
     };
     reader.readAsText(file);
+  }
+
+  private async runRestore(plan: RestorePlan): Promise<void> {
+    if (this.backupBusy()) return;
+    if (!plan.jobs && !plan.interviews) {
+      this.snack.open(this.tn('tracker.backupRestored', 0), this.t('common.close'), { duration: 3000 });
+      return;
+    }
+    this.backupBusy.set(true);
+    try {
+      // 先 Jobs 后 Interviews:任一段被拒(如含他人账号 id → 409)就停下,不做半套。
+      let restored = 0;
+      if (plan.jobs) {
+        const r = await firstValueFrom(this.jobsApi.restoreBackup(plan.jobs));
+        restored += r.created + r.updated;
+      }
+      if (plan.interviews) {
+        const r = await firstValueFrom(this.interviewsApi.restoreBackup(plan.interviews));
+        restored += r.created + r.updated;
+      }
+      this.snack.open(this.tn('tracker.backupRestored', restored), this.t('common.close'), { duration: 3000 });
+      this.reload();
+    } catch (e) {
+      const err = e as { status?: number; code?: string; message?: string };
+      const msg = err?.code === 'Backup.ForeignIds'
+        ? this.t('tracker.backupForeignIds')
+        : `${this.t('tracker.restoreFailed')} ${err?.message ?? ''}`.trim();
+      this.snack.open(msg, this.t('common.close'), { duration: 6000 });
+    } finally {
+      this.backupBusy.set(false);
+    }
   }
 
 /** 导入 CSV(Simplify 对等功能):与 exportCsv 格式互通,逐行创建投递。 */

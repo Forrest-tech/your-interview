@@ -19,7 +19,7 @@
       <button mat-mini-fab color="primary" class="add-btn" (click)="openCreate()" [matTooltip]="t('tracker.dlgNew')">
         <mat-icon>add</mat-icon>
       </button>
-      <button mat-icon-button [matMenuTriggerFor]="moreMenu" [matTooltip]="t('tracker.moreActions')"
+      <button mat-icon-button [matMenuTriggerFor]="moreMenu" data-testid="tracker-more-menu" [matTooltip]="t('tracker.moreActions')"
 [attr.aria-label]="t('tracker.moreActions')">
         <mat-icon>more_vert</mat-icon>
       </button>
@@ -75,13 +75,13 @@
         <button mat-menu-item (click)="exportCsv()">
           <mat-icon>download</mat-icon>{{ t('tracker.exportCsv') }}
         </button>
-        <button mat-menu-item (click)="exportBackup()">
+        <button mat-menu-item data-testid="tracker-backup-export" [disabled]="backupBusy()" (click)="exportBackup()">
           <mat-icon>backup</mat-icon>{{ t('tracker.backup') }}
         </button>
-        <button mat-menu-item (click)="backupFile.click()">
+        <button mat-menu-item data-testid="tracker-backup-restore" [disabled]="backupBusy()" (click)="backupFile.click()">
           <mat-icon>restore</mat-icon>{{ t('tracker.restoreBackup') }}
         </button>
-        <input #backupFile type="file" hidden accept=".json" (change)="importBackup($event)">
+        <input #backupFile data-testid="tracker-backup-file" type="file" hidden accept=".json" (change)="importBackup($event)">
         <button mat-menu-item (click)="csvFile.click()">
           <mat-icon>upload</mat-icon>{{ t('tracker.importCsv') }}
         </button>

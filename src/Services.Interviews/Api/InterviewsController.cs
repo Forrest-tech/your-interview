@@ -809,6 +809,29 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
+    // ---------------- S30:Tracker 备份(Interviews 段) ----------------
+
+    /// <summary>当前用户的 STAR 故事、历史复盘归档、历史粘贴材料归档(备份/恢复同形状)。</summary>
+    [HttpGet("backup")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
+    public async Task<IResult> GetBackup(CancellationToken ct)
+    {
+        var r = await sender.Send(new GetInterviewsBackupQuery(Me), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>
+    /// 从备份恢复(按 Id 幂等 upsert;无 Id 的旧格式按 clientId / 归档键合并)。
+    /// 任何 Id 已属于其他账号 → 409 整份拒绝、不写入;返回对账 { created, updated }。
+    /// </summary>
+    [HttpPost("backup/restore")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsWrite)]
+    public async Task<IResult> RestoreBackup([FromBody] InterviewsBackupDto body, CancellationToken ct)
+    {
+        var r = await sender.Send(new RestoreInterviewsBackupCommand(Me, body), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
     private static string[] DescribeTransitions(InterviewStatus from)
     {
         // 领域层的 AllowedTransitions 是 private static,

@@ -75,6 +75,22 @@ const DICT: Record<string, Record<Lang, string>> = {
   'common.all': { zh: '全部', en: 'All', fr: 'Tout' },
   'common.backToMain': { zh: '返回主页', en: 'Back to Main', fr: 'Retour à l’accueil' },
 
+  // ---------- API 错误文案兜底(S29:后端没给 detail 时才用;后端 detail 已按 Accept-Language 本地化) ----------
+  'api.err.network': { zh: '无法连接后端服务,请确认服务已启动', en: 'Cannot reach the server. Check that the service is running.', fr: 'Impossible de joindre le serveur. Vérifiez que le service est démarré.' },
+  'api.err.400': { zh: '请求参数有误', en: 'Invalid request.', fr: 'Requête invalide.' },
+  'api.err.401': { zh: '登录已过期,请重新登录', en: 'Your session has expired. Please sign in again.', fr: 'Votre session a expiré. Veuillez vous reconnecter.' },
+  'api.err.401Detail': { zh: '登录已过期或凭据无效,请重新登录({code}: {desc})', en: 'Your session has expired or your credentials are invalid. Please sign in again ({code}: {desc}).', fr: 'Session expirée ou identifiants invalides. Veuillez vous reconnecter ({code} : {desc}).' },
+  'api.err.noDescription': { zh: '无描述', en: 'no description', fr: 'aucune description' },
+  'api.err.403': { zh: '没有权限执行此操作', en: 'You do not have permission to do this.', fr: 'Vous n’avez pas l’autorisation d’effectuer cette action.' },
+  'api.err.404': { zh: '数据不存在', en: 'This item does not exist.', fr: 'Cet élément n’existe pas.' },
+  'api.err.409': { zh: '当前状态不允许此操作', en: 'This action is not allowed in the current state.', fr: 'Cette action n’est pas autorisée dans l’état actuel.' },
+  'api.err.concurrency': { zh: '该记录已被他人修改,本次修改未保存,请刷新后重试', en: 'This record was changed by someone else. Your changes were not saved. Refresh and try again.', fr: 'Cet enregistrement a été modifié par quelqu’un d’autre. Vos modifications n’ont pas été enregistrées. Actualisez et réessayez.' },
+  'api.err.500': { zh: '服务端内部错误,请查看服务端日志', en: 'Internal server error. Check the server logs.', fr: 'Erreur interne du serveur. Consultez les journaux du serveur.' },
+  'api.err.502': { zh: '上游服务调用失败,请查看服务端日志', en: 'The upstream service call failed. Check the server logs.', fr: 'Échec de l’appel au service en amont. Consultez les journaux du serveur.' },
+  'api.err.503': { zh: '服务暂不可用,请稍后重试', en: 'Service temporarily unavailable. Please try again later.', fr: 'Service momentanément indisponible. Réessayez plus tard.' },
+  'api.err.generic': { zh: '请求失败({status})', en: 'Request failed ({status}).', fr: 'Échec de la requête ({status}).' },
+  'api.err.unknownStatus': { zh: '未知状态', en: 'unknown status', fr: 'statut inconnu' },
+
   // ---------- 总览 ----------
   'dash.title': { zh: '总览', en: 'Dashboard', fr: 'Tableau de bord' },
   'dash.welcome': { zh: '欢迎回来', en: 'Welcome back', fr: 'Bon retour' },

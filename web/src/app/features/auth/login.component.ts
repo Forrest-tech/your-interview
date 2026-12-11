@@ -15,6 +15,7 @@ import { LogtoService } from '../../core/auth/logto.service';
 import { TurnstileWidgetComponent } from '../../shared/turnstile/turnstile-widget.component';
 import { isBotCheckFailure } from '../../shared/turnstile/turnstile.helpers';
 import { ResendVerificationComponent } from './resend-verification.component';
+import { LegalLinksComponent } from '../legal/legal-links.component';
 
 /** Google 登录状态(是否配置了凭据)。 */
 interface GoogleLoginStatus {
@@ -34,7 +35,7 @@ function scheduledForOf(e: unknown): string | null {
   imports: [
     CommonModule, FormsModule, RouterLink, MatCardModule, MatFormFieldModule,
     MatInputModule, MatButtonModule, MatIconModule, MatProgressBarModule,
-    TurnstileWidgetComponent, ResendVerificationComponent
+    TurnstileWidgetComponent, ResendVerificationComponent, LegalLinksComponent
   ],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss'

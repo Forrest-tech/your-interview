@@ -11,6 +11,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ResendVerificationComponent } from './resend-verification.component';
 import { extractVerificationToken } from './verify-email.helpers';
+import { LegalLinksComponent } from '../legal/legal-links.component';
 
 type VerifyState = 'verifying' | 'expired' | 'invalid' | 'missing';
 
@@ -25,7 +26,7 @@ type VerifyState = 'verifying' | 'expired' | 'invalid' | 'missing';
   standalone: true,
   imports: [
     CommonModule, FormsModule, RouterLink, MatFormFieldModule, MatInputModule,
-    MatIconModule, MatProgressBarModule, ResendVerificationComponent
+    MatIconModule, MatProgressBarModule, ResendVerificationComponent, LegalLinksComponent
   ],
   templateUrl: './verify-email.component.html',
   styleUrl: './verify-email.component.scss'

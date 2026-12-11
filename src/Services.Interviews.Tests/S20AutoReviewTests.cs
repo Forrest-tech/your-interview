@@ -387,20 +387,16 @@ public sealed class WeakQuestionJobPipelineTests : IAsyncLifetime
         var (user, entryId, roundId) = await SeedWithQuestionsAsync(db);
         var ai = new FakeAi(hasKey: true);
         var job = new QuestionReviewJob(user, entryId, roundId, DateTimeOffset.UtcNow);
+        // owner-A 认领后卡顿,租约被 owner-C 接管(A 的租约已不再属于 A)。
+        // 直接以"已被 owner-C 持有"的状态插入本行,而不是走全表的 ClaimDueAsync:
+        // 测试库是共享的,并行的 QuestionReviewJobClaimTests 会以全表批量(含 +11 分钟的未来时钟)认领,
+        // 若本行曾有一刻处于可认领状态,就可能被别的认领者先拿走,owner-A 的认领断言随之偶发失败。
+        // 租约设到 1 小时后,超出任何测试使用的未来时钟,本行在整个测试期间都不可被他人认领。
+        // 认领语义本身由 QuestionReviewJobClaimTests 覆盖;这里只验证"续租被拒 → 停止且不发布"。
         db.QuestionReviewJobs.Add(job);
+        db.Entry(job).Property(j => j.LockedBy).CurrentValue = "owner-C";
+        db.Entry(job).Property(j => j.LockedUntil).CurrentValue = DateTimeOffset.UtcNow.AddHours(1);
         await db.SaveChangesAsync();
-
-        // owner-A 认领后卡顿,租约被 owner-C 接管(A 的租约已不再属于 A)
-        await using (var claim = NewDb(Guid.Empty))
-        {
-            (await QuestionReviewJobs.ClaimDueAsync(claim, "owner-A", DateTimeOffset.UtcNow,
-                TimeSpan.FromMinutes(10), 1000, default)).Select(j => j.Id).Should().Contain(job.Id);
-        }
-        await using (var takeover = NewDb(Guid.Empty))
-        {
-            await takeover.QuestionReviewJobs.Where(j => j.Id == job.Id)
-                .ExecuteUpdateAsync(s => s.SetProperty(j => j.LockedBy, "owner-C"));
-        }
 
         var published = new List<WeakQuestionsIdentified>();
         var run = () => QuestionReviewJobs.RunAsync(db, ai, job,

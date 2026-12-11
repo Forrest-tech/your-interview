@@ -1,5 +1,7 @@
 # Resume（简历）现状规格
 
+> **2026-12-11 更新（S31 对账）**：RS-1 扫描件与图片简历 OCR 由 S27（PR #40）实现。RS-2 与 RS-3（服务端优先、草稿仅用于恢复）由 S17（PR #21）实现，CONF-RS-2 与 CONF-RS-3 为 resolved。
+
 > 现状规格（2026-10-22 按代码实查落档）— 票 33 / AUDIT REQ-16
 > 代码基线：`origin/develop-new-features` tip `f99cfdd`（只读 worktree 实查）
 > 性质：描述现状行为，不是目标设计。冲突见文末，汇总见 `replica/spec-conflicts-index.md`。

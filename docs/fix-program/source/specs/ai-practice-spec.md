@@ -1,5 +1,7 @@
 # AI Practice（口语/材料练习）现状规格
 
+> **2026-12-11 更新（S31 对账）**：**AP-1 已解决**。Tech Stack 题目到 Practice 的转入是 live 链接（`practice-material-tree.ts:793-861`，见 `docs/plans/2026-12-module-review/PLAN.md` §3），不再是只读副本。下方 CONF-AP-1 的描述保留为历史记录，状态见 `spec-conflicts-index.md` 的 S31 状态表。
+
 > 现状规格（2026-10-22 按代码实查落档）— 票 33 / AUDIT REQ-16
 > 代码基线：`origin/develop-new-features` tip `f99cfdd`（只读 worktree 实查）
 > 性质：描述现状行为，不是目标设计。冲突见文末，汇总见 `replica/spec-conflicts-index.md`。

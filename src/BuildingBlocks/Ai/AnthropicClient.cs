@@ -1,3 +1,4 @@
+using YourInterview.BuildingBlocks.Localization;
 // 票40(ARC-15):本实现原在 SharedContracts/Ai,契约模块只留契约;实现迁 BuildingBlocks/Ai(与票38 AiGatewayClient 同构归属),方法体逐字不变。
 using System.Net.Http.Headers;
 using System.Text;
@@ -23,9 +24,9 @@ public sealed class AnthropicClient(HttpClient http, LlmConnection conn) : ILlmC
     public async Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken ct)
     {
         if (!conn.HasKey)
-            throw new LlmCallException("未配置 Anthropic API Key。", isConfigurationError: true);
+            throw new LlmCallException("未配置 Anthropic API Key。", isConfigurationError: true, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiLlmAnthropicApiKeyMissing));
         if (!conn.HasModel)
-            throw new LlmCallException("未配置模型名。", isConfigurationError: true);
+            throw new LlmCallException("未配置模型名。", isConfigurationError: true, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiLlmModelMissing));
 
         var baseUrl = string.IsNullOrWhiteSpace(conn.BaseUrl) ? "https://api.anthropic.com/v1" : conn.BaseUrl.TrimEnd('/');
         var url = baseUrl + "/messages";
@@ -52,11 +53,11 @@ public sealed class AnthropicClient(HttpClient http, LlmConnection conn) : ILlmC
         try { resp = await http.SendAsync(req, ct); }
         catch (HttpRequestException ex)
         {
-            throw new LlmCallException($"无法连接 Anthropic({baseUrl}):{ex.Message}", false, ex);
+            throw new LlmCallException($"无法连接 Anthropic({baseUrl}):{ex.Message}", false, ex, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiLlmAnthropicUnreachable, baseUrl, ex.Message));
         }
         catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
         {
-            throw new LlmCallException("Anthropic 请求超时。", false, ex);
+            throw new LlmCallException("Anthropic 请求超时。", false, ex, userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiLlmAnthropicTimeout));
         }
         sw.Stop();
 
@@ -64,7 +65,7 @@ public sealed class AnthropicClient(HttpClient http, LlmConnection conn) : ILlmC
         if (!resp.IsSuccessStatusCode)
         {
             var snippet = raw.Length > 500 ? raw[..500] : raw;
-            throw new LlmCallException($"Anthropic 返回 {(int)resp.StatusCode}:{snippet}");
+            throw new LlmCallException($"Anthropic 返回 {(int)resp.StatusCode}:{snippet}", userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiLlmAnthropicUpstreamRejected, (int)resp.StatusCode, snippet));
         }
 
         using var doc = JsonDocument.Parse(raw);
@@ -85,7 +86,7 @@ public sealed class AnthropicClient(HttpClient http, LlmConnection conn) : ILlmC
 
         var text = sb.ToString();
         if (string.IsNullOrWhiteSpace(text))
-            throw new LlmCallException("Anthropic 返回了空内容。");
+            throw new LlmCallException("Anthropic 返回了空内容。", userMessage: MessageCatalog.ForCurrentRequest(MessageKeys.AiLlmAnthropicEmptyResponse));
 
         var model = root.TryGetProperty("model", out var m) ? m.GetString() ?? conn.Model : conn.Model;
 

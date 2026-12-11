@@ -14,6 +14,7 @@ namespace YourInterview.Services.Interviews.Tests;
 /// 覆盖:生成两条 / 无日期不生成 / 幂等 / 已确认保住 / 改期重算回 Pending /
 /// 终态取消 / 删轮次取消 / 删条目取消。
 /// </summary>
+[Collection("RoundReminderTables")]
 public sealed class ReminderSyncTests : IAsyncLifetime
 {
     private static readonly string Cs =

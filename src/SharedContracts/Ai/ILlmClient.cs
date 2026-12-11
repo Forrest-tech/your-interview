@@ -40,11 +40,15 @@ public sealed record LlmResponse(
     TimeSpan? Latency = null);
 
 /// <summary>LLM 调用失败。区分"配置问题"与"上游拒绝",便于上层选不同 HTTP 码。</summary>
-public sealed class LlmCallException(string message, bool isConfigurationError = false, Exception? inner = null)
+public sealed class LlmCallException(string message, bool isConfigurationError = false, Exception? inner = null,
+    string? userMessage = null)
     : Exception(message, inner)
 {
     /// <summary>true = 本服务没配好(key/model 缺失);false = 上游拒收或网络故障。</summary>
     public bool IsConfigurationError { get; } = isConfigurationError;
+
+    /// <summary>面向用户的文案(已按请求语言本地化)。缺省与 Message 相同。Message 保持原文,供日志与内部使用。</summary>
+    public string UserMessage { get; } = userMessage ?? message;
 }
 
 /// <summary>厂商无关的模型清单(供设置页下拉预选,避免用户手打错模型名)。</summary>

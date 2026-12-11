@@ -387,13 +387,13 @@ public sealed class RequestAnalysisCommandHandler(InterviewsDbContext db, IAiGat
     }
 }
 
-public sealed class ApplyAnalysisCommandHandler(InterviewsDbContext db)
+public sealed class ApplyAnalysisCommandHandler(InterviewsDbContext db, IAiGatewayClient ai)
     : IRequestHandler<ApplyAnalysisCommand, Result>
 {
     public async Task<Result> Handle(ApplyAnalysisCommand request, CancellationToken ct)
     {
         var e = await OwnedEntry.LoadAsync(db, request.EntryId, request.UserId, request.OwnerUserId,
-            q => q.Include(x => x.Assets).Include(x => x.Questions)
+            q => q.Include(x => x.Assets).Include(x => x.Questions).Include(x => x.Rounds)
                 .Include(x => x.Weaknesses).Include(x => x.Snapshots), ct);
         if (e is null) return Result.Failure(Error.NotFound("面试条目"));
 
@@ -412,6 +412,8 @@ public sealed class ApplyAnalysisCommandHandler(InterviewsDbContext db)
                 PlaybookText.SummaryToBulletsJson(request.Summary));
             // 分析结果回写 = 流水线终点:同事务关单
             await db.StageCloseOpenJobsAsync(request.EntryId, AnalysisJobStatus.Succeeded, null, ct);
+            // S20:用户配置了 LLM 凭据时,为本条目各可复盘轮次入队逐题自动复盘(同事务落库)
+            await QuestionReviewJobs.EnqueueAfterAnalysisAsync(db, ai, e, DateTimeOffset.UtcNow, ct);
             await db.SaveChangesAsync(ct);
             return Result.Success();
         }

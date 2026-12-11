@@ -39,6 +39,9 @@ public sealed class InterviewsDbContext(
     /// <summary>分析任务台账(发件箱)。派发器与回写端点共用。</summary>
     public DbSet<AnalysisJob> AnalysisJobs => Set<AnalysisJob>();
 
+    /// <summary>逐题自动复盘任务(S20)。服务侧表:派发器跨用户扫描,不挂全局归属过滤器。</summary>
+    public DbSet<QuestionReviewJob> QuestionReviewJobs => Set<QuestionReviewJob>();
+
     // ---- COD-10b/票15:Playbook 本地数据上后端(原 localStorage 孤岛)----
     /// <summary>STAR 故事库(用户级全局列表,原 pb.starStories)。</summary>
     public DbSet<StarStory> StarStories => Set<StarStory>();
@@ -347,6 +350,17 @@ public sealed class InterviewsDbContext(
             e.HasIndex(x => x.IdempotencyKey)
                 .IsUnique()
                 .HasFilter("\"Status\" IN ('Pending', 'Dispatched')");
+        });
+
+        b.Entity<QuestionReviewJob>(e =>
+        {
+            e.ToTable("question_review_jobs");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.LastError).HasMaxLength(2000);
+            e.Property(x => x.LockedBy).HasMaxLength(100);
+            e.HasIndex(x => x.Status);
+            e.HasIndex(x => new { x.UserId, x.RoundId });
         });
 
         // ---- COD-10b/票15:Playbook 本地数据(票03 归属口径与其它实体一致)----

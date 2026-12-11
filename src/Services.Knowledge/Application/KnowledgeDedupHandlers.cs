@@ -20,6 +20,11 @@ internal static class KnowledgeFingerprint
         var t = Regex.Replace($"{topic}|{title}", @"[\s\p{P}\p{S}]", string.Empty);
         return t.ToLowerInvariant();
     }
+
+    /// <summary>
+    /// 仅按题面判重(不含分类):S20 建议与既有卡片的匹配口径。分类在建议阶段才确定,不能参与指纹。
+    /// </summary>
+    public static string OfTitle(string title) => Of(string.Empty, title);
 }
 
 public sealed class GetSourceCompaniesQueryHandler(KnowledgeDbContext db, TimeProvider clock)

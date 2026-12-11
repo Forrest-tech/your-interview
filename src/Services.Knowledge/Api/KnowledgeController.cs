@@ -241,6 +241,42 @@ public sealed class KnowledgeController(ISender sender, ICurrentUser currentUser
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
+    /// <summary>知识点建议列表(S20)。status: pending(默认) / accepted / dismissed / all。</summary>
+    [HttpGet("suggestions")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeRead)]
+    public async Task<IResult> ListSuggestions([FromQuery] string? status, CancellationToken ct)
+    {
+        var r = await sender.Send(new ListKnowledgeSuggestionsQuery(Me, status), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>接受一条建议:命中既有卡片则并入来源,否则新建卡片。</summary>
+    [HttpPost("suggestions/{id:guid}/accept")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
+    public async Task<IResult> AcceptSuggestion(Guid id, [FromBody] AcceptSuggestionBody? body, CancellationToken ct)
+    {
+        var r = await sender.Send(new AcceptKnowledgeSuggestionCommand(Me, id, body?.CategoryId, body?.Answer), ct);
+        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
+    }
+
+    /// <summary>忽略一条建议。</summary>
+    [HttpPost("suggestions/{id:guid}/dismiss")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
+    public async Task<IResult> DismissSuggestion(Guid id, CancellationToken ct)
+    {
+        var r = await sender.Send(new DismissKnowledgeSuggestionCommand(Me, id), ct);
+        return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
+    }
+
+    /// <summary>接受全部待确认建议(单次最多 200 条)。返回本次接受的条数。</summary>
+    [HttpPost("suggestions/accept-all")]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
+    public async Task<IResult> AcceptAllSuggestions(CancellationToken ct)
+    {
+        var r = await sender.Send(new AcceptAllKnowledgeSuggestionsCommand(Me), ct);
+        return r.IsSuccess ? Results.Ok(new { accepted = r.Value }) : r.ToProblemDetails();
+    }
+
     /// <summary>新建分类;同名(大小写不敏感)返回 409 category.exists。</summary>
     [HttpPost("categories")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
@@ -416,3 +452,6 @@ public sealed record ImportReviewActivityBody(List<ReviewActivityImportItem>? En
 public sealed record ImportCandidatesBody(
     Guid? EntryId, string? Company, DateOnly? Date, int? RoundNo, string? RoundStage,
     Guid? ApplicationId, List<InterviewCandidateRow>? Items);
+
+/// <summary>接受建议的请求体:categoryId 为空则用建议默认分类;answer 为空则用 AI 标准答案。</summary>
+public sealed record AcceptSuggestionBody(Guid? CategoryId, string? Answer);

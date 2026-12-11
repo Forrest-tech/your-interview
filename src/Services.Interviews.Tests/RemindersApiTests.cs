@@ -53,10 +53,8 @@ public sealed class RemindersApiTests : IAsyncLifetime
         _db = NewDb(Owner);
         try { _available = await _db.Database.CanConnectAsync(); TestDbGate.Check(_available); }
         catch (Exception ex) { TestDbGate.Check(false, ex); _available = false; }
-        // DB 可达时迁移失败必须让测试红(不吞)。但多测试类并行 Initialize 时
-        // 并发 MigrateAsync 会抢同一条 DDL(23505 pg_type / 42P07),故先拿
-        // advisory lock 把「检查+迁移」串行化;已迁移时为 no-op。
-        if (_available) await MigrateUnderLockAsync();
+        // DB 可达时迁移失败必须让测试红(不吞)。并发迁移的串行化由 TestDbMigrator 统一负责。
+        if (_available) await TestDbMigrator.MigrateOnceAsync(_db);
         if (!_available) return;
 
         var testBin = Path.GetDirectoryName(typeof(RemindersApiTests).Assembly.Location)!;
@@ -122,21 +120,6 @@ public sealed class RemindersApiTests : IAsyncLifetime
 
     // ---------------- 工具 ----------------
 
-
-    /// <summary>advisory lock 串行化进程内并发迁移(见 InitializeAsync 注)。</summary>
-    private async Task MigrateUnderLockAsync()
-    {
-        await using var lockConn = new Npgsql.NpgsqlConnection(Cs);
-        await lockConn.OpenAsync();
-        await using (var lk = new Npgsql.NpgsqlCommand("SELECT pg_advisory_lock(90241023)", lockConn))
-            await lk.ExecuteNonQueryAsync();
-        try { await _db.Database.MigrateAsync(); }
-        finally
-        {
-            await using var un = new Npgsql.NpgsqlCommand("SELECT pg_advisory_unlock(90241023)", lockConn);
-            await un.ExecuteNonQueryAsync();
-        }
-    }
 
     private sealed class ParamUser(Guid id) : ICurrentUser
     {

@@ -40,6 +40,8 @@ import {
 import { KnowledgeDialogComponent, KnowledgeForm } from './knowledge-dialog.component';
 import { fieldErrorFromServer, textLengthError } from '../../core/api/validation-errors.helpers';
 import { DuplicatesDialogComponent } from './duplicates-dialog.component';
+import { SuggestionsDialogComponent } from './suggestions-dialog.component';
+import { suggestionBadge } from './suggestions.helpers';
 import { SubnavService } from '../../layout/subnav.service';
 
 /** 熟练度等级顺序 —— 用于展示顺序、进度和"提升一级"的目标值。 */
@@ -453,6 +455,7 @@ export class TechStackComponent implements OnInit, OnDestroy {
     this.loadBuckets();
     this.loadSources();
     this.loadDuplicates();
+    this.loadSuggestionCount();
     this.loadTopics();
     // ★ 子导航:按模式显示可用项 —— 列表模式显示 Concepts/Due review,
     //   复习模式显示 Exit review。解决默认锚点在隐藏 DOM 上失效的问题。
@@ -522,6 +525,31 @@ export class TechStackComponent implements OnInit, OnDestroy {
       .pipe(catchError(() => of(null)))
       .subscribe((groups) => this.duplicateGroups.set(
         Array.isArray(groups) ? groups : []));
+  }
+
+  /** S20:待确认的知识点建议数(角标)。 */
+  readonly suggestionCount = signal(0);
+  suggestionBadge = suggestionBadge;
+
+  loadSuggestionCount(): void {
+    this.knowledgeApi.getSuggestions('pending')
+      .pipe(catchError(() => of(null)))
+      .subscribe((res) => this.suggestionCount.set(res?.count ?? 0));
+  }
+
+  openSuggestions(): void {
+    const ref = this.dialog.open(SuggestionsDialogComponent, {
+      position: { top: '0', right: '0' },
+      height: '100vh',
+      width: 'min(440px, 100vw)',
+      maxWidth: '100vw',
+      panelClass: 'suggestions-drawer',
+      autoFocus: false
+    });
+    ref.afterClosed().subscribe((changed?: boolean) => {
+      this.loadSuggestionCount();
+      if (changed) this.reload();
+    });
   }
 
   openDuplicates(): void {

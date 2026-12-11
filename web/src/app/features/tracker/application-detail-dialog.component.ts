@@ -2053,7 +2053,7 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
 
   /* ★ Simplify 真站:状态时间线 — 固定 5 阶段,不含 Accepted/Rejected 等 */
   readonly statusOrder = ['Saved', 'Applied', 'Screen', 'Interview', 'Offer'];
-  /** 状态下拉选项(含 Rejected,见 tracker-status-select.helpers)。 */
+  /** 状态下拉选项(全部 10 个状态,含 Rejected 标签覆盖;见 tracker-status-select.helpers)。时间线仍只用 statusOrder 的 5 阶段。 */
   readonly drawerStatusSelectView = drawerStatusSelectView;
 
   isStatusDone(s: string): boolean {

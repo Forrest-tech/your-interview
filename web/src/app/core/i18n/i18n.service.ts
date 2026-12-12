@@ -1530,6 +1530,7 @@ const DICT: Record<string, Record<Lang, string>> = {
   'dict.moreSenses': { zh: '还有 {n} 条义项', en: '{n} more senses', fr: '{n} sens de plus' },
   'dict.fewerSenses': { zh: '收起', en: 'Show less', fr: 'Réduire' },
   'dict.audioCredit': { zh: '音频', en: 'Audio', fr: 'Audio' },
+  'dict.audioSource': { zh: '来源', en: 'Source', fr: 'Source' },
   'resume.draft.banner': { zh: '你有一份未保存的草稿（{time}）', en: 'You have an unsaved draft from {time}', fr: 'Vous avez un brouillon non enregistré du {time}' },
   'resume.draft.restore': { zh: '恢复草稿', en: 'Restore draft', fr: 'Restaurer le brouillon' },
   'resume.draft.discard': { zh: '丢弃', en: 'Discard', fr: 'Supprimer' },

@@ -173,6 +173,8 @@ export interface DictAudioOption {
   artist?: string | null;
   sourceFile?: string | null;
   sourcePageUrl?: string | null;
+  /** 仅来源名（牛津音频为 "Oxford"），不带许可证声明。 */
+  source?: string | null;
 }
 
 export type DictAccent = 'us' | 'uk';
@@ -422,6 +424,8 @@ export interface AudioCreditView {
   licenseHref: string | null;
   /** Commons 文件页；无则不包链接。 */
   pageHref: string | null;
+  /** 仅来源名（如 "Oxford"）；有来源名时显示「来源：…」。 */
+  sourceName: string | null;
 }
 
 /** 把后端音频选项转为署名视图；无作者也无许可证时返回 null（不渲染署名行）。 */
@@ -429,8 +433,10 @@ export function audioCreditOf(option: DictAudioOption | null | undefined): Audio
   if (!option) return null;
   const artist = option.artist?.trim() || null;
   const license = option.license?.trim() || null;
-  if (!artist && !license) return null;
+  const sourceName = option.source?.trim() || null;
+  if (!artist && !license && !sourceName) return null;
   return {
+    sourceName,
     artist,
     licenseLabel: isPublicDomainLicense(license) ? null : license,
     isPublicDomain: isPublicDomainLicense(license),

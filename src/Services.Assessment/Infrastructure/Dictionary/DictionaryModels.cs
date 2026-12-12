@@ -93,6 +93,11 @@ public sealed class AudioOptionDto
     public string? SourceFile { get; init; }
     /// <summary>Commons 文件页 URL：https://commons.wikimedia.org/wiki/File:{escaped}。</summary>
     public string? SourcePageUrl { get; init; }
+    /// <summary>
+    /// 仅来源名（如牛津音频为 "Oxford"）。不携带许可证声明：牛津包的许可条款尚未确认，
+    /// 前端只显示「来源：…」，不显示许可证或作者。
+    /// </summary>
+    public string? Source { get; init; }
 }
 
 public sealed class AttributionDto

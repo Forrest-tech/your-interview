@@ -462,11 +462,12 @@ public class DictionaryTicket128Tests
             Assert.True(form.GetProperty("audio").GetProperty("us").GetBoolean());
             Assert.False(form.GetProperty("audio").GetProperty("uk").GetBoolean());
             // 基线对照：剥掉 forms[].audio 后与票128 之前的响应形状逐字段一致，
+            // 牛津音频另带 source="Oxford"（仅来源名，无许可证），属 Oxford 来源署名的有意增量；
             // 唯 forms 一项按票254 P6 标签并集更新（牛津“过去式”+ ECDICT“过去分词”同文合并，
             // ECDICT 独有的现在分词进入并集；其余字段与基线逐字一致）。
             var stripped = StripFormsAudio(doc.RootElement);
             const string baseline = """
-                {"query":"glorp","lemma":"glorp","matchedVia":"direct","tier":"oxford","phonetics":{"uk":"/ɡlɔːp/","us":"/ɡlɔːp/"},"posBlocks":[{"pos":"verb","label":"动词","senses":[{"defEn":"to vanish suddenly","glossZh":"突然消失","example":{"en":"It glorped.","zh":"它突然消失了。"}}],"foldedCount":0,"zhLines":[]}],"forms":[{"label":"过去式/过去分词","text":"glorped"},{"label":"现在分词","text":"glorping"}],"audio":{"us":{"kind":"oxford","key":"glorp__us_1.mp3","available":true},"uk":{"available":false}},"attribution":{"source":"Oxford Advanced Learner's Dictionary 10 (local pack)"}}
+                {"query":"glorp","lemma":"glorp","matchedVia":"direct","tier":"oxford","phonetics":{"uk":"/ɡlɔːp/","us":"/ɡlɔːp/"},"posBlocks":[{"pos":"verb","label":"动词","senses":[{"defEn":"to vanish suddenly","glossZh":"突然消失","example":{"en":"It glorped.","zh":"它突然消失了。"}}],"foldedCount":0,"zhLines":[]}],"forms":[{"label":"过去式/过去分词","text":"glorped"},{"label":"现在分词","text":"glorping"}],"audio":{"us":{"kind":"oxford","key":"glorp__us_1.mp3","available":true,"source":"Oxford"},"uk":{"available":false}},"attribution":{"source":"Oxford Advanced Learner's Dictionary 10 (local pack)"}}
                 """;
             Assert.Equal(
                 JsonSerializer.Serialize(JsonDocument.Parse(baseline).RootElement),

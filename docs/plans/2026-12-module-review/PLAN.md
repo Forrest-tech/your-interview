@@ -167,6 +167,18 @@ Status values follow PROTOCOL: TODO / DOING / PUSHED / VERIFIED / BLOCKED-DECISI
 - Jest: 66/66 suites · 1158/1158 tests (after `npm ci`; a stale `node_modules` had failed one suite on a missing `dompurify`).
 
 
+## 5b. Verification handoff (2026-12-12)
+
+Development is complete for all slices in code. Live verification is handed to a separate verify agent (Forrest's instruction, 2026-12-12). The verify agent must follow these rules:
+
+- **Live E2E runs on a local stack against the test database (port 5434) only.** Never run tests or write data to the real database (5432).
+- **Starting point:** `scratchpad/live/compose-live.yml` (outside the repo) is a generated compose file. It points all service connection strings at test DB 5434, prefixes containers with `yi-live-`, publishes the gateway on host port 5201, and uses project name `yi-live`, so it does not collide with the main stack.
+- **Test DB password:** pass it at runtime as `TEST_PGPASSWORD` (the test container's `POSTGRES_PASSWORD`). Do not write it into any file.
+- **Env file:** the main repo's `.env` (gitignored) must be passed with `--env-file`. Build with `docker compose -p yi-live -f <compose-live.yml> --project-directory <a develop checkout> --env-file <main>/.env build`.
+- **Status at handoff:** the image build was interrupted. No containers were started. The verify agent builds from scratch.
+- **Live E2E scope:** S02, S09, S15, S20, S24, S21, S23. Record results in each slice's `evidence/*-live.md`.
+- **Out of scope for the verify agent:** S03 real-database re-encryption (needs the master-key fingerprint confirmation), S05 SES identity, S08 hard delete of account A (needs account and environment confirmation), and the real-database drop of `tech_stack_categories` (needs the S19 release window).
+
 ## 6. Per-slice todo checklists
 Each list mirrors that slice's **Done when** section (§9 in the slice file). Tick an item only when its evidence exists.
 

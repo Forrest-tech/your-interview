@@ -18,7 +18,7 @@ public sealed class LoggingBehavior<TRequest, TResponse>(
         CancellationToken cancellationToken)
     {
         var name = typeof(TRequest).Name;
-        logger.LogInformation("处理 {RequestName} {@Request}", name, request);
+        logger.LogInformation("处理 {RequestName} {@Request}", name, RequestRedactor.Redact(request));
         var response = await next();
         logger.LogInformation("完成 {RequestName}", name);
         return response;

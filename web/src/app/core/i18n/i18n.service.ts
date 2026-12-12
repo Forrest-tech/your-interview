@@ -2067,6 +2067,8 @@ const DICT: Record<string, Record<Lang, string>> = {
   'profile.resumeLabel': { zh: '简历全文', en: 'Resume text', fr: 'Texte du CV' },
   'profile.resumePh': { zh: '粘贴简历全文...', en: 'Paste your full resume...', fr: 'Coller votre CV...' },
   'profile.resumeSaved': { zh: '简历已保存', en: 'Resume saved', fr: 'CV enregistré' },
+  'profile.resumeCleared': { zh: '简历已清空', en: 'Resume cleared', fr: 'CV effacé' },
+  'profile.resumeClearFailed': { zh: '清空失败,服务器上的简历未改变', en: 'Clearing failed; the resume on the server is unchanged', fr: "Échec de l'effacement ; le CV sur le serveur est inchangé" },
   'profile.resumeEmptyHint': { zh: '简历内容不能为空,请先粘贴或输入简历全文再保存', en: 'Resume text is empty — paste or type your full resume before saving', fr: 'Le texte du CV est vide : collez ou saisissez le CV complet avant de sauvegarder' },
   'profile.resumePdfSaveFailed': { zh: 'PDF 上传到服务器失败,文本已保存', en: 'PDF upload to server failed, text saved', fr: 'Échec du téléversement PDF, texte enregistré' },
   'profile.resumeUpload': { zh: '上传简历文件', en: 'Upload resume file', fr: 'Téléverser CV' },

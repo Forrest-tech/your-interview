@@ -114,11 +114,26 @@ export class ResumeComponent implements OnInit {
   /** S17：服务端优先 —— 总是先 GET，草稿只用于恢复。 */
   private loadServerState(): void {
     this.jobsApi.getResumeText().subscribe({
-      next: (r) => this.applyServerState(
-        { text: r.resumeText ?? null, rowVersion: r.rowVersion ?? null },
-        (r as { updatedAt?: string | null }).updatedAt ?? null),
-      error: () => this.applyServerState({ text: null, rowVersion: null }, null),
+      next: (r) => {
+        this.serverStateKnown = true;
+        this.applyServerState(
+          { text: r.resumeText ?? null, rowVersion: r.rowVersion ?? null },
+          (r as { updatedAt?: string | null }).updatedAt ?? null);
+      },
+      // 读取失败：服务端状态未知。此时保存会因没有版本令牌而覆盖别处的简历，因此禁止保存直到重新加载成功。
+      error: () => {
+        this.serverStateKnown = false;
+        this.applyServerState({ text: null, rowVersion: null }, null);
+      },
     });
+  }
+
+  /** 服务端正文是否已成功读到（读取失败时为 false，保存被挡住）。 */
+  private serverStateKnown = false;
+
+  /** 旧版键只在仍作为"恢复草稿"候选时保留；其余情况（已恢复/丢弃/已保存）即删除。 */
+  private dropLegacyKey(): void {
+    try { localStorage.removeItem(RESUME_LEGACY_KEY); } catch { /* 忽略 */ }
   }
 
   private applyServerState(server: ServerResume, updatedAt: string | null): void {
@@ -136,8 +151,8 @@ export class ResumeComponent implements OnInit {
     this.backendRowVersion = state.rowVersion;
     this.resumeDraft = state.editorText;
     this.restoreDraft.set(state.restoreDraft);
-    // 迁移：旧版键只读一次。若它与服务端不同，已作为草稿候选出横幅，之后删除。
-    try { localStorage.removeItem(RESUME_LEGACY_KEY); } catch { /* 忽略 */ }
+    // 迁移：旧版键仍是横幅候选时保留（用户忽略横幅、下次还能恢复）；否则删除。
+    if (state.reason !== 'legacy-key') this.dropLegacyKey();
     this.refreshResumePreview();
     this.syncEditing();
   }
@@ -156,12 +171,14 @@ export class ResumeComponent implements OnInit {
     const d = this.restoreDraft();
     if (!d) return;
     this.restoreDraft.set(null);
+    this.dropLegacyKey();
     this.startEdit();
     this.onDraftChange(d.text);
   }
 
   discardDraft(): void {
     this.clearDraft();
+    this.dropLegacyKey();
     this.restoreDraft.set(null);
     this.resumeDraft = this.serverText;
   }
@@ -199,19 +216,38 @@ export class ResumeComponent implements OnInit {
       this.snack.open(this.t('profile.resumeEmptyHint'), this.t('common.close'), { duration: 4000 });
       return;
     }
+    // 服务端状态未知（读取失败）：不带版本令牌保存会覆盖别处的简历，先重新加载。
+    if (!this.serverStateKnown) {
+      this.snack.open(this.t('resume.draft.notSaved'), this.t('resume.draft.reload'), { duration: 6000 })
+        .onAction().subscribe(() => this.loadServerState());
+      return;
+    }
     const text = this.resumeDraft;
+    // 只有 PDF、没有正文：跳过正文保存（后端对空文本必回 400），直接上传 PDF。
+    if (!text.trim() && this.pendingPdf) {
+      this.uploadPendingPdf(text);
+      return;
+    }
     this.jobsApi.saveResumeText({ resumeText: text, rowVersion: this.backendRowVersion }).subscribe({
       next: (res) => {
         const r = res as { rowVersion?: number | null; updatedAt?: string | null };
         this.serverText = text;
         this.backendRowVersion = r.rowVersion ?? this.backendRowVersion;
         this.serverUpdatedAt = r.updatedAt ?? new Date().toISOString();
-        this.clearDraft();
+        this.dropLegacyKey();
         this.restoreDraft.set(null);
         this.ocrNotice.set(null);
         this.refreshResumePreview();
+        // 保存期间用户若又改了文字：只保留这份新草稿，不能把它当作已保存而丢掉。
+        if (this.resumeDraft === text) {
+          this.clearDraft();
+          this.endEdit();
+        } else {
+          this.onDraftChange(this.resumeDraft);
+        }
         this.snack.open(this.t('profile.resumeSaved'), this.t('common.close'), { duration: 2500 });
-        this.endEdit();
+        // 有待上传的 PDF：必须在正文保存成功之后再传，两者共用同一版本令牌，并行会互相 409。
+        if (this.pendingPdf) this.uploadPendingPdf(text);
       },
       error: (err: { status?: number } | null) => {
         if (err?.status === 409) {
@@ -224,21 +260,27 @@ export class ResumeComponent implements OnInit {
         }
       }
     });
-    // 有待上传的 PDF:一起存到后端(Documents tab 预览 + 去重引用都从这里读)
-    if (this.pendingPdf) {
-      const fd = new FormData();
-      fd.append('file', this.pendingPdf, this.pendingPdf.name);
-      fd.append('textContent', text);
-      this.jobsApi.uploadResumeFileForm(fd, this.backendRowVersion).subscribe({
-        next: () => {
-          this.pendingPdf = null;
-          this.loadPdfPreview();
-        },
-        error: () => {
-          this.snack.open(this.t('profile.resumePdfSaveFailed'), this.t('common.close'), { duration: 4000 });
-        }
-      });
-    }
+  }
+
+  /** 上传待传 PDF（用 text 作为正文副本）；成功后刷新版本令牌，避免下一次保存 409。 */
+  private uploadPendingPdf(text: string): void {
+    if (!this.pendingPdf) return;
+    const fd = new FormData();
+    fd.append('file', this.pendingPdf, this.pendingPdf.name);
+    fd.append('textContent', text);
+    this.jobsApi.uploadResumeFileForm(fd, this.backendRowVersion).subscribe({
+      next: () => {
+        this.pendingPdf = null;
+        this.loadPdfPreview();
+        // 上传会改写正文行的版本；只刷新版本令牌，不覆盖编辑框里的内容。
+        this.jobsApi.getResumeText().subscribe({
+          next: (r) => { if (r.rowVersion != null) this.backendRowVersion = r.rowVersion; },
+        });
+      },
+      error: () => {
+        this.snack.open(this.t('profile.resumePdfSaveFailed'), this.t('common.close'), { duration: 4000 });
+      }
+    });
   }
 
   clearResume(): void {
@@ -257,10 +299,17 @@ export class ResumeComponent implements OnInit {
     this.resumePdfRawUrl.set(null);
     this.resumePdfUrl.set(null);
     this.refreshResumePreview();
-    // 同步清空后端
-    this.jobsApi.saveResumeText({ resumeText: '' }).subscribe({
-      next: () => this.snack.open(this.t('profile.resumeSaved'), this.t('common.close'), { duration: 2000 }),
-      error: () => this.snack.open(this.t('profile.resumeSaved'), this.t('common.close'), { duration: 2000 })
+    // 同步清空后端（用专门的 DELETE；空文本 PUT 会被后端以 400 拒绝）。
+    // 成功或失败都重新加载服务端状态：界面只反映服务器真实保存的内容。
+    this.jobsApi.deleteResumeText().subscribe({
+      next: () => {
+        this.snack.open(this.t('profile.resumeCleared'), this.t('common.close'), { duration: 2000 });
+        this.loadServerState();
+      },
+      error: () => {
+        this.snack.open(this.t('profile.resumeClearFailed'), this.t('common.close'), { duration: 5000 });
+        this.loadServerState();
+      }
     });
     // 后端 PDF 一起删
     this.jobsApi.deleteResumeFile().subscribe({ error: () => { /* 忽略 */ } });

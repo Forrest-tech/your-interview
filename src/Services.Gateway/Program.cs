@@ -174,6 +174,17 @@ builder.Services.AddRateLimiter(options =>
             QueueLimit = 0
         }));
 
+    // 刷新令牌与登录分桶:前端在 token 过期时自动调 refresh,和登录共用 20/分钟会把正常会话挤出 429。
+    // 单独一桶(默认 60/分钟,按 IP),登录的暴力破解防护不受影响。
+    options.AddPolicy("auth-refresh", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = builder.Configuration.GetValue("RateLimiting:AuthRefreshPermitPerMinute", 60),
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        }));
+
     // S01:OCR 按用户限 30 次/分钟(令牌桶,容量 30,每分钟回满)。未认证请求不会走到这里(先被 401 拦下)。
     options.AddPolicy("ocr", ctx =>
     {

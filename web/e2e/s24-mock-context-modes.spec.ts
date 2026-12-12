@@ -56,6 +56,9 @@ async function stubMockPageApis(page: Page) {
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => { try { localStorage.setItem('yi-tracker-view', 'list'); } catch { /* 忽略 */ } });
   await seedAuth(page, fakeAuth);
+  // 应用启动会调用 /api/auth/me 校验令牌;假令牌若打到真实后端会 401,前端清会话并跳登录页。
+  // 桩住 /me 返回假用户,让路由桩用例不依赖真实会话(注意 Playwright 后注册的路由优先,具体用例的桩仍会覆盖)。
+  await page.route(/\/api\/auth\/me(\?.*)?$/, (r: Route) => r.fulfill({ json: fakeAuth.user }));
 });
 
 test('S24 · 带投递进入模拟对话框 → 出题资料展开显示 JD / 简历 / 外链计数', async ({ page }) => {

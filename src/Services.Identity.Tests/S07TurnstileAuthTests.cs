@@ -12,6 +12,11 @@ using YourInterview.Services.Identity.Domain;
 using YourInterview.Services.Identity.Infrastructure.Persistence;
 using YourInterview.Services.Identity.Infrastructure.Security;
 
+// 管理端统计是全库 24 小时窗口,测试库由多个测试类共享。
+// 该用例用"写入前后差值"断言,若与其它写入 auth.login.failed 的测试并行,差值会被串扰(曾出现 3≠2)。
+// 因此整个 Identity 测试程序集串行执行。断言不放宽,只消除并行干扰。
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
 namespace YourInterview.Services.Identity.Tests;
 
 /// <summary>

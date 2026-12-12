@@ -19,7 +19,8 @@ const GRANT_ID = 'grant-s09-mock';
 const ADMIN = {
   id: 'u-admin', email: 'admin@example.test', displayName: 'Admin Mock', isActive: true,
   mustChangePassword: false, createdAt: '2026-12-01T00:00:00Z', roles: ['Admin'],
-  permissions: ['admin.users.read', 'admin.content.moderate', 'admin.audit.read'],
+  // 用户列表的操作列(含"查看内容")只在 canWriteUsers 为真时渲染,故管理员需同时持有 admin.users.write。
+  permissions: ['admin.users.read', 'admin.users.write', 'admin.content.moderate', 'admin.audit.read'],
 };
 const TARGET = {
   id: 'u-target', email: 'target@example.test', displayName: 'Target Mock', isActive: true,
@@ -109,7 +110,10 @@ async function openViewerForTarget(page: Page): Promise<void> {
   const row = page.locator('tr.mat-mdc-row', { hasText: TARGET.email }).first();
   await expect(row).toBeVisible({ timeout: 30_000 });
   await row.locator('[data-testid="view-content"]').click();
-  await page.locator('[data-testid="content-reason"]').fill('S09 mock check: read-only viewer walkthrough.');
+  // 逐字输入而非 fill():fill 写入后理由框的值会被清空,导致提交按钮保持禁用(与真实键入行为不一致)。
+  const reason = page.locator('[data-testid="content-reason"]');
+  await reason.click();
+  await reason.pressSequentially('S09 mock check: read-only viewer walkthrough.');
   await page.locator('[data-testid="content-reason-submit"]').click();
   await expect(page).toHaveURL(new RegExp(`/admin/users/${TARGET.id}/content`));
   await expect(page.locator('[data-testid="content-banner"]')).toBeVisible({ timeout: 30_000 });

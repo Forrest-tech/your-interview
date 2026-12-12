@@ -600,16 +600,22 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
             return Microsoft.AspNetCore.Http.Results.Problem(title: JobsMessages.Get("jobs.upload.pdfOnlyTitle"),
                 detail: JobsMessages.Get("jobs.upload.pdfOnly"), statusCode: StatusCodes.Status400BadRequest);
 
+        // 文本与 PDF 共用同一个版本锚(resumes 行 xmin)。先按客户端 If-Match 钉版写文本:
+        // 冲突则整体 409、什么都没写;成功后用文本写回的 rowVersion 钉住 PDF 写入。
+        // 原先 PDF 先写、文本后以无钉版方式写入,并发的文本编辑会被静默覆盖。
+        var anchor = ConcurrencyPin.ParseIfMatch(ifMatch);
+        if (!string.IsNullOrWhiteSpace(textContent))
+        {
+            var text = await sender.Send(new SaveResumeCommand(Me, textContent, anchor), ct);
+            if (!text.IsSuccess) return text.ToProblemDetails();
+            anchor = text.Value.RowVersion; // 文本写回的 xmin;PDF 写入以此为准
+        }
+
         await using var ms = new MemoryStream();
         await file.CopyToAsync(ms, ct);
         var r = await sender.Send(new SaveResumeFileCommand(Me, null, file.FileName,
-            file.ContentType, ms.ToArray(), textContent ?? string.Empty,
-            ConcurrencyPin.ParseIfMatch(ifMatch)), ct);
+            file.ContentType, ms.ToArray(), textContent ?? string.Empty, anchor), ct);
         if (!r.IsSuccess) return r.ToProblemDetails();
-
-        // 文本同步进 resumes 表 —— 求职信生成/匹配分析的老链路继续走文本,不碰 PDF。
-        if (!string.IsNullOrWhiteSpace(textContent))
-            await sender.Send(new SaveResumeCommand(Me, textContent), ct);
 
         return Microsoft.AspNetCore.Http.Results.Ok(new
         {

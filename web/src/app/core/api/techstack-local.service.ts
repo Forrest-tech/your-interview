@@ -1,12 +1,12 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { Observable, Subject, catchError, forkJoin, map, of, switchMap, tap, throwError } from 'rxjs';
+import { Observable, Subject, catchError, forkJoin, map, of, switchMap, tap } from 'rxjs';
 
 import { ApiClient } from './api-client';
 import { AuthService } from '../auth/auth.service';
 import {
   CustomCategoryDto, EnsureState, ReviewActivityMap,
   parseCustomCategories, parseReviewActivity, shouldAttemptImport,
-  shouldEnsureLoad, toActivityEntries, validateCategoryName,
+  shouldEnsureLoad, toActivityEntries,
 } from './techstack-local.helpers';
 
 interface ImportResult { imported: number; total: number }
@@ -133,81 +133,6 @@ export class TechStackLocalService {
     }
   }
 
-  /**
-   * 新增空分类:乐观更新信号,后端 PUT 成功才算数。
-   * 票83:返回可订阅结果 —— 失败时回读后端真源纠正乐观信号 **并把错误
-   * 透传给调用方显示**(旧实现 subscribe 只 reload、吞掉错误,分类管理器
-   * 又无条件把名字加进弹窗列表 → 假成功、刷新即失,D4b)。
-   * 提交前先跑纯校验 validateCategoryName(与后端 100 上限同口径):
-   * 不合法直接以带 validation 的错误拒,不发请求。
-   */
-  addCategory(name: string): Observable<void> {
-    const n = name.trim();
-    const v = validateCategoryName(n);
-    if (!v.valid) {
-      return throwError(() => Object.assign(
-        new Error(v.reason === 'tooLong' ? 'Category name too long' : 'Category name is empty'),
-        { validation: v }));
-    }
-    if (!this.customCategories().some((x) => x.toLowerCase() === n.toLowerCase())) {
-      this.customCategories.update((list) => [...list, n]);
-    }
-    return this.api.put<void>(`/api/knowledge/custom-categories/${encodeURIComponent(n)}`)
-      .pipe(catchError((e: unknown) => {
-        this.reloadCategories();
-        return throwError(() => e);
-      }));
-  }
-
-  /**
-   * 删除空分类:乐观移除,后端 DELETE 失败则回读纠正。
-   * 票92:改为返回 Observable 供调用方订阅并在结算时释放提交守卫
-   * (错误已被 catchError 收敛为正常完成,调用方无需再处理 error)。
-   */
-  removeCategory(name: string): Observable<void> {
-    this.customCategories.update((list) =>
-      list.filter((x) => x.toLowerCase() !== name.toLowerCase()));
-    return this.api.delete<void>(`/api/knowledge/custom-categories/${encodeURIComponent(name)}`)
-      .pipe(catchError(() => {
-        this.reloadCategories();
-        return of(undefined);
-      }));
-  }
-
-  /**
-   * 空分类改名(有条目的分类改名仍走既有 topics/rename,不经此处)。
-   * 票83:与 addCategory 同口径 —— 先纯校验新名;请求改 **PUT 新名先行、
-   * 成功后再 DELETE 旧名**(旧顺序 DELETE 先行、PUT 失败时旧名已删 =
-   * 改名失败顺带丢数据);失败回读纠正乐观信号并透传错误给调用方显示,
-   * 不再吞错假成功。
-   */
-  renameCategory(oldName: string, newName: string): Observable<void> {
-    const n = newName.trim();
-    const v = validateCategoryName(n);
-    if (!v.valid) {
-      return throwError(() => Object.assign(
-        new Error(v.reason === 'tooLong' ? 'Category name too long' : 'Category name is empty'),
-        { validation: v }));
-    }
-    // 同名(大小写不敏感)= 无操作:不能走 PUT 后 DELETE,会把自己删掉
-    if (oldName.toLowerCase() === n.toLowerCase()) return of(undefined);
-    this.customCategories.update((list) => {
-      const rest = list.filter((x) => x.toLowerCase() !== oldName.toLowerCase());
-      // 合并改名(目标已存在)时不重复加同名行
-      return rest.some((x) => x.toLowerCase() === n.toLowerCase())
-        ? rest : [...rest, n];
-    });
-    return this.api.put<void>(`/api/knowledge/custom-categories/${encodeURIComponent(n)}`)
-      .pipe(
-        switchMap(() => this.api.delete<void>(
-          `/api/knowledge/custom-categories/${encodeURIComponent(oldName)}`)),
-        catchError((e: unknown) => {
-          this.reloadCategories();
-          return throwError(() => e);
-        }),
-      );
-  }
-
   // ---------- 内部 ----------
 
   private importCategoriesIfNeeded(
@@ -251,12 +176,6 @@ export class TechStackLocalService {
       map(() => true),
       catchError(() => of(landed)),
     );
-  }
-
-  private reloadCategories(): void {
-    this.api.get<CustomCategoryDto[]>('/api/knowledge/custom-categories')
-      .pipe(catchError(() => of([] as CustomCategoryDto[])))
-      .subscribe((rows) => this.customCategories.set((rows ?? []).map((c) => c.name)));
   }
 
   private readLocalCategories(): string[] {

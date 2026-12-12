@@ -65,3 +65,11 @@ None.
 
 ## 10. Risks and open items
 - **Other browsers:** if Forrest has data in another browser that hasn't been imported yet, it's lost once the shims are gone. The evidence step must check every browser and device he uses.
+
+## 12. Real-DB S19 structure and S30 drop (2026-12-12)
+- **Finding:** the real database did not have the S19 category structure. `knowledge.knowledge_categories` was missing, and `knowledge.tech_stack_categories` still held 1 row that the running version was reading.
+- **Action (owner-approved, 2026-12-12):** a real-DB backup was taken first (`scripts/backup-real-db.sh`, `yourinterview-20261212-003314.dump`, 584K, verified to contain `tech_stack_categories`). Then only the `knowledge` service was rebuilt from develop and recreated. On startup it applied the three pending migrations: `20261209124609_S19KnowledgeCategories`, `20261211023929_S20_KnowledgeSuggestions`, `20261212000000_S30_DropTechStackCategory`.
+- **Result (read-only check):** `knowledge_items` 23 rows, all with a category. `knowledge_categories` 8 rows, populated from the legacy table by the S19 migration before S30 dropped it. `identity.users` 14, `interviews.entries` 17, `aigateway.ai_settings` 2, all unchanged. The Knowledge container reports healthy.
+- **Note:** the `postgres` container was recreated during the rollout. Its data volume was kept and row counts were checked afterwards.
+- `knowledge_items.Topic` remains by the 2026-12-12 decision in section 2.
+

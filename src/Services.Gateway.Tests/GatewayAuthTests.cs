@@ -13,7 +13,8 @@ namespace YourInterview.Services.Gateway.Tests;
 
 /// <summary>
 /// S01：网关鉴权、匿名白名单、限流分区、OCR 配额、兜底 404。
-/// 下游服务未启动，所以"通过网关"的请求最终是 502（上游不可达），断言只看是否被网关放行（非 401/429）。
+/// 下游服务未启动，所以"通过网关"的请求最终是上游不可达（502/503/504）。
+/// 断言因此写成"必须落到上游"而非"不是 401"：401 之外的任何状态都可能是别的故障（如 404 路由错配）。
 /// </summary>
 public sealed class GatewayAuthTests
 {
@@ -24,6 +25,10 @@ public sealed class GatewayAuthTests
         protected override void ConfigureWebHost(IWebHostBuilder builder)
             => builder.UseSetting("Jwt:SigningKey", SigningKey);
     }
+
+    // 下游未启动时网关转发失败的状态码集合：证明请求已放行并转发到上游。
+    private static readonly HttpStatusCode[] UpstreamUnreachable =
+        [HttpStatusCode.BadGateway, HttpStatusCode.ServiceUnavailable, HttpStatusCode.GatewayTimeout];
 
     private static string MintToken(string key, string sub = "user-1")
     {
@@ -75,8 +80,7 @@ public sealed class GatewayAuthTests
 
         var res = await client.SendAsync(Get("/api/jobs/x", MintToken(SigningKey)));
 
-        res.StatusCode.Should().NotBe(HttpStatusCode.Unauthorized);
-        res.StatusCode.Should().NotBe(HttpStatusCode.TooManyRequests);
+        res.StatusCode.Should().BeOneOf(UpstreamUnreachable);
     }
 
     [Fact]
@@ -91,7 +95,7 @@ public sealed class GatewayAuthTests
         };
         var res = await client.SendAsync(req);
 
-        res.StatusCode.Should().NotBe(HttpStatusCode.Unauthorized);
+        res.StatusCode.Should().BeOneOf(UpstreamUnreachable);
     }
 
     [Fact]

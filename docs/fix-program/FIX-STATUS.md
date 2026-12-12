@@ -74,7 +74,7 @@
 |---|---|---|---|---|---|
 | 176 | S00 | Baseline and governance | P0 | – | PUSHED（PR #13 合入 `ad9b6c5`，CI 48091837446 全绿；审计修正 PR #15/#16 已合入；未满足的 Done-when 项见计划 §6） |
 | 177 | S01 | Gateway auth, rate limits, 404 | P0 | S00 | PUSHED（PR #20 合入 `a929ac08`；无活体文件） |
-| 178 | S02 | Own-data permissions | P0 | S00 | PUSHED（PR #17/#18/#24/#25/#26/#29 已合入；证据 `evidence/S02-policy-sweep.md`；普通用户 E2E 未闭） |
+| 178 | S02 | Own-data permissions | P0 | S00 | PUSHED（PR #17/#18/#24/#25/#26/#29 已合入；证据 `evidence/S02-policy-sweep.md`；普通用户 E2E 已存在：API 级 `web/e2e/s02-normal-user-crud.spec.ts`（活体见 `docs/plans/2026-12-module-review/evidence/verify-s02-s12-s15-s17-s20-s22-2026-12-11.md`，该文件本规格 1/1，合并跑 7/7）；界面级 `web/e2e/s02-normal-user-ui.spec.ts` 已补（未活体跑）） |
 | 179 | S03 | Encrypted credential vault | P0 | S02 | PUSHED（PR #41 合入 `e96e65cd`；活体 `evidence/S03-live.md`；真库迁移与密钥复制待 Forrest 批准） |
 | 180 | S04 | Worker uses the user's Speech key | P0 | S03 | PUSHED（PR #56 合入 `8926da92`；无活体文件） |
 | 181 | S05 | Email platform + verification | P0 | S01 | PUSHED（PR #42 合入 `9e3c18a1`；活体 `evidence/S05-live.md`；SES 真发/DNS/沙盒退出/收件箱 BLOCKED-EXTERNAL P3、P4） |

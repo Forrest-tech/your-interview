@@ -67,3 +67,7 @@ None.
 
 ## 10. Risks and open items
 - **Other browsers:** if Forrest has data in another browser that hasn't been imported yet, it's lost once the shims are gone. The evidence step must check every browser and device he uses.
+
+## 11. P9 gate (2026-12-12)
+- P9 ("imported" in every browser and device under Local data status) is marked **confirmed by Forrest** in chat on 2026-12-12. The agent did not perform the device-by-device check.
+- Part B code is merged (PR #108). The remaining gate for dropping `tech_stack_categories` on the real DB is the S19 release window plus Forrest's approval of the real-DB migration. It is not executed by the agent.

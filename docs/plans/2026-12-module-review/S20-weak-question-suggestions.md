@@ -91,5 +91,6 @@ Recorded at merge (PR #55, `cfc52383`, 2026-12-11).
 - The service-side LLM call goes through a new AiGateway endpoint `POST /api/ai/internal/complete` (service token).
 - The key check uses `GetCredentialAsync("llm").HasKey`. No separate status endpoint was added.
 - The dead `InterviewKnowledgeExtractionRequested` event is retired.
-- Not done: the Playbook round-card toast. The E2E spec is route-mocked and was not run live.
+- Playbook round-card toast: implemented in `9a1717b6` (`features/playbook/redesign/round/round-card.component.ts`, helpers in `suggestion-toast.helpers.ts`, 7 Jest cases, zh/en/fr keys `pb.v2.sugg.*`). It checks on card load and on child change, dedupes ids in localStorage, and is not covered by E2E.
+- The E2E spec is route-mocked and was not run live. Live E2E is still open.
 - Open: PR #61 (lost-lease test determinism) is still open.

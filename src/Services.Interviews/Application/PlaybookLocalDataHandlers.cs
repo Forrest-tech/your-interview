@@ -59,11 +59,6 @@ public sealed record LegacyDebriefDto(string EntryId, string PayloadJson);
 
 public sealed record LegacyPastedDto(string EntryId, string Content);
 
-/// <summary>导入条目:EntryId = 本地键后缀原文(票77,不再限 Guid 形态)。</summary>
-public sealed record LegacyDebriefImportItem(string EntryId, string PayloadJson);
-
-public sealed record LegacyPastedImportItem(string EntryId, string Content);
-
 /// <summary>
 /// 票77:归档键归一(纯函数)。后缀能解析为 Guid 时存其规范形
 /// (Guid.ToString(),大小写/书写格式差异收敛为同一键 —— 与票15 旧口径
@@ -74,9 +69,6 @@ public static class LegacyEntryKeyRules
     public static string Normalize(string raw)
         => Guid.TryParse(raw, out var g) ? g.ToString() : raw;
 }
-
-/// <summary>一次性导入(localStorage → 后端)的对账结果:本次新导入条数 + 导入后总数。</summary>
-public sealed record PlaybookImportResultDto(int Imported, int Total);
 
 // ============================ STAR 故事库 ============================
 
@@ -91,37 +83,15 @@ public sealed record UpsertStarStoryCommand(Guid UserId, StarStoryInput Story)
 public sealed record DeleteStarStoryCommand(Guid UserId, string ClientId, uint? Version = null)
     : IRequest<Result>; // 票111段3:If-Match 钉版(故事行 xmin),null=不钉兼容;PUT upsert(I04)未动
 
-/// <summary>
-/// 一次性导入本地故事库(localStorage pb.starStories → 后端)。
-/// 幂等:按 ClientId 去重 —— 已有的(含软删)更新内容/恢复,不建第二行;
-/// 重复调用 Imported=0。顺序按输入序续接当前最大 SortOrder。
-/// </summary>
-public sealed record ImportStarStoriesCommand(Guid UserId, IReadOnlyList<StarStoryInput> Stories)
-    : IRequest<Result<PlaybookImportResultDto>>;
-
 // ============================ 历史复盘(孤儿键归档) ============================
 
 public sealed record ListLegacyDebriefsQuery(Guid UserId)
     : IRequest<Result<IReadOnlyList<LegacyDebriefDto>>>;
 
-/// <summary>
-/// 一次性导入本地历史复盘(pb.debrief.&lt;后缀&gt; → 后端归档)。
-/// 幂等:按 (UserId, EntryKey) 去重,已有归档不覆盖(首导为准 —— 本地原值
-/// 逐字归档,重复导入没有新信息)。票77:不再要求后缀能匹配现存条目 ——
-/// 孤儿键(条目已删等)以后缀原文为归档键落库(见 LegacyEntryKeyRules);
-/// 归档行恒属导入者,他人的条目 id 后缀只归档导入者本地的那份数据。
-/// </summary>
-public sealed record ImportLegacyDebriefsCommand(Guid UserId, IReadOnlyList<LegacyDebriefImportItem> Items)
-    : IRequest<Result<PlaybookImportResultDto>>;
-
 // ============================ 历史粘贴材料(孤儿键归档) ============================
 
 public sealed record ListLegacyPastedQuery(Guid UserId)
     : IRequest<Result<IReadOnlyList<LegacyPastedDto>>>;
-
-/// <summary>一次性导入本地历史粘贴材料(pb-pasted-&lt;后缀&gt;),口径同复盘导入。</summary>
-public sealed record ImportLegacyPastedCommand(Guid UserId, IReadOnlyList<LegacyPastedImportItem> Items)
-    : IRequest<Result<PlaybookImportResultDto>>;
 
 // ============================ 校验 ============================
 // 上限口径:故事各字段按本地实际形态给足空间(标题/标签是短文本,S/T/A/R 是
@@ -170,62 +140,6 @@ public sealed class DeleteStarStoryCommandValidator : AbstractValidator<DeleteSt
     public DeleteStarStoryCommandValidator()
     {
         RuleFor(x => x.ClientId).NotEmpty().MaximumLength(StarStoryLimits.ClientIdMax);
-    }
-}
-
-public sealed class ImportStarStoriesCommandValidator : AbstractValidator<ImportStarStoriesCommand>
-{
-    public ImportStarStoriesCommandValidator()
-    {
-        RuleFor(x => x.Stories).NotNull()
-            .Must(s => s is null || s.Count <= StarStoryLimits.ImportBatchMax)
-            .WithMessage(_ => InterviewsMessages.Get("interviews.story.tooMany"));
-        RuleForEach(x => x.Stories).ChildRules(s =>
-        {
-            s.RuleFor(x => x.ClientId).NotEmpty().MaximumLength(StarStoryLimits.ClientIdMax);
-            s.RuleFor(x => x.Title).NotEmpty().MaximumLength(StarStoryLimits.TitleMax);
-            s.RuleFor(x => x.Situation).MaximumLength(StarStoryLimits.FieldMax);
-            s.RuleFor(x => x.Task).MaximumLength(StarStoryLimits.FieldMax);
-            s.RuleFor(x => x.Action).MaximumLength(StarStoryLimits.FieldMax);
-            s.RuleFor(x => x.Result).MaximumLength(StarStoryLimits.FieldMax);
-            s.RuleFor(x => x.Tags).MaximumLength(StarStoryLimits.TagsMax);
-        });
-    }
-}
-
-public sealed class ImportLegacyDebriefsCommandValidator : AbstractValidator<ImportLegacyDebriefsCommand>
-{
-    public ImportLegacyDebriefsCommandValidator()
-    {
-        RuleFor(x => x.Items).NotNull()
-            .Must(i => i is null || i.Count <= LegacyImportLimits.BatchMax)
-            .WithMessage(_ => InterviewsMessages.Get("interviews.debrief.tooMany"));
-        RuleForEach(x => x.Items).ChildRules(i =>
-        {
-            // 票77:归档键 = 键后缀原文,不再限 Guid 形态;空/超长仍拒。
-            i.RuleFor(x => x.EntryId).NotEmpty().WithMessage(_ => InterviewsMessages.Get("interviews.debrief.keyRequired"))
-                .MaximumLength(LegacyImportLimits.EntryKeyMax).WithMessage(_ => InterviewsMessages.Get("interviews.import.keyTooLong"));
-            i.RuleFor(x => x.PayloadJson).NotEmpty().MaximumLength(LegacyImportLimits.PayloadMax)
-                .WithMessage(_ => InterviewsMessages.Get("interviews.debrief.tooLong"));
-        });
-    }
-}
-
-public sealed class ImportLegacyPastedCommandValidator : AbstractValidator<ImportLegacyPastedCommand>
-{
-    public ImportLegacyPastedCommandValidator()
-    {
-        RuleFor(x => x.Items).NotNull()
-            .Must(i => i is null || i.Count <= LegacyImportLimits.BatchMax)
-            .WithMessage(_ => InterviewsMessages.Get("interviews.pasted.tooMany"));
-        RuleForEach(x => x.Items).ChildRules(i =>
-        {
-            // 票77:口径同复盘导入(归档键 = 后缀原文)。
-            i.RuleFor(x => x.EntryId).NotEmpty().WithMessage(_ => InterviewsMessages.Get("interviews.pasted.keyRequired"))
-                .MaximumLength(LegacyImportLimits.EntryKeyMax).WithMessage(_ => InterviewsMessages.Get("interviews.import.keyTooLong"));
-            i.RuleFor(x => x.Content).NotEmpty().MaximumLength(LegacyImportLimits.ContentMax)
-                .WithMessage(_ => InterviewsMessages.Get("interviews.pasted.tooLong"));
-        });
     }
 }
 
@@ -361,105 +275,6 @@ public sealed class DeleteStarStoryCommandHandler(InterviewsDbContext db)
     }
 }
 
-public sealed class ImportStarStoriesCommandHandler(InterviewsDbContext db)
-    : IRequestHandler<ImportStarStoriesCommand, Result<PlaybookImportResultDto>>
-{
-    // 票78 顺手核查(明示扩围,理由见 evidence-78/CLOSE-REPORT):本导入与
-    // upsert 同族竞态 —— 两会话并发同发同批时双插撞 23505 → 500(改前活体
-    // 实测)。导入契约本就是幂等(按 ClientId 去重),故同法收敛:撞
-    // DbUpdateException 清跟踪后整批重跑 —— 重跑时赢家行已在,按既有行
-    // 更新/计数口径自然收敛(imported 只数重跑时新建行,对账不虚报)。
-    // 票239:既有重试环只捕 DbUpdateException,死锁 40P01 / 序列化失败
-    // 40001 以其他形态冒出时会漏捕穿透 —— catch 已拓宽为 DbUpdateException
-    // 或内层链含瞬时 SqlState 白名单的异常(见 TransientConcurrency);
-    // 另 HandleCore 全程显式事务 + 按用户 advisory lock 串行化(见下)。
-    private const int MaxAttempts = 5;
-
-    /// <summary>票239:故事导入 advisory 锁键 —— UserId 的 SHA256 前 8 字节,
-    /// 跨进程稳定,同用户同键、不同用户不同键(64 位碰撞概率可忽略,最坏
-    /// 只是两个无关用户短暂排队,无正确性影响)。</summary>
-    private static long ImportLockKey(Guid userId)
-        => BitConverter.ToInt64(SHA256.HashData(
-            Encoding.UTF8.GetBytes("starstory-import:" + userId.ToString("N"))), 0);
-
-    public async Task<Result<PlaybookImportResultDto>> Handle(
-        ImportStarStoriesCommand request, CancellationToken ct)
-    {
-        for (var attempt = 0; attempt < MaxAttempts; attempt++)
-        {
-            try { return await HandleCore(request, ct); }
-            catch (Exception ex) when (ex is DbUpdateException
-                || TransientConcurrency.IsTransient(ex)) { db.ChangeTracker.Clear(); }
-        }
-        return Result.Failure<PlaybookImportResultDto>(InterviewsErrors.Conflict(
-            "StarStory.ImportConflict", "interviews.story.importConflict"));
-    }
-
-    private async Task<Result<PlaybookImportResultDto>> HandleCore(
-        ImportStarStoriesCommand request, CancellationToken ct)
-    {
-        // 票239 B:同用户并发导入串行化 —— 本方法全程跑在一个显式事务内,
-        // 开头取事务级 advisory lock(按 UserId 哈希):同用户并发导入排队、
-        // 死锁窗消失,不同用户互不影响;生产代码他处无 advisory 锁,不成
-        // 锁顺序环;异常时事务随 using 释放回滚,外层重试环重开事务重取锁。
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await db.Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT pg_advisory_xact_lock({ImportLockKey(request.UserId)})", ct);
-        // 输入内先按 ClientId 去重(后出现的覆盖先出现的 —— 与本地数组
-        // findIndex 首个命中不同,这里取最后一版,与用户最后编辑的意图一致)。
-        var byClientId = new Dictionary<string, StarStoryInput>(StringComparer.Ordinal);
-        foreach (var s in request.Stories)
-        {
-            if (s is null || string.IsNullOrEmpty(s.ClientId)) continue;
-            byClientId[s.ClientId] = s;
-        }
-
-        var existing = await db.StarStories.IgnoreQueryFilters()
-            .Where(s => s.UserId == request.UserId)
-            .ToListAsync(ct);
-        var existingByClientId = existing.ToDictionary(s => s.ClientId, StringComparer.Ordinal);
-        var nextOrder = existing.Count == 0 ? 0 : existing.Max(s => s.SortOrder);
-
-        var imported = 0;
-        var changed = false;
-        foreach (var (clientId, input) in byClientId)
-        {
-            if (existingByClientId.TryGetValue(clientId, out var row))
-            {
-                // 已导入过的:内容以本地为准同步一次(导入语义 = 把本地现状搬上后端),
-                // 但不计 imported —— 对账口径 imported 只数新建行。
-                // 票78:内容与已存行逐字段相等且行未删时免写 —— 并发同发同批
-                // 时收敛方的重跑若再整卡写,只会互撞 xmin 把重试轮次耗尽出 409
-                // (活体实测);同值免写后重跑是纯读,自然收敛(同 upsert 口径)。
-                if (row.IsDeleted)
-                {
-                    row.Update(input.Title, input.Situation, input.Task, input.Action,
-                        input.Result, input.Tags);
-                    row.Restore();
-                    changed = true;
-                }
-                else if (!StarStoryUpsertRules.HasSameContent(row, input))
-                {
-                    row.Update(input.Title, input.Situation, input.Task, input.Action,
-                        input.Result, input.Tags);
-                    changed = true;
-                }
-                continue;
-            }
-            db.StarStories.Add(new StarStory(request.UserId, clientId, input.Title,
-                input.Situation, input.Task, input.Action, input.Result, input.Tags, ++nextOrder));
-            imported++;
-            changed = true;
-        }
-        if (changed) await db.SaveChangesAsync(ct);
-
-        var total = await db.StarStories.AsNoTracking()
-            .CountAsync(s => s.UserId == request.UserId, ct);
-        await tx.CommitAsync(ct);
-        return Result.Success(new PlaybookImportResultDto(imported, total));
-    }
-}
-
 // ============================ Handler:历史复盘归档 ============================
 
 public sealed class ListLegacyDebriefsQueryHandler(InterviewsDbContext db)
@@ -477,61 +292,6 @@ public sealed class ListLegacyDebriefsQueryHandler(InterviewsDbContext db)
     }
 }
 
-public sealed class ImportLegacyDebriefsCommandHandler(InterviewsDbContext db)
-    : IRequestHandler<ImportLegacyDebriefsCommand, Result<PlaybookImportResultDto>>
-{
-    // 票78 同族收敛(同 ImportStarStories 口径):并发同发同批双插撞
-    // (UserId, EntryId) 唯一约束 → 500(改前活体实测);整批重跑时赢家行
-    // 已在既有键集中,按「首导为准」跳过,imported/total 自然收敛。
-    // (票77 后唯一键为 (UserId, EntryKey),收敛环结构不变。)
-    private const int MaxAttempts = 3;
-
-    public async Task<Result<PlaybookImportResultDto>> Handle(
-        ImportLegacyDebriefsCommand request, CancellationToken ct)
-    {
-        for (var attempt = 0; attempt < MaxAttempts; attempt++)
-        {
-            try { return await HandleCore(request, ct); }
-            catch (Exception ex) when (ex is DbUpdateException
-                || TransientConcurrency.IsTransient(ex)) { db.ChangeTracker.Clear(); }
-        }
-        return Result.Failure<PlaybookImportResultDto>(InterviewsErrors.Conflict(
-            "LegacyDebrief.ImportConflict", "interviews.debrief.importConflict"));
-    }
-
-    private async Task<Result<PlaybookImportResultDto>> HandleCore(
-        ImportLegacyDebriefsCommand request, CancellationToken ct)
-    {
-        // 票77:按归档键收口 —— 后缀原文归一为 EntryKey(Guid 后缀存规范形、
-        // 孤儿后缀逐字),批内同键后出现的覆盖先出现的(与既有批内去重口径
-        // 一致);不再查 Entries 归属:孤儿键的条目本就可能已删,归档行恒属
-        // 导入者(UserId 收口),这正是本票要保全的数据。
-        var byKey = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var item in request.Items)
-        {
-            if (item is null || string.IsNullOrEmpty(item.EntryId) || item.PayloadJson is null) continue;
-            byKey[LegacyEntryKeyRules.Normalize(item.EntryId)] = item.PayloadJson;
-        }
-
-        var existingKeys = (await db.LegacyDebriefs.IgnoreQueryFilters().AsNoTracking()
-            .Where(d => d.UserId == request.UserId)
-            .Select(d => d.EntryKey).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
-
-        var imported = 0;
-        foreach (var (entryKey, payload) in byKey)
-        {
-            if (existingKeys.Contains(entryKey)) continue; // 已归档(含软删)不覆盖:首导为准
-            db.LegacyDebriefs.Add(new LegacyDebrief(request.UserId, entryKey, payload));
-            imported++;
-        }
-        if (imported > 0) await db.SaveChangesAsync(ct);
-
-        var total = await db.LegacyDebriefs.AsNoTracking()
-            .CountAsync(d => d.UserId == request.UserId, ct);
-        return Result.Success(new PlaybookImportResultDto(imported, total));
-    }
-}
-
 // ============================ Handler:历史粘贴材料归档 ============================
 
 public sealed class ListLegacyPastedQueryHandler(InterviewsDbContext db)
@@ -546,54 +306,5 @@ public sealed class ListLegacyPastedQueryHandler(InterviewsDbContext db)
             .Select(p => new LegacyPastedDto(p.EntryKey, p.Content))
             .ToListAsync(ct);
         return Result.Success<IReadOnlyList<LegacyPastedDto>>(items);
-    }
-}
-
-public sealed class ImportLegacyPastedCommandHandler(InterviewsDbContext db)
-    : IRequestHandler<ImportLegacyPastedCommand, Result<PlaybookImportResultDto>>
-{
-    // 票78 同族收敛(同 ImportLegacyDebriefs 口径)。
-    private const int MaxAttempts = 3;
-
-    public async Task<Result<PlaybookImportResultDto>> Handle(
-        ImportLegacyPastedCommand request, CancellationToken ct)
-    {
-        for (var attempt = 0; attempt < MaxAttempts; attempt++)
-        {
-            try { return await HandleCore(request, ct); }
-            catch (Exception ex) when (ex is DbUpdateException
-                || TransientConcurrency.IsTransient(ex)) { db.ChangeTracker.Clear(); }
-        }
-        return Result.Failure<PlaybookImportResultDto>(InterviewsErrors.Conflict(
-            "LegacyPasted.ImportConflict", "interviews.pasted.importConflict"));
-    }
-
-    private async Task<Result<PlaybookImportResultDto>> HandleCore(
-        ImportLegacyPastedCommand request, CancellationToken ct)
-    {
-        // 票77:口径同复盘导入 —— 按 (UserId, EntryKey) 收口,不查条目归属。
-        var byKey = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var item in request.Items)
-        {
-            if (item is null || string.IsNullOrEmpty(item.EntryId) || item.Content is null) continue;
-            byKey[LegacyEntryKeyRules.Normalize(item.EntryId)] = item.Content;
-        }
-
-        var existingKeys = (await db.LegacyPastedMaterials.IgnoreQueryFilters().AsNoTracking()
-            .Where(p => p.UserId == request.UserId)
-            .Select(p => p.EntryKey).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
-
-        var imported = 0;
-        foreach (var (entryKey, content) in byKey)
-        {
-            if (existingKeys.Contains(entryKey)) continue; // 首导为准,不覆盖
-            db.LegacyPastedMaterials.Add(new LegacyPastedMaterial(request.UserId, entryKey, content));
-            imported++;
-        }
-        if (imported > 0) await db.SaveChangesAsync(ct);
-
-        var total = await db.LegacyPastedMaterials.AsNoTracking()
-            .CountAsync(p => p.UserId == request.UserId, ct);
-        return Result.Success(new PlaybookImportResultDto(imported, total));
     }
 }

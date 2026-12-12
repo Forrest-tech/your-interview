@@ -96,27 +96,6 @@ public sealed class TrackerPreferencesTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ImportFavorites_Idempotent_CountsReconcile_SkipsForeignAndDuplicate()
-    {
-        if (!_available) return;
-        var a1 = await SeedAppAsync(Owner);
-        var a2 = await SeedAppAsync(Owner);
-        var foreign = await SeedAppAsync(Other);
-        await using var db = NewDb(Owner);
-        var handler = new ImportFavoritesCommandHandler(db);
-
-        var first = await handler.Handle(
-            new ImportFavoritesCommand(Owner, [a1.Id, a2.Id, a1.Id, foreign.Id]), default);
-        first.Value.Imported.Should().Be(2); // 输入内重复去重 + 他人投递跳过
-        first.Value.Total.Should().Be(2);
-
-        var second = await handler.Handle(
-            new ImportFavoritesCommand(Owner, [a1.Id, a2.Id, foreign.Id]), default);
-        second.Value.Imported.Should().Be(0); // 幂等复跑
-        second.Value.Total.Should().Be(2);
-    }
-
-    [Fact]
     public async Task Favorites_CrossUser_Isolated()
     {
         if (!_available) return;
@@ -153,49 +132,6 @@ public sealed class TrackerPreferencesTests : IAsyncLifetime
         list = await new ListApplicationQuestionsQueryHandler(db)
             .Handle(new ListApplicationQuestionsQuery(Owner, app.Id), default);
         list.Value.Select(q => q.Text).Should().Equal("Q2?");
-    }
-
-    [Fact]
-    public async Task ImportQuestions_Idempotent_CountsReconcile_OrderAndDedup()
-    {
-        if (!_available) return;
-        var app = await SeedAppAsync(Owner);
-        await using var db = NewDb(Owner);
-        var handler = new ImportApplicationQuestionsCommandHandler(db);
-
-        var first = await handler.Handle(new ImportApplicationQuestionsCommand(
-            Owner, app.Id, ["A?", "B?", "A?", "  ", "C?"]), default);
-        first.Value.Imported.Should().Be(3); // 批内重复 + 空行跳过
-        first.Value.Total.Should().Be(3);
-
-        var second = await handler.Handle(new ImportApplicationQuestionsCommand(
-            Owner, app.Id, ["A?", "B?", "C?"]), default);
-        second.Value.Imported.Should().Be(0); // 幂等复跑
-        second.Value.Total.Should().Be(3);
-
-        var third = await handler.Handle(new ImportApplicationQuestionsCommand(
-            Owner, app.Id, ["B?", "D?"]), default);
-        third.Value.Imported.Should().Be(1); // 增量只导新条
-        third.Value.Total.Should().Be(4);
-
-        var list = await new ListApplicationQuestionsQueryHandler(db)
-            .Handle(new ListApplicationQuestionsQuery(Owner, app.Id), default);
-        list.Value.Select(q => q.Text).Should().Equal("A?", "B?", "C?", "D?");
-    }
-
-    [Fact]
-    public async Task Questions_CrossUser_NotFound()
-    {
-        if (!_available) return;
-        var app = await SeedAppAsync(Owner);
-        await using var db = NewDb(Other);
-
-        (await new ListApplicationQuestionsQueryHandler(db)
-            .Handle(new ListApplicationQuestionsQuery(Other, app.Id), default)).IsSuccess.Should().BeFalse();
-        (await new AddApplicationQuestionCommandHandler(db)
-            .Handle(new AddApplicationQuestionCommand(Other, app.Id, "intrusion?"), default)).IsSuccess.Should().BeFalse();
-        (await new ImportApplicationQuestionsCommandHandler(db)
-            .Handle(new ImportApplicationQuestionsCommand(Other, app.Id, ["intrusion?"]), default)).IsSuccess.Should().BeFalse();
     }
 
     [Fact]

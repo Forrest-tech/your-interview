@@ -82,32 +82,6 @@ public sealed class ValidatorMessageSplitTests
 
     // ---------- ImportLegacyDebriefs / Pasted.EntryId(500,ChildRules) ----------
 
-    [Fact]
-    public void LegacyDebriefEntryId_TwoWays()
-    {
-        RequestLanguage.Value = MessageCatalog.ChineseSimplified; // S29:本组钉中文文案
-        var v = new ImportLegacyDebriefsCommandValidator();
-        Assert.Equal(new[] { "复盘必须带归档键" }, ErrorsContaining(
-            v.Validate(new ImportLegacyDebriefsCommand(User,
-                new[] { new LegacyDebriefImportItem("", "{}") })), "EntryId"));
-        Assert.Equal(new[] { "归档键长度不能超过 500 个字符" }, ErrorsContaining(
-            v.Validate(new ImportLegacyDebriefsCommand(User,
-                new[] { new LegacyDebriefImportItem(S('k', 501), "{}") })), "EntryId"));
-    }
-
-    [Fact]
-    public void LegacyPastedEntryId_TwoWays()
-    {
-        RequestLanguage.Value = MessageCatalog.ChineseSimplified; // S29:本组钉中文文案
-        var v = new ImportLegacyPastedCommandValidator();
-        Assert.Equal(new[] { "粘贴材料必须带归档键" }, ErrorsContaining(
-            v.Validate(new ImportLegacyPastedCommand(User,
-                new[] { new LegacyPastedImportItem("", "c") })), "EntryId"));
-        Assert.Equal(new[] { "归档键长度不能超过 500 个字符" }, ErrorsContaining(
-            v.Validate(new ImportLegacyPastedCommand(User,
-                new[] { new LegacyPastedImportItem(S('k', 501), "c") })), "EntryId"));
-    }
-
     // ---------- S29:同一规则随请求语言切换 ----------
 
     [Theory]

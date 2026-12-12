@@ -1,51 +1,26 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { Observable, Subject, catchError, forkJoin, map, of, switchMap, tap } from 'rxjs';
+import { Subject, catchError, of } from 'rxjs';
 
 import { ApiClient } from './api-client';
 import { AuthService } from '../auth/auth.service';
 import {
-  CustomCategoryDto, EnsureState, ReviewActivityMap,
-  parseCustomCategories, parseReviewActivity, shouldAttemptImport,
-  shouldEnsureLoad, toActivityEntries,
+  CustomCategoryDto, EnsureState, shouldEnsureLoad,
 } from './techstack-local.helpers';
 
-interface ImportResult { imported: number; total: number }
-
 /**
- * Tech Stack 本地数据的**单一读写路径**(COD-10c/票16,口径同票14
- * TrackerPreferencesService / 票15 PlaybookLocalService)。
+ * Tech Stack 自定义分类的**单一读写路径**(COD-10c/票16,口径同票14
+ * TrackerPreferencesService)。真源 = Knowledge 后端(custom-categories CRUD);
+ * 分类信号是全应用唯一一份(Tech Stack 页与分类弹窗共用)。
  *
- * 此前两类数据只存 localStorage:自定义空分类(ts.customCategories)与
- * 复习活动(ts.reviewActivity,本地日期 → 次数)。现在:
- *   - 真源 = Knowledge 后端(tech_stack_categories / review_activities 表),
- *     本服务的分类信号是全应用唯一一份(Tech Stack 页与分类弹窗共用);
- *   - 首次加载一次性导入本地存量:导入成功后打标(ts.localData.imported.*),
- *     后续不再重复发起;后端导入本身幂等(分类按名去重、复习同日取 max),
- *     双保险 —— 标记丢失也不会产生重复/虚增;
- *   - 日期口径不变:复习日期键仍由前端按本地日历算法(localDateKey)生成后
- *     上报,后端逐字存储,永不以 UTC 推导;
- *   - 本地旧键**保留不清除**(票14/15 先例):后端成为真源后不再读取,
- *     留作本地最后一份兜底副本;
- *   - 后端不可达时回落本地旧数据展示(不打标、不冒充已同步)。
+ * S30 Part B 已移除一次性 localStorage 导入(ts.customCategories / ts.reviewActivity),
+ * 旧键不再读取。后端不可达时保持空列表、不闩锁,下次进页面重试。
  *
- * 票82 修正(一次性闩锁三病):
- *   - **失败不闩锁**:后端不可达/导入失败后状态回 idle,下次进页面自动
- *     重试(旧实现失败也置 loaded,同一 SPA 会话内导入永不重试,界面还
- *     用本地回落数据装作正常 —— 静默丢导入机会);
- *   - **按账号闩锁**:loaded 只对加载时的用户有效;登出后换账号在同一
- *     SPA 会话登录(根单例不重建)会自动重载并导入新用户的旧数据
- *     (旧实现直接 return,新用户看到的是上一账号的残留信号数据);
- *   - **未登录不触发**:无登录用户时 ensureLoaded 直接 no-op,不烧闩锁。
+ * 票82 口径:失败不闩锁;按账号闩锁(换账号重载);未登录不触发。
  */
 @Injectable({ providedIn: 'root' })
 export class TechStackLocalService {
   private readonly api = inject(ApiClient);
   private readonly auth = inject(AuthService);
-
-  private static readonly CATEGORIES_KEY = 'ts.customCategories';
-  private static readonly ACTIVITY_KEY = 'ts.reviewActivity';
-  private static readonly CATEGORIES_IMPORTED_KEY = 'ts.localData.imported.categories';
-  private static readonly ACTIVITY_IMPORTED_KEY = 'ts.localData.imported.reviewActivity';
 
   /** 全应用唯一一份自定义分类状态(名字列表,录入序)。 */
   readonly customCategories = signal<string[]>([]);
@@ -92,107 +67,36 @@ export class TechStackLocalService {
   private loadedUserId: string | null = null;
 
   /**
-   * 首次调用:读后端两类数据 → (未导入过且本地有旧数据时)一次性导入 → 以后端为准刷新。
-   * 票82:是否发起由 shouldEnsureLoad 判定(未登录/在飞/已为本用户加载 → 跳过);
-   * 本轮只有在「两类都完整结束(导入成功或无需导入)」时才闩锁 loaded,
-   * 任一失败回 idle —— 下次进页面重试,旧键与标记原样保留。
+   * 首次调用:读后端分类。票82:是否发起由 shouldEnsureLoad 判定;
+   * 成功才闩锁 loaded;失败回 idle,下次进页面重试。
    */
   ensureLoaded(): void {
     const uid = this.auth.user()?.id ?? null;
     if (!shouldEnsureLoad(this.state, this.loadedUserId, uid)) return;
     this.state = 'loading';
-    const runUserId = uid;
 
     this.api.get<CustomCategoryDto[]>('/api/knowledge/custom-categories')
       .pipe(catchError(() => of(null)))
       .subscribe((cats) => {
         if (cats === null) {
-          // 后端不可达:回落本地旧分类展示,但不闩锁(下次进页面重试导入)
-          this.customCategories.set(this.readLocalCategories());
-          this.settle(runUserId, false);
+          this.state = 'idle';
           return;
         }
-        forkJoin({
-          catsRes: this.importCategoriesIfNeeded(cats.map((c) => c.name), runUserId !== null),
-          actComplete: this.importActivityIfNeeded(runUserId !== null),
-        }).subscribe(({ catsRes, actComplete }) => {
-          this.customCategories.set(catsRes.names);
-          // 部分成功同理:失败的那类下次只重试它自己(成功类已打标不再重发)
-          this.settle(runUserId, catsRes.complete && actComplete);
-        });
+        this.customCategories.set(cats.map((c) => c.name));
+        if (uid !== null && (this.auth.user()?.id ?? null) === uid) {
+          this.loadedUserId = uid;
+          this.state = 'loaded';
+        } else {
+          this.state = 'idle';
+        }
       });
-  }
-
-  /** 本轮结束结算:完整且仍是同一用户才闩锁 loaded,否则回 idle 待重试。 */
-  private settle(runUserId: string | null, complete: boolean): void {
-    if (complete && runUserId !== null && (this.auth.user()?.id ?? null) === runUserId) {
-      this.loadedUserId = runUserId;
-      this.state = 'loaded';
-    } else {
-      this.state = 'idle';
-    }
   }
 
   // ---------- 内部 ----------
 
-  private importCategoriesIfNeeded(
-    serverNames: string[], authenticated: boolean
-  ): Observable<{ names: string[]; complete: boolean }> {
-    const local = this.readLocalCategories();
-    if (!shouldAttemptImport(authenticated,
-      this.isImported(TechStackLocalService.CATEGORIES_IMPORTED_KEY), local.length)) {
-      return of({ names: serverNames, complete: true });
-    }
-    let landed = false;
-    return this.api.post<ImportResult>('/api/knowledge/custom-categories/import', { names: local }).pipe(
-      // 落服务端才打标;打标后即使回读失败,本类也算完成(下次加载自然可见)
-      tap(() => {
-        landed = true;
-        this.markImported(TechStackLocalService.CATEGORIES_IMPORTED_KEY);
-      }),
-      switchMap(() => this.api.get<CustomCategoryDto[]>('/api/knowledge/custom-categories')),
-      map((rows) => ({ names: (rows ?? []).map((c) => c.name), complete: true })),
-      // 导入失败:不打标、complete=false(上层不闩锁,下次加载重试),本次先用后端已有数据
-      catchError(() => of({ names: serverNames, complete: landed })),
-    );
-  }
-
-  /** 复习活动只导入不回读(无页面消费该数据);返回本类是否完整结束。 */
-  private importActivityIfNeeded(authenticated: boolean): Observable<boolean> {
-    const local = this.readLocalActivity();
-    if (!shouldAttemptImport(authenticated,
-      this.isImported(TechStackLocalService.ACTIVITY_IMPORTED_KEY),
-      Object.keys(local).length)) {
-      return of(true);
-    }
-    let landed = false;
-    return this.api.post<ImportResult>('/api/knowledge/review-activity/import', {
-      entries: toActivityEntries(local),
-    }).pipe(
-      tap(() => {
-        landed = true;
-        this.markImported(TechStackLocalService.ACTIVITY_IMPORTED_KEY);
-      }),
-      map(() => true),
-      catchError(() => of(landed)),
-    );
-  }
-
-  private readLocalCategories(): string[] {
-    try { return parseCustomCategories(localStorage.getItem(TechStackLocalService.CATEGORIES_KEY)); }
-    catch { return []; }
-  }
-
-  private readLocalActivity(): ReviewActivityMap {
-    try { return parseReviewActivity(localStorage.getItem(TechStackLocalService.ACTIVITY_KEY)); }
-    catch { return {}; }
-  }
-
-  private isImported(key: string): boolean {
-    try { return localStorage.getItem(key) === '1'; } catch { return false; }
-  }
-
-  private markImported(key: string): void {
-    try { localStorage.setItem(key, '1'); } catch { /* 忽略:后端导入幂等,丢标只是下次多一次空导入 */ }
+  private reloadCategories(): void {
+    this.api.get<CustomCategoryDto[]>('/api/knowledge/custom-categories')
+      .pipe(catchError(() => of([] as CustomCategoryDto[])))
+      .subscribe((rows) => this.customCategories.set((rows ?? []).map((c) => c.name)));
   }
 }

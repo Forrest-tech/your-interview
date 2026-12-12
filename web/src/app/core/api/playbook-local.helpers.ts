@@ -35,47 +35,8 @@ export interface StarStoryDto {
   version?: number;
 }
 
-export interface LegacyDebriefImportItem { entryId: string; payloadJson: string }
-export interface LegacyPastedImportItem { entryId: string; content: string }
-
 function asString(v: unknown): string {
   return typeof v === 'string' ? v : '';
-}
-
-/**
- * 解析 localStorage 里的 STAR 故事库(pb.starStories)。
- * 容错口径(同票14 parseStringArray):raw 为 null、非法 JSON、非数组 → [];
- * 数组项须是带非空字符串 id 的对象,其余字段收敛为字符串(缺失/非串 → '');
- * 同 id 重复只保留最后一版(与后端导入去重口径一致)。旧数据脏了也不能让
- * 页面崩,更不能丢掉其中完好的条目。
- */
-export function parseStarStories(raw: string | null): PlaybookStarStory[] {
-  if (raw === null) return [];
-  let parsed: unknown;
-  try { parsed = JSON.parse(raw); } catch { return []; }
-  if (!Array.isArray(parsed)) return [];
-  const byId = new Map<string, PlaybookStarStory>();
-  for (const item of parsed) {
-    if (typeof item !== 'object' || item === null) continue;
-    const o = item as Record<string, unknown>;
-    const id = asString(o['id']);
-    if (!id) continue;
-    byId.set(id, {
-      id,
-      title: asString(o['title']),
-      situation: asString(o['situation']),
-      task: asString(o['task']),
-      action: asString(o['action']),
-      result: asString(o['result']),
-      tags: asString(o['tags']),
-    });
-  }
-  return [...byId.values()];
-}
-
-/** 是否需要发起一次性导入:未打标且本地确有旧数据(票14 同名口径)。 */
-export function shouldImport(importedFlag: boolean, localCount: number): boolean {
-  return !importedFlag && localCount > 0;
 }
 
 /** ensure 类一次性加载的状态机(票14/15/16 三面同口径,票82 统一)。 */
@@ -170,51 +131,6 @@ export function shouldStartStorySaveFor(
   return !inFlightClientIds.has(clientId);
 }
 
-/** 是否应尝试一次性导入:须已登录、未打标、本地确有旧数据(票82)。 */
-export function shouldAttemptImport(
-  authenticated: boolean, importedFlag: boolean, localCount: number
-): boolean {
-  return authenticated && shouldImport(importedFlag, localCount);
-}
-
-/**
- * 从 localStorage 键值对快照里收集历史复盘(pb.debrief.<后缀>)。
- * payloadJson = 本地原值逐字(不解析不改写 —— 无损归档)。
- * 票77:后缀不再限 Guid 形态 —— 匹配不上现存条目的孤儿键(条目已删等)
- * 正是最需要保全的一类,以后缀原文为归档键一并收集;仅跳过空后缀/空值
- * (那不是旧详情页写出的数据形态)。Guid 规范形归一在后端导入侧收口。
- */
-export function collectLegacyDebriefs(
-  pairs: readonly { key: string; value: string | null }[]
-): LegacyDebriefImportItem[] {
-  const out: LegacyDebriefImportItem[] = [];
-  for (const { key, value } of pairs) {
-    if (!key.startsWith('pb.debrief.')) continue;
-    const entryId = key.slice('pb.debrief.'.length);
-    if (entryId === '') continue;
-    if (value === null || value === '') continue;
-    out.push({ entryId, payloadJson: value });
-  }
-  return out;
-}
-
-/**
- * 收集历史粘贴材料(pb-pasted-<后缀>):content = 本地原值逐字;
- * 口径同 collectLegacyDebriefs(票77:孤儿后缀同样收集)。
- */
-export function collectLegacyPasted(
-  pairs: readonly { key: string; value: string | null }[]
-): LegacyPastedImportItem[] {
-  const out: LegacyPastedImportItem[] = [];
-  for (const { key, value } of pairs) {
-    if (!key.startsWith('pb-pasted-')) continue;
-    const entryId = key.slice('pb-pasted-'.length);
-    if (entryId === '') continue;
-    if (value === null || value === '') continue;
-    out.push({ entryId, content: value });
-  }
-  return out;
-}
 
 /** 后端 DTO → 前端故事:前端认 clientId 为 id;null 字段收敛为空串。 */
 export function toLocalStory(dto: StarStoryDto): PlaybookStarStory {
@@ -227,16 +143,5 @@ export function toLocalStory(dto: StarStoryDto): PlaybookStarStory {
     result: dto.result ?? '',
     tags: dto.tags ?? '',
     version: dto.version,
-  };
-}
-
-/** 前端故事 → 保存/导入请求体。 */
-export function toStoryInput(s: PlaybookStarStory): {
-  clientId: string; title: string; situation: string; task: string;
-  action: string; result: string; tags: string;
-} {
-  return {
-    clientId: s.id, title: s.title, situation: s.situation, task: s.task,
-    action: s.action, result: s.result, tags: s.tags,
   };
 }

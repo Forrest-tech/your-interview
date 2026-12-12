@@ -941,18 +941,6 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.NoContent() : r.ToProblemDetails();
     }
 
-    /// <summary>
-    /// 一次性导入本地收藏(localStorage yi-tracker-favorites)。幂等,返回对账
-    /// { imported, total } —— 重复导入 imported=0、total 不变。
-    /// </summary>
-    [HttpPost("favorites/import")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
-    public async Task<IResult> ImportFavorites([FromBody] ImportFavoritesBody body, CancellationToken ct)
-    {
-        var r = await sender.Send(new ImportFavoritesCommand(Me, body.ApplicationIds ?? []), ct);
-        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
-    }
-
     // ---------- 票73 / S16:Tracker 账号偏好(停滞阈值、每周目标)与「不再提示」 ----------
 
     /// <summary>当前账号的 Tracker 偏好;首读自动建默认行。</summary>
@@ -970,15 +958,6 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
     public async Task<IResult> PutTrackerPreferences([FromBody] TrackerPreferencesBody body, CancellationToken ct)
     {
         var r = await sender.Send(new PutTrackerPreferencesCommand(Me, body.StaleDays, body.WeeklyGoal, body.Version), ct);
-        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
-    }
-
-    /// <summary>一次性导入 localStorage 旧数据(只填补缺失值,幂等)。</summary>
-    [HttpPost("preferences/import")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
-    public async Task<IResult> ImportTrackerPreferences([FromBody] TrackerPreferencesImportBody body, CancellationToken ct)
-    {
-        var r = await sender.Send(new ImportTrackerPreferencesCommand(Me, body.WeeklyGoal, body.GhostingDismissed ?? []), ct);
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
@@ -1042,23 +1021,8 @@ public sealed class JobsController(ISender sender, ICurrentUser currentUser, ILo
         return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.NoContent() : r.ToProblemDetails();
     }
 
-    /// <summary>
-    /// 一次性导入某条投递的本地自备问题(yi-tracker-questions-{id})。幂等(按正文去重),
-    /// 返回对账 { imported, total }。
-    /// </summary>
-    [HttpPost("applications/{id:guid}/questions/import")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.JobsWrite)]
-    public async Task<IResult> ImportApplicationQuestions(Guid id, [FromBody] ImportQuestionsBody body, CancellationToken ct)
-    {
-        var r = await sender.Send(new ImportApplicationQuestionsCommand(Me, id, body.Questions ?? []), ct);
-        return r.IsSuccess ? Microsoft.AspNetCore.Http.Results.Ok(r.Value) : r.ToProblemDetails();
-    }
-
-    public sealed record ImportFavoritesBody(Guid[]? ApplicationIds);
     public sealed record TrackerPreferencesBody(int StaleDays, int WeeklyGoal, uint? Version = null);
-    public sealed record TrackerPreferencesImportBody(int? WeeklyGoal, Guid[]? GhostingDismissed);
     public sealed record ApplicationQuestionBody(string? Text);
-    public sealed record ImportQuestionsBody(string[]? Questions);
 
     public sealed record AnswerTemplateBody(string Category, string Question, string Answer, uint? Version = null); // 票101
 

@@ -23,9 +23,10 @@ Priority **P3**. Depends on S16 (preferences import), S18 and S19 (TechStackCate
   - `importBackup` (`:353-385`) writes those keys back to localStorage only.
 - **Legacy tables** (`legacy_debriefs`, `legacy_pasted_materials`) are kept. Check whether the UI still displays them; if a GET exists and is used, keep it.
 - **Columns and tables left over from S19:** the `KnowledgeItem.Topic` column and the `tech_stack_categories` table.
+  - **Decision 2026-12-12 (overrides the drop in section 3 for `Topic`):** `knowledge_items.Topic` is kept as the category-name copy. Reason: it still feeds the dedup fingerprint, name search and grouping, and removing it changes API contracts and dedup behaviour without live verification. Its write path is unchanged: create and update still accept `topic`, which resolves the category when no `categoryId` is given, and `Assign` keeps it in sync. It is therefore not strictly read-only. Ownership is decided by `categoryId`. A full removal is deferred to a separate ticket after live verification.
 
 ## 3. Model / DB
-- **Knowledge migration `S30_DropTopicAndTechStackCategory`:** drop `knowledge_items.Topic` (now that `CategoryId` is the source of truth) and `tech_stack_categories`. This runs only after S19 has been live for one release.
+- **Knowledge migration `S30_DropTopicAndTechStackCategory`:** drop `tech_stack_categories`. The `knowledge_items.Topic` drop is withdrawn by the 2026-12-12 decision in section 2; the migration file must not drop `Topic`. This runs only after S19 has been live for one release.
 - **Legacy debrief and pasted tables:** keep them, read-only.
 
 ## 4. API / backend
@@ -59,7 +60,8 @@ None.
 
 ## 9. Done when
 - [ ] Migration is confirmed with evidence, then the shims and the 8 import endpoints are removed.
-- [ ] The Topic column and the TechStackCategory table are dropped after the S19 release window.
+- [ ] The TechStackCategory table is dropped after the S19 release window.
+- [x] `knowledge_items.Topic` is retained by decision (2026-12-12). Closed by decision, not by dropping the column. A full removal needs its own ticket.
 - [ ] The Tracker backup is rebuilt on the backend APIs, and old backup files still import.
 - [ ] Tests are green.
 

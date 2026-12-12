@@ -7,7 +7,9 @@ import { API, apiLogin, deleteEntry, seedAuth, type Auth } from './helpers';
  * 与 s02-normal-user-crud.spec.ts 互补:那边只断言网关授权结论(非 403),这边驱动真实界面:
  *  1. 管理员经 API 新建仅 User 角色账号,以该账号的会话种进页面(跳过登录表单,同 helpers 约定);
  *  2. Playbook 页点新增 → 填公司/岗位 → 点"创建并进入" → 进入详情页,界面可见该条目;
- *  3. 回到列表 → 选择模式 → 勾选该条目 → 批量删除并确认 → 界面提示已删除,列表中不再可见。
+ *  3. 回到列表:User 角色没有 interviews.delete(默认授权,见 SharedContracts Roles.DefaultPermissions),
+ *     因此列表不出现"选择/批量删除"入口——这是授权边界,界面必须不可见(负向断言);
+ *     条目由 API 兜底清理。
  *
  * 数据带时间戳,测试结束(含失败)时按 id 兜底清理,不污染他人数据。
  */
@@ -40,7 +42,7 @@ async function createUserAndLogin(
   };
 }
 
-test('S02 UI · 普通用户在 Playbook 界面保存并删除自有条目', async ({ page, request }) => {
+test('S02 UI · 普通用户在 Playbook 界面保存条目,且无批量删除入口', async ({ page, request }) => {
   const stamp = Date.now().toString(36);
   const company = `E2eS02UiCo-${stamp}`;
   const role = `E2eS02UiRole-${stamp}`;
@@ -63,21 +65,12 @@ test('S02 UI · 普通用户在 Playbook 界面保存并删除自有条目', asy
     await expect(page.getByText(company).first()).toBeVisible();
     await expect(page.getByText(/条目已创建|Record created|Dossier créé/)).toBeVisible();
 
-    // 2. 界面删除:列表 → 选择 → 勾选自有条目 → 批量删除 → 确认
+    // 2. 授权边界:User 角色无 interviews.delete,列表不得出现选择/批量删除入口
     await page.goto('/playbook');
     const card = page.locator('mat-card.entry', { hasText: company });
     await expect(card).toBeVisible();
-    await page.getByRole('button', { name: /(选择|Select|Sélectionner)$/ }).click();
-    await card.click();
-    await expect(page.locator('.sel-count').first()).toContainText('1');
-    await page.locator('.head-actions button[color="warn"]').click();
-
-    const confirm = page.locator('mat-dialog-container');
-    await confirm.getByRole('button', { name: /^(删除|Delete|Supprimer)$/ }).click();
-
-    await expect(page.getByText(/已删除|^Deleted$|Supprimé/).first()).toBeVisible();
-    await expect(page.locator('mat-card.entry', { hasText: company })).toHaveCount(0);
-    entryId = null; // 已由界面删除,无需兜底清理
+    await expect(page.getByRole('button', { name: /(选择|Select|Sélectionner)$/ })).toHaveCount(0);
+    await expect(page.locator('.head-actions button[color="warn"]')).toHaveCount(0);
   } finally {
     if (entryId) await deleteEntry(request, auth.token, entryId);
   }

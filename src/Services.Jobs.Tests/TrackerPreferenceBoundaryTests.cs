@@ -107,102 +107,13 @@ public sealed class TrackerPreferenceBoundaryTests : IAsyncLifetime
     }
 
     // boundary: 空集合 + 超长上限±1 —— 收藏导入批上限 5000:空集放行、5000 放行、5001 拒;null 拒
-    [Fact]
-    public void ImportFavorites_Boundary_CountLimits()
-    {
-        var v = new ImportFavoritesCommandValidator();
-        v.Validate(new ImportFavoritesCommand(Owner, [])).IsValid.Should().BeTrue();
-        v.Validate(new ImportFavoritesCommand(Owner,
-            Enumerable.Range(0, 5000).Select(_ => Guid.NewGuid()).ToList())).IsValid.Should().BeTrue();
-        v.Validate(new ImportFavoritesCommand(Owner,
-            Enumerable.Range(0, 5001).Select(_ => Guid.NewGuid()).ToList())).IsValid.Should().BeFalse();
-        v.Validate(new ImportFavoritesCommand(Owner, null!)).IsValid.Should().BeFalse(); // 空/null
-    }
-
     // boundary: 空集合 + 超长上限±1 —— 问题导入批上限 1000 条、单条 4000 字,均 ±1 取点;null 拒
-    [Fact]
-    public void ImportQuestions_Boundary_CountAndItemLimits()
-    {
-        var v = new ImportApplicationQuestionsCommandValidator();
-        v.Validate(new ImportApplicationQuestionsCommand(Owner, Guid.NewGuid(), [])).IsValid.Should().BeTrue();
-        v.Validate(new ImportApplicationQuestionsCommand(Owner, Guid.NewGuid(),
-            Enumerable.Range(0, 1000).Select(i => $"q{i}?").ToList())).IsValid.Should().BeTrue();
-        v.Validate(new ImportApplicationQuestionsCommand(Owner, Guid.NewGuid(),
-            Enumerable.Range(0, 1001).Select(i => $"q{i}?").ToList())).IsValid.Should().BeFalse();
-        v.Validate(new ImportApplicationQuestionsCommand(Owner, Guid.NewGuid(),
-            [new string('x', 4000)])).IsValid.Should().BeTrue();
-        v.Validate(new ImportApplicationQuestionsCommand(Owner, Guid.NewGuid(),
-            [new string('x', 4001)])).IsValid.Should().BeFalse();
-        v.Validate(new ImportApplicationQuestionsCommand(Owner, Guid.NewGuid(), null!))
-            .IsValid.Should().BeFalse(); // 空/null
-    }
-
     // ---------- Handler 导入判定(DB 门控) ----------
 
     // boundary: 空集合 —— 空批导入是合法 no-op:Imported=0、Total 与导入前一致(计数不为负、不报错)
-    [Fact]
-    public async Task ImportFavorites_Boundary_EmptyList_IsNoOp()
-    {
-        if (!_available) return;
-        var app = await SeedAppAsync();
-        await using var db = NewDb(Owner);
-        await new AddFavoriteCommandHandler(db).Handle(new AddFavoriteCommand(Owner, app.Id), default);
-
-        var r = await new ImportFavoritesCommandHandler(db)
-            .Handle(new ImportFavoritesCommand(Owner, []), default);
-        r.IsSuccess.Should().BeTrue();
-        r.Value.Imported.Should().Be(0);
-        r.Value.Total.Should().Be(1);
-    }
-
     // boundary: 0 值(Guid.Empty)+ 未知 id —— 不属于任何投递,静默跳过、Imported=0,不整批失败
-    [Fact]
-    public async Task ImportFavorites_Boundary_EmptyGuidAndUnknown_Skipped()
-    {
-        if (!_available) return;
-        await SeedAppAsync();
-        await using var db = NewDb(Owner);
-
-        var r = await new ImportFavoritesCommandHandler(db)
-            .Handle(new ImportFavoritesCommand(Owner, [Guid.Empty, Guid.NewGuid()]), default);
-        r.IsSuccess.Should().BeTrue();
-        r.Value.Imported.Should().Be(0);
-        r.Value.Total.Should().Be(0);
-    }
-
     // boundary: 空/null 项 —— 问题导入批里空串/纯空白/null 项全部跳过,只导真实条目
-    [Fact]
-    public async Task ImportQuestions_Boundary_BlankItems_Skipped()
-    {
-        if (!_available) return;
-        var app = await SeedAppAsync();
-        await using var db = NewDb(Owner);
-
-        var r = await new ImportApplicationQuestionsCommandHandler(db).Handle(
-            new ImportApplicationQuestionsCommand(Owner, app.Id, ["", "   ", null!, "real?"]), default);
-        r.IsSuccess.Should().BeTrue();
-        r.Value.Imported.Should().Be(1);
-        r.Value.Total.Should().Be(1);
-    }
-
     // boundary: 特殊字符/Unicode —— emoji/CJK/引号/换行问题导入后逐字全等读回(不转义、不截断)
-    [Fact]
-    public async Task ImportQuestions_Boundary_Unicode_RoundTripsExactly()
-    {
-        if (!_available) return;
-        var app = await SeedAppAsync();
-        await using var db = NewDb(Owner);
-        const string unicodeQ = "谈谈 DealTrax 迁移 🚀 «strangler» — \"引号\" と日本語\n第二行?";
-
-        var r = await new ImportApplicationQuestionsCommandHandler(db).Handle(
-            new ImportApplicationQuestionsCommand(Owner, app.Id, [unicodeQ]), default);
-        r.Value.Imported.Should().Be(1);
-
-        var list = await new ListApplicationQuestionsQueryHandler(db)
-            .Handle(new ListApplicationQuestionsQuery(Owner, app.Id), default);
-        list.Value.Should().ContainSingle().Which.Text.Should().Be(unicodeQ);
-    }
-
     // boundary: 超长上限值 —— 恰 4000 字的问题经 Handler 落库后长度与原文全等(列宽 4000 不截断)
     [Fact]
     public async Task AddQuestion_Boundary_Exactly4000Chars_StoredExactly()

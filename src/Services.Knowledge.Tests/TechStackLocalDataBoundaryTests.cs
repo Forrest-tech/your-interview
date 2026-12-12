@@ -72,6 +72,17 @@ public sealed class TechStackLocalDataBoundaryTests
         HasError(v, new RenameTopicCommand(User, "Old", string.Concat(Enumerable.Repeat("🎯", 51))), "NewName").Should().BeTrue();
     }
 
+    [Fact] // 票83/票75 同族口径：超长文案必须含上限数字 100（Add / Rename 两入口一致；Import 入口已随 S30 Part B 移除）
+    public void CategoryValidators_TooLongMessageContainsLimit()
+    {
+        new AddCustomCategoryCommandValidator().Validate(
+                new AddCustomCategoryCommand(User, new string('a', 101)))
+            .Errors.Should().Contain(e => e.ErrorMessage.Contains("100"));
+        new RenameTopicCommandValidator().Validate(
+                new RenameTopicCommand(User, "Old", new string('a', 101)))
+            .Errors.Should().Contain(e => e.ErrorMessage.Contains("100"));
+    }
+
     // ---------- 导入分类 ----------
 
     // ---------- 导入复习 ----------

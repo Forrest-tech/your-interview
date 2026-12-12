@@ -150,6 +150,25 @@ public sealed class TechStackLocalDataTests : IAsyncLifetime
         all.Should().ContainSingle().Which.IsDeleted.Should().BeFalse();
     }
 
+    [Fact] // 归属隔离:他人列表看不到我的分类;他人删除同名分类不影响我的分类(跨用户不可读、不可改)
+    public async Task Categories_CrossUserIsolated()
+    {
+        if (!_available) return;
+        (await new AddCustomCategoryCommandHandler(_db)
+            .Handle(new AddCustomCategoryCommand(Owner, "MineOnly"), default)).IsSuccess.Should().BeTrue();
+        await using var otherDb = NewDb(Other);
+        var otherRows = (await new ListCustomCategoriesQueryHandler(otherDb)
+            .Handle(new ListCustomCategoriesQuery(Other), default)).Value;
+        otherRows.Should().NotContain(c => c.Name == "MineOnly");
+
+        // 他人尝试删除我的同名分类:按 Other 归属查找不到,不得改动 Owner 的行
+        (await new RemoveCustomCategoryCommandHandler(otherDb)
+            .Handle(new RemoveCustomCategoryCommand(Other, "MineOnly"), default)).IsSuccess.Should().BeTrue();
+        var ownerRows = (await new ListCustomCategoriesQueryHandler(_db)
+            .Handle(new ListCustomCategoriesQuery(Owner), default)).Value;
+        ownerRows.Should().ContainSingle(c => c.Name == "MineOnly");
+    }
+
     // ---------- DB:复习记录 / 累加 / 导入合并 ----------
 
     [Fact] // 归属隔离:他人读不到我的复习记录;同日记录互不累加

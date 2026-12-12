@@ -67,7 +67,7 @@ test('S02 UI · 普通用户在 Playbook 界面保存并删除自有条目', asy
     await page.goto('/playbook');
     const card = page.locator('mat-card.entry', { hasText: company });
     await expect(card).toBeVisible();
-    await page.getByRole('button', { name: /^(选择|Select|Sélectionner)$/ }).click();
+    await page.getByRole('button', { name: /(选择|Select|Sélectionner)$/ }).click();
     await card.click();
     await expect(page.locator('.sel-count').first()).toContainText('1');
     await page.locator('.head-actions button[color="warn"]').click();

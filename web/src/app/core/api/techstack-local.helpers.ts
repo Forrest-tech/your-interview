@@ -19,9 +19,6 @@ export interface ReviewActivityDto {
   count: number;
 }
 
-/** 复习活动的前端形状:本地日期串 → 当天次数(与旧 ts.reviewActivity 完全一致)。 */
-export type ReviewActivityMap = Record<string, number>;
-
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
@@ -41,55 +38,6 @@ export function isValidLocalDateKey(s: unknown): boolean {
   if (m < 1 || m > 12 || day < 1 || day > 31) return false;
   const dt = new Date(y, m - 1, day);
   return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === day;
-}
-
-/**
- * 解析 localStorage 里的自定义分类(ts.customCategories)。
- * 容错口径(同票14/15):raw 为 null、非法 JSON、非数组 → [];数组项只收
- * 字符串,Trim 后丢空,大小写不敏感去重保首现原文与顺序。
- */
-export function parseCustomCategories(raw: string | null): string[] {
-  if (raw === null) return [];
-  let parsed: unknown;
-  try { parsed = JSON.parse(raw); } catch { return []; }
-  if (!Array.isArray(parsed)) return [];
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const item of parsed) {
-    if (typeof item !== 'string') continue;
-    const name = item.trim();
-    if (!name) continue;
-    const key = name.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push(name);
-  }
-  return result;
-}
-
-/**
- * 解析 localStorage 里的复习活动(ts.reviewActivity)。
- * 容错口径:raw 为 null、非法 JSON、非对象 → {};键须是真实日历日
- * YYYY-MM-DD,值须是正的有限数(取整),其余条目丢弃 —— 脏条目不能让
- * 热力图崩,完好条目一条不丢。
- */
-export function parseReviewActivity(raw: string | null): ReviewActivityMap {
-  if (raw === null) return {};
-  let parsed: unknown;
-  try { parsed = JSON.parse(raw); } catch { return {}; }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
-  const result: ReviewActivityMap = {};
-  for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-    if (!isValidLocalDateKey(k)) continue;
-    if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) continue;
-    result[k] = Math.floor(v);
-  }
-  return result;
-}
-
-/** 是否需要发起一次性导入:未打标且本地确有旧数据(票14/15 同名口径)。 */
-export function shouldImport(importedFlag: boolean, localCount: number): boolean {
-  return !importedFlag && localCount > 0;
 }
 
 /** ensure 类一次性加载的状态机(票14/15/16 三面同口径,票82 统一)。 */
@@ -112,18 +60,6 @@ export function shouldEnsureLoad(
   if (state === 'loading') return false;
   if (state === 'idle') return true;
   return loadedUserId !== currentUserId;
-}
-
-/**
- * 是否应尝试一次性导入(票82 边界矩阵:登录态 × 导入标记 × 本地有无):
- * 须已登录、未打标、本地确有旧数据,三者缺一不发。
- * 导入失败不打标,由 shouldEnsureLoad 的「失败回 idle」保证下次重试,
- * 旧键全程保留不删(落服务端后也只打标,不删键)。
- */
-export function shouldAttemptImport(
-  authenticated: boolean, importedFlag: boolean, localCount: number
-): boolean {
-  return authenticated && shouldImport(importedFlag, localCount);
 }
 
 /**
@@ -160,11 +96,6 @@ export function validateCategoryName(raw: string | null | undefined): CategoryNa
     return { valid: false, reason: 'tooLong', length, max: MAX_CATEGORY_NAME_LENGTH };
   }
   return { valid: true, reason: null, length, max: MAX_CATEGORY_NAME_LENGTH };
-}
-
-/** 复习映射 → 导入条目(日期升序,形状对齐后端 ImportReviewActivityBody)。 */
-export function toActivityEntries(map: ReviewActivityMap): ReviewActivityDto[] {
-  return Object.keys(map).sort().map((date) => ({ date, count: map[date] }));
 }
 
 // ---------- 票84:删分类后的本地同步(纯映射,与服务端 DeleteTopic 同语义) ----------

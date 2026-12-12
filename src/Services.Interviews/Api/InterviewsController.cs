@@ -757,22 +757,6 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
         return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
     }
 
-    /// <summary>
-    /// 一次性导入本地故事库(localStorage pb.starStories)。幂等(按 clientId
-    /// 去重),返回对账 { imported, total } —— 重复导入 imported=0、total 不变。
-    /// </summary>
-    [HttpPost("star-stories/import")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsWrite)]
-    public async Task<IResult> ImportStarStories([FromBody] ImportStarStoriesBody body,
-        CancellationToken ct)
-    {
-        var stories = (body.Stories ?? []).Select(s => new StarStoryInput(
-            s.ClientId ?? string.Empty, s.Title ?? string.Empty, s.Situation, s.Task,
-            s.Action, s.Result, s.Tags)).ToList();
-        var r = await sender.Send(new ImportStarStoriesCommand(Me, stories), ct);
-        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
-    }
-
     /// <summary>当前用户归档的历史复盘(原 pb.debrief.* 本地键,原始 JSON 逐字)。</summary>
     [HttpGet("legacy-debriefs")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
@@ -782,40 +766,12 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
-    /// <summary>
-    /// 一次性导入本地历史复盘(pb.debrief.&lt;后缀&gt;)。幂等(按归档键去重,
-    /// 首导为准不覆盖),返回对账 { imported, total };票77 起后缀不要求是
-    /// 现存条目 id —— 孤儿键以后缀原文归档。
-    /// </summary>
-    [HttpPost("legacy-debriefs/import")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsWrite)]
-    public async Task<IResult> ImportLegacyDebriefs([FromBody] ImportLegacyDebriefsBody body,
-        CancellationToken ct)
-    {
-        var items = (body.Items ?? []).Select(i => new LegacyDebriefImportItem(
-            i.EntryId ?? string.Empty, i.PayloadJson ?? string.Empty)).ToList();
-        var r = await sender.Send(new ImportLegacyDebriefsCommand(Me, items), ct);
-        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
-    }
-
     /// <summary>当前用户归档的历史粘贴材料(原 pb-pasted-* 本地键,原文逐字)。</summary>
     [HttpGet("legacy-pasted")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsRead)]
     public async Task<IResult> ListLegacyPasted(CancellationToken ct)
     {
         var r = await sender.Send(new ListLegacyPastedQuery(Me), ct);
-        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
-    }
-
-    /// <summary>一次性导入本地历史粘贴材料(pb-pasted-&lt;后缀&gt;),口径同复盘导入。</summary>
-    [HttpPost("legacy-pasted/import")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.InterviewsWrite)]
-    public async Task<IResult> ImportLegacyPasted([FromBody] ImportLegacyPastedBody body,
-        CancellationToken ct)
-    {
-        var items = (body.Items ?? []).Select(i => new LegacyPastedImportItem(
-            i.EntryId ?? string.Empty, i.Content ?? string.Empty)).ToList();
-        var r = await sender.Send(new ImportLegacyPastedCommand(Me, items), ct);
         return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
     }
 
@@ -865,20 +821,6 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
 public sealed record StarStoryBody(
     string? Title = null, string? Situation = null, string? Task = null,
     string? Action = null, string? Result = null, string? Tags = null);
-
-public sealed record StarStoryImportItemBody(
-    string? ClientId = null, string? Title = null, string? Situation = null,
-    string? Task = null, string? Action = null, string? Result = null, string? Tags = null);
-
-public sealed record ImportStarStoriesBody(List<StarStoryImportItemBody>? Stories);
-
-public sealed record LegacyDebriefImportItemBody(string? EntryId = null, string? PayloadJson = null);
-
-public sealed record ImportLegacyDebriefsBody(List<LegacyDebriefImportItemBody>? Items);
-
-public sealed record LegacyPastedImportItemBody(string? EntryId = null, string? Content = null);
-
-public sealed record ImportLegacyPastedBody(List<LegacyPastedImportItemBody>? Items);
 
 public sealed record LinkApplicationBody(Guid JobApplicationId);
 

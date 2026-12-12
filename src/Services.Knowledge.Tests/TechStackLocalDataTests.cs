@@ -125,42 +125,6 @@ public sealed class TechStackLocalDataTests : IAsyncLifetime
         r.Should().Equal("微服务 🎯", "système");
     }
 
-    // ---------- 纯规则:复习批内合并 ----------
-
-    [Fact] // boundary: 顺序/去重 —— 同日多条取 max(只升不降),不同日各自保留
-    public void MergeBatch_SameDayTakesMax()
-    {
-        var merged = TechStackLocalDataRules.MergeImportBatch([
-            (new DateOnly(2026, 10, 20), 3),
-            (new DateOnly(2026, 10, 20), 7),
-            (new DateOnly(2026, 10, 20), 5),
-            (new DateOnly(2026, 10, 21), 2),
-        ]);
-        merged[new DateOnly(2026, 10, 20)].Should().Be(7);
-        merged[new DateOnly(2026, 10, 21)].Should().Be(2);
-    }
-
-    [Fact] // boundary: 空集合 —— 空批合并为空
-    public void MergeBatch_Empty_IsEmpty()
-        => TechStackLocalDataRules.MergeImportBatch([]).Should().BeEmpty();
-
-    // ---------- DB:分类导入对账 / 幂等 / 隔离 ----------
-
-    [Fact] // 功能 + 对账:首次导入 {imported,total} 一致,重复导入 imported=0(幂等)
-    public async Task ImportCategories_ReconcilesAndIdempotent()
-    {
-        if (!_available) return;
-        var handler = new ImportCustomCategoriesCommandHandler(_db);
-        var r1 = await handler.Handle(new ImportCustomCategoriesCommand(Owner, ["Alpha", "Beta"]), default);
-        r1.IsSuccess.Should().BeTrue();
-        r1.Value.Should().Be(new LocalDataImportResultDto(2, 2));
-        var r2 = await handler.Handle(new ImportCustomCategoriesCommand(Owner, ["Alpha", "Beta"]), default);
-        r2.Value.Should().Be(new LocalDataImportResultDto(0, 2));
-        // 大小写变体也算已存在,不重复建行
-        var r3 = await handler.Handle(new ImportCustomCategoriesCommand(Owner, ["ALPHA", "Gamma"]), default);
-        r3.Value.Should().Be(new LocalDataImportResultDto(1, 3));
-    }
-
     [Fact] // 功能:新增幂等 + 删除幂等 + 软删后重加恢复同一行
     public async Task AddRemoveCategory_IdempotentAndRestore()
     {
@@ -186,58 +150,7 @@ public sealed class TechStackLocalDataTests : IAsyncLifetime
         all.Should().ContainSingle().Which.IsDeleted.Should().BeFalse();
     }
 
-    [Fact] // 归属隔离:他人列表看不到我的分类,他人导入不影响我的对账
-    public async Task Categories_CrossUserIsolated()
-    {
-        if (!_available) return;
-        await new ImportCustomCategoriesCommandHandler(_db)
-            .Handle(new ImportCustomCategoriesCommand(Owner, ["MineOnly"]), default);
-        await using var otherDb = NewDb(Other);
-        var otherRows = (await new ListCustomCategoriesQueryHandler(otherDb)
-            .Handle(new ListCustomCategoriesQuery(Other), default)).Value;
-        otherRows.Should().NotContain(c => c.Name == "MineOnly");
-    }
-
     // ---------- DB:复习记录 / 累加 / 导入合并 ----------
-
-    [Fact] // 功能 + 对账:导入逐字保真、重复导入 {0,total} 且计数不虚增(max 口径)
-    public async Task ImportActivity_VerbatimAndIdempotent()
-    {
-        if (!_available) return;
-        var handler = new ImportReviewActivityCommandHandler(_db);
-        var entries = new List<ReviewActivityImportItem>
-        {
-            new("2026-10-20", 3), new("2026-10-21", 12),
-        };
-        var r1 = await handler.Handle(new ImportReviewActivityCommand(Owner, entries), default);
-        r1.Value.Should().Be(new LocalDataImportResultDto(2, 2));
-        var r2 = await handler.Handle(new ImportReviewActivityCommand(Owner, entries), default);
-        r2.Value.Should().Be(new LocalDataImportResultDto(0, 2));
-
-        var rows = await ReadActivityAsync(_db, Owner);
-        rows.Should().Contain(new ReviewActivityDto("2026-10-20", 3));
-        rows.Should().Contain(new ReviewActivityDto("2026-10-21", 12));
-    }
-
-    [Fact] // 功能:导入更小值不降已有计数、更大值升到该值,均不计 imported(已有日期)
-    public async Task ImportActivity_MaxMergeOnlyRaises()
-    {
-        if (!_available) return;
-        await SeedActivityAsync(_db, Owner, "2026-09-30", 2);
-
-        var handler = new ImportReviewActivityCommandHandler(_db);
-        var lower = await handler.Handle(new ImportReviewActivityCommand(Owner,
-            [new ReviewActivityImportItem("2026-09-30", 1)]), default);
-        lower.Value.Imported.Should().Be(0);
-        var rows = await ReadActivityAsync(_db, Owner);
-        rows.Single(a => a.Date == "2026-09-30").Count.Should().Be(2);
-
-        var higher = await handler.Handle(new ImportReviewActivityCommand(Owner,
-            [new ReviewActivityImportItem("2026-09-30", 9)]), default);
-        higher.Value.Imported.Should().Be(0);
-        rows = await ReadActivityAsync(_db, Owner);
-        rows.Single(a => a.Date == "2026-09-30").Count.Should().Be(9);
-    }
 
     [Fact] // 归属隔离:他人读不到我的复习记录;同日记录互不累加
     public async Task Activity_CrossUserIsolated()

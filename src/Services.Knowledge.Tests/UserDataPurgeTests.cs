@@ -38,7 +38,6 @@ public sealed class UserDataPurgeTests : IAsyncLifetime
         await using var db = NewDb();
         var ids = new[] { _owner, _other };
         await db.ReviewActivities.IgnoreQueryFilters().Where(x => ids.Contains(x.UserId)).ExecuteDeleteAsync();
-        await db.CustomCategories.IgnoreQueryFilters().Where(x => ids.Contains(x.UserId)).ExecuteDeleteAsync();
         await db.Items.IgnoreQueryFilters().Where(x => ids.Contains(x.UserId)).ExecuteDeleteAsync();
         await db.Categories.IgnoreQueryFilters().Where(x => ids.Contains(x.UserId)).ExecuteDeleteAsync();
     }
@@ -55,7 +54,6 @@ public sealed class UserDataPurgeTests : IAsyncLifetime
         var item = new KnowledgeItem("S08 title", "EF Core", "What is tracking?", userId: user);
         item.AssignCategory(cat.Id, cat.Name);
         db.Items.Add(item);
-        db.CustomCategories.Add(new TechStackCategory(user, "S08-" + Guid.NewGuid().ToString("N")[..6]));
         db.ReviewActivities.Add(new ReviewActivityDay(user, DateOnly.FromDateTime(DateTime.UtcNow), 2));
         await db.SaveChangesAsync();
     }
@@ -65,7 +63,6 @@ public sealed class UserDataPurgeTests : IAsyncLifetime
         await using var db = NewDb();
         return await db.Items.IgnoreQueryFilters().CountAsync(x => x.UserId == user)
              + await db.Categories.IgnoreQueryFilters().CountAsync(x => x.UserId == user)
-             + await db.CustomCategories.IgnoreQueryFilters().CountAsync(x => x.UserId == user)
              + await db.ReviewActivities.IgnoreQueryFilters().CountAsync(x => x.UserId == user);
     }
 

@@ -18,9 +18,6 @@ public sealed record ApplicationQuestionDto(
     Guid Id, Guid ApplicationId, string Text, int SortOrder,
     DateTimeOffset CreatedAt, DateTimeOffset? UpdatedAt);
 
-/// <summary>一次性导入(localStorage → 后端)的对账结果:本次新导入条数 + 导入后总数。</summary>
-public sealed record ImportResultDto(int Imported, int Total);
-
 // ============================ 收藏 ============================
 
 public sealed record ListFavoritesQuery(Guid UserId) : IRequest<Result<IReadOnlyList<FavoriteDto>>>;
@@ -30,15 +27,6 @@ public sealed record AddFavoriteCommand(Guid UserId, Guid ApplicationId) : IRequ
 
 /// <summary>取消收藏(幂等:未收藏也成功)。</summary>
 public sealed record RemoveFavoriteCommand(Guid UserId, Guid ApplicationId) : IRequest<Result>;
-
-/// <summary>
-/// 一次性导入本地收藏(localStorage yi-tracker-favorites → 后端)。
-/// 幂等:输入先去重,只导入「属于当前用户且尚未收藏」的投递;重复调用 Imported=0。
-/// 不属于当前用户的 id 静默跳过(不报错 —— 本地可能残留已删/他人数据的脏 id,
-/// 导入不该因此整批失败;对账靠返回的 Imported/Total)。
-/// </summary>
-public sealed record ImportFavoritesCommand(Guid UserId, IReadOnlyList<Guid> ApplicationIds)
-    : IRequest<Result<ImportResultDto>>;
 
 // ============================ 按投递自备问题 ============================
 
@@ -51,15 +39,6 @@ public sealed record AddApplicationQuestionCommand(Guid UserId, Guid Application
 public sealed record DeleteApplicationQuestionCommand(Guid UserId, Guid ApplicationId, Guid QuestionId)
     : IRequest<Result>;
 
-/// <summary>
-/// 一次性导入某条投递的本地自备问题(yi-tracker-questions-{id} → 后端)。
-/// 幂等:按 Trim 后的正文与已有问题逐字比对,已存在的跳过;重复调用 Imported=0。
-/// 顺序保持输入顺序(SortOrder 续接当前最大值)。
-/// </summary>
-public sealed record ImportApplicationQuestionsCommand(
-    Guid UserId, Guid ApplicationId, IReadOnlyList<string> Questions)
-    : IRequest<Result<ImportResultDto>>;
-
 // ============================ 校验 ============================
 
 public sealed class AddApplicationQuestionCommandValidator : AbstractValidator<AddApplicationQuestionCommand>
@@ -69,27 +48,6 @@ public sealed class AddApplicationQuestionCommandValidator : AbstractValidator<A
         // 票107:必填/长度文案分挂两条规则(WithMessage 只挂紧邻的前一条规则)。
         RuleFor(x => x.Text).NotEmpty().WithMessage(_ => JobsMessages.Get("jobs.validation.questionRequired"))
             .MaximumLength(4000).WithMessage(_ => JobsMessages.Get("jobs.validation.questionTooLong"));
-    }
-}
-
-public sealed class ImportFavoritesCommandValidator : AbstractValidator<ImportFavoritesCommand>
-{
-    public ImportFavoritesCommandValidator()
-    {
-        // Must 谓词须 null-safe:FluentValidation 同链后续规则在 NotNull 失败后仍会执行,
-        // 直接 ids.Count 会在 null 列表上抛 NRE 把 400 变成 500(boundary 补测抓到)。
-        RuleFor(x => x.ApplicationIds).NotNull().Must(ids => ids is null || ids.Count <= 5000)
-            .WithMessage(_ => JobsMessages.Get("jobs.validation.tooManyFavorites"));
-    }
-}
-
-public sealed class ImportApplicationQuestionsCommandValidator : AbstractValidator<ImportApplicationQuestionsCommand>
-{
-    public ImportApplicationQuestionsCommandValidator()
-    {
-        RuleFor(x => x.Questions).NotNull().Must(qs => qs is null || qs.Count <= 1000)
-            .WithMessage(_ => JobsMessages.Get("jobs.validation.tooManyQuestions"));
-        RuleForEach(x => x.Questions).MaximumLength(4000).WithMessage(_ => JobsMessages.Get("jobs.validation.questionItemTooLong"));
     }
 }
 
@@ -149,40 +107,6 @@ public sealed class RemoveFavoriteCommandHandler(JobsDbContext db)
     }
 }
 
-public sealed class ImportFavoritesCommandHandler(JobsDbContext db)
-    : IRequestHandler<ImportFavoritesCommand, Result<ImportResultDto>>
-{
-    public async Task<Result<ImportResultDto>> Handle(ImportFavoritesCommand request, CancellationToken ct)
-    {
-        var wanted = request.ApplicationIds.Distinct().ToList();
-
-        // 只导入属于当前用户的投递(本地脏 id / 他人 id 跳过)
-        var owned = await db.Applications.AsNoTracking()
-            .Where(a => a.UserId == request.UserId && wanted.Contains(a.Id))
-            .Select(a => a.Id).ToListAsync(ct);
-
-        // 已收藏(含软删行):未删的跳过,软删的恢复 —— 都不算「新导入」
-        var existing = await db.Favorites.IgnoreQueryFilters()
-            .Where(f => f.UserId == request.UserId && owned.Contains(f.ApplicationId))
-            .ToListAsync(ct);
-        var existingIds = existing.Select(f => f.ApplicationId).ToHashSet();
-
-        var imported = 0;
-        var restored = 0;
-        foreach (var fav in existing.Where(f => f.IsDeleted)) { fav.Restore(); restored++; }
-        foreach (var appId in owned.Where(id => !existingIds.Contains(id)))
-        {
-            db.Favorites.Add(new ApplicationFavorite(request.UserId, appId));
-            imported++;
-        }
-        if (imported > 0 || restored > 0)
-            await db.SaveChangesAsync(ct);
-
-        var total = await db.Favorites.AsNoTracking().CountAsync(f => f.UserId == request.UserId, ct);
-        return Result.Success(new ImportResultDto(imported, total));
-    }
-}
-
 // ============================ Handler:自备问题 ============================
 
 public sealed class ListApplicationQuestionsQueryHandler(JobsDbContext db)
@@ -238,39 +162,5 @@ public sealed class DeleteApplicationQuestionCommandHandler(JobsDbContext db)
         q.MarkDeleted();
         await db.SaveChangesAsync(ct);
         return Result.Success();
-    }
-}
-
-public sealed class ImportApplicationQuestionsCommandHandler(JobsDbContext db)
-    : IRequestHandler<ImportApplicationQuestionsCommand, Result<ImportResultDto>>
-{
-    public async Task<Result<ImportResultDto>> Handle(
-        ImportApplicationQuestionsCommand request, CancellationToken ct)
-    {
-        var app = await db.Applications.AsNoTracking()
-            .FirstOrDefaultAsync(a => a.Id == request.ApplicationId && a.UserId == request.UserId, ct);
-        if (app is null) return Result.Failure<ImportResultDto>(JobsMessages.ApplicationNotFound());
-
-        var existing = await db.ApplicationQuestions.AsNoTracking()
-            .Where(q => q.ApplicationId == request.ApplicationId && q.UserId == request.UserId)
-            .Select(q => q.Text).ToListAsync(ct);
-        var seen = new HashSet<string>(existing, StringComparer.Ordinal);
-        var nextOrder = await db.ApplicationQuestions.AsNoTracking()
-            .Where(q => q.ApplicationId == request.ApplicationId && q.UserId == request.UserId)
-            .MaxAsync(q => (int?)q.SortOrder, ct) ?? 0;
-
-        var imported = 0;
-        foreach (var raw in request.Questions)
-        {
-            var text = (raw ?? string.Empty).Trim();
-            if (text.Length == 0 || !seen.Add(text)) continue; // 空行与已存在(含本批重复)跳过 → 幂等
-            db.ApplicationQuestions.Add(new ApplicationQuestion(app.UserId, request.ApplicationId, text, ++nextOrder));
-            imported++;
-        }
-        if (imported > 0) await db.SaveChangesAsync(ct);
-
-        var total = await db.ApplicationQuestions.AsNoTracking()
-            .CountAsync(q => q.ApplicationId == request.ApplicationId && q.UserId == request.UserId, ct);
-        return Result.Success(new ImportResultDto(imported, total));
     }
 }

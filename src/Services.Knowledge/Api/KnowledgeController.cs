@@ -379,30 +379,6 @@ public sealed class KnowledgeController(ISender sender, ICurrentUser currentUser
         return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
     }
 
-    /// <summary>
-    /// 一次性导入本地分类(localStorage ts.customCategories)。幂等,返回对账
-    /// { imported, total } —— 重复导入 imported=0、total 不变。
-    /// </summary>
-    [HttpPost("custom-categories/import")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
-    public async Task<IResult> ImportCustomCategories([FromBody] ImportCategoriesBody body, CancellationToken ct)
-    {
-        var r = await sender.Send(new ImportCustomCategoriesCommand(Me, body.Names ?? []), ct);
-        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
-    }
-
-    /// <summary>
-    /// 一次性导入本地复习记录(localStorage ts.reviewActivity)。幂等(同日取
-    /// max 不虚增),返回对账 { imported, total }(total = 总天数)。
-    /// </summary>
-    [HttpPost("review-activity/import")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
-    public async Task<IResult> ImportReviewActivity([FromBody] ImportReviewActivityBody body, CancellationToken ct)
-    {
-        var r = await sender.Send(new ImportReviewActivityCommand(Me, body.Entries ?? []), ct);
-        return r.IsSuccess ? Results.Ok(r.Value) : r.ToProblemDetails();
-    }
-
     /// <summary>批量导入(前端可一次粘贴一堆题目)。幂等:同 topic+title 不重复插。</summary>
     [HttpPost("import")]
     [Authorize(Policy = PermissionPolicy.Prefix + Permissions.KnowledgeWrite)]
@@ -442,9 +418,6 @@ public sealed record RenameTopicBody(string OldName, string NewName);
 public sealed record CategoryNameBody(string? Name);
 public sealed record MergeCategoriesBody(Guid SourceId, Guid TargetId);
 
-// COD-10c/票16 请求体
-public sealed record ImportCategoriesBody(List<string>? Names);
-public sealed record ImportReviewActivityBody(List<ReviewActivityImportItem>? Entries);
 
 /// <summary>
 /// 机经候选题导入请求体。

@@ -12,6 +12,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { Application, Dashboard, InterviewAsset, InterviewDetail, InterviewEntry, KnowledgeItem, Paged } from '../../core/models/api.models';
 import { MockSession } from '../../core/api/assessment-api.service';
 import { MaterialNodeDto, RecordingDto } from '../../core/api/practice-api.service';
+import { ContentAudioCache } from './content-audio-cache.helpers';
 import {
   CONTENT_VIEW_AREAS,
   CONTENT_VIEW_AREA_LABEL_KEY,
@@ -256,6 +257,7 @@ export class AdminContentViewerComponent implements OnInit, OnDestroy {
   readonly dashboard = signal<Dashboard | null>(null);
 
   /** 录音 Blob URL,键为 "playbook:<assetId>" 或 "practice:<recordingId>";离开视图即全部释放。 */
+  private readonly audio = new ContentAudioCache();
   readonly audioUrls = signal<Record<string, string>>({});
   readonly audioKeys = computed(() => Object.keys(this.audioUrls()));
 
@@ -360,19 +362,14 @@ export class AdminContentViewerComponent implements OnInit, OnDestroy {
   }
 
   private fetchAudio(key: string, request: Observable<Blob>): void {
-    request.subscribe({
-      next: (blob) => {
-        const url = URL.createObjectURL(blob);
-        const prev = this.audioUrls()[key];
-        if (prev) URL.revokeObjectURL(prev);
-        this.audioUrls.update((m) => ({ ...m, [key]: url }));
-      },
+    this.audio.load(key, request).subscribe({
+      next: () => this.audioUrls.set(this.audio.snapshot()),
       error: (e: unknown) => this.onError(e)
     });
   }
 
   private releaseAudio(): void {
-    for (const url of Object.values(this.audioUrls())) URL.revokeObjectURL(url);
+    this.audio.releaseAll();
     this.audioUrls.set({});
   }
 

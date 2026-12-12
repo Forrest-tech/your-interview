@@ -78,8 +78,11 @@ async function waitForOk(name: string, url: string, timeoutMs: number): Promise<
 
 export default async function globalSetup(): Promise<void> {
   console.log('[e2e] 检查依赖...');
-  await waitForOk('网关健康', `${API}/health/live`, 90_000);
-  await waitForLoginWorks(90_000);
+  // 路由桩用例(如 s09-admin-content-viewer.mock.spec.ts)只需前端可达,不依赖后端:设 E2E_SKIP_BACKEND_HEALTH=1 跳过后端探活。
+  if (process.env['E2E_SKIP_BACKEND_HEALTH'] !== '1') {
+    await waitForOk('网关健康', `${API}/health/live`, 90_000);
+    await waitForLoginWorks(90_000);
+  }
   await waitForOk('前端', WEB, 90_000);
   console.log('[e2e] 依赖全部就绪');
 }

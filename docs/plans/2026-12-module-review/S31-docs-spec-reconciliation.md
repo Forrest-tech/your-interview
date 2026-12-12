@@ -69,3 +69,7 @@ None.
 - **Done in this pass:** PLAN §5 status table for S00–S31; FIX-STATUS rows 176–207 plus a module-review registry block with open items; deviation records in the slice specs listed in §9; CONF status table; status notes in the affected specs; CLAUDE.md.
 - **Not done:** `ARCHITECTURE.md` rewrite (services, routes, communication rule, event catalogue, security, email outbox, size figures). Left open for a follow-up. The text in §2 and §6 above still describes the target.
 - **Link check:** relative links in the files this pass touched were checked with grep (see the PR description).
+
+## 12. Owner sign-off (2026-12-12)
+- Forrest signed off on the spec set in chat on 2026-12-12 ("S31 签收").
+- The ARCHITECTURE.md item in section 9 is still unchecked in this file. It is accepted by the owner with that note.

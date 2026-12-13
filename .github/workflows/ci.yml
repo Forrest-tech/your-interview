@@ -3,7 +3,7 @@
 #
 # 仓库此前零 CI。本流水线只做守护,不改产品代码:
 #   - 触发:push / PR 到 develop-new-features 与 main（main 合并须 CI 全绿，见 PROTOCOL v1.1 §8）
-#   - 后端:build + 全量测试(9 个测试项目)+ 覆盖率门(只升不降)
+#   - 后端:build + 全量测试(10 个测试项目)+ 覆盖率门(只升不降)
 #   - 前端:tsc --noEmit + check-templates + Jest + ng build(票 315 补 check-templates 与 Jest)
 #
 # 覆盖率口径复用票 28 已落地的基建,不另立一套:
@@ -114,7 +114,7 @@ jobs:
           Services.AiGateway aigateway
           EOF
 
-      - name: 全量测试 + 覆盖率采集(9 个测试项目)
+      - name: 全量测试 + 覆盖率采集(10 个测试项目)
         env:
           # 测试项目读 TEST_DB_CONNECTION（S00 / P2）；CI 库是本 job 的 postgres 服务（5432）
           TEST_DB_CONNECTION: 'Host=localhost;Port=5432;Database=yourinterview;Username=postgres;Password=postgres'

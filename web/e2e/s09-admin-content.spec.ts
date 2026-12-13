@@ -91,7 +91,11 @@ test('S09 · 管理员查看用户内容:理由 → 只读查看 → 审计可�
     await actionFilter.fill('admin.content.grant_issued');
     await actionFilter.press('Enter');
     await expect(page.locator('.act-pill', { hasText: 'admin.content.grant_issued' }).first()).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator('tr.mat-mdc-row', { hasText: grantId })).toHaveCount(1, { timeout: 30_000 });
+    // 只数 grant_issued 那一行:查看内容页还会写一条 admin.content.viewed,同样带 grantId。
+    // 列表过滤是否已生效取决于渲染时序,不能依赖它把其他行筛掉。
+    await expect(
+      page.locator('tr.mat-mdc-row', { hasText: grantId }).filter({ hasText: 'admin.content.grant_issued' })
+    ).toHaveCount(1, { timeout: 30_000 });
   } finally {
     if (appId) await deleteApplication(request, target.token, appId);
     await request.delete(`${API}/api/admin/users/${targetId}`, {

@@ -502,7 +502,7 @@ public sealed class DictionaryService
             return new AudioOptionDto { Kind = "oxford", Key = ek, Available = true };
         var core = _audio.ResolveCore(lemma, accent);
         if (core is not null && !Excluded(core.Value.Key))
-            return CommonsOption(core.Value.Key);
+            return CoreOption(core.Value.Key);
         var rec = PickIndexRec(lemma, accent);
         if (rec is not null)
         {
@@ -515,27 +515,30 @@ public sealed class DictionaryService
 
     // ---------- S25 署名 ----------
 
-    private Dictionary<string, AudioFileRec>? _recByKey;
-
-    /// <summary>按 Mp3FileName 反查索引记录（懒建一次），供核心包命中时补署名。</summary>
-    private AudioFileRec? RecForKey(string key)
-    {
-        _recByKey ??= Open.AudioIndex.Values.SelectMany(v => v)
-            .GroupBy(AudioResolver.Mp3FileName)
-            .ToDictionary(g => g.Key, g => g.First());
-        return _recByKey.TryGetValue(key, out var r) ? r : null;
-    }
-
     /// <summary>
-    /// Commons 真人录音选项；能查到索引记录则带上许可、作者、文件与页面链接。
-    /// 查不到（核心包无索引记录）时只给 key，不编造署名。
+    /// 核心包命中：署名取自核心包 manifest 自带的 file/license/artist（与核心 key 同源，不经 audio-index 反查）。
+    /// manifest 无该 key 的署名时只给 key，不编造署名。
     /// </summary>
-    private AudioOptionDto CommonsOption(string key, AudioFileRec? rec = null)
+    private AudioOptionDto CoreOption(string key)
     {
-        rec ??= RecForKey(key);
-        if (rec is null)
+        var credit = _audio.CoreCreditFor(key);
+        if (credit is null)
             return new AudioOptionDto { Kind = "commons", Key = key, Available = true };
         return new AudioOptionDto
+        {
+            Kind = "commons",
+            Key = key,
+            Available = true,
+            License = AudioCredit.NormalizeLicense(credit.License),
+            Artist = AudioCredit.NormalizeArtist(credit.Artist),
+            SourceFile = credit.File,
+            SourcePageUrl = AudioCredit.PageUrl(credit.File),
+        };
+    }
+
+    /// <summary>Commons 真人录音选项（audio-index 命中）：带上索引记录的许可、作者、文件与页面链接。</summary>
+    private AudioOptionDto CommonsOption(string key, AudioFileRec rec)
+        => new()
         {
             Kind = "commons",
             Key = key,
@@ -545,7 +548,6 @@ public sealed class DictionaryService
             SourceFile = rec.File,
             SourcePageUrl = AudioCredit.PageUrl(rec.File),
         };
-    }
 
     private AudioFileRec? PickIndexRec(string word, string accent)
     {
@@ -579,7 +581,7 @@ public sealed class DictionaryService
         }
         var core = _audio.ResolveCore(formText, accent);
         if (core is not null && !Excluded(core.Value.Key))
-            return CommonsOption(core.Value.Key);
+            return CoreOption(core.Value.Key);
         var rec = PickIndexRec(formText, accent);
         if (rec is not null)
         {

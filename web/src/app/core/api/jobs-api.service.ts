@@ -439,6 +439,11 @@ export class JobsApiService {
     return this.api.put(`${JobsApiService.BASE}/resume-text`, body);
   }
 
+  /** 清空服务端简历正文（回到未设置状态）。 */
+  deleteResumeText(): Observable<unknown> {
+    return this.api.delete(`${JobsApiService.BASE}/resume-text`);
+  }
+
   uploadResumeFile(file: File, version?: number | null): Observable<unknown> {
     return this.api.upload(`${JobsApiService.BASE}/resume-file`, file, undefined, ApiClient.ifMatch(version));
   }

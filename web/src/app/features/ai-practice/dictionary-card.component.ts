@@ -109,6 +109,9 @@ export type DictPlayRequest =
                         <span class="dict-synth-tag">{{ t('dict.audioSynthetic') }}</span>
                       }
                       @if (accentCredit(c, acc); as cr) {
+                        @if (cr.sourceName && !cr.artist && !cr.licenseLabel && !cr.isPublicDomain && !cr.pageHref) {
+                          <span class="dict-credit" data-dict-credit>{{ t('dict.audioSource') }}: {{ cr.sourceName }}</span>
+                        } @else {
                         <span class="dict-credit" data-dict-credit>
                           <!-- 页面链接只包标签与作者；许可链接是同级元素（不嵌套 <a>，键盘与读屏可单独聚焦）。 -->
                           @if (cr.pageHref) {
@@ -127,6 +130,7 @@ export type DictPlayRequest =
                             }
                           }
                         </span>
+                        }
                       }
                     }
                   </span>

@@ -8,6 +8,8 @@ namespace YourInterview.Services.Assessment.Infrastructure.Dictionary;
 /// </summary>
 public sealed class DictionaryService
 {
+    /// <summary>牛津音频的来源名（仅来源，不携带许可证）；见 AudioOptionDto.Source。</summary>
+    private const string OxfordSource = "Oxford";
     private static readonly TimeSpan PositiveTtl = TimeSpan.FromHours(24);
     private static readonly TimeSpan NegativeTtl = TimeSpan.FromMinutes(10);
 
@@ -476,7 +478,7 @@ public sealed class DictionaryService
             var head = _oxford.GetEntry(lemma);
             if (head is not null && head.Audio.TryGetValue(accent, out var hk)
                 && _oxford.AudioFileExists(hk) && !Excluded(hk))
-                return new AudioOptionDto { Kind = "oxford", Key = hk, Available = true };
+                return new AudioOptionDto { Kind = "oxford", Key = hk, Available = true, Source = OxfordSource };
         }
         // 1–3) 本形真人层（票128 投影段，逐层适用排除）
         var form = ResolveFormProjection(lemma, queriedForm, accent, excludeKeys);
@@ -499,7 +501,7 @@ public sealed class DictionaryService
         var entry = _oxford.GetEntry(lemma);
         if (entry is not null && entry.Audio.TryGetValue(accent, out var ek)
             && _oxford.AudioFileExists(ek) && !Excluded(ek))
-            return new AudioOptionDto { Kind = "oxford", Key = ek, Available = true };
+            return new AudioOptionDto { Kind = "oxford", Key = ek, Available = true, Source = OxfordSource };
         var core = _audio.ResolveCore(lemma, accent);
         if (core is not null && !Excluded(core.Value.Key))
             return CoreOption(core.Value.Key);
@@ -577,7 +579,7 @@ public sealed class DictionaryService
             var form = entry.Forms.FirstOrDefault(f => f.Text == formText);
             if (form is not null && form.AudioKey.TryGetValue(accent, out var fk) && _oxford.AudioFileExists(fk)
                 && !Excluded(fk))
-                return new AudioOptionDto { Kind = "oxford", Key = fk, Available = true };
+                return new AudioOptionDto { Kind = "oxford", Key = fk, Available = true, Source = OxfordSource };
         }
         var core = _audio.ResolveCore(formText, accent);
         if (core is not null && !Excluded(core.Value.Key))

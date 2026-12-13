@@ -110,6 +110,10 @@ public class DictionaryTicket254Tests
             Assert.Equal("glorp", formCard.Lemma);
             Assert.Equal("oxford", formCard.Audio["us"].Kind);
             Assert.Equal("glorped__us_1.mp3", formCard.Audio["us"].Key);
+            // 牛津音频只带来源名，不带许可证/作者（许可条款未确认）
+            Assert.Equal("Oxford", formCard.Audio["us"].Source);
+            Assert.Null(formCard.Audio["us"].License);
+            Assert.Null(formCard.Audio["us"].Artist);
             var lemmaCard = svc.Lookup("glorp")!;
             Assert.Equal("glorp__us_1.mp3", lemmaCard.Audio["us"].Key);
         }

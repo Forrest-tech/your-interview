@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using Serilog;
+using YourInterview.BuildingBlocks.Security;
 using YourInterview.Services.Gateway.Middleware;
 using YourInterview.SharedContracts.Security;
 
@@ -34,9 +35,31 @@ builder.Services.AddReverseProxy()
 // ---------- 网关鉴权(S01):真正验签 ----------
 // 与下游同一份校验参数(SharedContracts.JwtValidation,ARC-09 唯一定义)。
 // 下游仍会自己验签 —— 网关是第一道边界,不是唯一边界(纵深防御)。
-builder.Services
-    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(o => o.TokenValidationParameters = JwtValidation.Build(builder.Configuration));
+// 缺签名密钥在这里就抛异常 → 启动即失败(不等第一个请求才 500)。
+var legacyParams = JwtValidation.Build(builder.Configuration);
+var logto = builder.Configuration.GetSection(LogtoOptions.SectionName).Get<LogtoOptions>() ?? new LogtoOptions();
+if (logto.Enabled)
+{
+    // 配了 Logto 时与下游同一套双轨路由:选择器按未验证 iss 路由,选中 scheme 再完整验签。
+    // 网关只负责验签放行;映射表门(审批/停用)是下游的职责,不在网关做。
+    builder.Services
+        .AddAuthentication(LogtoSchemeSelector.PolicyScheme)
+        .AddPolicyScheme(LogtoSchemeSelector.PolicyScheme, "LogtoOrLegacy", o =>
+            o.ForwardDefaultSelector = ctx => LogtoSchemeSelector.SelectScheme(ctx, logto))
+        .AddJwtBearer(LogtoSchemeSelector.LogtoScheme, o =>
+        {
+            o.MetadataAddress = LogtoIssuerNormalizer.Normalize(logto.Issuer) + "/.well-known/openid-configuration";
+            o.RequireHttpsMetadata = logto.Issuer.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+            o.TokenValidationParameters = LogtoTokenValidation.Build(logto);
+        })
+        .AddJwtBearer(LogtoSchemeSelector.LegacyScheme, o => o.TokenValidationParameters = legacyParams);
+}
+else
+{
+    builder.Services
+        .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+        .AddJwtBearer(o => o.TokenValidationParameters = legacyParams);
+}
 
 // YARP 路由通过 AuthorizationPolicy 引用这两个名字:
 //   "authenticated" → 必须有效 token;"anonymous" 为 YARP 内置的匿名放行(路由 appsettings 中显式声明)。

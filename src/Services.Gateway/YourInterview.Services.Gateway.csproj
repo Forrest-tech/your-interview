@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SharedContracts\YourInterview.SharedContracts.csproj" />
+    <ProjectReference Include="..\BuildingBlocks\YourInterview.BuildingBlocks.csproj" />
   </ItemGroup>
 
 </Project>

@@ -45,10 +45,17 @@ test.describe('票89 E2E-2 · Tracker 智能粘贴建档', () => {
       // 关掉 AI 必须生效:失败要直接报出来,不能静默吞掉(否则解析会等 AI 降级 30s 才超时)
       // 与用户操作一致:点击标签(隐藏的 input 直接 uncheck 在此弹窗上不稳定)
       const aiToggle = dialog.locator('.ai-toggle input[type="checkbox"]');
-      await dialog.locator('label.ai-toggle').click();
-      await expect(aiToggle, '关闭 AI 开关后应为未勾选').not.toBeChecked();
+      // 弹窗 ngModel 的初值是异步写入的,过早的操作可能被它覆盖:重试直到开关稳定为关
+      await expect(async () => {
+        if (await aiToggle.isChecked()) await dialog.locator('label.ai-toggle').click();
+        await expect(aiToggle, '关闭 AI 开关后应为未勾选').not.toBeChecked();
+      }).toPass({ timeout: 15_000 });
 
-      await dialog.locator('textarea[matInput]').first().fill(JD_TEXT);
+      const jd = dialog.locator('textarea[matInput]').first();
+      await expect(async () => {
+        await jd.fill(JD_TEXT);
+        await expect(jd).toHaveValue(JD_TEXT);
+      }).toPass({ timeout: 15_000 });
       const parseBtn = dialog.locator('button', { hasText: PARSE_BTN }).first();
       await expect(parseBtn, '输入 JD 后解析按钮应可点').toBeEnabled();
       await parseBtn.click();
@@ -84,10 +91,17 @@ test.describe('票89 E2E-2 · Tracker 智能粘贴建档', () => {
       // 关掉 AI 必须生效:失败要直接报出来,不能静默吞掉(否则解析会等 AI 降级 30s 才超时)
       // 与用户操作一致:点击标签(隐藏的 input 直接 uncheck 在此弹窗上不稳定)
       const aiToggle = dialog.locator('.ai-toggle input[type="checkbox"]');
-      await dialog.locator('label.ai-toggle').click();
-      await expect(aiToggle, '关闭 AI 开关后应为未勾选').not.toBeChecked();
+      // 弹窗 ngModel 的初值是异步写入的,过早的操作可能被它覆盖:重试直到开关稳定为关
+      await expect(async () => {
+        if (await aiToggle.isChecked()) await dialog.locator('label.ai-toggle').click();
+        await expect(aiToggle, '关闭 AI 开关后应为未勾选').not.toBeChecked();
+      }).toPass({ timeout: 15_000 });
 
-      await dialog.locator('textarea[matInput]').first().fill(GARBAGE);
+      const jd = dialog.locator('textarea[matInput]').first();
+      await expect(async () => {
+        await jd.fill(GARBAGE);
+        await expect(jd).toHaveValue(GARBAGE);
+      }).toPass({ timeout: 15_000 });
       const parseBtn = dialog.locator('button', { hasText: PARSE_BTN }).first();
       await expect(parseBtn, '输入文本后解析按钮应可点').toBeEnabled();
       await parseBtn.click();

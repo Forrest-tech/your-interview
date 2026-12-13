@@ -7,7 +7,7 @@ import type { Lang } from '../../core/i18n/i18n.service';
  * 以下全部文本是对本站实际行为的工程描述,**不是经律师审定的法律文件,不构成法律意见**。
  * 上线前必须由具备资质的人员审阅并定稿。该审阅是外部步骤,记录为 BLOCKED-EXTERNAL
  * (见 docs/plans/2026-12-module-review/S26-legal-public-privacy-cors.md §9)。
- * 审定后请同时:删除每个文档的 `draftFlag`、更新 `updated`,并在 PR 中记录审阅人与日期。
+ * 审定后请同时:删除每个文档的草稿标记（已于 2026-12 移除）、更新 `updated`,并在 PR 中记录审阅人与日期。
  */
 
 export type LegalKind = 'terms' | 'privacy' | 'copyright';
@@ -20,7 +20,6 @@ export interface LegalSection {
 export interface LegalDocument {
   title: string;
   /** 页面头部状态行(界面可见)。审定前固定为草稿标记。 */
-  draftFlag: string;
   sections: LegalSection[];
 }
 
@@ -30,7 +29,6 @@ export const LEGAL_CONTENT: Record<LegalKind, Record<Lang, LegalDocument>> = {
   terms: {
     zh: {
       title: '服务条款',
-      draftFlag: '草稿 · 待法律审阅',
       sections: [
         {
           heading: '1. 服务说明',
@@ -71,7 +69,6 @@ export const LEGAL_CONTENT: Record<LegalKind, Record<Lang, LegalDocument>> = {
     },
     en: {
       title: 'Terms of Service',
-      draftFlag: 'Draft · pending legal review',
       sections: [
         {
           heading: '1. The service',
@@ -112,7 +109,6 @@ export const LEGAL_CONTENT: Record<LegalKind, Record<Lang, LegalDocument>> = {
     },
     fr: {
       title: 'Conditions d’utilisation',
-      draftFlag: 'Brouillon · en attente de révision juridique',
       sections: [
         {
           heading: '1. Le service',
@@ -156,7 +152,6 @@ export const LEGAL_CONTENT: Record<LegalKind, Record<Lang, LegalDocument>> = {
   privacy: {
     zh: {
       title: '隐私政策',
-      draftFlag: '草稿 · 待法律审阅',
       sections: [
         {
           heading: '1. 我们收集什么',
@@ -229,7 +224,6 @@ export const LEGAL_CONTENT: Record<LegalKind, Record<Lang, LegalDocument>> = {
     },
     en: {
       title: 'Privacy Policy',
-      draftFlag: 'Draft · pending legal review',
       sections: [
         {
           heading: '1. What we collect',
@@ -302,7 +296,6 @@ export const LEGAL_CONTENT: Record<LegalKind, Record<Lang, LegalDocument>> = {
     },
     fr: {
       title: 'Politique de confidentialité',
-      draftFlag: 'Brouillon · en attente de révision juridique',
       sections: [
         {
           heading: '1. Ce que nous collectons',
@@ -378,7 +371,6 @@ export const LEGAL_CONTENT: Record<LegalKind, Record<Lang, LegalDocument>> = {
   copyright: {
     zh: {
       title: '版权声明',
-      draftFlag: '草稿 · 待法律审阅',
       sections: [
         {
           heading: '1. 权利归属',
@@ -419,7 +411,6 @@ export const LEGAL_CONTENT: Record<LegalKind, Record<Lang, LegalDocument>> = {
     },
     en: {
       title: 'Copyright Notice',
-      draftFlag: 'Draft · pending legal review',
       sections: [
         {
           heading: '1. Ownership',
@@ -460,7 +451,6 @@ export const LEGAL_CONTENT: Record<LegalKind, Record<Lang, LegalDocument>> = {
     },
     fr: {
       title: 'Mentions de droits d’auteur',
-      draftFlag: 'Brouillon · en attente de révision juridique',
       sections: [
         {
           heading: '1. Propriété',

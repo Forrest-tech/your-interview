@@ -76,7 +76,7 @@ None.
 
 Recorded at merge (PR #60, `2d2e67eb`, 2026-12-11).
 - The legal text is a typed content module (`features/legal/legal-content.ts`, zh/en/fr), not the flat i18n dictionary. Each document carries its draft flag.
-- A visible "draft pending legal review" flag is shown in each page header. The plan's text-style note asked for no banner. This is a deliberate deviation so a public page never reads as approved.
+- The "draft pending legal review" flag was shown in each page header as a deliberate deviation until the owner removed it on 2026-12-11 (PR #93). Legal review remains BLOCKED-EXTERNAL.
 - CORS is handled only at the gateway (`Cors:AllowedOrigins`). Production with an empty list fails at startup, and wildcards are rejected. Service-level CORS is off unless `Cors:Enabled=true`.
 - Legal review by a qualified person is **BLOCKED-EXTERNAL**. No text is approved.
 - Production `Cors__AllowedOrigins`, `App__PublicBaseUrl` and hosting stay BLOCKED-EXTERNAL (P5).

@@ -17,22 +17,12 @@ public sealed record CustomCategoryDto(string Name, DateTimeOffset CreatedAt);
 /// <summary>复习活动一天。Date 为用户本地日历日期串(YYYY-MM-DD,逐字口径)。</summary>
 public sealed record ReviewActivityDto(string Date, int Count);
 
-/// <summary>一次性导入(localStorage → 后端)的对账结果:本次新导入条数 + 导入后总数。</summary>
-public sealed record LocalDataImportResultDto(int Imported, int Total);
-
-/// <summary>复习导入的一条:(本地日期串, 当天次数)。</summary>
-public sealed record ReviewActivityImportItem(string? Date, int Count);
-
 // ============================ 纯规则(单测直接覆盖) ============================
 
 public static class TechStackLocalDataRules
 {
     /// <summary>分类名上限(与 KnowledgeItem.Topic 的 HasMaxLength(100) 同口径)。</summary>
     public const int MaxCategoryNameLength = 100;
-    /// <summary>一次导入的分类数上限(票14 收藏 5000 的保守同级)。</summary>
-    public const int MaxImportCategories = 1000;
-    /// <summary>一次导入的复习天数上限(12 周热力图仅 84 天,给足历史余量)。</summary>
-    public const int MaxImportActivityDays = 5000;
     /// <summary>单日复习次数上限(防脏数据把热力图档位打爆;真实日复习远低于此)。</summary>
     public const int MaxDailyCount = 100000;
 
@@ -83,19 +73,6 @@ public static class TechStackLocalDataRules
             (ExistingCategoryState.None, false) => CategoryAddDecision.Create,
             _ => CategoryAddDecision.Conflict,
         };
-
-    /// <summary>复习导入批内合并:同日多条取 max(与跨批合并口径一致,只升不降)。</summary>
-    public static IReadOnlyDictionary<DateOnly, int> MergeImportBatch(
-        IEnumerable<(DateOnly Date, int Count)> entries)
-    {
-        var merged = new Dictionary<DateOnly, int>();
-        foreach (var (date, count) in entries)
-        {
-            if (!merged.TryGetValue(date, out var cur) || count > cur)
-                merged[date] = count;
-        }
-        return merged;
-    }
 }
 
 // ============================ 自定义分类 ============================
@@ -108,23 +85,6 @@ public sealed record AddCustomCategoryCommand(Guid UserId, string Name) : IReque
 
 /// <summary>删除空分类(幂等:不存在也成功)。</summary>
 public sealed record RemoveCustomCategoryCommand(Guid UserId, string Name) : IRequest<Result>;
-
-/// <summary>
-/// 一次性导入本地分类(localStorage ts.customCategories → 后端)。
-/// 幂等:大小写不敏感去重,只导入尚不存在的;重复调用 Imported=0。
-/// </summary>
-public sealed record ImportCustomCategoriesCommand(Guid UserId, IReadOnlyList<string> Names)
-    : IRequest<Result<LocalDataImportResultDto>>;
-
-// ============================ 复习活动 ============================
-
-/// <summary>
-/// 一次性导入本地复习记录(localStorage ts.reviewActivity → 后端)。
-/// 合并口径 = 同日取 max(只升不降):首次导入后端为空,原值逐字保真;
-/// 重复导入 Imported=0 且不虚增已有计数。
-/// </summary>
-public sealed record ImportReviewActivityCommand(Guid UserId, IReadOnlyList<ReviewActivityImportItem> Entries)
-    : IRequest<Result<LocalDataImportResultDto>>;
 
 // ============================ 校验 ============================
 
@@ -139,42 +99,10 @@ public sealed class AddCustomCategoryCommandValidator : AbstractValidator<AddCus
     }
 }
 
-public sealed class ImportCustomCategoriesCommandValidator : AbstractValidator<ImportCustomCategoriesCommand>
-{
-    public ImportCustomCategoriesCommandValidator()
-    {
-        // Must 谓词须 null-safe(票14 boundary 教训:同链后续规则仍会执行,null 上 .Count 抛 NRE)。
-        RuleFor(x => x.Names).NotNull()
-            .Must(ns => ns is null || ns.Count <= TechStackLocalDataRules.MaxImportCategories)
-            .WithMessage(_ => KnowledgeMessages.Get("knowledge.category.tooManyImported"));
-        RuleForEach(x => x.Names).MaximumLength(TechStackLocalDataRules.MaxCategoryNameLength)
-            .WithMessage(_ => KnowledgeMessages.Get("knowledge.category.nameTooLong100")); // 票83:文案含上限值(票75 同族口径)
-    }
-}
-
-public sealed class ImportReviewActivityCommandValidator : AbstractValidator<ImportReviewActivityCommand>
-{
-    public ImportReviewActivityCommandValidator()
-    {
-        RuleFor(x => x.Entries).NotNull()
-            .Must(es => es is null || es.Count <= TechStackLocalDataRules.MaxImportActivityDays)
-            .WithMessage(_ => KnowledgeMessages.Get("knowledge.review.tooManyDays"));
-        RuleForEach(x => x.Entries).ChildRules(item =>
-        {
-            item.RuleFor(e => e.Date)
-                .Must(d => TechStackLocalDataRules.TryParseLocalDate(d, out _))
-                .WithMessage(_ => KnowledgeMessages.Get("knowledge.review.invalidDate"));
-            item.RuleFor(e => e.Count)
-                .InclusiveBetween(1, TechStackLocalDataRules.MaxDailyCount)
-                .WithMessage(_ => KnowledgeMessages.Get("knowledge.review.dailyCountRange"));
-        });
-    }
-}
-
 // ============================ Handler:自定义分类 ============================
 
 // S19:以下 custom-categories 处理器的真源已切到 knowledge_categories(单一分类实体);
-// 端点契约不变,S30 移除端点时一并删除。TechStackCategory 表保留不删(S30 再删)。
+// 端点契约不变;本组 CRUD 是分类功能的主路径(S30 保留)。旧表 tech_stack_categories 已由迁移 S30_DropTechStackCategory 删除。
 
 public sealed class ListCustomCategoriesQueryHandler(KnowledgeDbContext db)
     : IRequestHandler<ListCustomCategoriesQuery, Result<IReadOnlyList<CustomCategoryDto>>>
@@ -262,95 +190,5 @@ public sealed class RemoveCustomCategoryCommandHandler(KnowledgeDbContext db)
         // 删除语义与 DELETE categories/{id} 一致:卡片回落 Uncategorized,分类软删。
         var r = await KnowledgeCategoryOps.DeleteAsync(db, request.UserId, cat, ct);
         return r.IsSuccess ? Result.Success() : Result.Failure(r.Error);
-    }
-}
-
-public sealed class ImportCustomCategoriesCommandHandler(KnowledgeDbContext db)
-    : IRequestHandler<ImportCustomCategoriesCommand, Result<LocalDataImportResultDto>>
-{
-    public async Task<Result<LocalDataImportResultDto>> Handle(
-        ImportCustomCategoriesCommand request, CancellationToken ct)
-    {
-        var wanted = TechStackLocalDataRules.NormalizeCategoryNames(request.Names);
-
-        var existing = await db.Categories.IgnoreQueryFilters()
-            .Where(c => c.UserId == request.UserId)
-            .ToListAsync(ct);
-        var byKey = existing.ToDictionary(c => c.NormalizedName, c => c);
-
-        var imported = 0;
-        var restored = 0;
-        var sort = existing.Count == 0 ? 0 : existing.Max(c => c.SortOrder);
-        foreach (var name in wanted)
-        {
-            var norm = KnowledgeCategory.Normalize(name);
-            if (byKey.TryGetValue(norm, out var row))
-            {
-                if (row.IsDeleted) { row.Restore(); restored++; }
-                continue;
-            }
-            var created = new KnowledgeCategory(request.UserId, name, ++sort);
-            db.Categories.Add(created);
-            byKey[norm] = created;
-            imported++;
-        }
-        if (imported > 0 || restored > 0)
-            await db.SaveChangesAsync(ct);
-
-        var total = await db.Categories.AsNoTracking()
-            .CountAsync(c => c.UserId == request.UserId, ct);
-        return Result.Success(new LocalDataImportResultDto(imported, total));
-    }
-}
-
-// ============================ Handler:复习活动 ============================
-
-public sealed class ImportReviewActivityCommandHandler(KnowledgeDbContext db)
-    : IRequestHandler<ImportReviewActivityCommand, Result<LocalDataImportResultDto>>
-{
-    public async Task<Result<LocalDataImportResultDto>> Handle(
-        ImportReviewActivityCommand request, CancellationToken ct)
-    {
-        // 校验器已保证日期合法/计数在界内;此处再解析一遍,解析不出的防御性跳过。
-        var parsed = new List<(DateOnly Date, int Count)>();
-        foreach (var e in request.Entries)
-        {
-            if (e is not null && TechStackLocalDataRules.TryParseLocalDate(e.Date, out var d))
-                parsed.Add((d, e.Count));
-        }
-        var batch = TechStackLocalDataRules.MergeImportBatch(parsed);
-        if (batch.Count == 0)
-        {
-            var current = await db.ReviewActivities.AsNoTracking()
-                .CountAsync(a => a.UserId == request.UserId, ct);
-            return Result.Success(new LocalDataImportResultDto(0, current));
-        }
-
-        var dates = batch.Keys.ToList();
-        var existing = await db.ReviewActivities
-            .Where(a => a.UserId == request.UserId && dates.Contains(a.Date))
-            .ToListAsync(ct);
-        var byDate = existing.ToDictionary(a => a.Date);
-
-        var imported = 0;
-        var changed = false;
-        foreach (var (date, count) in batch)
-        {
-            if (byDate.TryGetValue(date, out var row))
-            {
-                if (row.RaiseTo(count)) changed = true; // 已有日期:只升不降,不计 imported
-            }
-            else
-            {
-                db.ReviewActivities.Add(new ReviewActivityDay(request.UserId, date, count));
-                imported++;
-                changed = true;
-            }
-        }
-        if (changed) await db.SaveChangesAsync(ct);
-
-        var total = await db.ReviewActivities.AsNoTracking()
-            .CountAsync(a => a.UserId == request.UserId, ct);
-        return Result.Success(new LocalDataImportResultDto(imported, total));
     }
 }

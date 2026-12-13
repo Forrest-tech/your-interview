@@ -12,6 +12,11 @@ using YourInterview.Services.Identity.Domain;
 using YourInterview.Services.Identity.Infrastructure.Persistence;
 using YourInterview.Services.Identity.Infrastructure.Security;
 
+// 管理端统计是全库 24 小时窗口,测试库由多个测试类共享。
+// 该用例用"写入前后差值"断言,若与其它写入 auth.login.failed 的测试并行,差值会被串扰(曾出现 3≠2)。
+// 因此整个 Identity 测试程序集串行执行。断言不放宽,只消除并行干扰。
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
 namespace YourInterview.Services.Identity.Tests;
 
 /// <summary>
@@ -270,9 +275,8 @@ public sealed class S07TurnstileAuthTests : IAsyncLifetime
         (await FailedAudits(after)).Should().HaveCount(2, "每次密码错误都必须写 auth.login.failed 审计行");
         var afterStats = new AdminStatsQueryHandler(after, TimeProvider.System, Options.Create(new AccountDeletionOptions()));
         var counted = (await afterStats.Handle(new AdminStatsQuery(), default)).Value.FailedLoginsLast24h;
-        // 统计是全库窗口,其他测试类的写入也会计入增量;断言下限:至少计入本用例写入的 2 行。
-        // 精确相等只在串行执行下成立,而本程序集已串行,故此处不再依赖"不得多"。
-        (counted - baseline).Should().BeGreaterOrEqualTo(2, "管理端统计必须逐条计入 auth.login.failed");
+        // 精确断言:统计增量必须恰好等于本用例写入的行数(2)
+        (counted - baseline).Should().Be(2, "管理端统计必须逐条计入 auth.login.failed,不得多也不得少");
     }
 
     /// <summary>S07 测试用的人机验证桩:记录调用参数,返回预设结果。</summary>

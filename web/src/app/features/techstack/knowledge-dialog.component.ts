@@ -13,6 +13,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { KnowledgeApiService } from '../../core/api/knowledge-api.service';
 import { KnowledgeCategoryOption } from '../../core/models/api.models';
 import { OcrApiService } from '../../core/api/ocr-api.service';
+import { categoryIdForTopic } from './category-manager/category-manager.helpers';
 import { PracticeApiService } from '../../core/api/practice-api.service';
 import { AiApiService } from '../../core/api/ai-api.service';
 import { OcrEngine, ocrImages, splitScreenshotQuestion } from '../../core/utils/ocr-image';
@@ -404,6 +405,8 @@ export class KnowledgeDialogComponent {
     const payload = {
       title: this.form.title.trim(),
       topic: this.form.topic.trim(),
+      // S19:输入名命中已有分类则带 categoryId(后端以它为准);新名留空,后端按 topic 新建。
+      categoryId: categoryIdForTopic(this.form.topic, this.categories()),
       question: this.form.question.trim(),
       conceptExplanation: this.form.conceptExplanation.trim() || null,
       keyPointsJson: this.toJsonList(this.form.keyPoints),

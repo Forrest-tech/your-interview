@@ -645,25 +645,6 @@ public sealed class GetUndatedRoundsQueryHandler(InterviewsDbContext db)
     }
 }
 
-/// <summary>轮次通过概率:基于用户历史同 stage 轮次的通过率 + 本轮准备度信号。</summary>
-public sealed record PassProbabilityDto(
-    int Probability,           // 0-100
-    int SampleSize,            // 历史样本数
-    int PassedCount,
-    string Stage,
-    List<OfferFactorDto> Factors);     // 影响因素说明(Key 由前端按 locale 格式化)
-
-/// <summary>整单 offer 概率:漏斗模型 —— 走到当前轮次的人,历史上有多少拿到 offer。</summary>
-public sealed record OfferProbabilityDto(
-    int Probability,           // 0-100
-    int SampleSize,            // 走到当前轮次的历史样本数
-    int OfferCount,            // 其中拿到 offer 的
-    int CurrentRound,          // 当前第几轮
-    List<OfferFactorDto> Factors);
-
-/// <summary>概率因子:Key 由前端按 locale 格式化,避免后端硬编码中文。</summary>
-public sealed record OfferFactorDto(string Key, int Arg1 = 0, int Arg2 = 0, int Arg3 = 0);
-
 public sealed class UpdateRoundCommandHandler(InterviewsDbContext db)
     : IRequestHandler<UpdateRoundCommand, Result>
 {

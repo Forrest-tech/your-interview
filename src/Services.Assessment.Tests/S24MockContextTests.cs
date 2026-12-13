@@ -178,7 +178,7 @@ public sealed class S24MockContextTests
 
     // ---------------- 按模式取数(下游以 HTTP 桩替代,不触网) ----------------
 
-    private sealed class StubHandler(Func<HttpRequestMessage, (HttpStatusCode, string)> route) : HttpMessageHandler
+    internal sealed class StubHandler(Func<HttpRequestMessage, (HttpStatusCode, string)> route) : HttpMessageHandler
     {
         public readonly List<string> Calls = [];
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -192,7 +192,8 @@ public sealed class S24MockContextTests
         }
     }
 
-    private static MockContextGatherer Gatherer(StubHandler stub, string? bearer = "Bearer test-token")
+    internal static MockContextGatherer Gatherer(StubHandler stub, string? bearer = "Bearer test-token",
+        IDictionary<string, string?>? settings = null)
     {
         var factory = new StubFactory(stub);
         var accessor = new HttpContextAccessor
@@ -200,7 +201,8 @@ public sealed class S24MockContextTests
             HttpContext = new DefaultHttpContext()
         };
         if (bearer is not null) accessor.HttpContext!.Request.Headers.Authorization = bearer;
-        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>()).Build();
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(settings ?? new Dictionary<string, string?>()).Build();
         return new MockContextGatherer(
             new JobsClient(factory, accessor, config, NullLogger<JobsClient>.Instance),
             new InterviewsClient(factory, accessor, config, NullLogger<InterviewsClient>.Instance),
@@ -209,7 +211,7 @@ public sealed class S24MockContextTests
             config);
     }
 
-    private sealed class StubFactory(HttpMessageHandler handler) : IHttpClientFactory
+    internal sealed class StubFactory(HttpMessageHandler handler) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
     }

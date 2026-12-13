@@ -16,12 +16,6 @@ namespace YourInterview.Services.Jobs.Application;
 /// <summary>账号偏好。Version = 读时 xmin,更新回传用于乐观并发钉版(票101 口径)。</summary>
 public sealed record TrackerPreferencesDto(int StaleDays, int WeeklyGoal, uint Version);
 
-/// <summary>
-/// 一次性导入结果。WeeklyGoalImported:仅当账号未显式设定过目标时才为 true;
-/// GhostingDismissalsImported:本次新增的「不再提示」条数(属于当前用户的投递才计)。
-/// </summary>
-public sealed record TrackerPreferencesImportResultDto(bool WeeklyGoalImported, int GhostingDismissalsImported);
-
 // ============================ 偏好 ============================
 
 public sealed record GetTrackerPreferencesQuery(Guid UserId) : IRequest<Result<TrackerPreferencesDto>>;
@@ -29,13 +23,6 @@ public sealed record GetTrackerPreferencesQuery(Guid UserId) : IRequest<Result<T
 /// <summary>整体替换 StaleDays/WeeklyGoal。Version 为空 = 不钉版(旧调用方,LWW)。</summary>
 public sealed record PutTrackerPreferencesCommand(Guid UserId, int StaleDays, int WeeklyGoal, uint? Version)
     : IRequest<Result<TrackerPreferencesDto>>;
-
-/// <summary>
-/// 一次性导入 localStorage 旧数据。只填补「缺失」的值:目标仅在账号未显式设定时写入;
-/// 「不再提示」只新增、不删除。重复调用结果为 WeeklyGoalImported=false、新增 0 条。
-/// </summary>
-public sealed record ImportTrackerPreferencesCommand(Guid UserId, int? WeeklyGoal, IReadOnlyList<Guid> GhostingDismissed)
-    : IRequest<Result<TrackerPreferencesImportResultDto>>;
 
 // ============================ 幽灵横幅「不再提示」 ============================
 
@@ -59,19 +46,6 @@ public sealed class PutTrackerPreferencesCommandValidator : AbstractValidator<Pu
         RuleFor(x => x.WeeklyGoal)
             .InclusiveBetween(TrackerPreference.MinWeeklyGoal, TrackerPreference.MaxWeeklyGoal)
             .WithMessage(_ => JobsMessages.Get("jobs.validation.weeklyGoalRange"));
-    }
-}
-
-public sealed class ImportTrackerPreferencesCommandValidator : AbstractValidator<ImportTrackerPreferencesCommand>
-{
-    public ImportTrackerPreferencesCommandValidator()
-    {
-        RuleFor(x => x.WeeklyGoal!.Value)
-            .InclusiveBetween(TrackerPreference.MinWeeklyGoal, TrackerPreference.MaxWeeklyGoal)
-            .When(x => x.WeeklyGoal.HasValue)
-            .WithMessage(_ => JobsMessages.Get("jobs.validation.weeklyGoalRange"));
-        RuleFor(x => x.GhostingDismissed).NotNull().Must(ids => ids is null || ids.Count <= 5000)
-            .WithMessage(_ => JobsMessages.Get("jobs.validation.tooManyDismissed"));
     }
 }
 
@@ -124,45 +98,6 @@ public sealed class PutTrackerPreferencesCommandHandler(JobsDbContext db)
         return dto is null
             ? Result.Failure<TrackerPreferencesDto>(JobsMessages.NotFound("Tracker 偏好", "jobs.notFound.trackerPreferences"))
             : Result.Success(dto);
-    }
-}
-
-public sealed class ImportTrackerPreferencesCommandHandler(JobsDbContext db)
-    : IRequestHandler<ImportTrackerPreferencesCommand, Result<TrackerPreferencesImportResultDto>>
-{
-    public async Task<Result<TrackerPreferencesImportResultDto>> Handle(
-        ImportTrackerPreferencesCommand request, CancellationToken ct)
-    {
-        var goalImported = false;
-        if (request.WeeklyGoal is { } goal)
-        {
-            var p = await db.TrackerPreferences.FirstOrDefaultAsync(x => x.UserId == request.UserId, ct);
-            if (p is null)
-            {
-                p = new TrackerPreference(request.UserId);
-                db.TrackerPreferences.Add(p);
-            }
-            goalImported = p.FillWeeklyGoalIfUnset(goal);
-        }
-
-        // 「不再提示」只接受属于当前用户的投递;已存在的跳过(幂等)。
-        var ids = (request.GhostingDismissed ?? []).Distinct().ToList();
-        var owned = ids.Count == 0 ? new List<Guid>() : await db.Applications.AsNoTracking()
-            .Where(a => a.UserId == request.UserId && ids.Contains(a.Id))
-            .Select(a => a.Id).ToListAsync(ct);
-        var already = owned.Count == 0 ? new HashSet<Guid>() : (await db.GhostingDismissals.AsNoTracking()
-            .Where(g => g.UserId == request.UserId && owned.Contains(g.ApplicationId))
-            .Select(g => g.ApplicationId).ToListAsync(ct)).ToHashSet();
-        var added = 0;
-        foreach (var id in owned)
-        {
-            if (already.Contains(id)) continue;
-            db.GhostingDismissals.Add(new GhostingDismissal(request.UserId, id));
-            added++;
-        }
-
-        if (goalImported || added > 0) await db.SaveChangesAsync(ct);
-        return Result.Success(new TrackerPreferencesImportResultDto(goalImported, added));
     }
 }
 

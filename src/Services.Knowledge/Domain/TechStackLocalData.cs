@@ -3,33 +3,6 @@ using YourInterview.BuildingBlocks.Domain;
 namespace YourInterview.Services.Knowledge.Domain;
 
 /// <summary>
-/// Tech Stack 自定义空分类(COD-10c/票16)—— 用户在分类管理弹窗里手动新建、
-/// 尚无条目的分类名。
-///
-/// 此前只存浏览器 localStorage(ts.customCategories),换设备/清缓存即丢。
-/// 有条目的分类由条目 Topic 聚合得出,不在此表重复存;此表只承载「空分类」
-/// 这一后端原本无处安放的形态。前端合并展示时同名以后端条目计数为准。
-///
-/// 归属(票03/票14 口径):带 UserId,查询恒带归属谓词;(UserId, Name) 唯一。
-/// 名称比较口径与前端现状一致:大小写不敏感查重(Handler 层),存 Trim 后原文。
-/// </summary>
-public sealed class TechStackCategory : AuditableAggregateRoot
-{
-    private TechStackCategory() { }
-
-    public TechStackCategory(Guid userId, string name)
-    {
-        UserId = userId;
-        Name = name;
-    }
-
-    public Guid UserId { get; private set; }
-
-    /// <summary>分类名(用户原文,Trim 后存;与 KnowledgeItem.Topic 同上限 100)。</summary>
-    public string Name { get; private set; } = string.Empty;
-}
-
-/// <summary>
 /// 每日复习活动(COD-10c/票16)—— 热力图/连击的数据源:一天一行,(日期, 次数)。
 ///
 /// 此前只存浏览器 localStorage(ts.reviewActivity,形状 Record&lt;日期串,次数&gt;)。

@@ -17,7 +17,8 @@ export const BOT_CHECK_FAILED_CODE = 'auth.botCheckFailed';
 export interface TurnstileRenderCallbacks {
   onToken(token: string): void;
   onExpired(): void;
-  onError(): void;
+  /** Turnstile 的错误码(如 110200、600010),原样传出以便排查。 */
+  onError(code: string): void;
 }
 
 /** 传给 turnstile.render() 的参数。 */
@@ -27,7 +28,7 @@ export interface TurnstileRenderOptions {
   theme: 'light';
   callback: (token: string) => void;
   'expired-callback': () => void;
-  'error-callback': () => void;
+  'error-callback': (code: string) => void;
 }
 
 export function buildTurnstileRenderOptions(
@@ -39,7 +40,7 @@ export function buildTurnstileRenderOptions(
     theme: 'light',
     callback: (token: string) => cb.onToken(token),
     'expired-callback': () => cb.onExpired(),
-    'error-callback': () => cb.onError()
+    'error-callback': (code: string) => cb.onError(code)
   };
 }
 

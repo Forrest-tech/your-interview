@@ -26,7 +26,6 @@ public sealed class KnowledgeDbContext(
     public DbSet<KnowledgeRelation> Relations => Set<KnowledgeRelation>();
 
     // ---- COD-10c/票16:Tech Stack 本地数据(原 localStorage 孤岛上后端)----
-    public DbSet<TechStackCategory> CustomCategories => Set<TechStackCategory>();
     public DbSet<ReviewActivityDay> ReviewActivities => Set<ReviewActivityDay>();
     public DbSet<KnowledgeCategory> Categories => Set<KnowledgeCategory>();
 
@@ -187,17 +186,6 @@ public sealed class KnowledgeDbContext(
                 .IsUnique()
                 .HasFilter("NOT \"IsDeleted\"")
                 .HasDatabaseName("IX_knowledge_categories_UserId_NormalizedName_Active");
-            e.UseXminAsConcurrencyToken();
-            e.HasQueryFilter(x => !x.IsDeleted && x.UserId == CurrentUserId);
-        });
-
-        b.Entity<TechStackCategory>(e =>
-        {
-            e.ToTable("tech_stack_categories");
-            e.HasKey(x => x.Id);
-            e.Property(x => x.UserId).IsRequired();
-            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
-            e.HasIndex(x => x.UserId);
             e.UseXminAsConcurrencyToken();
             e.HasQueryFilter(x => !x.IsDeleted && x.UserId == CurrentUserId);
         });

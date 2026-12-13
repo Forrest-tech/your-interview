@@ -88,23 +88,11 @@ export interface InterviewContext {
   linksFetchedAt: string | null;
 }
 
-/** 一次性导入(localStorage → 后端)的对账结果。 */
-export interface ImportResultDto {
-  imported: number;
-  total: number;
-}
-
 /** 票73 / S16:账号级 Tracker 偏好(停滞阈值、每周目标)。version = 读时 xmin,保存时回传。 */
 export interface TrackerPreferencesDto {
   staleDays: number;
   weeklyGoal: number;
   version: number;
-}
-
-/** 票73 / S16:一次性本地导入的结果。 */
-export interface TrackerPreferencesImportResultDto {
-  weeklyGoalImported: boolean;
-  ghostingDismissalsImported: number;
 }
 
 /** 建档结果。 */
@@ -355,7 +343,7 @@ export class JobsApiService {
     return this.api.post<BackupRestoreResultDto>(`${JobsApiService.BASE}/backup/restore`, backup);
   }
 
-  // ---------- Tracker 收藏(COD-10a/票14,原 localStorage yi-tracker-favorites) ----------
+  // ---------- Tracker 收藏(COD-10a/票14) ----------
 
   listFavorites(): Observable<FavoriteDto[]> {
     return this.api.get<FavoriteDto[]>(`${JobsApiService.BASE}/favorites`);
@@ -369,12 +357,7 @@ export class JobsApiService {
     return this.api.delete<void>(`${JobsApiService.BASE}/favorites/${applicationId}`);
   }
 
-  /** 一次性导入本地收藏(幂等,后端按归属+去重处理,返回对账)。 */
-  importFavorites(applicationIds: string[]): Observable<ImportResultDto> {
-    return this.api.post<ImportResultDto>(`${JobsApiService.BASE}/favorites/import`, { applicationIds });
-  }
-
-  // ---------- 按投递自备问题(COD-10a/票14,原 localStorage yi-tracker-questions-{id}) ----------
+  // ---------- 按投递自备问题(COD-10a/票14) ----------
 
   listQuestions(applicationId: string): Observable<ApplicationQuestionDto[]> {
     return this.api.get<ApplicationQuestionDto[]>(
@@ -391,12 +374,6 @@ export class JobsApiService {
       `${JobsApiService.BASE}/applications/${applicationId}/questions/${questionId}`);
   }
 
-  /** 一次性导入某条投递的本地自备问题(幂等,后端按正文去重,返回对账)。 */
-  importQuestions(applicationId: string, questions: string[]): Observable<ImportResultDto> {
-    return this.api.post<ImportResultDto>(
-      `${JobsApiService.BASE}/applications/${applicationId}/questions/import`, { questions });
-  }
-
   // ---------- 票73 / S16:账号级偏好、停滞阈值、「不再提示」(按投递) ----------
 
   getPreferences(): Observable<TrackerPreferencesDto> {
@@ -406,11 +383,6 @@ export class JobsApiService {
   /** 整体保存(后端校验区间;version 回传用于乐观并发)。 */
   putPreferences(body: { staleDays: number; weeklyGoal: number; version?: number }): Observable<TrackerPreferencesDto> {
     return this.api.put<TrackerPreferencesDto>(`${JobsApiService.BASE}/preferences`, body);
-  }
-
-  /** 一次性导入 localStorage 旧数据:只填补缺失值,幂等。 */
-  importPreferences(body: { weeklyGoal?: number | null; ghostingDismissed: string[] }): Observable<TrackerPreferencesImportResultDto> {
-    return this.api.post<TrackerPreferencesImportResultDto>(`${JobsApiService.BASE}/preferences/import`, body);
   }
 
   listGhostingDismissals(): Observable<string[]> {

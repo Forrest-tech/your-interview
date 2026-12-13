@@ -162,6 +162,79 @@ public sealed class S09AdminContentAccessTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Issue_ReasonBoundaries_9Rejected_500Rejected_10Accepted_NoGrantRowOnReject()
+    {
+        var admin = Guid.NewGuid();
+        var target = await SeedUserAsync();
+        await using var db = NewDb();
+        var handler = new IssueContentGrantCommandHandler(db, new StubUser(admin), Jwt(TimeProvider.System), TimeProvider.System);
+
+        (await handler.Handle(new IssueContentGrantCommand(target, new string('a', 9)), default))
+            .Error.Code.Should().Be("admin.content.reasonLength");
+        (await handler.Handle(new IssueContentGrantCommand(target, new string('a', 501)), default))
+            .Error.Code.Should().Be("admin.content.reasonLength");
+        (await handler.Handle(new IssueContentGrantCommand(target, new string('a', 10)), default)).IsSuccess.Should().BeTrue();
+
+        var grants = await NewDb().AdminContentGrants.IgnoreQueryFilters().Where(g => g.TargetUserId == target).ToListAsync();
+        _grantIds.AddRange(grants.Select(g => g.Id));
+        grants.Should().HaveCount(1, "只有合法的 10 字理由会落库");
+    }
+
+    [Fact]
+    public async Task Issue_SelfTarget_Returns400_AndNoGrant()
+    {
+        var admin = await SeedUserAsync();
+        await using var db = NewDb();
+        var handler = new IssueContentGrantCommandHandler(db, new StubUser(admin), Jwt(TimeProvider.System), TimeProvider.System);
+
+        var r = await handler.Handle(new IssueContentGrantCommand(admin, "reason long enough"), default);
+
+        r.IsSuccess.Should().BeFalse();
+        r.Error.Code.Should().Be("admin.content.selfView");
+        r.Error.Type.Should().Be(YourInterview.BuildingBlocks.Results.ErrorType.Validation);
+        (await NewDb().AdminContentGrants.IgnoreQueryFilters().CountAsync(g => g.TargetUserId == admin)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Issue_UnknownTarget_ReturnsNotFound_AndNoGrant()
+    {
+        var missing = Guid.NewGuid();
+        await using var db = NewDb();
+        var handler = new IssueContentGrantCommandHandler(db, new StubUser(Guid.NewGuid()), Jwt(TimeProvider.System), TimeProvider.System);
+
+        var r = await handler.Handle(new IssueContentGrantCommand(missing, "reason long enough"), default);
+
+        r.IsSuccess.Should().BeFalse();
+        r.Error.Type.Should().Be(YourInterview.BuildingBlocks.Results.ErrorType.NotFound);
+        (await NewDb().AdminContentGrants.IgnoreQueryFilters().CountAsync(g => g.TargetUserId == missing)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Issue_WithoutCurrentUser_IsUnauthorized()
+    {
+        var target = await SeedUserAsync();
+        await using var db = NewDb();
+        var handler = new IssueContentGrantCommandHandler(db, new StubUser(null), Jwt(TimeProvider.System), TimeProvider.System);
+
+        var r = await handler.Handle(new IssueContentGrantCommand(target, "reason long enough"), default);
+
+        r.IsSuccess.Should().BeFalse();
+        r.Error.Type.Should().Be(YourInterview.BuildingBlocks.Results.ErrorType.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Revoke_UnknownGrant_ReturnsNotFound()
+    {
+        await using var db = NewDb();
+        var handler = new RevokeContentGrantCommandHandler(db, new StubUser(Guid.NewGuid()), TimeProvider.System);
+
+        var r = await handler.Handle(new RevokeContentGrantCommand(Guid.NewGuid()), default);
+
+        r.IsSuccess.Should().BeFalse();
+        r.Error.Type.Should().Be(YourInterview.BuildingBlocks.Results.ErrorType.NotFound);
+    }
+
+    [Fact]
     public async Task Issue_WritesAuditAndReadOnlyTokenClaims()
     {
         var admin = Guid.NewGuid();

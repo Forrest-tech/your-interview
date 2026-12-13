@@ -36,14 +36,29 @@ test.describe('票89 E2E-2 · Tracker 智能粘贴建档', () => {
     try {
       await seedAuth(page, auth);
       await page.goto('/tracker');
+      // 等页面稳定(路由与列表加载完)再开弹窗,否则点击可能落在加载重绘期间
+      await page.waitForLoadState('networkidle');
       await page.locator('.smart-btn').first().click();
 
       const dialog = page.locator('mat-dialog-container');
       // 关掉 AI(沙盒无凭据,开着会静默等 30s 降级,拖慢且无意义)
-      await dialog.locator('.ai-toggle input[type="checkbox"]').uncheck().catch(() => undefined);
+      // 关掉 AI 必须生效:失败要直接报出来,不能静默吞掉(否则解析会等 AI 降级 30s 才超时)
+      // 与用户操作一致:点击标签(隐藏的 input 直接 uncheck 在此弹窗上不稳定)
+      const aiToggle = dialog.locator('.ai-toggle input[type="checkbox"]');
+      // 弹窗 ngModel 的初值是异步写入的,过早的操作可能被它覆盖:重试直到开关稳定为关
+      await expect(async () => {
+        if (await aiToggle.isChecked()) await dialog.locator('label.ai-toggle').click();
+        await expect(aiToggle, '关闭 AI 开关后应为未勾选').not.toBeChecked();
+      }).toPass({ timeout: 15_000 });
 
-      await dialog.locator('textarea[matInput]').first().fill(JD_TEXT);
-      await dialog.locator('button', { hasText: PARSE_BTN }).first().click();
+      const jd = dialog.locator('textarea[matInput]').first();
+      await expect(async () => {
+        await jd.fill(JD_TEXT);
+        await expect(jd).toHaveValue(JD_TEXT);
+      }).toPass({ timeout: 15_000 });
+      const parseBtn = dialog.locator('button', { hasText: PARSE_BTN }).first();
+      await expect(parseBtn, '输入 JD 后解析按钮应可点').toBeEnabled();
+      await parseBtn.click();
 
       // 解析结果自动填表
       const company = dialog.locator('input[name="jdCompany"]');
@@ -68,13 +83,28 @@ test.describe('票89 E2E-2 · Tracker 智能粘贴建档', () => {
     try {
       await seedAuth(page, auth);
       await page.goto('/tracker');
+      // 等页面稳定(路由与列表加载完)再开弹窗,否则点击可能落在加载重绘期间
+      await page.waitForLoadState('networkidle');
       await page.locator('.smart-btn').first().click();
 
       const dialog = page.locator('mat-dialog-container');
-      await dialog.locator('.ai-toggle input[type="checkbox"]').uncheck().catch(() => undefined);
+      // 关掉 AI 必须生效:失败要直接报出来,不能静默吞掉(否则解析会等 AI 降级 30s 才超时)
+      // 与用户操作一致:点击标签(隐藏的 input 直接 uncheck 在此弹窗上不稳定)
+      const aiToggle = dialog.locator('.ai-toggle input[type="checkbox"]');
+      // 弹窗 ngModel 的初值是异步写入的,过早的操作可能被它覆盖:重试直到开关稳定为关
+      await expect(async () => {
+        if (await aiToggle.isChecked()) await dialog.locator('label.ai-toggle').click();
+        await expect(aiToggle, '关闭 AI 开关后应为未勾选').not.toBeChecked();
+      }).toPass({ timeout: 15_000 });
 
-      await dialog.locator('textarea[matInput]').first().fill(GARBAGE);
-      await dialog.locator('button', { hasText: PARSE_BTN }).first().click();
+      const jd = dialog.locator('textarea[matInput]').first();
+      await expect(async () => {
+        await jd.fill(GARBAGE);
+        await expect(jd).toHaveValue(GARBAGE);
+      }).toPass({ timeout: 15_000 });
+      const parseBtn = dialog.locator('button', { hasText: PARSE_BTN }).first();
+      await expect(parseBtn, '输入文本后解析按钮应可点').toBeEnabled();
+      await parseBtn.click();
 
       // 解析失败(或部分失败)后,字段必须仍然渲染且为空 —— 手动回落的核心保证
       const company = dialog.locator('input[name="jdCompany"]');

@@ -151,6 +151,19 @@ test.describe('票147 · 简历缩放', () => {
       await setupAppWithPdf(page, role, TWO_PAGE);
 
       const pages = page.locator('.pdfv-pages');
+      // 先等第 2 页图片加载完、容器可滚动,再取位置;否则容器还没有溢出,
+      // scrollTop 会被夹回 0,位置用例就会误判成失败(位置是对的,只是布局还没稳定)。
+      await expect
+        .poll(
+          () =>
+            pages.evaluate((el) => {
+              const imgs = el.querySelectorAll('.pdfv-page');
+              const second = imgs[1] as HTMLImageElement | undefined;
+              return Boolean(second && second.complete && second.naturalWidth > 0 && el.scrollHeight > el.clientHeight);
+            }),
+          { message: '第 2 页应已渲染且可滚动', timeout: 30_000 }
+        )
+        .toBe(true);
       const target = await pageTopWithin(pages, 1);
       await pages.evaluate((el, t) => {
         el.scrollTop = t;

@@ -68,8 +68,8 @@ export class AuthApiService {
   }
 
   /** S08:宽限期内用密码恢复账号(成功即签发会话,由调用方落库)。 */
-  restoreAccount(email: string, password: string): Observable<AuthResult> {
-    return this.api.post<AuthResult>('/api/auth/restore', { email, password });
+  restoreAccount(email: string, password: string, turnstileToken: string): Observable<AuthResult> {
+    return this.api.post<AuthResult>('/api/auth/restore', { email, password, turnstileToken });
   }
 
   /** S08:宽限期内的 Google 账号恢复入口(重新走一次 Google 授权,带 restore 标记)。 */

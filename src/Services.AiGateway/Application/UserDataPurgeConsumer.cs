@@ -32,6 +32,17 @@ public sealed class AiGatewayUserDataPurgeConsumer(
             await tx.CommitAsync(ct);
         }
 
+        // speech_settings 由开关控制建表(Migrations:S03SpeechEnabled);未建表时没有可清的数据。
+        // 放在事务外:表缺失的错误不能让上面的清理回滚。
+        try
+        {
+            rows += await db.SpeechSettings.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+        }
+        catch (Npgsql.PostgresException ex) when (ex.SqlState == Npgsql.PostgresErrorCodes.UndefinedTable)
+        {
+            logger.LogDebug("speech_settings 未建表,跳过 user={UserId}", userId);
+        }
+
         var result = new UserDataPurged(userId, PurgeServices.AiGateway, rows, 0);
         await publish.Publish(result, ct);
         logger.LogInformation("AiGateway 账号清理完成 user={UserId} rows={Rows}", userId, rows);

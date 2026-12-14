@@ -66,6 +66,7 @@ public sealed class InterviewsUserDataPurgeConsumer(
                 // 条目删除经外键级联带走资产、问题、弱点、轮次、材料、动作、快照
                 rows += await db.Entries.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             }
+            rows += await db.QuestionReviewJobs.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             rows += await db.StarStories.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             rows += await db.LegacyDebriefs.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             rows += await db.LegacyPastedMaterials.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);

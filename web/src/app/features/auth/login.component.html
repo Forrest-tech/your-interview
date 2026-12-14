@@ -107,7 +107,7 @@
               } @else {
                 <p class="hint">{{ t('auth.pendingDeletion.passwordHint') }}</p>
                 <button mat-raised-button color="primary" type="button" data-testid="restore-account"
-                        [disabled]="restoreBusy() || !password" (click)="restoreAccount()">{{ t('auth.pendingDeletion.restore') }}</button>
+                        [disabled]="restoreBusy() || !password || !turnstileToken" (click)="restoreAccount()">{{ t('auth.pendingDeletion.restore') }}</button>
               }
             </div>
           </div>

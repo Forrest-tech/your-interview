@@ -82,8 +82,8 @@ export class AuthService {
   }
 
   /** S08:宽限期内恢复账号。成功即签发会话(与登录同款落库)。 */
-  restoreAccount(email: string, password: string): Observable<AuthResult> {
-    return this.authApi.restoreAccount(email, password).pipe(
+  restoreAccount(email: string, password: string, turnstileToken: string): Observable<AuthResult> {
+    return this.authApi.restoreAccount(email, password, turnstileToken).pipe(
       tap((r) => this.persist(r)),
       catchError((e) => throwError(() => e))
     );

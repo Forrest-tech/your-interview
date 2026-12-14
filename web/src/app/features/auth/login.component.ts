@@ -160,10 +160,11 @@ export class LoginComponent implements OnInit {
   /** S08:用密码恢复待删除账号(宽限期内)。 */
   restoreAccount(): void {
     const email = this.pendingEmail();
-    if (!email || !this.password || this.restoreBusy()) return;
+    const token = this.turnstileToken;
+    if (!email || !this.password || !token || this.restoreBusy()) return;
     this.restoreBusy.set(true);
     this.error.set(null);
-    this.auth.restoreAccount(email, this.password).subscribe({
+    this.auth.restoreAccount(email, this.password, token).subscribe({
       next: () => {
         this.restoreBusy.set(false);
         this.pendingDeletionAt.set(null);
@@ -171,6 +172,7 @@ export class LoginComponent implements OnInit {
       },
       error: (e: Error & { code?: string }) => {
         this.restoreBusy.set(false);
+        this.resetBotCheck();   // 令牌一次性,失败后重新挑战
         if (e?.code === 'auth.deletionExpired' || e?.code === 'auth.notPendingDeletion') {
           this.pendingDeletionAt.set(null);
         }

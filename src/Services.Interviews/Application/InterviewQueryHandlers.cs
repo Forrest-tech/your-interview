@@ -79,15 +79,16 @@ public sealed class GetEntryQueryHandler(InterviewsDbContext db)
             return Result.Failure<InterviewEntryDto>(InterviewsErrors.EntryNotFound());
 
         // 票101:读时 xmin(条目行 + 题目/轮次/材料子行)随 DTO 带出。
-        var version = await db.Entries.AsNoTracking().Where(x => x.Id == e.Id)
+        // 归属已在上面校验过;服务账号带 ownerUserId 读时,按当前用户过滤会查不到行(500),故一律忽略过滤器。
+        var version = await db.Entries.IgnoreQueryFilters().AsNoTracking().Where(x => x.Id == e.Id)
             .Select(x => EF.Property<uint>(x, "xmin")).FirstAsync(ct);
-        var questionVersions = await db.Questions.AsNoTracking().Where(x => x.InterviewEntryId == e.Id)
+        var questionVersions = await db.Questions.IgnoreQueryFilters().AsNoTracking().Where(x => x.InterviewEntryId == e.Id)
             .Select(x => new { x.Id, V = EF.Property<uint>(x, "xmin") })
             .ToDictionaryAsync(x => x.Id, x => x.V, ct);
-        var roundVersions = await db.Rounds.AsNoTracking().Where(x => x.InterviewEntryId == e.Id)
+        var roundVersions = await db.Rounds.IgnoreQueryFilters().AsNoTracking().Where(x => x.InterviewEntryId == e.Id)
             .Select(x => new { x.Id, V = EF.Property<uint>(x, "xmin") })
             .ToDictionaryAsync(x => x.Id, x => x.V, ct);
-        var assetVersions = await db.Assets.AsNoTracking().Where(x => x.InterviewEntryId == e.Id)
+        var assetVersions = await db.Assets.IgnoreQueryFilters().AsNoTracking().Where(x => x.InterviewEntryId == e.Id)
             .Select(x => new { x.Id, V = EF.Property<uint>(x, "xmin") })
             .ToDictionaryAsync(x => x.Id, x => x.V, ct);
         return Result.Success(e.ToDto(version, questionVersions, roundVersions, assetVersions));

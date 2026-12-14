@@ -125,7 +125,8 @@ public sealed class AccountDeletionTests : IAsyncLifetime
     private async Task<Result<AuthResult>> RestoreAsync(string email, string password)
     {
         await using var db = NewDb();
-        var handler = new RestoreAccountCommandHandler(db, _hasher, AuthBuilder(db), new StubCurrentUser(null), TimeProvider.System);
+        var handler = new RestoreAccountCommandHandler(db, _hasher, AuthBuilder(db), new StubCurrentUser(null), TimeProvider.System,
+            new PassTurnstile());
         return await handler.Handle(new RestoreAccountCommand(email, password), default);
     }
 
@@ -148,6 +149,20 @@ public sealed class AccountDeletionTests : IAsyncLifetime
     }
 
     // ---------- 申请删除 / 撤销令牌 / 登录 409 / 恢复 ----------
+
+    [Fact] // 恢复接口与登录同样防撞库:错密码计数并记审计
+    public async Task Restore_WrongPassword_CountsAsFailedLogin()
+    {
+        if (!_available) return;
+        var (id, email) = await SeedUserAsync();
+
+        var result = await RestoreAsync(email, "wrong-" + Guid.NewGuid().ToString("N"));
+
+        result.IsFailure.Should().BeTrue();
+        await using var db = NewDb();
+        (await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Id == id)).FailedLoginAttempts.Should().Be(1);
+        (await db.AuditLogs.CountAsync(a => a.UserId == id && a.Success == false)).Should().Be(1);
+    }
 
     [Fact]
     public async Task RequestDeletion_RevokesTokens_LoginReturns409_RestoreWorks()

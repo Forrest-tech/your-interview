@@ -1135,3 +1135,7 @@
 ## module-review S02 与真实栈更新（2026-12-13）
 
 只增不改。Forrest 决定 User 角色可管理自己的练习素材(PR #144,CI E2E 58 passed,含越权不可见断言),S02 改记 DONE-IN-CODE。真实栈已更新至 14116ec4(重建 identity、interviews;更新前备份 yourinterview-20261213-214654.dump,旧镜像标记 :pre-144),用户数/申请/条目数不变。
+
+## module-review 并行分片测试（2026-12-13）
+
+只增不改。四个测试代理在隔离栈跑全部分片与自动化套件,发现并修复一批缺陷(含粘贴文本分析必失败、复盘任务因缺 AiGateway 地址从未运行、恢复接口无锁定)。S08 改记 PARTIAL(仅凭邮箱可删密码账号,待 Forrest 决定)。见 `docs/plans/2026-12-module-review/evidence/parallel-slice-tests-2026-12-13.md`。

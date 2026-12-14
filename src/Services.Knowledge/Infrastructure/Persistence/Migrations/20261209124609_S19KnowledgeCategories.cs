@@ -86,18 +86,25 @@ namespace YourInterview.Services.Knowledge.Infrastructure.Persistence.Migrations
                     ORDER BY c."UserId", c."Norm", c.cnt DESC, c.first_at ASC
                 ) g;
 
+                -- 每个 (用户, 归一名) 只插一条：同一语句内 NOT EXISTS 看不到本语句新插入的行，
+                -- 大小写变体（如 Redis / redis）必须先在子查询里去重，否则唯一索引冲突、迁移整体回滚。
                 INSERT INTO knowledge.knowledge_categories
                     ("Id", "UserId", "Name", "NormalizedName", "SortOrder", "CreatedAt", "UpdatedAt", "IsDeleted")
-                SELECT gen_random_uuid(), t."UserId", trim(t."Name"), lower(trim(t."Name")),
+                SELECT gen_random_uuid(), d."UserId", d."Name", d."Norm",
                        (SELECT coalesce(max(k."SortOrder"), 0) FROM knowledge.knowledge_categories k
-                         WHERE k."UserId" = t."UserId")
-                       + row_number() OVER (PARTITION BY t."UserId" ORDER BY t."CreatedAt"),
+                         WHERE k."UserId" = d."UserId")
+                       + row_number() OVER (PARTITION BY d."UserId" ORDER BY d."CreatedAt"),
                        now(), NULL, false
-                FROM knowledge.tech_stack_categories t
-                WHERE NOT t."IsDeleted"
-                  AND NOT EXISTS (
-                      SELECT 1 FROM knowledge.knowledge_categories k
-                      WHERE k."UserId" = t."UserId" AND k."NormalizedName" = lower(trim(t."Name")));
+                FROM (
+                    SELECT DISTINCT ON (t."UserId", lower(trim(t."Name")))
+                           t."UserId", trim(t."Name") AS "Name", lower(trim(t."Name")) AS "Norm", t."CreatedAt"
+                    FROM knowledge.tech_stack_categories t
+                    WHERE NOT t."IsDeleted"
+                      AND NOT EXISTS (
+                          SELECT 1 FROM knowledge.knowledge_categories k
+                          WHERE k."UserId" = t."UserId" AND k."NormalizedName" = lower(trim(t."Name")))
+                    ORDER BY t."UserId", lower(trim(t."Name")), t."CreatedAt"
+                ) d;
 
                 INSERT INTO knowledge.knowledge_categories
                     ("Id", "UserId", "Name", "NormalizedName", "SortOrder", "CreatedAt", "UpdatedAt", "IsDeleted")

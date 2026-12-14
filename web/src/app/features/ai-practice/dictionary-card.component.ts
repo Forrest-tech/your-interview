@@ -109,31 +109,28 @@ export type DictPlayRequest =
                         <span class="dict-synth-tag">{{ t('dict.audioSynthetic') }}</span>
                       }
                       @if (accentCredit(c, acc); as cr) {
+                        @if (cr.sourceName && !cr.artist && !cr.licenseLabel && !cr.isPublicDomain && !cr.pageHref) {
+                          <span class="dict-credit" data-dict-credit>{{ t('dict.audioSource') }}: {{ cr.sourceName }}</span>
+                        } @else {
                         <span class="dict-credit" data-dict-credit>
+                          <!-- 页面链接只包标签与作者；许可链接是同级元素（不嵌套 <a>，键盘与读屏可单独聚焦）。 -->
                           @if (cr.pageHref) {
-                            <a [href]="cr.pageHref" target="_blank" rel="noopener">
-                              {{ t('dict.audioCredit') }}:
-                              @if (cr.artist) { <span>{{ cr.artist }}</span> }
-                              @if (cr.isPublicDomain) {
-                                · <span>{{ t('dict.publicDomain') }}</span>
-                              } @else if (cr.licenseLabel) {
-                                · @if (cr.licenseHref) {
-                                  <a [href]="cr.licenseHref" target="_blank" rel="noopener">{{ cr.licenseLabel }}</a>
-                                } @else {
-                                  <span>{{ cr.licenseLabel }}</span>
-                                }
-                              }
-                            </a>
+                            <a [href]="cr.pageHref" target="_blank" rel="noopener">{{ t('dict.audioCredit') }}:@if (cr.artist) { <span> {{ cr.artist }}</span> }</a>
                           } @else {
-                            {{ t('dict.audioCredit') }}:
-                            @if (cr.artist) { <span>{{ cr.artist }}</span> }
+                            <span>{{ t('dict.audioCredit') }}:@if (cr.artist) { <span> {{ cr.artist }}</span> }</span>
+                          }
+                          @if (cr.isPublicDomain || cr.licenseLabel) {
+                            @if (cr.artist) { <span> · </span> }
                             @if (cr.isPublicDomain) {
-                              · <span>{{ t('dict.publicDomain') }}</span>
-                            } @else if (cr.licenseLabel) {
-                              · <span>{{ cr.licenseLabel }}</span>
+                              <span>{{ t('dict.publicDomain') }}</span>
+                            } @else if (cr.licenseHref) {
+                              <a [href]="cr.licenseHref" target="_blank" rel="noopener">{{ cr.licenseLabel }}</a>
+                            } @else {
+                              <span>{{ cr.licenseLabel }}</span>
                             }
                           }
                         </span>
+                        }
                       }
                     }
                   </span>

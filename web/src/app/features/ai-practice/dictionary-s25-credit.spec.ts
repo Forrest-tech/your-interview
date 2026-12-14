@@ -57,6 +57,7 @@ describe('S25 audioCreditOf', () => {
       isPublicDomain: false,
       licenseHref: 'https://creativecommons.org/licenses/by-sa/4.0/',
       pageHref: 'https://commons.wikimedia.org/wiki/File:x.ogg',
+      sourceName: null,
     });
   });
 
@@ -69,5 +70,20 @@ describe('S25 audioCreditOf', () => {
 
   it('returns null when neither artist nor licence is present', () => {
     expect(audioCreditOf({ kind: 'commons', key: 'z', available: true, artist: '  ', license: null })).toBeNull();
+  });
+});
+
+describe('Oxford source line', () => {
+  it('shows only the source name for an Oxford clip, with no licence or artist', () => {
+    const view = audioCreditOf({ kind: 'oxford', key: 'k', available: true, source: 'Oxford' });
+    expect(view).not.toBeNull();
+    expect(view!.sourceName).toBe('Oxford');
+    expect(view!.artist).toBeNull();
+    expect(view!.licenseLabel).toBeNull();
+    expect(view!.pageHref).toBeNull();
+  });
+
+  it('returns null when neither source nor credit is present', () => {
+    expect(audioCreditOf({ kind: 'oxford', key: 'k', available: true, source: '  ' })).toBeNull();
   });
 });

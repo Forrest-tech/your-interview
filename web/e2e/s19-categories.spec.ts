@@ -42,7 +42,11 @@ test.describe('S19 · Tech Stack 分类实体', () => {
       const rowFor = (name: string) => dialog.locator(`[data-testid="cat-row"][data-name="${name}"]`);
 
       // 1. 新建空分类 C
-      await dialog.getByTestId('cat-add-input').fill(nameC);
+      // 弹窗 ngModel 的初值异步写入,过早的 fill 可能被清空:重试直到输入值稳定
+      await expect(async () => {
+        await dialog.getByTestId('cat-add-input').fill(nameC);
+        await expect(dialog.getByTestId('cat-add-input')).toHaveValue(nameC);
+      }).toPass({ timeout: 15_000 });
       await dialog.getByTestId('cat-add-button').click();
       await expect(rowFor(nameC)).toBeVisible();
       await expect(rowFor(nameC).getByTestId('cat-count')).toHaveText('0');

@@ -657,6 +657,8 @@ export interface DictionaryAudioOptionDto {
   artist?: string | null;
   sourceFile?: string | null;
   sourcePageUrl?: string | null;
+  /** 仅来源名（牛津音频为 "Oxford"）；不带许可证声明。 */
+  source?: string | null;
 }
 
 export interface DictionarySenseDto {

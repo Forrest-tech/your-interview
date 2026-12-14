@@ -663,7 +663,7 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
     /// POST recordings/{id}/voice-track 传人声轨，成功后行 = 完整跟读行。
     /// </summary>
     [HttpPost("materials/{materialId:guid}/shadow-rows")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockManage)]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockAnswer)]
     public async Task<IResult> CreateShadowRow(Guid materialId,
         [FromBody] CreateShadowRowBody body, CancellationToken ct)
     {
@@ -705,7 +705,7 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
     /// 行归属口径与混音读/删一致：非本人行 = 404。重传整体覆盖（最后写入胜出）。
     /// </summary>
     [HttpPost("recordings/{id:guid}/voice-track")]
-    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockManage)]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.MockAnswer)]
     [RequestSizeLimit(26 * 1024 * 1024)]
     public async Task<IResult> UploadVoiceTrack(Guid id,
         [FromForm] double? takeRate, [FromForm] double? laneShiftSec,
@@ -963,7 +963,7 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
     /// 只是状态如实标为 CustomPendingMount —— 否则用户永远走不完"改设置 + 改挂载"两步。
     /// </summary>
     [HttpPut("storage/settings")]
-    [Authorize]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.SettingsWrite)]
     public async Task<IResult> SaveStorageSettings([FromBody] StorageSettingsBody body, CancellationToken ct)
     {
         var r = await sender.Send(
@@ -973,7 +973,7 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
 
     /// <summary>把已有录音搬到自选目录(相对路径不变,所以不需要改任何数据库记录)。</summary>
     [HttpPost("storage/migrate")]
-    [Authorize]
+    [Authorize(Policy = PermissionPolicy.Prefix + Permissions.SettingsWrite)]
     public async Task<IResult> MigrateStorage(CancellationToken ct)
     {
         var r = await sender.Send(new MigrateStorageCommand(currentUser.RequireUserId()), ct);

@@ -26,7 +26,11 @@ public sealed class AudioResolver
 
     private Dictionary<(string Word, string Accent), (string Key, string FileName)>? _coreByWord;
     private Dictionary<string, (string Word, string Accent, string FileName)>? _coreByKey;
+    private Dictionary<string, CoreCredit>? _coreCreditByKey;
     private Dictionary<string, AudioFileRec>? _indexByMp3Name;
+
+    /// <summary>S25：核心包 manifest 自带的署名（源文件名、许可、作者），按核心 key 索引。</summary>
+    public sealed record CoreCredit(string File, string? License, string? Artist);
     private Dictionary<string, CacheEntry>? _cacheIndex;
 
     private sealed class CacheEntry
@@ -86,6 +90,7 @@ public sealed class AudioResolver
             // 读不到「表非 null 但条目未填齐」的半成品（基线先发布空表再逐条填充的竞态在此收口）。
             var byWord = new Dictionary<(string Word, string Accent), (string Key, string FileName)>();
             var byKey = new Dictionary<string, (string Word, string Accent, string FileName)>();
+            var creditByKey = new Dictionary<string, CoreCredit>();
             CoreBuildCountForTests++;
             try
             {
@@ -101,6 +106,13 @@ public sealed class AudioResolver
                         var stored = f.TryGetProperty("storedAs", out var s) ? s.GetString()! : $"{key}.mp3";
                         byWord[(word, accent)] = (key, stored);
                         byKey[key] = (word, accent, stored);
+                        var file = f.TryGetProperty("file", out var fe) ? fe.GetString() : null;
+                        if (!string.IsNullOrWhiteSpace(file))
+                        {
+                            var license = f.TryGetProperty("license", out var le) ? le.GetString() : null;
+                            var artist = f.TryGetProperty("artist", out var ae) ? ae.GetString() : null;
+                            creditByKey[key] = new CoreCredit(file, license, artist);
+                        }
                     }
                 }
             }
@@ -109,8 +121,10 @@ public sealed class AudioResolver
                 // manifest 损坏 → 核心包按缺席处理（懒缓存层仍在）
                 byWord = [];
                 byKey = [];
+                creditByKey = [];
             }
             Volatile.Write(ref _coreByKey, byKey);
+            Volatile.Write(ref _coreCreditByKey, creditByKey);
             Volatile.Write(ref _coreByWord, byWord);
         }
     }
@@ -120,6 +134,13 @@ public sealed class AudioResolver
         EnsureCoreLoaded();
         var table = Volatile.Read(ref _coreByWord)!;
         return table.TryGetValue((word, accent), out var hit) ? hit : null;
+    }
+
+    /// <summary>S25：核心 key 的署名（源文件、许可、作者）；无此 key 返回 null。</summary>
+    public CoreCredit? CoreCreditFor(string key)
+    {
+        EnsureCoreLoaded();
+        return Volatile.Read(ref _coreCreditByKey)!.TryGetValue(key, out var c) ? c : null;
     }
 
     // ---------- audio-index 反查（懒拉取用） ----------

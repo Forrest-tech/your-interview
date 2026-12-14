@@ -397,6 +397,19 @@ public sealed class InterviewEntry : AuditableAggregateRoot
                 a.Kind == AssetKind.Audio && !string.IsNullOrWhiteSpace(a.StoragePath));
         }
 
+        // 只有粘贴文本、没有录音:转写稿已经有了,直接进入分析中。
+        // 停在 Transcribing 的话没人能把它推走,分析回写必被状态机拒绝(409)。
+        if (audio is null && _assets.Any(a => a.Kind is AssetKind.Transcript or AssetKind.Notes or AssetKind.Text
+                && !string.IsNullOrWhiteSpace(a.TranscriptText)))
+        {
+            if (Status == InterviewStatus.Draft) TransitionTo(InterviewStatus.AssetsUploaded);
+            TransitionTo(InterviewStatus.Transcribed);
+            TransitionTo(InterviewStatus.Analyzing);
+            Touch();
+            RaiseDomainEvent(new InterviewTranscriptionStartedDomainEvent(Id, Guid.Empty, null));
+            return;
+        }
+
         TransitionTo(InterviewStatus.Transcribing);
         Touch();
 

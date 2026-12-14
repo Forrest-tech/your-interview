@@ -1,3 +1,4 @@
+import { AuthService } from '../../../../core/auth/auth.service';
 import {
   Component, EventEmitter, Output, computed, effect, inject, input, signal
 } from '@angular/core';
@@ -165,6 +166,7 @@ export class CommLogComponent {
   @Output() readonly pendingCount = new EventEmitter<number>();
 
   private readonly interviewsApi = inject(InterviewsApiService);
+  private readonly auth = inject(AuthService);
   private readonly jobsApi = inject(JobsApiService);
   private readonly snack = inject(MatSnackBar);
   private readonly i18n = inject(I18nService);
@@ -336,6 +338,7 @@ export class CommLogComponent {
     if (!arr) return;
     try {
       const created = await this.interviewsApi.addRound(this.entry().id, {
+          timeZone: this.auth.user()?.timeZone ?? null,
         stage: arr.stage || 'Interview',
         scheduledDate: arr.date ?? null,
         scheduledTime: arr.time ?? null,

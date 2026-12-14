@@ -150,6 +150,12 @@ public sealed class AcceptKnowledgeSuggestionCommandHandler(KnowledgeDbContext d
         if (matched is not null)
         {
             var sources = ReadSourceList(matched.SourcesJson);
+            // 老卡片只有单值来源字段、没有来源数组:先把它并进去,否则写数组后旧来源就看不到了。
+            if (string.IsNullOrWhiteSpace(matched.SourcesJson)
+                && (matched.SourceInterviewEntryId is not null || !string.IsNullOrWhiteSpace(matched.SourceCompanyName)))
+                sources.Add(new KnowledgeSourceEntryJson(matched.SourceCompanyName, matched.SourceRoundNo ?? 0,
+                    matched.SourceRoundStage, matched.SourceDate?.ToString("yyyy-MM-dd"),
+                    matched.SourceInterviewEntryId ?? Guid.Empty, Guid.Empty, null));
             sources.Add(entry);
             matched.SetSources(SuggestionJson.Serialize(sources));
             matched.PromoteMastery(MasteryLevel.NeedsReview);

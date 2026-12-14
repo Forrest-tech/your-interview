@@ -68,4 +68,18 @@ public sealed class S21InterviewAnalysisPublishTests
 
         capture.Published.OfType<InterviewAnalysisCompleted>().Single().Pronunciation.Should().BeNull();
     }
+
+    [Fact] // 只有粘贴文本:开始转写直接进分析中,回写结果能落库
+    public void TextOnlyEntry_StartTranscription_GoesStraightToAnalyzing()
+    {
+        var e = new InterviewEntry(Guid.NewGuid(), "Co", "Dev", jobApplicationId: null, userId: Guid.NewGuid());
+        e.AttachAsset(AssetKind.Text, "notes.txt", "text/plain", 0, null, null,
+            transcriptText: "Q: index? A: speeds lookups.");
+
+        e.StartTranscription();
+
+        e.Status.Should().Be(InterviewStatus.Analyzing);
+        e.ApplyAnalysis(80, null, 75, 78, 82, 79, null);
+        e.Status.Should().Be(InterviewStatus.Analyzed);
+    }
 }

@@ -540,6 +540,9 @@ public sealed class AddRoundCommandHandler(InterviewsDbContext db)
         var e = await db.Entries.Include(x => x.Rounds).FirstOrDefaultAsync(x => x.Id == request.EntryId && x.UserId == request.UserId, ct);
         if (e is null) return Result.Failure<Guid>(InterviewsErrors.EntryNotFound());
 
+        if (!string.IsNullOrWhiteSpace(request.TimeZone) && !ReminderSchedule.IsValidTimeZone(request.TimeZone))
+            return Result.Failure<Guid>(InterviewsErrors.Validation("Round.InvalidTimeZone", "interviews.round.invalidTimeZone"));
+
         var r = e.AddRound(request.Stage);
         // ★ 一次性设置日期/面试官/形式/地点,避免建完再改两步走
         if (request.ScheduledDate.HasValue || !string.IsNullOrWhiteSpace(request.Interviewers) ||
@@ -553,6 +556,9 @@ public sealed class AddRoundCommandHandler(InterviewsDbContext db)
         {
             r.UpdateDetails(null, request.ScheduledTime, null, null, null, null);
         }
+        // S15:提醒按轮次时区计算,新建时就记下,不等到首次读提醒才回填。
+        if (!string.IsNullOrWhiteSpace(request.TimeZone))
+            r.UpdateDetails(null, null, null, null, null, null, timeZone: request.TimeZone.Trim());
         await db.SaveChangesAsync(ct);
         // CONF-CAL-2:新轮次带排期 → 生成两条提醒。
         await ReminderSync.SafeSyncEntryAsync(db, request.UserId, e.Id, ct);

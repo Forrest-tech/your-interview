@@ -200,6 +200,8 @@ services:
     container_name: yourinterview-interviews
     restart: unless-stopped
     environment:
+      # S20:逐题自动复盘与抽题经 AiGateway;不配会回落 127.0.0.1:5268,容器内必然连不上。
+      AiGateway__BaseUrl: "http://aigateway:8080/"
       <<: *service-env
       ASPNETCORE_URLS: "http://+:8080"
       # 内容查看授权核验需要服务账号令牌(经 Identity 登录);未配置则 fail-closed 返回 503

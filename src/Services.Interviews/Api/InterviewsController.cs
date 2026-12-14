@@ -466,7 +466,7 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
     {
         var r = await sender.Send(new AddRoundCommand(Me, id, body.Stage ?? "Technical",
             body.ScheduledDate, body.Interviewers, body.Format, body.Location,
-            body.ScheduledTime), ct);
+            body.ScheduledTime, body.TimeZone), ct);
         return r.IsSuccess
             ? Results.Created($"/api/interviews/{id}/rounds/{r.Value}", new { id = r.Value })
             : r.ToProblemDetails();
@@ -881,7 +881,7 @@ public sealed record AddQuestionBody(
 
 public sealed record AddRoundBody(string? Stage = null, DateOnly? ScheduledDate = null,
     string? Interviewers = null, string? Format = null, string? Location = null,
-    string? ScheduledTime = null);
+    string? ScheduledTime = null, string? TimeZone = null);
 
 public sealed record UpdateRoundBody(
     string Stage, DateOnly? ScheduledDate, string? Interviewers, string? Format,

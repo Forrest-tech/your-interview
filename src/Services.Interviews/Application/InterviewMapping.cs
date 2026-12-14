@@ -51,10 +51,6 @@ public static class InterviewMappingExtensions
         m.Id, m.Version, m.ContentMarkdown, m.Model, m.GeneratedAt,
         m.PromptTokens, m.CompletionTokens);
 
-    public static QuestionCandidateDto ToCandidateDto(this InterviewQuestion q) => new(
-        q.Id, q.QuestionText, q.MyAnswerText, q.RecommendedAnswer,
-        q.Category.ToString(), q.Difficulty, q.GotStuck, q.Assessment);
-
     public static InterviewEntryDto ToDto(this InterviewEntry e, uint version = 0,
         IReadOnlyDictionary<Guid, uint>? questionVersions = null,
         IReadOnlyDictionary<Guid, uint>? roundVersions = null,

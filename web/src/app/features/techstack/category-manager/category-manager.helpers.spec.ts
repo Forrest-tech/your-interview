@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import {
-  CategoryRow, classifyCategoryWriteError, isDeletableCategory, mergeTargetsFor,
+  CategoryRow, categoryIdForTopic, classifyCategoryWriteError, isDeletableCategory, mergeTargetsFor,
   validateCategoryDraft,
 } from './category-manager.helpers';
 
@@ -68,5 +68,21 @@ describe('classifyCategoryWriteError', () => {
   it('校验超长 → tooLong;其余 → generic(不透传原始 message)', () => {
     expect(classifyCategoryWriteError({ validation: { reason: 'tooLong' } })).toBe('tooLong');
     expect(classifyCategoryWriteError({ status: 500, message: 'NullReferenceException' })).toBe('generic');
+  });
+});
+
+describe('S19 categoryIdForTopic(卡片编辑解析分类 id)', () => {
+  it('命中已有分类(忽略大小写、trim)→ 返回该分类 id', () => {
+    expect(categoryIdForTopic('  redis ', rows)).toBe('a');
+    expect(categoryIdForTopic('KAFKA', rows)).toBe('b');
+  });
+
+  it('新名或空输入 → null,由后端按 topic 新建/拒绝', () => {
+    expect(categoryIdForTopic('Elasticsearch', rows)).toBeNull();
+    expect(categoryIdForTopic('   ', rows)).toBeNull();
+  });
+
+  it('无分类列表(尚未加载)→ null,走 topic 回退', () => {
+    expect(categoryIdForTopic('Redis', [])).toBeNull();
   });
 });

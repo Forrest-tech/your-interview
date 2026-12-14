@@ -46,7 +46,6 @@ public sealed class S10ReconcileAndByApplicationTests : IAsyncLifetime
 
     private readonly Guid _user = Guid.NewGuid();
     private readonly Guid _other = Guid.NewGuid();
-    private readonly List<Guid> _apps = new();
     private readonly List<Guid> _entries = new();
     private bool _available;
 
@@ -78,32 +77,6 @@ public sealed class S10ReconcileAndByApplicationTests : IAsyncLifetime
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM interviews.rounds WHERE \"InterviewEntryId\" = {e}");
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM interviews.entries WHERE \"Id\" = {e}");
         }
-        foreach (var a in _apps)
-        {
-            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM jobs.interview_rounds WHERE \"ApplicationId\" = {a}");
-            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM jobs.applications WHERE \"Id\" = {a}");
-        }
-        await db.Database.ExecuteSqlInterpolatedAsync(
-            $"DELETE FROM jobs.companies WHERE \"UserId\" = {_user}");
-    }
-
-    /// <summary>造一条 Jobs 投递(带若干 Jobs 投影轮次)。返回投递 Id。</summary>
-    private async Task<Guid> SeedJobsApplicationAsync(params (int Order, string Stage, string Outcome, string? Interviewer, DateOnly? Date)[] rounds)
-    {
-        var companyId = Guid.NewGuid();
-        var appId = Guid.NewGuid();
-        await using var db = NewDb(_user);
-        await db.Database.ExecuteSqlInterpolatedAsync(
-            $"INSERT INTO jobs.companies (\"Id\",\"Name\",\"IsBlacklisted\",\"CompanyType\",\"CreatedAt\",\"IsDeleted\",\"UserId\") VALUES ({companyId}, {"S10-" + companyId.ToString("N")[..8]}, false, 'Company', now(), false, {_user})");
-        await db.Database.ExecuteSqlInterpolatedAsync(
-            $"INSERT INTO jobs.applications (\"Id\",\"CompanyId\",\"Role\",\"Status\",\"Priority\",\"NeedsConnectFirst\",\"CreatedAt\",\"IsDeleted\",\"IsArchived\",\"UserId\") VALUES ({appId}, {companyId}, 'Dev', 'Interview', 'Medium', false, now(), false, false, {_user})");
-        foreach (var r in rounds)
-        {
-            await db.Database.ExecuteSqlInterpolatedAsync(
-                $"INSERT INTO jobs.interview_rounds (\"Id\",\"ApplicationId\",\"Order\",\"Stage\",\"ScheduledDate\",\"Interviewer\",\"Outcome\") VALUES ({Guid.NewGuid()}, {appId}, {r.Order}, {r.Stage}, {r.Date}, {r.Interviewer}, {r.Outcome})");
-        }
-        _apps.Add(appId);
-        return appId;
     }
 
     /// <summary>造一条 Interviews 条目(关联到给定投递)。返回条目 Id。</summary>
@@ -115,6 +88,43 @@ public sealed class S10ReconcileAndByApplicationTests : IAsyncLifetime
             $"INSERT INTO interviews.entries (\"Id\",\"CompanyId\",\"CompanyName\",\"JobApplicationId\",\"Role\",\"RoundNo\",\"Status\",\"CreatedAt\",\"IsDeleted\",\"UserId\",\"EnteredActiveAt\") VALUES ({entryId}, {Guid.NewGuid()}, 'S10 Co', {jobApplicationId}, 'Dev', 1, 'Draft', now(), false, {user}, now())");
         _entries.Add(entryId);
         return entryId;
+    }
+
+    [Fact]
+    public async Task ByApplication_ReturnsEntryWithRounds_ForOwner()
+    {
+        var appId = Guid.NewGuid();
+        var entryId = await SeedEntryAsync(appId, _user);
+        await using (var db = NewDb(_user))
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO interviews.rounds (\"Id\",\"InterviewEntryId\",\"Order\",\"Stage\",\"Interviewers\",\"Outcome\") VALUES ({Guid.NewGuid()}, {entryId}, 1, 'Technical', 'Ada', 'Pending')");
+
+        await using var read = NewDb(_user);
+        var r = await new GetEntryByApplicationQueryHandler(read).Handle(
+            new GetEntryByApplicationQuery(_user, appId), default);
+
+        r.IsSuccess.Should().BeTrue();
+        r.Value.EntryId.Should().Be(entryId);
+        r.Value.Rounds.Should().ContainSingle();
+        r.Value.Rounds[0].Interviewers.Should().Be("Ada");
+        r.Value.Rounds[0].Outcome.Should().Be("Pending");
+    }
+
+    [Fact]
+    public async Task ByApplication_OtherUser_And_Unknown_Return_NotFound()
+    {
+        var appId = Guid.NewGuid();
+        await SeedEntryAsync(appId, _user);
+
+        await using var otherDb = NewDb(_other);
+        var forOther = await new GetEntryByApplicationQueryHandler(otherDb).Handle(
+            new GetEntryByApplicationQuery(_other, appId), default);
+        forOther.IsFailure.Should().BeTrue();
+
+        await using var ownerDb = NewDb(_user);
+        var unknown = await new GetEntryByApplicationQueryHandler(ownerDb).Handle(
+            new GetEntryByApplicationQuery(_user, Guid.NewGuid()), default);
+        unknown.IsFailure.Should().BeTrue();
     }
 
     private async Task<List<(int Order, string Stage, string? Interviewers, string Outcome, DateOnly? ScheduledDate)>> ReadRoundsAsync(Guid entryId)
@@ -136,107 +146,9 @@ public sealed class S10ReconcileAndByApplicationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Reconcile_CopiesMissingRounds_MapsFailedToRejected_AndIsIdempotent()
-    {
-        var appId = await SeedJobsApplicationAsync(
-            (1, "Screen", "Passed", null, null),
-            (2, "Technical", "Failed", "Ada", D1));
-        var entryId = await SeedEntryAsync(appId, _user);
-
-        await using (var db = NewDb(_user))
-            await JobsRoundsReconciler.RunAsync(db, NullLogger.Instance);
-
-        var rows = await ReadRoundsAsync(entryId);
-        rows.Should().HaveCount(2);
-        rows.Single(r => r.Order == 2).Outcome.Should().Be("Rejected");     // Failed → Rejected
-        rows.Single(r => r.Order == 2).Interviewers.Should().Be("Ada");     // Interviewer → Interviewers
-        rows.Single(r => r.Order == 2).ScheduledDate.Should().Be(D1);
-        rows.Single(r => r.Order == 1).Outcome.Should().Be("Passed");
-
-        await using (var db = NewDb(_user))
-            await JobsRoundsReconciler.RunAsync(db, NullLogger.Instance);
-
-        (await ReadRoundsAsync(entryId)).Should().HaveCount(2); // 二次执行不新增
-    }
-
-    [Fact]
-    public async Task Reconcile_DoesNotOverwriteExistingRound_WithSameOrder()
-    {
-        var appId = await SeedJobsApplicationAsync((1, "Technical", "Failed", "Jobs", D1));
-        var entryId = await SeedEntryAsync(appId, _user);
-        await using (var db = NewDb(_user))
-            await db.Database.ExecuteSqlInterpolatedAsync(
-                $"INSERT INTO interviews.rounds (\"Id\",\"InterviewEntryId\",\"Order\",\"Stage\",\"Outcome\") VALUES ({Guid.NewGuid()}, {entryId}, 1, 'Final', 'Passed')");
-
-        await using (var db = NewDb(_user))
-            await JobsRoundsReconciler.RunAsync(db, NullLogger.Instance);
-
-        var rows = await ReadRoundsAsync(entryId);
-        rows.Should().ContainSingle();
-        rows.Single().Stage.Should().Be("Final");   // Interviews 已有同序号轮次 → 不覆盖
-        rows.Single().Outcome.Should().Be("Passed");
-    }
-
-    [Fact]
-    public async Task Reconcile_SkipsApplicationsWithoutEntry_AndAmbiguousEntries()
-    {
-        var noEntryApp = await SeedJobsApplicationAsync((1, "Technical", "Passed", null, null));
-        var ambiguousApp = await SeedJobsApplicationAsync((1, "Technical", "Passed", null, null));
-        var e1 = await SeedEntryAsync(ambiguousApp, _user);
-        var e2 = await SeedEntryAsync(ambiguousApp, _user);
-
-        await using var db = NewDb(_user);
-        var summary = await JobsRoundsReconciler.RunAsync(db, NullLogger.Instance);
-
-        summary.JobsTableFound.Should().BeTrue();
-        summary.SkippedNoEntry.Should().BeGreaterThanOrEqualTo(1);
-        summary.SkippedAmbiguous.Should().BeGreaterThanOrEqualTo(1);
-        (await ReadRoundsAsync(e1)).Should().BeEmpty();
-        (await ReadRoundsAsync(e2)).Should().BeEmpty();
-        noEntryApp.Should().NotBe(Guid.Empty);
-    }
-
-    [Fact]
-    public async Task ByApplication_ReturnsEntryWithRounds_ForOwner()
-    {
-        var appId = await SeedJobsApplicationAsync();
-        var entryId = await SeedEntryAsync(appId, _user);
-        await using (var db = NewDb(_user))
-            await db.Database.ExecuteSqlInterpolatedAsync(
-                $"INSERT INTO interviews.rounds (\"Id\",\"InterviewEntryId\",\"Order\",\"Stage\",\"Interviewers\",\"Outcome\") VALUES ({Guid.NewGuid()}, {entryId}, 1, 'Technical', 'Ada', 'Pending')");
-
-        await using var read = NewDb(_user);
-        var r = await new GetEntryByApplicationQueryHandler(read).Handle(
-            new GetEntryByApplicationQuery(_user, appId), default);
-
-        r.IsSuccess.Should().BeTrue();
-        r.Value.EntryId.Should().Be(entryId);
-        r.Value.Rounds.Should().ContainSingle();
-        r.Value.Rounds[0].Interviewers.Should().Be("Ada");
-        r.Value.Rounds[0].Outcome.Should().Be("Pending");
-    }
-
-    [Fact]
-    public async Task ByApplication_OtherUser_And_Unknown_Return_NotFound()
-    {
-        var appId = await SeedJobsApplicationAsync();
-        await SeedEntryAsync(appId, _user);
-
-        await using var otherDb = NewDb(_other);
-        var forOther = await new GetEntryByApplicationQueryHandler(otherDb).Handle(
-            new GetEntryByApplicationQuery(_other, appId), default);
-        forOther.IsFailure.Should().BeTrue();
-
-        await using var ownerDb = NewDb(_user);
-        var unknown = await new GetEntryByApplicationQueryHandler(ownerDb).Handle(
-            new GetEntryByApplicationQuery(_user, Guid.NewGuid()), default);
-        unknown.IsFailure.Should().BeTrue();
-    }
-
-    [Fact]
     public async Task UpdateRound_AcceptsFailedAlias_AsRejected()
     {
-        var appId = await SeedJobsApplicationAsync();
+        var appId = Guid.NewGuid();
         var entryId = await SeedEntryAsync(appId, _user);
         var roundId = Guid.NewGuid();
         await using (var db = NewDb(_user))

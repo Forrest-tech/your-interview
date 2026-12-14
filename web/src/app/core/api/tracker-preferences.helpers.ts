@@ -1,10 +1,8 @@
 /**
  * Tracker 收藏/自备问题的**纯决策函数**(COD-10a/票14)。
  *
- * 从 TrackerPreferencesService 抽出:localStorage 旧数据解析、是否需要导入、
- * 导入哪几条、后端不可达时的展示合并 —— 这些都是无副作用的判定逻辑,
- * 单独成文件便于单测(前端 Jest 基建由 ARC-08 批次接入后,这组函数是首批 spec
- * 目标;接入前以本文件的纯函数形态保证逻辑可独立验证,服务层只做 IO)。
+ * 从 TrackerPreferencesService 抽出的无副作用判定。S30 Part B 已移除一次性导入,
+ * 本文件只剩解析、状态机与本地数据状态判定;单独成文件便于单测。
  */
 
 /**
@@ -24,11 +22,6 @@ export function parseStringArray(raw: string | null): string[] {
   }
 }
 
-/** 是否需要发起一次性导入:未打标且本地确有旧数据。 */
-export function shouldImport(importedFlag: boolean, localCount: number): boolean {
-  return !importedFlag && localCount > 0;
-}
-
 /** ensure 类一次性加载的状态机(票14/15/16 三面同口径,票82 统一)。 */
 export type EnsureState = 'idle' | 'loading' | 'loaded';
 
@@ -46,34 +39,6 @@ export function shouldEnsureLoad(
   return loadedUserId !== currentUserId;
 }
 
-/** 是否应尝试一次性导入:须已登录、未打标、本地确有旧数据(票82)。 */
-export function shouldAttemptImport(
-  authenticated: boolean, importedFlag: boolean, localCount: number
-): boolean {
-  return authenticated && shouldImport(importedFlag, localCount);
-}
-
-/**
- * 本地收藏中「后端还没有」的部分(导入候选)。保持本地顺序,输入内重复只算一次。
- * 后端导入本身也幂等,这是前端侧的第一道去重(少发无用 id)。
- */
-export function missingFavorites(serverIds: readonly string[], localIds: readonly string[]): string[] {
-  const server = new Set(serverIds);
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const id of localIds) {
-    if (server.has(id) || seen.has(id)) continue;
-    seen.add(id);
-    out.push(id);
-  }
-  return out;
-}
-
-/** 后端 ∪ 本地(导入失败时的展示兜底合并):后端顺序在前,本地独有项续后,去重。 */
-export function mergeFavoriteIds(serverIds: readonly string[], localIds: readonly string[]): string[] {
-  return [...new Set([...serverIds, ...localIds])];
-}
-
 // ---------- 票73 / S16:账号级偏好的旧数据解析与「本地数据状态」 ----------
 
 /** 旧 localStorage 每周目标(yi-tracker-weekly-goal)→ 可用目标;非法/缺失返回 null。 */
@@ -86,13 +51,6 @@ export function parseLegacyGoal(raw: string | null): number | null {
 /** 旧幽灵横幅「不再提示」只是布尔标记('1'),无法映射到具体投递,仅用于判断是否有旧数据。 */
 export function hasLegacyGhostingHidden(raw: string | null): boolean {
   return raw === '1';
-}
-
-/** 需要一次性导入偏好的条件:已登录、未打标、且本地确有旧数据。 */
-export function shouldImportPreferences(
-  authenticated: boolean, importedFlag: boolean, legacyGoal: number | null, legacyHidden: boolean
-): boolean {
-  return authenticated && !importedFlag && (legacyGoal !== null || legacyHidden);
 }
 
 export type LocalStoreName = 'favorites' | 'weeklyGoal' | 'ghosting' | 'questions';

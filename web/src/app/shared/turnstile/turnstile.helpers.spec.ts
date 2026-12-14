@@ -24,11 +24,12 @@ describe('Turnstile helpers (S07)', () => {
 
     opts.callback('tok-abc');
     opts['expired-callback']();
-    opts['error-callback']();
+    opts['error-callback']('600010');
 
     expect(onToken).toHaveBeenCalledWith('tok-abc');
     expect(onExpired).toHaveBeenCalledTimes(1);
     expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith('600010');
   });
 
   it('只把 auth.botCheckFailed 识别为人机验证失败', () => {

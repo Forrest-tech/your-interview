@@ -117,15 +117,6 @@ public sealed class TrackerS16PreferencesTests : IAsyncLifetime
         result.IsValid.Should().Be(valid);
     }
 
-    [Fact]
-    public void Import_Validator_AllowsAbsentGoal_RejectsOutOfRangeGoal()
-    {
-        var v = new ImportTrackerPreferencesCommandValidator();
-        v.Validate(new ImportTrackerPreferencesCommand(Owner, null, [])).IsValid.Should().BeTrue();
-        v.Validate(new ImportTrackerPreferencesCommand(Owner, 0, [])).IsValid.Should().BeFalse();
-        v.Validate(new ImportTrackerPreferencesCommand(Owner, 101, [])).IsValid.Should().BeFalse();
-    }
-
     // ---------- 偏好 CRUD ----------
 
     [Fact]
@@ -172,48 +163,6 @@ public sealed class TrackerS16PreferencesTests : IAsyncLifetime
     }
 
     // ---------- 一次性导入:只填缺失 ----------
-
-    [Fact]
-    public async Task Import_FillsGoalOnlyWhenUnset_AndDismissalsAreIdempotent()
-    {
-        if (!_available) return;
-        var user = Guid.NewGuid();
-        var company = await SeedCompanyAsync(user);
-        var mine = await SeedAppAsync(user, company);
-        var theirs = await SeedAppAsync(Other, await SeedCompanyAsync(Other));
-
-        await using var db1 = NewDb(user);
-        var first = (await new ImportTrackerPreferencesCommandHandler(db1).Handle(
-            new ImportTrackerPreferencesCommand(user, 9, new[] { mine, theirs, mine }), default)).Value!;
-        first.WeeklyGoalImported.Should().BeTrue();          // 未设定 → 填补
-        first.GhostingDismissalsImported.Should().Be(1);     // 他人投递跳过,输入内重复去重
-
-        await using var db2 = NewDb(user);
-        var second = (await new ImportTrackerPreferencesCommandHandler(db2).Handle(
-            new ImportTrackerPreferencesCommand(user, 3, new[] { mine }), default)).Value!;
-        second.WeeklyGoalImported.Should().BeFalse();        // 已填补过 → 不覆盖
-        second.GhostingDismissalsImported.Should().Be(0);    // 幂等
-
-        await using var read = NewDb(user);
-        var prefs = (await new GetTrackerPreferencesQueryHandler(read).Handle(new GetTrackerPreferencesQuery(user), default)).Value!;
-        prefs.WeeklyGoal.Should().Be(9);
-
-        // 显式设定过的账号,导入不覆盖
-        var explicitUser = Guid.NewGuid();
-        await using var put = NewDb(explicitUser);
-        await new PutTrackerPreferencesCommandHandler(put)
-            .Handle(new PutTrackerPreferencesCommand(explicitUser, 14, 7, null), default);
-        await using var imp = NewDb(explicitUser);
-        (await new ImportTrackerPreferencesCommandHandler(imp).Handle(
-            new ImportTrackerPreferencesCommand(explicitUser, 20, []), default)).Value!.WeeklyGoalImported.Should().BeFalse();
-        await using var check = NewDb(explicitUser);
-        (await new GetTrackerPreferencesQueryHandler(check).Handle(new GetTrackerPreferencesQuery(explicitUser), default))
-            .Value!.WeeklyGoal.Should().Be(7);
-
-        await using var clean = NewDb(user);
-        await clean.GhostingDismissals.IgnoreQueryFilters().Where(g => g.UserId == user).ExecuteDeleteAsync();
-        await clean.TrackerPreferences.IgnoreQueryFilters().Where(p => p.UserId == user || p.UserId == explicitUser).ExecuteDeleteAsync();
-    }
 
     // ---------- 「不再提示」按投递 ----------
 

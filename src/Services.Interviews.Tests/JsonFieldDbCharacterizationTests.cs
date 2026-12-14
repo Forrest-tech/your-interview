@@ -11,8 +11,8 @@ namespace YourInterview.Services.Interviews.Tests;
 /// 票19 ARC-06 DB 级特征测试:基线 cb37c52 写就全绿,迁移后保持全绿。
 /// 核心场景 = **旧数据兼容**:用原生 SQL 把列值改成「无版本信封的旧形状」原文
 /// (模拟迁移前存量数据),再经聚合属性 / Handler 查询读回,必须逐字一致;
-/// 三处曾按原始字符串形状判定/投影的查询(轮次通过概率、Offer 概率、最新快照)
-/// 对旧形状数据的结论必须与迁移前一致。无 DB 环境跳过(同 RoundPartialUpdateTests 先例)。
+/// 曾按原始字符串形状判定/投影的查询(最新快照)对旧形状数据的结论必须与迁移前一致。
+/// (轮次通过概率 / Offer 概率两条已随 S18 端点删除。)无 DB 环境跳过(同 RoundPartialUpdateTests 先例)。
 /// </summary>
 public sealed class JsonFieldDbCharacterizationTests : IAsyncLifetime
 {

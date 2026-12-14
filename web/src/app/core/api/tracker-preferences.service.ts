@@ -1,48 +1,22 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { Observable, catchError, forkJoin, map, of, switchMap, tap } from 'rxjs';
+import { Observable, forkJoin } from 'rxjs';
 
 import { ApplicationQuestionDto, JobsApiService } from './jobs-api.service';
 import { AuthService } from '../auth/auth.service';
-import {
-  EnsureState, hasLegacyGhostingHidden, mergeFavoriteIds, parseLegacyGoal, parseStringArray,
-  shouldAttemptImport, shouldEnsureLoad, shouldImportPreferences,
-} from './tracker-preferences.helpers';
+import { EnsureState, shouldEnsureLoad } from './tracker-preferences.helpers';
 
 /** 票73 / S16:偏好的默认值(与后端 TrackerPreference 默认一致)。 */
 const DEFAULT_STALE_DAYS = 14;
 const DEFAULT_WEEKLY_GOAL = 5;
 /** 偏好保存的防抖间隔:连续调整只发最后一次。 */
 const SAVE_DEBOUNCE_MS = 400;
-/** 旧版每周目标 localStorage 键(仅用于一次性导入与展示初值)。 */
-const LEGACY_GOAL_KEY = 'yi-tracker-weekly-goal';
-const PREFS_IMPORTED_KEY = 'yi.trackerPrefsImported';
-
-/** 票73 / S16:读取旧每周目标作为未导入前的展示初值;读不到则默认 5。 */
-function initialWeeklyGoal(): number {
-  try {
-    const legacy = parseLegacyGoal(localStorage.getItem(LEGACY_GOAL_KEY));
-    const imported = localStorage.getItem(PREFS_IMPORTED_KEY) === '1';
-    if (legacy !== null && !imported) return legacy;
-  } catch { /* 忽略:退回默认 */ }
-  return DEFAULT_WEEKLY_GOAL;
-}
 
 /**
  * Tracker 收藏 + 按投递自备问题的**单一读写路径**(COD-10a/票14)。
  *
- * 此前这两类数据只有 localStorage,且收藏在列表组件与详情弹窗各有一套
- * 独立实现读写同一 key(yi-tracker-favorites),状态可分叉。现在:
- *   - 真源 = Jobs 后端(application_favorites / application_questions 两表);
- *   - 列表与详情都只经本服务读写 —— 收藏信号是全应用一份,详情里切换
- *     收藏,列表立即同步,不再有第二份状态;
- *   - 首次加载时把本地已有数据一次性导入后端(迁移式导入,见下)。
- *
- * 导入与本地键的处置(不丢数据原则):
- *   - 导入成功后打标(yi-tracker-favorites-imported / yi-tracker-questions-imported-{id}),
- *     后续加载不再重复发起导入;后端导入本身也幂等(收藏按 (UserId, ApplicationId)
- *     去重、自备问题按正文去重),双保险 —— 即使标记丢失,重复导入也不会产生重复行;
- *   - 本地旧键**保留不清除**:后端数据成为真源后它们不再被读取,留作用户本地的
- *     最后一份兜底副本;清除没有任何收益,保留零风险(展示只读后端)。
+ * 旧版 localStorage 数据已在 S30 Part B 移除一次性导入(旧键不再读取)。
+ * 真源 = Jobs 后端(application_favorites / application_questions 两表);
+ * 列表与详情都只经本服务读写 —— 收藏信号是全应用一份。
  *
  * 票82 同型修正(与 TechStackLocalService 同口径):一次性闩锁改为
  * 「失败不闩锁(回 idle 下次重试)+ 按账号闩锁(换账号重载)+ 未登录不触发」,
@@ -53,11 +27,6 @@ function initialWeeklyGoal(): number {
 export class TrackerPreferencesService {
   private readonly jobsApi = inject(JobsApiService);
   private readonly auth = inject(AuthService);
-
-  private static readonly FAV_KEY = 'yi-tracker-favorites';
-  private static readonly FAV_IMPORTED_KEY = 'yi-tracker-favorites-imported';
-  private static readonly QUESTION_KEY_PREFIX = 'yi-tracker-questions-';
-  private static readonly QUESTION_IMPORTED_PREFIX = 'yi-tracker-questions-imported-';
 
   /** 全应用唯一一份收藏状态(列表与详情共用)。 */
   readonly favorites = signal<Set<string>>(new Set());
@@ -74,8 +43,8 @@ export class TrackerPreferencesService {
 
   /** 停滞阈值(天)。账号级,默认 14;后端区间 3–90。 */
   readonly staleDays = signal<number>(DEFAULT_STALE_DAYS);
-  /** 每周投递目标。账号级,默认 5。未导入前展示旧 localStorage 值。 */
-  readonly weeklyGoal = signal<number>(initialWeeklyGoal());
+  /** 每周投递目标。账号级,默认 5。 */
+  readonly weeklyGoal = signal<number>(DEFAULT_WEEKLY_GOAL);
   /** 幽灵横幅「不再提示」的投递 id(账号级,按投递)。 */
   readonly ghostingDismissed = signal<Set<string>>(new Set());
 
@@ -85,39 +54,23 @@ export class TrackerPreferencesService {
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private saveDirty = false;
 
-  /**
-   * 首次调用时:(本地有旧数据且未导入过)先一次性导入 → 读后端偏好与「不再提示」。
-   * 导入只补缺失值(后端保证);失败不闩锁,下次进 Tracker 自动重试(票82 口径)。
-   */
+  /** 首次调用时读后端偏好与「不再提示」。失败回 idle,下次进 Tracker 自动重试(票82 口径)。 */
   ensurePreferencesLoaded(): void {
     const uid = this.auth.user()?.id ?? null;
     if (!shouldEnsureLoad(this.prefsState, this.prefsUserId, uid)) return;
     this.prefsState = 'loading';
-    let complete = true;
 
-    const legacyGoal = this.readLegacyGoal();
-    const legacyHidden = this.readLegacyGhostingHidden();
-    const needImport = shouldImportPreferences(uid !== null, this.isImported(PREFS_IMPORTED_KEY), legacyGoal, legacyHidden);
-    const importStep$: Observable<unknown> = needImport
-      ? this.jobsApi.importPreferences({ weeklyGoal: legacyGoal, ghostingDismissed: [] }).pipe(
-          tap(() => this.markImported(PREFS_IMPORTED_KEY)),
-          catchError(() => { complete = false; return of(null); })
-        )
-      : of(null);
-
-    importStep$.pipe(
-      switchMap(() => forkJoin({
-        prefs: this.jobsApi.getPreferences(),
-        dismissed: this.jobsApi.listGhostingDismissals(),
-      })),
-    ).subscribe({
+    forkJoin({
+      prefs: this.jobsApi.getPreferences(),
+      dismissed: this.jobsApi.listGhostingDismissals(),
+    }).subscribe({
       next: ({ prefs, dismissed }) => {
         this.staleDays.set(prefs.staleDays);
         // 用户在加载途中已改过目标(待保存)时不被服务端旧值覆盖
         if (!this.saveDirty) this.weeklyGoal.set(prefs.weeklyGoal);
         this.prefsVersion = prefs.version;
         this.ghostingDismissed.set(new Set(dismissed));
-        if (complete && uid !== null && (this.auth.user()?.id ?? null) === uid) {
+        if (uid !== null && (this.auth.user()?.id ?? null) === uid) {
           this.prefsUserId = uid;
           this.prefsState = 'loaded';
         } else {
@@ -189,57 +142,23 @@ export class TrackerPreferencesService {
     }
   }
 
-  private readLegacyGoal(): number | null {
-    try { return parseLegacyGoal(localStorage.getItem(LEGACY_GOAL_KEY)); } catch { return null; }
-  }
-
-  private readLegacyGhostingHidden(): boolean {
-    try { return hasLegacyGhostingHidden(localStorage.getItem('yi.ghostingDismissed')); } catch { return false; }
-  }
-
-  /**
-   * 首次调用时:读后端收藏 → (未导入过且本地有旧数据时)一次性导入 → 以后端为准刷新。
-   * 票82:发起由 shouldEnsureLoad 判定;本轮完整结束才闩锁 loaded,
-   * 导入失败/后端不可达回 idle,下次进 Tracker 自动重试。
-   */
+  /** 首次调用时读后端收藏。失败回 idle,下次进 Tracker 自动重试(票82 口径)。 */
   ensureFavoritesLoaded(): void {
     const uid = this.auth.user()?.id ?? null;
     if (!shouldEnsureLoad(this.favoritesState, this.favoritesUserId, uid)) return;
     this.favoritesState = 'loading';
-    let complete = true;
 
-    this.jobsApi.listFavorites().pipe(
-      switchMap((rows) => {
-        const serverIds = rows.map((r) => r.applicationId);
-        const local = this.readLocalFavorites();
-        if (!shouldAttemptImport(uid !== null,
-          this.isImported(TrackerPreferencesService.FAV_IMPORTED_KEY), local.length)) {
-          return of(serverIds);
+    this.jobsApi.listFavorites().subscribe({
+      next: (rows) => {
+        this.favorites.set(new Set(rows.map((r) => r.applicationId)));
+        if (uid !== null && (this.auth.user()?.id ?? null) === uid) {
+          this.favoritesUserId = uid;
+          this.favoritesState = 'loaded';
+        } else {
+          this.favoritesState = 'idle';
         }
-        return this.jobsApi.importFavorites(local).pipe(
-          tap(() => this.markImported(TrackerPreferencesService.FAV_IMPORTED_KEY)),
-          switchMap(() => this.jobsApi.listFavorites()),
-          map((rows2) => rows2.map((r) => r.applicationId)),
-          // 导入失败:不打标、不闩锁(下次加载重试),本次展示先用「后端 ∪ 本地」不丢数据
-          catchError(() => {
-            complete = false;
-            return of(mergeFavoriteIds(serverIds, local));
-          })
-        );
-      }),
-      // 后端不可达:回落本地旧数据展示(不打标、不闩锁、不冒充已同步)
-      catchError(() => {
-        complete = false;
-        return of(this.readLocalFavorites());
-      })
-    ).subscribe((ids) => {
-      this.favorites.set(new Set(ids));
-      if (complete && uid !== null && (this.auth.user()?.id ?? null) === uid) {
-        this.favoritesUserId = uid;
-        this.favoritesState = 'loaded';
-      } else {
-        this.favoritesState = 'idle';
-      }
+      },
+      error: () => { this.favoritesState = 'idle'; },
     });
   }
 
@@ -263,23 +182,9 @@ export class TrackerPreferencesService {
     return adding;
   }
 
-  /**
-   * 读某条投递的自备问题(后端为准)。未导入过且本地有旧数据时先一次性导入再读回,
-   * 调用方拿到的是导入后的完整列表(对账即以此列表条数为准)。
-   */
+  /** 读某条投递的自备问题(后端为准)。 */
   loadQuestions(applicationId: string): Observable<ApplicationQuestionDto[]> {
-    const importedKey = TrackerPreferencesService.QUESTION_IMPORTED_PREFIX + applicationId;
-    const local = this.readLocalQuestions(applicationId);
-    // 票82:未登录不尝试导入(本方法无闩锁,失败本就下次打开重试,口径不变)
-    if (!shouldAttemptImport(this.auth.user() !== null, this.isImported(importedKey), local.length)) {
-      return this.jobsApi.listQuestions(applicationId);
-    }
-    return this.jobsApi.importQuestions(applicationId, local).pipe(
-      tap(() => this.markImported(importedKey)),
-      switchMap(() => this.jobsApi.listQuestions(applicationId)),
-      // 导入失败:不打标(下次打开重试),本次仍读后端已有的部分
-      catchError(() => this.jobsApi.listQuestions(applicationId))
-    );
+    return this.jobsApi.listQuestions(applicationId);
   }
 
   addQuestion(applicationId: string, text: string): Observable<{ id: string }> {
@@ -288,28 +193,5 @@ export class TrackerPreferencesService {
 
   deleteQuestion(applicationId: string, questionId: string): Observable<void> {
     return this.jobsApi.deleteQuestion(applicationId, questionId);
-  }
-
-  // ---------- localStorage 旧数据读取(仅导入用,展示永不读这里) ----------
-
-  private readLocalFavorites(): string[] {
-    try {
-      return parseStringArray(localStorage.getItem(TrackerPreferencesService.FAV_KEY));
-    } catch { return []; }
-  }
-
-  private readLocalQuestions(applicationId: string): string[] {
-    try {
-      return parseStringArray(
-        localStorage.getItem(TrackerPreferencesService.QUESTION_KEY_PREFIX + applicationId));
-    } catch { return []; }
-  }
-
-  private isImported(key: string): boolean {
-    try { return localStorage.getItem(key) === '1'; } catch { return false; }
-  }
-
-  private markImported(key: string): void {
-    try { localStorage.setItem(key, '1'); } catch { /* 忽略:后端导入幂等,丢标只是下次多一次空导入 */ }
   }
 }

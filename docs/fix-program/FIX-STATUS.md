@@ -74,7 +74,7 @@
 |---|---|---|---|---|---|
 | 176 | S00 | Baseline and governance | P0 | – | PUSHED（PR #13 合入 `ad9b6c5`，CI 48091837446 全绿；审计修正 PR #15/#16 已合入；未满足的 Done-when 项见计划 §6） |
 | 177 | S01 | Gateway auth, rate limits, 404 | P0 | S00 | PUSHED（PR #20 合入 `a929ac08`；无活体文件） |
-| 178 | S02 | Own-data permissions | P0 | S00 | PUSHED（PR #17/#18/#24/#25/#26/#29 已合入；证据 `evidence/S02-policy-sweep.md`；普通用户 E2E 未闭） |
+| 178 | S02 | Own-data permissions | P0 | S00 | PUSHED（PR #17/#18/#24/#25/#26/#29 已合入；证据 `evidence/S02-policy-sweep.md`；普通用户 E2E 已存在：API 级 `web/e2e/s02-normal-user-crud.spec.ts`（活体见 `docs/plans/2026-12-module-review/evidence/verify-s02-s12-s15-s17-s20-s22-2026-12-11.md`，该文件本规格 1/1，合并跑 7/7）；界面级 `web/e2e/s02-normal-user-ui.spec.ts` 已补（未活体跑）） |
 | 179 | S03 | Encrypted credential vault | P0 | S02 | PUSHED（PR #41 合入 `e96e65cd`；活体 `evidence/S03-live.md`；真库迁移与密钥复制待 Forrest 批准） |
 | 180 | S04 | Worker uses the user's Speech key | P0 | S03 | PUSHED（PR #56 合入 `8926da92`；无活体文件） |
 | 181 | S05 | Email platform + verification | P0 | S01 | PUSHED（PR #42 合入 `9e3c18a1`；活体 `evidence/S05-live.md`；SES 真发/DNS/沙盒退出/收件箱 BLOCKED-EXTERNAL P3、P4） |
@@ -1072,3 +1072,53 @@
 ## module-review 进度同步（2026-12-09）
 
 `docs/plans/2026-12-module-review/PLAN.md` §5 与本台账同步：已合并且 CI 绿的切片标 PUSHED，S19 为 DOING（后端已合并并经独立验证，前端未做）。核验报告中的未决项（S18 其余 `hide*` 旗标、行数基线、i18n；S19 前端、Playwright、真库合并报告）未在本次关单，见各 evidence 文件。
+
+---
+
+## module-review 复审修复合并登记（2026-12-13/14，执行者 Claude，按 Forrest 指示合并）
+
+只增不改：既有条目与 PLAN §5 各切片状态不因本节变动。下列跟进修复标 **PUSHED**（代码已合并、CI 绿）；按 §3，缺活体证据的不记 VERIFIED。
+
+**合并登记**（合并账号 Forrest-tech，时间 UTC；Claude 按 Forrest 指示执行）
+
+| PR | 切片 / 票 | 内容 | 目标分支 | 合并 sha | 合并时间 |
+|---|---|---|---|---|---|
+| #125 | S01 / 177 | 网关 Logto 双轨、`/api/logto` 路由、签名密钥缺失即启动失败 | main | `cebb66dc` | 12-13 23:52 |
+| #122 | S25 / 201 | 核心词包音频带清单署名 | main | `cd7d0647` | 12-13 23:52 |
+| #123 | S19 / 195 | 迁移中去重仅大小写不同的技术栈分类 | main | `4b97347b` | 12-13 23:52 |
+| #124 | S02 / 178 | 影子跟读写入归属与存储设置权限 | main | `9c05013a` | 12-13 23:52 |
+| #126 | S17 / 193 | 简历前端：保存护栏、真清空、保留已输入文本、旧候选 | main | `d788e2db` | 12-13 23:52 |
+| #127 | S25 / 201 | 署名行标记修正（无嵌套链接、无多余分隔符） | main | `758b3749` | 12-13 23:52 |
+| #128 | S01 / 177 | 收窄匿名路由、拆分 refresh 限流桶 | main | `c4877054` | 12-13 23:52 |
+| #129 | S25 / 201 | Oxford 音频仅显示来源行 | main | `19762e75` | 12-13 23:53 |
+| #130 | S17 / 193 | 简历 PDF 上传钉住文本版本锚点（无专门回归测试） | main | `d24d88a3` | 12-13 23:53 |
+| #132 | S18 / 194 | 删除无用热力图样式与未用的分类方法 | main | `adc514c5` | 12-13 23:53 |
+| #133 | —（E2E t81） | smart-add 用例等页面稳定 | main | `42222cb3` | 12-13 23:53 |
+| #134 | S09 / 185（E2E） | 只统计 `grant_issued` 审计行 | main | `7d3a85c5` | 12-13 23:53 |
+| #135 | —（E2E t147） | 缩放位置用例等第 2 页渲染 | main | `8b567263` | 12-13 23:53 |
+| #136 | S19 / 195（E2E） | 分类输入框填值重试 | main | `dc0194ed` | 12-13 23:53 |
+| #137 | S07 / 183（测试） | Identity 测试串行化 | main | `302e33ab` | 12-13 23:53 |
+| #121 | 日志脱敏 | 请求日志不再记录密码与令牌 | develop-new-features | `e505f227` | 12-13 23:56 |
+| #120 | 文档 | 真实库 S19 结构与 S30 删表记录、S07 决定 | develop-new-features | `f25c4add` | 12-13 23:56 |
+| #138 | 同步 | main → develop-new-features | develop-new-features | `f104cff3` | 12-14 00:12 |
+
+#131（移除 IdentityModel.Tokens 7.1.2 固定版本）已关闭未合并：移除后 Jobs 授权测试 401，固定版本保留。
+
+**CI 与测试数字**
+- main `302e33ab`：CI run 49181459048，Backend / Frontend / E2E 全绿。
+- #138：CI run 49181976410 三项全绿；合并树本机 tsc 0、check-templates 34/34、Jest 93 套件 1437/1437、ng build 0、Identity 172/172、Jobs 585/585。
+- 远端确认（`git ls-remote`）：main `302e33ab`，develop-new-features `f104cff3`。
+
+**#138 冲突处置**：`techstack-local.service.ts` 取 develop 版（S30 Part B 已删 localStorage 导入）；PLAN §5 取 develop 的 S18–S20 行并补记 #132；Identity 串行化 develop 已有，删去 #137 的重复文件，并保留 develop 的精确计数断言（`Be(2)`）。
+
+**偏差**：#122–#137 直接以 main 为目标（非经 develop-new-features 的切片 PR）；CI 绿后合并，事后以 #138 回灌。
+
+**未闭**
+- E2E 中多处“早期输入被重置”只在用例侧规避，真实用户是否受影响未查。
+- 简历与词典界面未做浏览器人工走查；Logto 真实令牌未验。
+- `develop-new-features` 领先 main 的内容未开 develop→main PR。
+
+## module-review 真库状态核对（2026-12-13）
+
+只增不改。核对与重建记录见 `docs/plans/2026-12-module-review/evidence/realdb-status-2026-12-13.md`；PLAN §5 中 S10、S11、S30 改记 DONE-IN-CODE（非 VERIFIED），S03 仍 PARTIAL（主密钥备份与真实供应商密钥未确认）。旧表 `assessment.speech_settings` 的 1 行明文语音密钥经 Forrest 批准已于备份后清空（备份 `yourinterview-20261213-201047.dump`）。上文 186 / 187 行“真库对账未留证 / 回填未执行”以本节为准。
+同日真实库已由 `deploy` 工作树（`08e6ec0a`）重建运行，迁移前备份 `yourinterview-20261213-200628.dump`。

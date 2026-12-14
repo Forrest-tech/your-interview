@@ -90,11 +90,6 @@ public sealed record GuidanceMaterialDto(
 public sealed record GuidanceVersionDto(
     Guid Id, int Version, DateTimeOffset GeneratedAt, string Model);
 
-/// <summary>问答候选(缺口3):把条目的 InterviewQuestion 转成可勾选导入 TechStack 的候选。</summary>
-public sealed record QuestionCandidateDto(
-    Guid QuestionId, string QuestionText, string? MyAnswerText, string? RecommendedAnswer,
-    string? Category, int Difficulty, bool GotStuck, string? Assessment);
-
 /// <summary>
 /// 客观声学指标 DTO(缺口4)。字段与 Analysis.Worker 的 SpeechMetrics 一一对应,
 /// 由存储的 SpeechMetricsJson 反序列化得到,缺字段时容错(可空/默认值)。
@@ -183,18 +178,10 @@ public sealed record ActionDto(
     Guid Id, string Title, string? Detail, DateTimeOffset? DueDate, bool IsDone,
     DateTimeOffset CreatedAt);
 
-/// <summary>A3 分析趋势点:trend 端点只返回这三个字段(按时间 asc)。</summary>
-public sealed record AnalysisTrendPointDto(Guid Id, DateTimeOffset CreatedAt, int? OverallScore);
-
 /// <summary>A3 最新快照全文:latest 端点返回最近一次分析的完整快照(结论/维度)。</summary>
 public sealed record AnalysisSnapshotDto(
     Guid Id, DateTimeOffset CreatedAt, int? OverallScore,
     string? DimensionsJson, string? SummaryBulletsJson);
-
-/// <summary>A4 某题在其它面试中的回答版本。</summary>
-public sealed record QuestionHistoryDto(
-    Guid InterviewId, string CompanyName, string Role, DateOnly? InterviewDate,
-    string? MyAnswerText, int Mastery);
 
 /// <summary>A5 全局技术覆盖:按 Category 聚合。</summary>
 public sealed record CoverageCategoryDto(

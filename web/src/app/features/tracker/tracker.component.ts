@@ -930,7 +930,7 @@ export class TrackerComponent implements OnInit, OnDestroy, AfterViewInit {
 
   ngOnInit(): void {
     this.reload();
-    this.prefs.ensureFavoritesLoaded(); // ★ 票14:收藏读后端 + 本地旧数据一次性导入
+    this.prefs.ensureFavoritesLoaded(); // ★ 票14:收藏读后端(S30 Part B 起不再导入本地旧数据)
     this.prefs.ensurePreferencesLoaded(); // ★ 票73 / S16:停滞阈值、每周目标、不再提示
     if (this.viewMode() === 'chart') this.loadFlowAll(); // ★ 票73:刷新后直落流程视图时也要全量缓存
     this.loadGhosting(); // ★ #18

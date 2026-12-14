@@ -10,7 +10,7 @@ test('privacy page renders logged out without redirecting to login', async ({ pa
 
   await expect(page).toHaveURL(/\/privacy$/);
   await expect(page.getByRole('heading', { level: 1 })).toContainText(/隐私|Privacy|Confidentialité/);
-  await expect(page.getByTestId('legal-draft-flag')).toBeVisible();
+  await expect(page.getByTestId('legal-draft-flag')).toHaveCount(0);
   await expect(page.locator('article.lg-body section.lg-sec')).not.toHaveCount(0);
 });
 
@@ -28,5 +28,5 @@ test('footer link on the login page opens the privacy page', async ({ page }) =>
   await page.locator('app-legal-links a[href="/privacy"]').click();
 
   await expect(page).toHaveURL(/\/privacy$/);
-  await expect(page.getByTestId('legal-draft-flag')).toBeVisible();
+  await expect(page.getByTestId('legal-draft-flag')).toHaveCount(0);
 });

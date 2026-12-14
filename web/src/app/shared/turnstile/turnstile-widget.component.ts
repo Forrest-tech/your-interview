@@ -116,7 +116,8 @@ export class TurnstileWidgetComponent implements AfterViewInit, OnDestroy {
     this.widgetId = api.render(this.container().nativeElement, buildTurnstileRenderOptions(siteKey, {
       onToken: (tok) => this.zone.run(() => this.setToken(tok)),
       onExpired: () => this.zone.run(() => this.clearToken()),
-      onError: () => this.zone.run(() => {
+      onError: (code) => this.zone.run(() => {
+        console.warn('[turnstile] error-callback', code);
         this.clearToken();
         this.loadError.set(true);
       })

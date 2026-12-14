@@ -67,3 +67,16 @@ export function classifyCategoryWriteError(e: unknown): CategoryWriteError {
   if (err?.validation?.reason === 'tooLong') return 'tooLong';
   return 'generic';
 }
+
+/**
+ * 卡片编辑保存时解析分类 id:输入名与已有分类同名(忽略大小写、trim)则带上该分类 id;
+ * 否则返回 null,由后端按 topic 解析或新建(新名 = 新建分类,与旧客户端口径一致)。
+ */
+export function categoryIdForTopic(
+  topic: string,
+  categories: readonly Pick<CategoryRow, 'id' | 'name'>[],
+): string | null {
+  const key = normalizeCategoryName(topic);
+  if (!key) return null;
+  return categories.find(c => normalizeCategoryName(c.name) === key)?.id ?? null;
+}

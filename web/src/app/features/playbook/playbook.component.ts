@@ -252,10 +252,8 @@ export class PlaybookComponent implements OnInit {
   form: NewEntryForm = this.emptyForm();
 
   ngOnInit(): void {
-    // ★ COD-10b/票15:故事库改读后端(首次加载一次性导入本地存量);
-    // 历史复盘/粘贴材料孤儿键一并一次性导入后端归档。本地旧键保留不清除。
+    // ★ COD-10b/票15:故事库读后端(S30 Part B 起不再一次性导入本地旧键)。
     this.localData.ensureStarStoriesLoaded();
-    this.localData.importLegacyOnce();
     this.load();
     this.loadCompanies();
     this.loadStats();
@@ -570,7 +568,7 @@ export class PlaybookComponent implements OnInit {
 
   // ★ #13:STAR 故事库 —— COD-10b/票15 起真源在 Interviews 后端
   // (star_stories 表),读写收敛到 PlaybookLocalService 单一路径;组件只消费
-  // 同一份信号。localStorage 旧键(pb.starStories)仅作首次导入来源,保留不清除。
+  // 同一份信号。
   readonly starStories = this.localData.starStories;
   readonly showStarBank = signal(false);
   readonly editingStory = signal<StarStory | null>(null);

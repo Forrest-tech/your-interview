@@ -27,7 +27,6 @@ public sealed class KnowledgeUserDataPurgeConsumer(
         {
             rows = 0;
             rows += await db.Items.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
-            rows += await db.CustomCategories.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             rows += await db.ReviewActivities.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             rows += await db.Categories.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await tx.CommitAsync(ct);

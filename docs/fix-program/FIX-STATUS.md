@@ -1131,3 +1131,7 @@
 ## module-review 活体检查（2026-12-13）
 
 只增不改。隔离栈实跑 S02/S08/S09/S15/S21，见 `docs/plans/2026-12-module-review/evidence/live-checks-2026-12-13.md`。S08/S09/S15 改记 DONE-IN-CODE（非 VERIFIED）；S02、S21 仍 PARTIAL。修复 S15 缺陷：临近开场排期时“1 天后”与“1 小时后”邮件同时发出、补录历史轮次也发信（Interviews.Tests 651/651）。
+
+## module-review S02 与真实栈更新（2026-12-13）
+
+只增不改。Forrest 决定 User 角色可管理自己的练习素材(PR #144,CI E2E 58 passed,含越权不可见断言),S02 改记 DONE-IN-CODE。真实栈已更新至 14116ec4(重建 identity、interviews;更新前备份 yourinterview-20261213-214654.dump,旧镜像标记 :pre-144),用户数/申请/条目数不变。

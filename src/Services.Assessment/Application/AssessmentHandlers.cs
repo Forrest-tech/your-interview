@@ -326,14 +326,14 @@ public sealed class CreateSessionCommandHandler(AssessmentDbContext db,
     {
         // S24:公司风格与完整模拟的上下文来自某条 Tracker 投递,必须先选投递。
         if (r.Mode is SessionMode.CompanyStyle or SessionMode.FullLoop && r.ApplicationId is null)
-            return Result.Failure<Guid>(Error.Validation("mock.applicationRequired",
-                "公司风格与完整模拟需要先选择一条投递"));
+            return Result.Failure<Guid>(Msg.Validation("mock.applicationRequired", "assessment.mock.applicationRequired"));
 
         var s = new MockSession(r.UserId, r.Title, r.Mode, r.Topic, r.CompanyStyle,
             r.TargetQuestionCount, r.Language, r.ApplicationId);
 
         // S24:绑定投递的会话在创建时即落快照(取上下文 → 快照),与之后的出题是否成功无关。
-        if (s.ApplicationId is not null)
+        // 弱项聚焦不绑定投递,但同样取了用户数据(雷达弱项、到期卡片),也要可查看。
+        if (s.ApplicationId is not null || s.Mode == SessionMode.WeaknessFocus)
         {
             var gatherer = contextGatherer ?? new NoMockContextGatherer();
             var context = await gatherer.GatherAsync(s, ct);

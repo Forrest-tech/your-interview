@@ -17,7 +17,7 @@ public sealed record InterviewRecordingUploaded(
 /// Interviews:面试条目分析结果落库(ApplyAnalysis)→ Analytics 刷新雷达(interview 来源)。
 /// S21 起由 Interviews 发布(原契约无发布者、Worker 另有一条 HTTP 回写死路径,已删除)。
 /// 六维均可空:未测量的维度为 null,消费端跳过而不是记 0。
-/// SentenceIntegrity 目前面试条目不产出,发布端填 null。
+/// SentenceIntegrity 由分析回写透传(手动回写未带时为 null)。
 /// </summary>
 public sealed record InterviewAnalysisCompleted(
     Guid InterviewEntryId,

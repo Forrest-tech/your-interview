@@ -142,4 +142,7 @@
   <data name="ai.gateway.emptyText" xml:space="preserve">
     <value>L’IA a renvoyé un contenu vide. Réessayez, ou vérifiez que le modèle choisi est disponible.</value>
   </data>
+  <data name="fv.InclusiveBetweenValidator" xml:space="preserve">
+    <value>'{PropertyName}' doit être compris entre {From} et {To}. Vous avez saisi {PropertyValue}.</value>
+  </data>
 </root>

@@ -150,7 +150,8 @@ public sealed record ApplyAnalysisCommand(
     int TechnicalDepth, int Relevance, string? Summary,
     List<QuestionDraft>? Questions, List<WeaknessDraft>? Weaknesses,
     string? SpeechMetricsJson = null,
-    string? CandidateTranscript = null, Guid? OwnerUserId = null) : IRequest<Result>;
+    string? CandidateTranscript = null, Guid? OwnerUserId = null,
+    int? SentenceIntegrity = null) : IRequest<Result>;
 
 public sealed record MarkEntryFailedCommand(Guid UserId, Guid EntryId, string Reason, Guid? OwnerUserId = null) : IRequest<Result>;
 

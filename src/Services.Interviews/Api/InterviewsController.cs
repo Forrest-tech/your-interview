@@ -321,7 +321,7 @@ public sealed class InterviewsController(ISender sender, ICurrentUser currentUse
         var r = await sender.Send(new ApplyAnalysisCommand(Me, id, body.Overall, body.Pronunciation,
             body.Fluency, body.Structure, body.TechnicalDepth, body.Relevance, body.Summary,
             body.Questions, body.Weaknesses, metricsJson, body.CandidateTranscript,
-            OwnerUserId: ownerUserId), ct);
+            OwnerUserId: ownerUserId, SentenceIntegrity: body.SentenceIntegrity), ct);
         return r.IsSuccess ? Results.NoContent() : r.ToProblemDetails();
     }
 
@@ -868,7 +868,8 @@ public sealed record ApplyAnalysisBody(
     string? Summary = null, List<QuestionDraft>? Questions = null,
     List<WeaknessDraft>? Weaknesses = null,
     System.Text.Json.JsonElement? SpeechMetrics = null,
-    string? CandidateTranscript = null);
+    string? CandidateTranscript = null,
+    int? SentenceIntegrity = null);
 
 public sealed record FailureBody(string Reason);
 

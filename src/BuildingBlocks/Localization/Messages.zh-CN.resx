@@ -142,4 +142,7 @@
   <data name="ai.gateway.emptyText" xml:space="preserve">
     <value>AI 返回了空内容。请重试,或检查所选模型是否可用。</value>
   </data>
+  <data name="fv.InclusiveBetweenValidator" xml:space="preserve">
+    <value>'{PropertyName}' 必须在 {From} 到 {To} 之间,当前为 {PropertyValue}。</value>
+  </data>
 </root>

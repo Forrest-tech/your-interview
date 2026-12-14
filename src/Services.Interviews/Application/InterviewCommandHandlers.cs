@@ -403,7 +403,7 @@ public sealed class ApplyAnalysisCommandHandler(InterviewsDbContext db, IAiGatew
             e.ApplyAnalysis(request.Overall, request.Pronunciation, request.Fluency,
                 request.Structure, request.TechnicalDepth, request.Relevance, request.Summary,
                 request.Questions, request.Weaknesses, request.SpeechMetricsJson,
-                request.CandidateTranscript);
+                request.CandidateTranscript, request.SentenceIntegrity);
             // A3:每次分析成功回写记一条快照 —— 趋势曲线与"较上次"对比的数据源。
             // DimensionsJson 存 6 维可空分数;Summary 按句切成 3~5 条一句话结论。
             e.AddAnalysisSnapshot(request.Overall,

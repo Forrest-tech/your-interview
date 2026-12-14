@@ -1,3 +1,4 @@
+using YourInterview.Services.Interviews.Localization;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -55,11 +56,11 @@ public sealed class RestoreInterviewsBackupCommandValidator : AbstractValidator<
 {
     public RestoreInterviewsBackupCommandValidator()
     {
-        RuleFor(x => x.Backup).NotNull().WithMessage("备份内容不能为空");
+        RuleFor(x => x.Backup).NotNull().WithMessage(_ => InterviewsMessages.Get("interviews.backup.empty"));
         When(x => x.Backup is not null, () =>
         {
             RuleFor(x => x.Backup.FormatVersion).Equal(InterviewsBackupLimits.FormatVersion)
-                .WithMessage("不支持的备份格式版本");
+                .WithMessage(_ => InterviewsMessages.Get("interviews.backup.formatVersion"));
             RuleFor(x => x.Backup.StarStories)
                 .Must(l => l is null || l.Count <= StarStoryLimits.ImportBatchMax)
                 .WithMessage("备份中的故事过多");
@@ -150,7 +151,7 @@ public sealed class RestoreInterviewsBackupCommandHandler(InterviewsDbContext db
             || HasDuplicates(debriefs.Select(d => d.EntryKey), StringComparer.Ordinal)
             || HasDuplicates(pasted.Where(p => p.Id is not null).Select(p => p.Id!.Value))
             || HasDuplicates(pasted.Select(p => p.EntryKey), StringComparer.Ordinal))
-            return Fail(Error.Validation("Backup.DuplicateKeys", "备份文件中有重复的记录,无法判断以哪条为准"));
+            return Fail(InterviewsErrors.Validation("Backup.DuplicateKeys", "interviews.backup.duplicateKeys"));
 
         // ---- 1) 归属闸 ----
         var storyIds = stories.Where(s => s.Id is not null).Select(s => s.Id!.Value).ToArray();
@@ -161,8 +162,7 @@ public sealed class RestoreInterviewsBackupCommandHandler(InterviewsDbContext db
             + await db.LegacyDebriefs.IgnoreQueryFilters().CountAsync(x => debriefIds.Contains(x.Id) && x.UserId != me, ct)
             + await db.LegacyPastedMaterials.IgnoreQueryFilters().CountAsync(x => pastedIds.Contains(x.Id) && x.UserId != me, ct);
         if (foreign > 0)
-            return Fail(Error.Conflict("Backup.ForeignIds",
-                $"备份中有 {foreign} 条记录属于其他账号,已拒绝恢复(未写入任何数据)。只能恢复本账号导出的备份。"));
+            return Fail(InterviewsErrors.Conflict("Backup.ForeignIds", "interviews.backup.foreignIds", foreign));
 
         // ---- 2) STAR 故事:按 Id → 按 clientId → 新建 ----
         var myStories = await db.StarStories.IgnoreQueryFilters().Where(x => x.UserId == me).ToListAsync(ct);
@@ -183,8 +183,7 @@ public sealed class RestoreInterviewsBackupCommandHandler(InterviewsDbContext db
             else if (row.ClientId != s.ClientId)
             {
                 if (storyByClient.ContainsKey(s.ClientId))
-                    return Fail(Error.Conflict("Backup.StoryKeyTaken",
-                        "备份中的故事与本账号另一条故事的 id 冲突,无法恢复"));
+                    return Fail(InterviewsErrors.Conflict("Backup.StoryKeyTaken", "interviews.backup.storyKeyTaken"));
                 storyByClient.Remove(row.ClientId);
                 row.SetClientId(s.ClientId);
                 storyByClient[s.ClientId] = row;
@@ -212,8 +211,7 @@ public sealed class RestoreInterviewsBackupCommandHandler(InterviewsDbContext db
             else if (row.EntryKey != d.EntryKey)
             {
                 if (debriefByKey.ContainsKey(d.EntryKey))
-                    return Fail(Error.Conflict("Backup.ArchiveKeyTaken",
-                        "备份中的复盘与本账号另一条复盘的归档键冲突,无法恢复"));
+                    return Fail(InterviewsErrors.Conflict("Backup.ArchiveKeyTaken", "interviews.backup.debriefKeyTaken"));
                 debriefByKey.Remove(row.EntryKey);
             }
             row.ApplyBackup(d.EntryKey, d.PayloadJson, d.CreatedAt);
@@ -236,8 +234,7 @@ public sealed class RestoreInterviewsBackupCommandHandler(InterviewsDbContext db
             else if (row.EntryKey != p.EntryKey)
             {
                 if (pastedByKey.ContainsKey(p.EntryKey))
-                    return Fail(Error.Conflict("Backup.ArchiveKeyTaken",
-                        "备份中的粘贴材料与本账号另一条材料的归档键冲突,无法恢复"));
+                    return Fail(InterviewsErrors.Conflict("Backup.ArchiveKeyTaken", "interviews.backup.pastedKeyTaken"));
                 pastedByKey.Remove(row.EntryKey);
             }
             row.ApplyBackup(p.EntryKey, p.Content, p.CreatedAt);
@@ -257,8 +254,8 @@ public sealed class RestoreInterviewsBackupCommandHandler(InterviewsDbContext db
             db.ChangeTracker.Clear();
             var state = (ex.InnerException as PostgresException)?.SqlState;
             return Fail(state == "22001"
-                ? Error.Validation("Backup.FieldTooLong", "备份中有字段超过长度上限,恢复已取消(未写入任何数据)")
-                : Error.Conflict("Backup.SaveConflict", "恢复与现有数据或并发操作冲突,未写入任何数据,请重试"));
+                ? InterviewsErrors.Validation("Backup.FieldTooLong", "interviews.backup.fieldTooLong")
+                : InterviewsErrors.Conflict("Backup.SaveConflict", "interviews.backup.saveConflict"));
         }
         return Result.Success(new InterviewsBackupRestoreResultDto(created, updated));
     }

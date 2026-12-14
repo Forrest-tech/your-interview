@@ -163,8 +163,11 @@
   <data name="identity.account.purging" xml:space="preserve">
     <value>账号正在清理中</value>
   </data>
+  <data name="identity.account.passwordRequired" xml:space="preserve">
+    <value>请输入当前密码以确认删除</value>
+  </data>
   <data name="identity.account.confirmationRequired" xml:space="preserve">
-    <value>请输入当前密码,或输入账号邮箱以确认删除</value>
+    <value>请输入账号邮箱以确认删除</value>
   </data>
   <data name="identity.account.notInGracePeriod" xml:space="preserve">
     <value>账号未处于删除宽限期</value>

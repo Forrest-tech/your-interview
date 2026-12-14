@@ -287,6 +287,7 @@ public sealed class AdminImportLogtoUserCommandHandler(
 
         var user = new AppUser(request.LegacyUserId, email, request.DisplayName,
             hasher.Hash(Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N")));
+        user.MarkPasswordUnknown();
         user.RequirePasswordChange();
         user.MarkEmailVerified(DateTimeOffset.UtcNow); // S05:Logto 侧已完成邮箱验证,导入即视为已验证
         // round-13:按 Logto 现态定旧侧启用态(pending/已停用 → 停用,见 MapIsActive)。

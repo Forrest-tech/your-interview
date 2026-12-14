@@ -1139,3 +1139,7 @@
 ## module-review 并行分片测试（2026-12-13）
 
 只增不改。四个测试代理在隔离栈跑全部分片与自动化套件,发现并修复一批缺陷(含粘贴文本分析必失败、复盘任务因缺 AiGateway 地址从未运行、恢复接口无锁定)。S08 改记 PARTIAL(仅凭邮箱可删密码账号,待 Forrest 决定)。见 `docs/plans/2026-12-module-review/evidence/parallel-slice-tests-2026-12-13.md`。
+
+## S08 删除须验密码（2026-12-14）
+
+只增不改。Forrest 决定:有密码的账号删除时必须输入密码。新增 `users.HasPassword`(迁移 S08_HasPassword,Google 自动注册/Logto 导入回填为 false,密码登录成功即置 true);无密码账号仍用邮箱确认。Identity 176/176、Jest 1439;旧库升级回填已在临时库核对。真实库尚未应用。

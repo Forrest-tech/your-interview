@@ -110,8 +110,8 @@ public static class AccountDeletionFlow
 // ============================ 自助删除 ============================
 
 /// <summary>
-/// 自助申请删除。密码用户须重新输入密码;Google 用户输入邮箱确认。
-/// 任一提供且通过即可(见 Blocked/conflicts:模型里没有"账号类型"标记,无法精确区分两类用户)。
+/// 自助申请删除。有密码的账号(<see cref="AppUser.HasPassword"/>)必须重新输入密码;
+/// 没有密码的账号(Google 等)输入邮箱确认。
 /// </summary>
 public sealed record RequestAccountDeletionCommand(Guid UserId, string? Password, string? ConfirmEmail)
     : IRequest<Result<DateTimeOffset>>;
@@ -146,8 +146,11 @@ public sealed class RequestAccountDeletionCommandHandler(
         if (user.Status == AccountStatus.Purging)
             return Result.Failure<DateTimeOffset>(Error.Conflict("Account.Purging", IdentityMessages.Get("identity.account.purging")));
 
-        if (!string.IsNullOrEmpty(request.Password))
+        if (user.HasPassword)
         {
+            if (string.IsNullOrEmpty(request.Password))
+                return Result.Failure<DateTimeOffset>(Error.Validation(ConfirmationRequiredCode,
+                    IdentityMessages.Get("identity.account.passwordRequired")));
             if (!hasher.Verify(request.Password, user.PasswordHash))
                 return Result.Failure<DateTimeOffset>(Error.Validation("Auth.WrongPassword", IdentityMessages.Get("identity.auth.passwordIncorrect")));
         }

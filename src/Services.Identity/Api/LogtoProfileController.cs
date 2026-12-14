@@ -34,6 +34,6 @@ public sealed class LogtoProfileController : ControllerBase
             false,
             User.FindAll(ClaimTypes.Role).Select(c => c.Value).Distinct().ToArray(),
             User.FindAll(CustomClaims.Permission).Select(c => c.Value).Distinct().ToArray(),
-            null, null, null, DateTimeOffset.UtcNow));
+            null, null, null, DateTimeOffset.UtcNow, HasPassword: false));
     }
 }

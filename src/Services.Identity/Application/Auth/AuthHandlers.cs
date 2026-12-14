@@ -22,7 +22,8 @@ public sealed record UserProfile(
     bool MustChangePassword, string[] Roles, string[] Permissions,
     DateTimeOffset? LastLoginAt, string? PreferredLanguage, string? TimeZone,
     DateTimeOffset CreatedAt,
-    uint Version = 0, bool ReminderEmailEnabled = true); // 票101 Version:行 xmin(读时回传给全量保存)
+    uint Version = 0, bool ReminderEmailEnabled = true,
+    bool HasPassword = true); // 票101 Version:行 xmin(读时回传给全量保存)
 
 public sealed record AuthResult(AuthTokens Tokens, UserProfile Profile);
 
@@ -209,7 +210,8 @@ public sealed class AuthResponseBuilder(
         var profile = new UserProfile(user.Id, user.Email, user.DisplayName, user.AvatarUrl,
             user.MustChangePassword, roles, permissions, user.LastLoginAt, user.PreferredLanguage,
             user.TimeZone, user.CreatedAt,
-            db.Entry(user).Property<uint>("xmin").CurrentValue, user.ReminderEmailEnabled); // 票101
+            db.Entry(user).Property<uint>("xmin").CurrentValue, user.ReminderEmailEnabled,
+            user.HasPassword); // 票101
 
         return new AuthResult(
             new AuthTokens(access, accessExp, rawRefresh, refreshExpires),
@@ -334,6 +336,8 @@ public sealed class LoginCommandHandler(
             return Result.Failure<AuthResult>(new Error(EmailNotVerifiedCode,
                 IdentityMessages.Get("identity.auth.emailNotVerified"), ErrorType.Forbidden));
 
+        user.MarkPasswordKnown();
+
         // 参数升级:老哈希强度不够时,登录成功顺手重哈希
         if (hasher.NeedsRehash(user.PasswordHash)) user.ChangePassword(hasher.Hash(password));
 
@@ -450,7 +454,7 @@ public sealed class UpdateProfileCommandHandler(IdentityDbContext db, UserPermis
         return Result.Success(new UserProfile(user.Id, user.Email, user.DisplayName, user.AvatarUrl,
             user.MustChangePassword, roles, permissions, user.LastLoginAt, user.PreferredLanguage,
             user.TimeZone, user.CreatedAt,
-            db.Entry(user).Property<uint>("xmin").CurrentValue, user.ReminderEmailEnabled)); // 票101
+            db.Entry(user).Property<uint>("xmin").CurrentValue, user.ReminderEmailEnabled, user.HasPassword)); // 票101
     }
 }
 
@@ -466,6 +470,6 @@ public sealed class GetCurrentUserQueryHandler(IdentityDbContext db, UserPermiss
         return Result.Success(new UserProfile(user.Id, user.Email, user.DisplayName, user.AvatarUrl,
             user.MustChangePassword, roles, permissions, user.LastLoginAt, user.PreferredLanguage,
             user.TimeZone, user.CreatedAt,
-            db.Entry(user).Property<uint>("xmin").CurrentValue, user.ReminderEmailEnabled)); // 票101
+            db.Entry(user).Property<uint>("xmin").CurrentValue, user.ReminderEmailEnabled, user.HasPassword)); // 票101
     }
 }

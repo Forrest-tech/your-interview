@@ -99,6 +99,9 @@ export class ProfileComponent implements OnInit {
   /** 成功加载且拿到了账号 —— 才渲染身份卡与权限清单。 */
   readonly hasUser = computed(() => !this.loading() && this.user() !== null);
 
+  /** S08:删除账号的确认方式。缺省(旧缓存)按有密码处理。 */
+  readonly needsPassword = computed(() => this.user()?.hasPassword !== false);
+
   /** 管理员强制改密 → 顶部警示条。 */
   readonly mustChange = computed(() => this.user()?.mustChangePassword === true);
 
@@ -471,12 +474,12 @@ export class ProfileComponent implements OnInit {
   deleteConfirmed = false;
 
   /**
-   * 申请删除(30 天宽限期)。密码或邮箱二选一即可(见 Blocked/conflicts:后端无账号类型标记)。
+   * 申请删除(30 天宽限期)。有密码的账号输入密码,否则输入账号邮箱。
    * 成功 → 清本地会话,回登录页并显示到期日。
    */
   submitAccountDeletion(): void {
     if (this.deleteBusy() || !this.deleteConfirmed) return;
-    const body = this.deletePassword
+    const body = this.needsPassword()
       ? { password: this.deletePassword }
       : { confirmEmail: this.deleteEmail.trim() };
     this.deleteBusy.set(true);

@@ -39,3 +39,5 @@ Passed:
 Not checked here: licence links in the browser (unit tests only), creating a round from the web page with a time zone (API only).
 
 Still open, in addition to the list above: after a purge, the "account deleted" outbox row keeps the address; audit rows are retained.
+
+Resolved 2026-12-14: the S08 owner decision. Password accounts must now give the password to delete; only accounts without one confirm by email.

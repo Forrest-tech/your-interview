@@ -126,6 +126,8 @@ services:
       ASPNETCORE_URLS: "http://+:8080"
       # 管理员密码只在 Identity 播种时用一次,从 .env 注入
       Seed__AdminPassword: "${ADMIN_PASSWORD:-}"
+      # 初始管理员邮箱。管理员改过邮箱后必须同步设置,否则下次启动会用默认邮箱再建一个管理员。
+      Seed__AdminEmail: "${ADMIN_EMAIL:-admin@your-interview.local}"
       # 演示数据密码; 留空则跳过演示数据播种
       Seed__DemoPassword: "${DEMO_PASSWORD:-}"
       # 服务账号:Identity 启动时若不存在则幂等创建(Service 角色);与其他服务共用 .env 的 SERVICE_ACCOUNT_*

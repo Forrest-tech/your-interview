@@ -163,8 +163,11 @@
   <data name="identity.account.purging" xml:space="preserve">
     <value>Ce compte est en cours de suppression définitive.</value>
   </data>
+  <data name="identity.account.passwordRequired" xml:space="preserve">
+    <value>Saisissez votre mot de passe actuel pour confirmer la suppression.</value>
+  </data>
   <data name="identity.account.confirmationRequired" xml:space="preserve">
-    <value>Saisissez votre mot de passe actuel, ou l'adresse e-mail du compte, pour confirmer la suppression.</value>
+    <value>Saisissez l'adresse e-mail du compte pour confirmer la suppression.</value>
   </data>
   <data name="identity.account.notInGracePeriod" xml:space="preserve">
     <value>Ce compte n'est pas dans le délai de grâce avant suppression.</value>

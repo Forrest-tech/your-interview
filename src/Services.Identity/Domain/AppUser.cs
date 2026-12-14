@@ -42,6 +42,12 @@ public sealed class AppUser : AuditableAggregateRoot
     public string DisplayName { get; private set; } = string.Empty;
     public string PasswordHash { get; private set; } = string.Empty;
     public string? AvatarUrl { get; private set; }
+
+    /// <summary>
+    /// 用户是否掌握本账号的密码(S08)。false = Google 自动注册 / Logto 导入,哈希是随机占位值:
+    /// 删除账号时改用邮箱确认。任何一次设密或密码登录成功后即为 true。
+    /// </summary>
+    public bool HasPassword { get; private set; } = true;
     public string SecurityStamp { get; private set; } = string.Empty;
     public bool IsActive { get; private set; }
     public bool MustChangePassword { get; private set; }
@@ -101,6 +107,7 @@ public sealed class AppUser : AuditableAggregateRoot
     public void ChangePassword(string newHash)
     {
         PasswordHash = newHash;
+        HasPassword = true;
         SecurityStamp = Guid.NewGuid().ToString("N"); // 踢掉所有旧 token
         LastPasswordChangedAt = DateTimeOffset.UtcNow;
         MustChangePassword = false;
@@ -119,6 +126,12 @@ public sealed class AppUser : AuditableAggregateRoot
         LockedUntil = null;
         MarkEmailVerified(now);
     }
+
+    /// <summary>建号时使用随机占位密码(用户并不知道)时调用。</summary>
+    public void MarkPasswordUnknown() => HasPassword = false;
+
+    /// <summary>密码校验通过 = 用户确实掌握密码(纠正迁移回填的误判)。</summary>
+    public void MarkPasswordKnown() => HasPassword = true;
 
     public void Rename(string displayName)
     {

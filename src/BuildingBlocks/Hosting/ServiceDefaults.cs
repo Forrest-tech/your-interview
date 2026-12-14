@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.HttpOverrides;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
@@ -383,6 +384,15 @@ public static class ServiceDefaults
         app.UseYourInterviewLocalization();
 
         // 全局异常 → RFC 9457 ProblemDetails
+        // 服务只经网关访问:网关(YARP)写入的 X-Forwarded-For 才是真实客户端地址(审计、Turnstile 用)。
+        // 仅信任私网来源,且只取一跳。
+        var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor, ForwardLimit = 1 };
+        forwarded.KnownNetworks.Clear();
+        forwarded.KnownProxies.Clear();
+        foreach (var (prefix, length) in new[] { ("127.0.0.0", 8), ("10.0.0.0", 8), ("172.16.0.0", 12), ("192.168.0.0", 16) })
+            forwarded.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(System.Net.IPAddress.Parse(prefix), length));
+        app.UseForwardedHeaders(forwarded);
+
         app.UseExceptionHandler(a => a.Run(async ctx =>
         {
             var feature = ctx.Features.Get<IExceptionHandlerFeature>();

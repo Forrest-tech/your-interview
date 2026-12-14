@@ -38,6 +38,8 @@ export interface AuthUser {
   avatarUrl?: string | null;
   /** 管理员强制改密标记 —— 个人中心顶部据此显示警示条。 */
   mustChangePassword?: boolean;
+  /** S08:账号是否有密码;删除账号时有密码须输入密码,否则用邮箱确认。缺省按有密码处理。 */
+  hasPassword?: boolean;
   /** 最近一次成功登录(UTC ISO);个人中心按所选时区展示。 */
   lastLoginAt?: string | null;
   /** 账号偏好:界面语言(zh/en/fr)与 IANA 时区(默认 America/Toronto)。 */

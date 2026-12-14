@@ -163,8 +163,11 @@
   <data name="identity.account.purging" xml:space="preserve">
     <value>This account is being purged.</value>
   </data>
+  <data name="identity.account.passwordRequired" xml:space="preserve">
+    <value>Enter your current password to confirm the deletion.</value>
+  </data>
   <data name="identity.account.confirmationRequired" xml:space="preserve">
-    <value>Enter your current password, or your account email, to confirm the deletion.</value>
+    <value>Enter your account email to confirm the deletion.</value>
   </data>
   <data name="identity.account.notInGracePeriod" xml:space="preserve">
     <value>This account is not in the deletion grace period.</value>

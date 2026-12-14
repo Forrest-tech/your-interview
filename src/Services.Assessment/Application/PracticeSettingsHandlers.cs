@@ -83,13 +83,14 @@ public sealed class GetStorageSettingQueryHandler(IAudioStore store, IConfigurat
             message = roots.Reason;
         }
 
-        var (files, bytes) = LocalStorageRules.Measure(roots.ActiveRoot);
+        var userPart = r.UserId.ToString("N");   // S08:完整 GUID
+        // 只统计本人的子目录:根目录是所有用户共用的,整根统计会泄露他人的文件数与占用。
+        var (files, bytes) = LocalStorageRules.Measure(Path.Combine(roots.ActiveRoot, userPart));
 
         // 展示用的"用户视角根目录":优先用户所选,其次是挂载进来的本机目录
         var displayBase = roots.DesiredRoot
             ?? (string.IsNullOrWhiteSpace(hostDir) ? LocalStorageRules.TrimServiceFolder(roots.DefaultRoot) : hostDir);
 
-        var userPart = r.UserId.ToString("N");   // S08:完整 GUID
         // ⚠️ 格式串里的 / 要加单引号转义:否则 .NET 会把它当"日期分隔符"，
         //    某些区域设置下会渲染成 2026.09 或 2026-09。
         var layout = $"{displayBase}/{LocalStorageRules.ServiceFolder}/{userPart}/" +

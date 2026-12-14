@@ -152,6 +152,7 @@ public sealed class GoogleAuthController(
                 string.IsNullOrWhiteSpace(info.Name) ? email.Split('@')[0] : info.Name!,
                 hasher.Hash(Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N")),
                 info.Picture);
+            user.MarkPasswordUnknown();
             db.Users.Add(user);
 
             var defaultRole = await db.Roles.FirstOrDefaultAsync(r => r.Name == Roles.User, ct);

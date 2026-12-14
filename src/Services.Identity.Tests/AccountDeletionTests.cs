@@ -125,7 +125,8 @@ public sealed class AccountDeletionTests : IAsyncLifetime
     private async Task<Result<AuthResult>> RestoreAsync(string email, string password)
     {
         await using var db = NewDb();
-        var handler = new RestoreAccountCommandHandler(db, _hasher, AuthBuilder(db), new StubCurrentUser(null), TimeProvider.System);
+        var handler = new RestoreAccountCommandHandler(db, _hasher, AuthBuilder(db), new StubCurrentUser(null), TimeProvider.System,
+            new PassTurnstile());
         return await handler.Handle(new RestoreAccountCommand(email, password), default);
     }
 
@@ -148,6 +149,20 @@ public sealed class AccountDeletionTests : IAsyncLifetime
     }
 
     // ---------- 申请删除 / 撤销令牌 / 登录 409 / 恢复 ----------
+
+    [Fact] // 恢复接口与登录同样防撞库:错密码计数并记审计
+    public async Task Restore_WrongPassword_CountsAsFailedLogin()
+    {
+        if (!_available) return;
+        var (id, email) = await SeedUserAsync();
+
+        var result = await RestoreAsync(email, "wrong-" + Guid.NewGuid().ToString("N"));
+
+        result.IsFailure.Should().BeTrue();
+        await using var db = NewDb();
+        (await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Id == id)).FailedLoginAttempts.Should().Be(1);
+        (await db.AuditLogs.CountAsync(a => a.UserId == id && a.Success == false)).Should().Be(1);
+    }
 
     [Fact]
     public async Task RequestDeletion_RevokesTokens_LoginReturns409_RestoreWorks()
@@ -188,25 +203,64 @@ public sealed class AccountDeletionTests : IAsyncLifetime
         again.Error.Code.Should().Be(RestoreAccountCommandHandler.NotPendingCode);
     }
 
-    [Fact]
-    public async Task RequestDeletion_WrongPassword_Rejected_EmailConfirmationAccepted_NoOpenRestore()
+    [Fact] // 有密码的账号:只能凭密码删除,邮箱确认不算数
+    public async Task RequestDeletion_PasswordAccount_RequiresPassword_EmailAloneRejected()
     {
         if (!_available) return;
         var (id, email) = await SeedUserAsync();
 
-        var bad = await RequestDeletionAsync(id, "not-the-password-1A!");
-        bad.IsSuccess.Should().BeFalse();
+        (await RequestDeletionAsync(id, "not-the-password-1A!")).IsSuccess.Should().BeFalse();
+        var byEmail = await RequestDeletionAsync(id, null, email.ToUpperInvariant());
+        byEmail.Error.Code.Should().Be(RequestAccountDeletionCommandHandler.ConfirmationRequiredCode);
         (await LoadAsync(id)).Status.Should().Be(AccountStatus.Active);
 
-        var noConfirm = await RequestDeletionAsync(id, null, null);
-        noConfirm.Error.Code.Should().Be(RequestAccountDeletionCommandHandler.ConfirmationRequiredCode);
+        var byPassword = await RequestDeletionAsync(id, Password);
+        byPassword.IsSuccess.Should().BeTrue(byPassword.Error.Description);
+        var twice = await RequestDeletionAsync(id, Password);
+        twice.Error.Code.Should().Be("Account.AlreadyScheduled");
+    }
+
+    [Fact] // 无密码账号(Google 等):用账号邮箱确认
+    public async Task RequestDeletion_PasswordlessAccount_AcceptsOwnEmailOnly()
+    {
+        if (!_available) return;
+        var (id, email) = await SeedUserAsync();
+        await SetHasPasswordAsync(id, false);
+
+        (await RequestDeletionAsync(id, null, null)).Error.Code.Should().Be(RequestAccountDeletionCommandHandler.ConfirmationRequiredCode);
+        (await RequestDeletionAsync(id, null, "someone-else@test.local")).IsSuccess.Should().BeFalse();
 
         var byEmail = await RequestDeletionAsync(id, null, email.ToUpperInvariant());
         byEmail.IsSuccess.Should().BeTrue(byEmail.Error.Description);
         (await LoadAsync(id)).Status.Should().Be(AccountStatus.PendingDeletion);
+    }
 
-        var twice = await RequestDeletionAsync(id, Password);
-        twice.Error.Code.Should().Be("Account.AlreadyScheduled");
+    [Fact] // 被误判为无密码的账号,密码登录成功即纠正
+    public async Task PasswordLogin_MarksAccountAsHavingPassword()
+    {
+        if (!_available) return;
+        var (id, email) = await SeedUserAsync();
+        await SetHasPasswordAsync(id, false);
+
+        (await LoginAsync(email, Password)).IsSuccess.Should().BeTrue();
+        (await LoadAsync(id)).HasPassword.Should().BeTrue();
+    }
+
+    [Fact]
+    public void AppUser_HasPassword_DefaultsTrue_AndSettingAPasswordRestoresIt()
+    {
+        var user = new AppUser("x@test.local", "X", "hash");
+        user.HasPassword.Should().BeTrue();
+        user.MarkPasswordUnknown();
+        user.HasPassword.Should().BeFalse();
+        user.ChangePassword("new-hash");
+        user.HasPassword.Should().BeTrue();
+    }
+
+    private async Task SetHasPasswordAsync(Guid id, bool value)
+    {
+        await using var db = NewDb();
+        await db.Users.Where(u => u.Id == id).ExecuteUpdateAsync(s => s.SetProperty(u => u.HasPassword, value));
     }
 
     // ---------- 到期扫描 ----------

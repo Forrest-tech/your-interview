@@ -1,3 +1,4 @@
+import { AuthService } from '../../../../core/auth/auth.service';
 import {
   Component, DestroyRef, EventEmitter, Output, computed, inject, input, signal
 } from '@angular/core';
@@ -441,6 +442,7 @@ export class IntakePanelComponent {
   @Output() readonly prepGenerate = new EventEmitter<{ roundId: string }>();
 
   private readonly interviewsApi = inject(InterviewsApiService);
+  private readonly auth = inject(AuthService);
   private readonly jobsApi = inject(JobsApiService);
   private readonly aiApi = inject(PracticeApiService);
   private readonly ocrApi = inject(OcrApiService);
@@ -1136,6 +1138,7 @@ export class IntakePanelComponent {
       if (t.kind === 'round') roundId = t.roundId;
       if (t.kind === 'new') {
         const created = await this.interviewsApi.addRound(entry.id, {
+          timeZone: this.auth.user()?.timeZone ?? null,
           stage: this.nrStage().trim() || guessStage(this.category(), entry),
           scheduledDate: this.nrDate() || null,
           scheduledTime: this.nrTime() || null,
@@ -1337,6 +1340,7 @@ export class IntakePanelComponent {
     if (t.kind === 'round') roundId = t.roundId;
     if (t.kind === 'new') {
       const created = await this.interviewsApi.addRound(entry.id, {
+          timeZone: this.auth.user()?.timeZone ?? null,
         stage: this.nrStage().trim() || guessStage(this.category(), entry),
         scheduledDate: this.nrDate() || null,
         scheduledTime: this.nrTime() || null,

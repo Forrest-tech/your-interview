@@ -110,8 +110,8 @@ public static class AccountDeletionFlow
 // ============================ 自助删除 ============================
 
 /// <summary>
-/// 自助申请删除。密码用户须重新输入密码;Google 用户输入邮箱确认。
-/// 任一提供且通过即可(见 Blocked/conflicts:模型里没有"账号类型"标记,无法精确区分两类用户)。
+/// 自助申请删除。有密码的账号(<see cref="AppUser.HasPassword"/>)必须重新输入密码;
+/// 没有密码的账号(Google 等)输入邮箱确认。
 /// </summary>
 public sealed record RequestAccountDeletionCommand(Guid UserId, string? Password, string? ConfirmEmail)
     : IRequest<Result<DateTimeOffset>>;
@@ -146,8 +146,11 @@ public sealed class RequestAccountDeletionCommandHandler(
         if (user.Status == AccountStatus.Purging)
             return Result.Failure<DateTimeOffset>(Error.Conflict("Account.Purging", IdentityMessages.Get("identity.account.purging")));
 
-        if (!string.IsNullOrEmpty(request.Password))
+        if (user.HasPassword)
         {
+            if (string.IsNullOrEmpty(request.Password))
+                return Result.Failure<DateTimeOffset>(Error.Validation(ConfirmationRequiredCode,
+                    IdentityMessages.Get("identity.account.passwordRequired")));
             if (!hasher.Verify(request.Password, user.PasswordHash))
                 return Result.Failure<DateTimeOffset>(Error.Validation("Auth.WrongPassword", IdentityMessages.Get("identity.auth.passwordIncorrect")));
         }
@@ -180,7 +183,8 @@ public sealed class RequestAccountDeletionCommandHandler(
 // ============================ 恢复 ============================
 
 /// <summary>宽限期内恢复账号:邮箱 + 密码验证后撤销删除并签发会话。</summary>
-public sealed record RestoreAccountCommand(string Email, string Password) : IRequest<Result<AuthResult>>;
+public sealed record RestoreAccountCommand(string Email, string Password, string? TurnstileToken = null)
+    : IRequest<Result<AuthResult>>;
 
 public sealed class RestoreAccountCommandValidator : AbstractValidator<RestoreAccountCommand>
 {
@@ -196,7 +200,8 @@ public sealed class RestoreAccountCommandHandler(
     IPasswordHasher hasher,
     AuthResponseBuilder authBuilder,
     ICurrentUser currentUser,
-    TimeProvider clock)
+    TimeProvider clock,
+    ITurnstileVerifier turnstile)
     : IRequestHandler<RestoreAccountCommand, Result<AuthResult>>
 {
     public const string NotPendingCode = "auth.notPendingDeletion";
@@ -204,12 +209,27 @@ public sealed class RestoreAccountCommandHandler(
 
     public async Task<Result<AuthResult>> Handle(RestoreAccountCommand request, CancellationToken ct)
     {
+        // 与登录同口径:人机验证先行;不存在 / 密码错误回统一的 401;错密码计数、锁定、记审计。
+        if (!await turnstile.VerifyAsync(request.TurnstileToken, currentUser.IpAddress, ct))
+            return Result.Failure<AuthResult>(AuthErrors.BotCheckFailed());
+
         var email = AppUser.Normalize(request.Email);
         var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
 
-        // 与登录同口径:不存在 / 密码错误都回统一的 401
+        if (user is not null && user.IsLockedOut())
+        {
+            LoginAudit.WriteFailed(db, currentUser, user.Id, "locked");
+            await db.SaveChangesAsync(ct);
+            return Result.Failure<AuthResult>(Error.Forbidden(IdentityMessages.Get("identity.auth.lockedOut")));
+        }
+
         if (user is null || !hasher.Verify(request.Password, user.PasswordHash))
+        {
+            user?.RecordFailedLogin();
+            LoginAudit.WriteFailed(db, currentUser, user?.Id, user is null ? "unknown_account" : "wrong_password");
+            await db.SaveChangesAsync(ct);
             return Result.Failure<AuthResult>(Error.Unauthorized(IdentityMessages.Get("identity.auth.invalidCredentials")));
+        }
 
         if (user.Status != AccountStatus.PendingDeletion)
             return Result.Failure<AuthResult>(new Error(NotPendingCode, IdentityMessages.Get("identity.account.notInGracePeriod"), ErrorType.Conflict));
@@ -480,6 +500,10 @@ public sealed class AccountPurgeFinalizer(
         // 审计:邮箱从 Detail 中抹去;UserId / ResourceId 保留为 GUID(无个人信息)
         await db.AuditLogs.Where(a => a.Detail != null && a.Detail.Contains(email))
             .ExecuteUpdateAsync(s => s.SetProperty(a => a.Detail, a => a.Detail!.Replace(email, anonymised)), ct);
+
+        // 清掉该账号的重置令牌与历史邮件行(收件人、姓名都是个人信息);最后那封"已删除"通知在此之后入队。
+        await db.PasswordResetTokens.Where(t => t.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.EmailOutbox.Where(m => m.To == email).ExecuteDeleteAsync(ct);
 
         deletionMailer.EnqueueDeleted(email, user.DisplayName, user.PreferredLanguage, userId, now);
         await db.SaveChangesAsync(ct);

@@ -142,4 +142,7 @@
   <data name="ai.gateway.emptyText" xml:space="preserve">
     <value>AI returned empty content. Try again, or check that the selected model is available.</value>
   </data>
+  <data name="fv.InclusiveBetweenValidator" xml:space="preserve">
+    <value>'{PropertyName}' must be between {From} and {To}. You entered {PropertyValue}.</value>
+  </data>
 </root>

@@ -13,7 +13,7 @@ namespace YourInterview.Services.Interviews.Tests;
 
 /// <summary>
 /// S21(module-review 2026-12):分析结果落库(ApplyAnalysis)→ 发布 InterviewAnalysisCompleted。
-/// 六维取自条目级分数;SentenceIntegrity 面试条目不产出 → 恒为 null;
+/// 六维取自条目级分数;SentenceIntegrity 随回写透传;
 /// 文本模式(pronunciation=null)时发音维度保持 null,交由 Analytics 跳过。
 /// </summary>
 public sealed class S21InterviewAnalysisPublishTests
@@ -24,11 +24,11 @@ public sealed class S21InterviewAnalysisPublishTests
         e.AttachAsset(AssetKind.Text, "notes.txt", "text/plain", 10, null, null, transcriptText: "hello");
         e.StartAnalysis();
         e.ClearDomainEvents();
-        e.ApplyAnalysis(80, pronunciation, 75, 78, 82, 79, null);
+        e.ApplyAnalysis(80, pronunciation, 75, 78, 82, 79, null, sentenceIntegrity: 63);
         return e.DomainEvents.OfType<InterviewAnalysisAppliedDomainEvent>().Single();
     }
 
-    [Fact] // 主路径:六维全部带出,UserId 与条目 id 正确,SentenceIntegrity 为 null
+    [Fact] // 主路径:六维全部带出,UserId 与条目 id 正确
     public async Task ApplyAnalysis_PublishesInterviewAnalysisCompleted_WithAllSixDimensions()
     {
         var owner = Guid.NewGuid();
@@ -49,7 +49,7 @@ public sealed class S21InterviewAnalysisPublishTests
         sent.Structure.Should().Be(78);
         sent.TechnicalDepth.Should().Be(82);
         sent.Relevance.Should().Be(79);
-        sent.SentenceIntegrity.Should().BeNull();
+        sent.SentenceIntegrity.Should().Be(63);
         sent.AnalysedAt.Should().NotBe(default);
     }
 
@@ -67,5 +67,19 @@ public sealed class S21InterviewAnalysisPublishTests
         await publisher.Handle(new DomainEventNotification<InterviewAnalysisAppliedDomainEvent>(domain), default);
 
         capture.Published.OfType<InterviewAnalysisCompleted>().Single().Pronunciation.Should().BeNull();
+    }
+
+    [Fact] // 只有粘贴文本:开始转写直接进分析中,回写结果能落库
+    public void TextOnlyEntry_StartTranscription_GoesStraightToAnalyzing()
+    {
+        var e = new InterviewEntry(Guid.NewGuid(), "Co", "Dev", jobApplicationId: null, userId: Guid.NewGuid());
+        e.AttachAsset(AssetKind.Text, "notes.txt", "text/plain", 0, null, null,
+            transcriptText: "Q: index? A: speeds lookups.");
+
+        e.StartTranscription();
+
+        e.Status.Should().Be(InterviewStatus.Analyzing);
+        e.ApplyAnalysis(80, null, 75, 78, 82, 79, null);
+        e.Status.Should().Be(InterviewStatus.Analyzed);
     }
 }

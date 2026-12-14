@@ -126,6 +126,8 @@ services:
       ASPNETCORE_URLS: "http://+:8080"
       # 管理员密码只在 Identity 播种时用一次,从 .env 注入
       Seed__AdminPassword: "${ADMIN_PASSWORD:-}"
+      # 初始管理员邮箱。管理员改过邮箱后必须同步设置,否则下次启动会用默认邮箱再建一个管理员。
+      Seed__AdminEmail: "${ADMIN_EMAIL:-admin@your-interview.local}"
       # 演示数据密码; 留空则跳过演示数据播种
       Seed__DemoPassword: "${DEMO_PASSWORD:-}"
       # 服务账号:Identity 启动时若不存在则幂等创建(Service 角色);与其他服务共用 .env 的 SERVICE_ACCOUNT_*
@@ -200,6 +202,8 @@ services:
     container_name: yourinterview-interviews
     restart: unless-stopped
     environment:
+      # S20:逐题自动复盘与抽题经 AiGateway;不配会回落 127.0.0.1:5268,容器内必然连不上。
+      AiGateway__BaseUrl: "http://aigateway:8080/"
       <<: *service-env
       ASPNETCORE_URLS: "http://+:8080"
       # 内容查看授权核验需要服务账号令牌(经 Identity 登录);未配置则 fail-closed 返回 503

@@ -361,4 +361,7 @@
   <data name="assessment.storage.mountMismatch" xml:space="preserve">
     <value>容器当前挂载的是 {0},还不是你选的这个目录 —— 按 .env 配置改好后重建 assessment 容器即可。</value>
   </data>
+  <data name="assessment.mock.applicationRequired" xml:space="preserve">
+    <value>公司风格与完整模拟需要先选择一条投递</value>
+  </data>
 </root>

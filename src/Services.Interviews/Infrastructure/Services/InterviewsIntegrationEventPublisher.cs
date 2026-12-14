@@ -69,7 +69,7 @@ public sealed class InterviewsIntegrationEventPublisher(
         var e = n.DomainEvent;
         await publish.Publish(new InterviewAnalysisCompleted(
             e.EntryId, e.UserId,
-            e.PronunciationScore, e.FluencyScore, SentenceIntegrity: null,
+            e.PronunciationScore, e.FluencyScore, e.SentenceIntegrityScore,
             e.StructureScore, e.TechnicalDepthScore, e.RelevanceScore,
             e.AnalysedAt == default ? DateTimeOffset.UtcNow : e.AnalysedAt), ct);
     }

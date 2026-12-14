@@ -2362,7 +2362,6 @@ const DICT: Record<string, Record<Lang, string>> = {
   'account.delete.what2': { zh: '服务器上保存的录音与音频文件。', en: 'Recordings and audio files stored on the server.', fr: 'Les enregistrements et fichiers audio stockés sur le serveur.' },
   'account.delete.what3': { zh: '若你曾选择自定义存储目录,该目录中属于你的录音文件也会被删除。', en: 'If you chose a custom storage folder, your recording files in that folder are deleted too.', fr: "Si vous avez choisi un dossier de stockage personnalisé, vos fichiers d'enregistrement qu'il contient sont aussi supprimés." },
   'account.delete.passwordLabel': { zh: '当前密码', en: 'Current password', fr: 'Mot de passe actuel' },
-  'account.delete.orEmail': { zh: '或者输入你的账号邮箱确认:', en: 'Or type your account email to confirm:', fr: "Ou saisissez l'e-mail de votre compte pour confirmer :" },
   'account.delete.emailLabel': { zh: '账号邮箱', en: 'Account email', fr: 'E-mail du compte' },
   'account.delete.confirmCheck': { zh: '我了解账号将在 30 天后被永久删除', en: 'I understand the account will be permanently deleted after 30 days', fr: 'Je comprends que le compte sera supprimé définitivement après 30 jours' },
   'account.delete.submit': { zh: '申请删除账号', en: 'Request account deletion', fr: 'Demander la suppression du compte' },

@@ -151,12 +151,12 @@ public sealed class SaveAiSettingCommandHandler(
         {
             logger.LogWarning(ex, "保存 LLM 凭据前的连通性验证失败");
             return Result.Failure<AiSettingStatusDto>(
-                new Error("Ai.CredentialRejected", ex.UserMessage, ErrorType.Failure));
+                new Error("Ai.CredentialRejected", ex.UserMessage, ErrorType.Validation));
         }
         catch (Exception ex)
         {
             return Result.Failure<AiSettingStatusDto>(
-                Msg.Failure("Ai.ProbeUnexpected", ErrorType.Failure, "aiGateway.llm.probeFailedBeforeSave", ex.Message));
+                Msg.Failure("Ai.ProbeUnexpected", ErrorType.Validation, "aiGateway.llm.probeFailedBeforeSave", ex.Message));
         }
 
         // S03:落库只存 v1: 密文;明文不进数据库、不进日志。
@@ -229,12 +229,12 @@ public sealed class TestAiCredentialCommandHandler(ILlmClientFactory clientFacto
         catch (LlmCallException ex)
         {
             return Result.Failure<AiProbeResultDto>(
-                new Error("Ai.CredentialRejected", ex.UserMessage, ErrorType.Failure));
+                new Error("Ai.CredentialRejected", ex.UserMessage, ErrorType.Validation));
         }
         catch (Exception ex)
         {
             return Result.Failure<AiProbeResultDto>(
-                Msg.Failure("Ai.ProbeUnexpected", ErrorType.Failure, "aiGateway.llm.probeFailed", ex.Message));
+                Msg.Failure("Ai.ProbeUnexpected", ErrorType.Validation, "aiGateway.llm.probeFailed", ex.Message));
         }
     }
 }

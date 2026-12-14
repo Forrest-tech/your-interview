@@ -361,4 +361,7 @@
   <data name="assessment.storage.mountMismatch" xml:space="preserve">
     <value>Le conteneur monte actuellement {0}, et non le dossier que vous avez choisi. Mettez à jour le fichier .env en conséquence et reconstruisez le conteneur assessment.</value>
   </data>
+  <data name="assessment.mock.applicationRequired" xml:space="preserve">
+    <value>Les entraînements « style entreprise » et « boucle complète » nécessitent d’abord de choisir une candidature.</value>
+  </data>
 </root>

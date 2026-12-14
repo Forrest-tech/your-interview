@@ -215,6 +215,9 @@ public sealed class MergeKnowledgeCategoriesCommandHandler(KnowledgeDbContext db
         var source = cats.FirstOrDefault(c => c.Id == request.SourceId);
         var target = cats.FirstOrDefault(c => c.Id == request.TargetId);
         if (source is null || target is null) return Result.Failure<int>(KnowledgeErrors.CategoryNotFound());
+        // Uncategorized 是兜底分类,合并会删掉来源,与"不可删"同口径拒绝。
+        if (source.NormalizedName == KnowledgeCategory.Normalize(KnowledgeCategory.UncategorizedName))
+            return Result.Failure<int>(KnowledgeErrors.Conflict("category.protected", "knowledge.category.protected"));
 
         var items = await db.Items.Where(x => x.UserId == request.UserId && x.CategoryId == source.Id).ToListAsync(ct);
         foreach (var k in items) KnowledgeCategoryOps.Assign(k, target);

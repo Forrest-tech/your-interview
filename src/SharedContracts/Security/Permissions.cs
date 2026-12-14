@@ -88,7 +88,8 @@ public static class Roles
 
     public static readonly Dictionary<string, string[]> DefaultPermissions = new()
     {
-        [Admin] = Permissions.All,
+        // 解析明文凭据只给服务账号(S03);管理员会话不应能拿到任何用户的密钥。
+        [Admin] = Permissions.All.Where(p => p != Permissions.AiCredentialsResolve).ToArray(),
         [PowerUser] =
         [
             Permissions.JobsRead, Permissions.JobsWrite, Permissions.JobsDelete,

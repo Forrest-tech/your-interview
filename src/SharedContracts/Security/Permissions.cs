@@ -104,7 +104,8 @@ public static class Roles
             Permissions.JobsRead, Permissions.JobsWrite,
             Permissions.InterviewsRead, Permissions.InterviewsWrite, Permissions.InterviewsAnalyze,
             Permissions.KnowledgeRead, Permissions.KnowledgeWrite,
-            Permissions.MockRead, Permissions.MockAnswer,
+            // MockManage:练习素材/分类/评分全部按 UserId 隔离,普通用户管理自己的素材库(2026-12-13 Forrest 决定)。
+            Permissions.MockRead, Permissions.MockAnswer, Permissions.MockManage,
             Permissions.AnalyticsRead,
             Permissions.SettingsWrite
         ],

@@ -40,7 +40,8 @@ namespace YourInterview.Services.Assessment.Tests;
 /// 修复口径:User 练习旅程 7 端点(创建 Create、生成 Generate、作答
 /// Answer、跳过 Skip、AI 评分 ScoreAi、完成 Complete、放弃 Abandon)
 /// 改挂 MockAnswer —— 旅程全程按 UserId 隔离,放行只影响本人会话;
-/// 角色集不动(User 仍无 MockManage,关键否决断言原样保留)。
+/// 角色集当时不动(User 无 MockManage);2026-12-13 起 User 持 MockManage
+/// (素材库按用户隔离),端点策略不变,上述"User 无此权"的历史依据不再适用。
 /// 不改挂:手动 Score(人工评分,策展/管理类)、AddQuestions(人工加题)、
 /// Delete(删会话)、materials/categories/speech 全族 —— 下方以
 /// JourneyExcluded_StillRequireMockManage 钉住,防改挂扩散。
@@ -206,9 +207,9 @@ public sealed class AssessmentEndpointPermissionsTests
     public void WritableRoles_ContainMockAnswer(string role)
         => Roles.DefaultPermissions[role].Should().Contain(Permissions.MockAnswer);
 
-    [Fact] // 关键否决项:User 无 MockManage —— 若改挂 MockManage,User 即回退
-    public void User_LacksMockManage_SoMockAnswerIsTheOnlyNonRegressingChoice()
-        => Roles.DefaultPermissions[Roles.User].Should().NotContain(Permissions.MockManage);
+    [Fact] // 2026-12-13:素材库按用户隔离,User 管理自己的素材/分类/评分
+    public void User_HasMockManage_ForOwnPracticeMaterials()
+        => Roles.DefaultPermissions[Roles.User].Should().Contain(Permissions.MockManage);
 
     [Fact] // boundary-空集邻接:Service 对 mock 三权全无,改前改后均 403,不变
     public void Service_HasNoMockPermissionsAtAll()

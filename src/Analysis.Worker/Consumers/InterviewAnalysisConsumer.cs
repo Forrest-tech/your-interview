@@ -272,6 +272,7 @@ public sealed class InterviewAnalysisRequestedConsumer(
             overall = scores.Overall,
             pronunciation = scores.Pronunciation,
             fluency = scores.Fluency,
+            sentenceIntegrity = scores.SentenceIntegrity,
             structure = scores.Structure,
             technicalDepth = scores.TechnicalDepth,
             relevance = scores.Relevance,

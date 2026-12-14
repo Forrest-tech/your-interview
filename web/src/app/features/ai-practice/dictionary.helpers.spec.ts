@@ -20,6 +20,7 @@ import {
   saveDictAccent,
   lemmaRoleLabels,
   DICT_ACCENT_STORAGE_KEY,
+  licenseDeedUrl,
   DictAudioOption,
 } from './dictionary.helpers';
 
@@ -250,5 +251,14 @@ describe('lemmaRoleLabels(票126 §9.1:归元标注由 forms 数据生成)', () 
 
   it('forms 里没有的词形 → 空(标注退回只有 formOf 文案)', () => {
     expect(lemmaRoleLabels(forms, 'zorblax')).toEqual([]);
+  });
+});
+
+describe('licenseDeedUrl — ported and Free Art licences', () => {
+  it('links the regional deed for a ported CC licence', () => {
+    expect(licenseDeedUrl('CC BY 3.0 us')).toBe('https://creativecommons.org/licenses/by/3.0/us/');
+  });
+  it('links the Free Art License', () => {
+    expect(licenseDeedUrl('FAL')).toBe('https://artlibre.org/licence/lal/en/');
   });
 });

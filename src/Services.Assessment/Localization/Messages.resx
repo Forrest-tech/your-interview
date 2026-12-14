@@ -361,4 +361,7 @@
   <data name="assessment.storage.mountMismatch" xml:space="preserve">
     <value>The container currently mounts {0}, not the folder you chose. Update .env accordingly and rebuild the assessment container.</value>
   </data>
+  <data name="assessment.mock.applicationRequired" xml:space="preserve">
+    <value>Company-style and full-loop mocks need an application to be selected first.</value>
+  </data>
 </root>

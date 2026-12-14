@@ -92,7 +92,7 @@ public sealed class TranscriptionGuardBoundaryTests
             .Single().AssetId.Should().Be(audio.Id);
     }
 
-    [Fact] // boundary:无 assetId + 有材料但无可用录音 → 回落事件携带 Guid.Empty/null 路径(现状锁定)
+    [Fact] // boundary:无 assetId + 有材料但无可用录音 → 回落事件携带 Guid.Empty/null 路径,状态直接进分析中
     public void StartTranscription_NoAudioAvailable_RaisesEmptyAssetEvent()
     {
         var e = new InterviewEntry(Guid.NewGuid(), "GuardCo", "Senior .NET Developer");
@@ -102,7 +102,7 @@ public sealed class TranscriptionGuardBoundaryTests
 
         e.StartTranscription();
 
-        e.Status.Should().Be(InterviewStatus.Transcribing);
+        e.Status.Should().Be(InterviewStatus.Analyzing);   // 纯文本:停在 Transcribing 会导致分析回写 409
         var evt = e.DomainEvents.OfType<InterviewTranscriptionStartedDomainEvent>().Single();
         evt.AssetId.Should().Be(Guid.Empty);
         evt.StoragePath.Should().BeNull();

@@ -11,6 +11,7 @@ import { AuthApiService } from '../../core/api/auth-api.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TurnstileWidgetComponent } from '../../shared/turnstile/turnstile-widget.component';
 import { isBotCheckFailure } from '../../shared/turnstile/turnstile.helpers';
+import { LegalLinksComponent } from '../legal/legal-links.component';
 
 /**
  * S06:/forgot-password 公开页(壳外)。
@@ -22,7 +23,7 @@ import { isBotCheckFailure } from '../../shared/turnstile/turnstile.helpers';
   standalone: true,
   imports: [
     CommonModule, FormsModule, RouterLink, MatFormFieldModule, MatInputModule,
-    MatButtonModule, MatIconModule, MatProgressBarModule, TurnstileWidgetComponent
+    MatButtonModule, MatIconModule, MatProgressBarModule, TurnstileWidgetComponent, LegalLinksComponent
   ],
   templateUrl: './forgot-password.component.html',
   styleUrl: './forgot-password.component.scss'

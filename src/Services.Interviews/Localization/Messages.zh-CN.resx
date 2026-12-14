@@ -319,4 +319,31 @@
   <data name="interviews.mailbox.graphNoAccessToken" xml:space="preserve">
     <value>Graph token 响应缺 access_token。</value>
   </data>
+  <data name="interviews.backup.duplicateKeys" xml:space="preserve">
+    <value>备份文件中有重复的记录,无法判断以哪条为准</value>
+  </data>
+  <data name="interviews.backup.foreignIds" xml:space="preserve">
+    <value>备份中有 {0} 条记录属于其他账号,已拒绝恢复(未写入任何数据)。只能恢复本账号导出的备份。</value>
+  </data>
+  <data name="interviews.backup.storyKeyTaken" xml:space="preserve">
+    <value>备份中的故事与本账号另一条故事的 id 冲突,无法恢复</value>
+  </data>
+  <data name="interviews.backup.debriefKeyTaken" xml:space="preserve">
+    <value>备份中的复盘与本账号另一条复盘的归档键冲突,无法恢复</value>
+  </data>
+  <data name="interviews.backup.pastedKeyTaken" xml:space="preserve">
+    <value>备份中的粘贴材料与本账号另一条材料的归档键冲突,无法恢复</value>
+  </data>
+  <data name="interviews.backup.fieldTooLong" xml:space="preserve">
+    <value>备份中有字段超过长度上限,恢复已取消(未写入任何数据)</value>
+  </data>
+  <data name="interviews.backup.saveConflict" xml:space="preserve">
+    <value>恢复与现有数据或并发操作冲突,未写入任何数据,请重试</value>
+  </data>
+  <data name="interviews.backup.empty" xml:space="preserve">
+    <value>备份内容不能为空</value>
+  </data>
+  <data name="interviews.backup.formatVersion" xml:space="preserve">
+    <value>不支持的备份格式版本</value>
+  </data>
 </root>

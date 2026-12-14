@@ -150,7 +150,8 @@ public sealed record ApplyAnalysisCommand(
     int TechnicalDepth, int Relevance, string? Summary,
     List<QuestionDraft>? Questions, List<WeaknessDraft>? Weaknesses,
     string? SpeechMetricsJson = null,
-    string? CandidateTranscript = null, Guid? OwnerUserId = null) : IRequest<Result>;
+    string? CandidateTranscript = null, Guid? OwnerUserId = null,
+    int? SentenceIntegrity = null) : IRequest<Result>;
 
 public sealed record MarkEntryFailedCommand(Guid UserId, Guid EntryId, string Reason, Guid? OwnerUserId = null) : IRequest<Result>;
 
@@ -189,7 +190,7 @@ public sealed record UpdateRoundEmailsCommand(
 public sealed record AddRoundCommand(
     Guid UserId, Guid EntryId, string Stage = "Technical", DateOnly? ScheduledDate = null,
     string? Interviewers = null, string? Format = null, string? Location = null,
-    string? ScheduledTime = null) : IRequest<Result<Guid>>;
+    string? ScheduledTime = null, string? TimeZone = null) : IRequest<Result<Guid>>;
 
 /// <summary>
 /// 更新轮次。扩展字段(MeetingLink 起的 7 个)走部分更新协议(COD-04):

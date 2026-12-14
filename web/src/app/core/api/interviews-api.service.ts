@@ -276,6 +276,7 @@ export class InterviewsApiService {
     format?: string | null;
     location?: string | null;
     meetingLink?: string | null;
+    timeZone?: string | null;
   }): Observable<{ id: string }> {
     return this.api.post<{ id: string }>(`${this.entryBase(entryId)}/rounds`, body);
   }

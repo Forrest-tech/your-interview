@@ -397,6 +397,7 @@ const LICENSE_DEED_MAP: Readonly<Record<string, string>> = {
   'cc by-sa 3.0': 'https://creativecommons.org/licenses/by-sa/3.0/',
   'cc by-sa 4.0': 'https://creativecommons.org/licenses/by-sa/4.0/',
   'cc0': 'https://creativecommons.org/publicdomain/zero/1.0/',
+  'fal': 'https://artlibre.org/licence/lal/en/',
 };
 
 function normalizeLicenseKey(license: string): string {
@@ -406,7 +407,11 @@ function normalizeLicenseKey(license: string): string {
 /** 许可证 deed 链接；无法识别返回 null。 */
 export function licenseDeedUrl(license: string | null | undefined): string | null {
   if (!license) return null;
-  return LICENSE_DEED_MAP[normalizeLicenseKey(license)] ?? null;
+  const key = normalizeLicenseKey(license);
+  // 地区移植版(如 "CC BY 3.0 us")有自己的 deed 页,路径多一段地区码。
+  const ported = /^cc (by|by-sa) (\d\.\d) ([a-z]{2})$/.exec(key);
+  if (ported) return `https://creativecommons.org/licenses/${ported[1]}/${ported[2]}/${ported[3]}/`;
+  return LICENSE_DEED_MAP[key] ?? null;
 }
 
 /** 是否公有领域（后端对 PD 文件给出 "Public domain"）。 */

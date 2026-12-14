@@ -319,4 +319,31 @@
   <data name="interviews.mailbox.graphNoAccessToken" xml:space="preserve">
     <value>La réponse de jeton Graph ne contient pas d’access_token.</value>
   </data>
+  <data name="interviews.backup.duplicateKeys" xml:space="preserve">
+    <value>La sauvegarde contient des enregistrements en double : impossible de savoir lequel retenir.</value>
+  </data>
+  <data name="interviews.backup.foreignIds" xml:space="preserve">
+    <value>{0} enregistrements de la sauvegarde appartiennent à un autre compte : la restauration est refusée et rien n’a été écrit. Seules les sauvegardes exportées depuis ce compte peuvent être restaurées.</value>
+  </data>
+  <data name="interviews.backup.storyKeyTaken" xml:space="preserve">
+    <value>Une histoire de la sauvegarde porte le même identifiant qu’une autre histoire de ce compte : restauration impossible.</value>
+  </data>
+  <data name="interviews.backup.debriefKeyTaken" xml:space="preserve">
+    <value>Un débriefing de la sauvegarde porte la même clé d’archive qu’un autre débriefing de ce compte : restauration impossible.</value>
+  </data>
+  <data name="interviews.backup.pastedKeyTaken" xml:space="preserve">
+    <value>Un élément collé de la sauvegarde porte la même clé d’archive qu’un autre élément de ce compte : restauration impossible.</value>
+  </data>
+  <data name="interviews.backup.fieldTooLong" xml:space="preserve">
+    <value>Un champ de la sauvegarde dépasse la longueur autorisée. La restauration est annulée et rien n’a été écrit.</value>
+  </data>
+  <data name="interviews.backup.saveConflict" xml:space="preserve">
+    <value>La restauration est en conflit avec des données existantes ou une modification simultanée. Rien n’a été écrit ; réessayez.</value>
+  </data>
+  <data name="interviews.backup.empty" xml:space="preserve">
+    <value>Le contenu de la sauvegarde est vide.</value>
+  </data>
+  <data name="interviews.backup.formatVersion" xml:space="preserve">
+    <value>Version de format de sauvegarde non prise en charge.</value>
+  </data>
 </root>

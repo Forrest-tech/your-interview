@@ -13,6 +13,7 @@ import { extractVerificationToken } from './verify-email.helpers';
 import { isPasswordPolicyMet, passwordRuleStatus, resetErrorKind } from './password-reset.helpers';
 
 type ResetState = 'form' | 'missing' | 'expired' | 'invalid';
+import { LegalLinksComponent } from '../legal/legal-links.component';
 
 /**
  * S06:/reset-password 公开页(壳外)。
@@ -25,7 +26,7 @@ type ResetState = 'form' | 'missing' | 'expired' | 'invalid';
   standalone: true,
   imports: [
     CommonModule, FormsModule, RouterLink, MatFormFieldModule, MatInputModule,
-    MatButtonModule, MatIconModule, MatProgressBarModule
+    MatButtonModule, MatIconModule, MatProgressBarModule, LegalLinksComponent
   ],
   templateUrl: './reset-password.component.html',
   styleUrl: './reset-password.component.scss'

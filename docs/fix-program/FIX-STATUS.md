@@ -1127,3 +1127,7 @@
 
 只增不改。PR #141 合入 main：`35289b45`（源 `41082e2e`，时间 2026-12-14T01:39:14Z，合并账号 Forrest-tech；Claude 按 Forrest 指示执行，§8）。合并前 Backend / Frontend / E2E 全绿（CI run 49192212895）。合并后 main 与 develop-new-features 文件内容一致。
 另记：Forrest 2026-12-13 指示，CI 全绿的 PR 由 Claude 自行合并。
+
+## module-review 活体检查（2026-12-13）
+
+只增不改。隔离栈实跑 S02/S08/S09/S15/S21，见 `docs/plans/2026-12-module-review/evidence/live-checks-2026-12-13.md`。S08/S09/S15 改记 DONE-IN-CODE（非 VERIFIED）；S02、S21 仍 PARTIAL。修复 S15 缺陷：临近开场排期时“1 天后”与“1 小时后”邮件同时发出、补录历史轮次也发信（Interviews.Tests 651/651）。

@@ -21,7 +21,7 @@ public sealed class ReminderDueDispatcherTests : IAsyncLifetime
         Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
         ?? "Host=localhost;Port=5434;Database=yourinterview;Username=postgres;Password=postgres";
 
-    private static readonly DateOnly RoundDate = new(2026, 12, 11);
+    private static readonly DateOnly RoundDate = new(2031, 12, 11);
     private bool _available;
     private readonly List<Guid> _users = [];
 
@@ -119,7 +119,15 @@ public sealed class ReminderDueDispatcherTests : IAsyncLifetime
             .Where(x => x.RoundId == roundId).OrderBy(x => x.Kind).ToListAsync();
     }
 
-    private static DateTimeOffset AfterAllReminders => new(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    private static async Task DispatchAtAsync(FakePublisher publisher, DateTimeOffset now)
+    {
+        await using var db = NewDb(Guid.Empty);
+        await ReminderDueBatch.DispatchOnceAsync(db, publisher, now, NullLogger.Instance, default);
+    }
+
+    // 上海 2026-12-11 10:00(02:00Z)两条提醒各自的触发时刻。
+    private static DateTimeOffset ShanghaiDayBefore => new(2031, 12, 10, 2, 0, 0, TimeSpan.Zero);
+    private static DateTimeOffset ShanghaiHourBefore => new(2031, 12, 11, 1, 0, 0, TimeSpan.Zero);
 
     [Fact] // 上海 10:00:两条提醒的 UTC 时刻(落库后)
     public async Task Round_ShanghaiTenAm_StoresUtcReminderTimes()
@@ -131,9 +139,9 @@ public sealed class ReminderDueDispatcherTests : IAsyncLifetime
 
         rows.Should().HaveCount(2);
         rows.Single(x => x.Kind == RoundReminderKind.DayBefore).RemindAt
-            .Should().Be(new DateTimeOffset(2026, 12, 10, 2, 0, 0, TimeSpan.Zero));
+            .Should().Be(new DateTimeOffset(2031, 12, 10, 2, 0, 0, TimeSpan.Zero));
         rows.Single(x => x.Kind == RoundReminderKind.HourBefore).RemindAt
-            .Should().Be(new DateTimeOffset(2026, 12, 11, 1, 0, 0, TimeSpan.Zero));
+            .Should().Be(new DateTimeOffset(2031, 12, 11, 1, 0, 0, TimeSpan.Zero));
     }
 
     [Fact] // 每条提醒只发布一次:派发两轮,第二轮零条
@@ -143,10 +151,11 @@ public sealed class ReminderDueDispatcherTests : IAsyncLifetime
         var (user, _, roundId) = await SeedRoundAsync("Asia/Shanghai");
         var publisher = new FakePublisher();
 
-        await using (var db = NewDb(Guid.Empty))
-            await ReminderDueBatch.DispatchOnceAsync(db, publisher, AfterAllReminders, NullLogger.Instance, default);
-        await using (var db = NewDb(Guid.Empty))
-            await ReminderDueBatch.DispatchOnceAsync(db, publisher, AfterAllReminders, NullLogger.Instance, default);
+        foreach (var now in new[] { ShanghaiDayBefore, ShanghaiHourBefore })
+        {
+            await DispatchAtAsync(publisher, now);
+            await DispatchAtAsync(publisher, now);
+        }
 
         var mine = publisher.Sent.Where(m => m.UserId == user).ToList();
         mine.Should().HaveCount(2);
@@ -154,7 +163,7 @@ public sealed class ReminderDueDispatcherTests : IAsyncLifetime
         mine.Select(m => m.ReminderId).Distinct().Should().HaveCount(2);
         mine.Should().OnlyContain(m => m.TimeZone == "Asia/Shanghai");
         // 事件携带开场时刻(上海 2026-12-11 10:00 = 02:00Z),不是触发时刻。
-        mine.Should().OnlyContain(m => m.StartsAtUtc == new DateTimeOffset(2026, 12, 11, 2, 0, 0, TimeSpan.Zero));
+        mine.Should().OnlyContain(m => m.StartsAtUtc == new DateTimeOffset(2031, 12, 11, 2, 0, 0, TimeSpan.Zero));
         (await RemindersAsync(roundId)).Should().OnlyContain(x => x.EmailDispatchedAt != null);
     }
 
@@ -172,8 +181,8 @@ public sealed class ReminderDueDispatcherTests : IAsyncLifetime
         }
         var publisher = new FakePublisher();
 
-        await using (var db = NewDb(Guid.Empty))
-            await ReminderDueBatch.DispatchOnceAsync(db, publisher, AfterAllReminders, NullLogger.Instance, default);
+        await DispatchAtAsync(publisher, ShanghaiDayBefore);
+        await DispatchAtAsync(publisher, ShanghaiHourBefore);
 
         var mine = publisher.Sent.Where(m => m.UserId == user).ToList();
         mine.Should().HaveCount(1);
@@ -186,8 +195,8 @@ public sealed class ReminderDueDispatcherTests : IAsyncLifetime
         if (!_available) return;
         var (user, entryId, roundId) = await SeedRoundAsync("Asia/Shanghai");
         var publisher = new FakePublisher();
-        await using (var db = NewDb(Guid.Empty))
-            await ReminderDueBatch.DispatchOnceAsync(db, publisher, AfterAllReminders, NullLogger.Instance, default);
+        await DispatchAtAsync(publisher, ShanghaiDayBefore);
+        await DispatchAtAsync(publisher, ShanghaiHourBefore);
         (await RemindersAsync(roundId)).Should().OnlyContain(x => x.EmailDispatchedAt != null);
 
         // 改为多伦多(12 月 EST = UTC-5):10:00 = 15:00Z
@@ -202,14 +211,29 @@ public sealed class ReminderDueDispatcherTests : IAsyncLifetime
 
         var rows = await RemindersAsync(roundId);
         rows.Single(x => x.Kind == RoundReminderKind.DayBefore).RemindAt
-            .Should().Be(new DateTimeOffset(2026, 12, 10, 15, 0, 0, TimeSpan.Zero));
+            .Should().Be(new DateTimeOffset(2031, 12, 10, 15, 0, 0, TimeSpan.Zero));
         rows.Single(x => x.Kind == RoundReminderKind.HourBefore).RemindAt
-            .Should().Be(new DateTimeOffset(2026, 12, 11, 14, 0, 0, TimeSpan.Zero));
+            .Should().Be(new DateTimeOffset(2031, 12, 11, 14, 0, 0, TimeSpan.Zero));
         rows.Should().OnlyContain(x => x.EmailDispatchedAt == null);
 
         // 新时刻再派发一次,事件带新时区
-        await using (var db = NewDb(Guid.Empty))
-            await ReminderDueBatch.DispatchOnceAsync(db, publisher, AfterAllReminders, NullLogger.Instance, default);
+        await DispatchAtAsync(publisher, new DateTimeOffset(2031, 12, 10, 15, 0, 0, TimeSpan.Zero));
+        await DispatchAtAsync(publisher, new DateTimeOffset(2031, 12, 11, 14, 0, 0, TimeSpan.Zero));
         publisher.Sent.Where(m => m.UserId == user && m.TimeZone == "America/Toronto").Should().HaveCount(2);
+    }
+
+    [Theory] // 临近开场才排期:只发"1 小时前";开场之后(补录历史轮次):一封都不发
+    [InlineData("2031-12-11T01:10:00Z", new[] { "HourBefore" })]
+    [InlineData("2031-12-11T03:00:00Z", new string[0])]
+    public async Task Dispatch_SkipsRemindersWhoseLeadTimeNoLongerHolds(string now, string[] expected)
+    {
+        if (!_available) return;
+        var (user, _, roundId) = await SeedRoundAsync("Asia/Shanghai");
+        var publisher = new FakePublisher();
+
+        await DispatchAtAsync(publisher, DateTimeOffset.Parse(now));
+
+        publisher.Sent.Where(m => m.UserId == user).Select(m => m.Kind).Should().BeEquivalentTo(expected);
+        (await RemindersAsync(roundId)).Should().OnlyContain(x => x.EmailDispatchedAt != null);
     }
 }

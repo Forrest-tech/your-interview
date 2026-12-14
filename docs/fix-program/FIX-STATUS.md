@@ -1072,3 +1072,48 @@
 ## module-review 进度同步（2026-12-09）
 
 `docs/plans/2026-12-module-review/PLAN.md` §5 与本台账同步：已合并且 CI 绿的切片标 PUSHED，S19 为 DOING（后端已合并并经独立验证，前端未做）。核验报告中的未决项（S18 其余 `hide*` 旗标、行数基线、i18n；S19 前端、Playwright、真库合并报告）未在本次关单，见各 evidence 文件。
+
+---
+
+## module-review 复审修复合并登记（2026-12-13/14，执行者 Claude，按 Forrest 指示合并）
+
+只增不改：既有条目与 PLAN §5 各切片状态不因本节变动。下列跟进修复标 **PUSHED**（代码已合并、CI 绿）；按 §3，缺活体证据的不记 VERIFIED。
+
+**合并登记**（合并账号 Forrest-tech，时间 UTC；Claude 按 Forrest 指示执行）
+
+| PR | 切片 / 票 | 内容 | 目标分支 | 合并 sha | 合并时间 |
+|---|---|---|---|---|---|
+| #125 | S01 / 177 | 网关 Logto 双轨、`/api/logto` 路由、签名密钥缺失即启动失败 | main | `cebb66dc` | 12-13 23:52 |
+| #122 | S25 / 201 | 核心词包音频带清单署名 | main | `cd7d0647` | 12-13 23:52 |
+| #123 | S19 / 195 | 迁移中去重仅大小写不同的技术栈分类 | main | `4b97347b` | 12-13 23:52 |
+| #124 | S02 / 178 | 影子跟读写入归属与存储设置权限 | main | `9c05013a` | 12-13 23:52 |
+| #126 | S17 / 193 | 简历前端：保存护栏、真清空、保留已输入文本、旧候选 | main | `d788e2db` | 12-13 23:52 |
+| #127 | S25 / 201 | 署名行标记修正（无嵌套链接、无多余分隔符） | main | `758b3749` | 12-13 23:52 |
+| #128 | S01 / 177 | 收窄匿名路由、拆分 refresh 限流桶 | main | `c4877054` | 12-13 23:52 |
+| #129 | S25 / 201 | Oxford 音频仅显示来源行 | main | `19762e75` | 12-13 23:53 |
+| #130 | S17 / 193 | 简历 PDF 上传钉住文本版本锚点（无专门回归测试） | main | `d24d88a3` | 12-13 23:53 |
+| #132 | S18 / 194 | 删除无用热力图样式与未用的分类方法 | main | `adc514c5` | 12-13 23:53 |
+| #133 | —（E2E t81） | smart-add 用例等页面稳定 | main | `42222cb3` | 12-13 23:53 |
+| #134 | S09 / 185（E2E） | 只统计 `grant_issued` 审计行 | main | `7d3a85c5` | 12-13 23:53 |
+| #135 | —（E2E t147） | 缩放位置用例等第 2 页渲染 | main | `8b567263` | 12-13 23:53 |
+| #136 | S19 / 195（E2E） | 分类输入框填值重试 | main | `dc0194ed` | 12-13 23:53 |
+| #137 | S07 / 183（测试） | Identity 测试串行化 | main | `302e33ab` | 12-13 23:53 |
+| #121 | 日志脱敏 | 请求日志不再记录密码与令牌 | develop-new-features | `e505f227` | 12-13 23:56 |
+| #120 | 文档 | 真实库 S19 结构与 S30 删表记录、S07 决定 | develop-new-features | `f25c4add` | 12-13 23:56 |
+| #138 | 同步 | main → develop-new-features | develop-new-features | `f104cff3` | 12-14 00:12 |
+
+#131（移除 IdentityModel.Tokens 7.1.2 固定版本）已关闭未合并：移除后 Jobs 授权测试 401，固定版本保留。
+
+**CI 与测试数字**
+- main `302e33ab`：CI run 49181459048，Backend / Frontend / E2E 全绿。
+- #138：CI run 49181976410 三项全绿；合并树本机 tsc 0、check-templates 34/34、Jest 93 套件 1437/1437、ng build 0、Identity 172/172、Jobs 585/585。
+- 远端确认（`git ls-remote`）：main `302e33ab`，develop-new-features `f104cff3`。
+
+**#138 冲突处置**：`techstack-local.service.ts` 取 develop 版（S30 Part B 已删 localStorage 导入）；PLAN §5 取 develop 的 S18–S20 行并补记 #132；Identity 串行化 develop 已有，删去 #137 的重复文件，并保留 develop 的精确计数断言（`Be(2)`）。
+
+**偏差**：#122–#137 直接以 main 为目标（非经 develop-new-features 的切片 PR）；CI 绿后合并，事后以 #138 回灌。
+
+**未闭**
+- E2E 中多处“早期输入被重置”只在用例侧规避，真实用户是否受影响未查。
+- 简历与词典界面未做浏览器人工走查；Logto 真实令牌未验。
+- `develop-new-features` 领先 main 的内容未开 develop→main PR。

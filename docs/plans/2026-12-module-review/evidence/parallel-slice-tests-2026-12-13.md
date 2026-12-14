@@ -24,3 +24,18 @@ Automated suites: all pass once the environment matches CI (backend 2968, Jest 1
 
 ## Not covered
 Real email, Speech and LLM providers, production Turnstile, admin-initiated deletion, real-database backup and merge reports.
+
+## Follow-up checks on the fixed code (2026-12-14, `ad92574c`)
+
+Isolated stack with generated data and a stand-in AI service; the real stack was not used.
+
+Passed:
+- S20: pasted text → analysis → review job `Succeeded` → question reviewed → suggestion → accepted into a card that had only the old single source; both sources kept.
+- S21: sentence integrity appears on the radar. S24: WeaknessFocus session has a context snapshot.
+- S02: storage settings count only the caller's files. S19: merging Uncategorized away returns 409.
+- S08: after a forced purge no suggestion, review job, speech setting or reset token remains for the account.
+- S26/S29: legal links on forgot and reset pages; backup and validator errors in zh and fr; no comment text on voice and LLM settings.
+
+Not checked here: licence links in the browser (unit tests only), creating a round from the web page with a time zone (API only).
+
+Still open, in addition to the list above: after a purge, the "account deleted" outbox row keeps the address; audit rows are retained.

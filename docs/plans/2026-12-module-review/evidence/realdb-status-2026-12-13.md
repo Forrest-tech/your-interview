@@ -18,5 +18,8 @@ Read-only queries against the real database (container `yourinterview-postgres`)
 Code checks: no `InterviewRound` entity remains in Jobs; none of the legacy `/import` endpoints remain in Jobs, Interviews or Knowledge; backup and restore endpoints, the old-format mapper spec and `web/e2e/s30-backup-roundtrip.spec.ts` are present (CI green on #139; no separate live run here). Earlier run records: [S10-S11-real-db-2026-12-11.md](S10-S11-real-db-2026-12-11.md), S30 section 12.
 
 ## Open
-- **S03:** the old table still holds the speech key in plain text. The runbook (section 6) keeps the table until the copy is confirmed; the copy is now present for every user. Clearing or dropping it needs the owner's OK. Master-key backup and real provider keys are still unconfirmed.
+- **S03:** master-key backup and real provider keys are still unconfirmed. Dropping the old table is not written yet.
+
+## Follow-up, same day (owner-approved)
+The gateway ciphertext was decrypted with the deployed master key and matched the old plaintext value (only true/false was printed). After a backup (`yourinterview-20261213-201047.dump`), `assessment.speech_settings."Key"` was set to empty: 1 row updated, 0 non-empty keys left; assessment and aigateway stayed healthy. Older backups still contain the plaintext value.
 - **S11:** the duplicate entry and the unlinked entry were not changed (owner decides).

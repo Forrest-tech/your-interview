@@ -33,3 +33,6 @@ Interviews（InterviewsRead/Write/Analyze）、Jobs（JobsRead/Write）、Knowle
 - Knowledge 删除 WAF：`KnowledgeDeleteAuthorizationApiTests`（4 例，PR #25）
 - 策略反射：Interviews/Knowledge `OwnDataDeletePolicyTests`，AiGateway `SettingsPolicyTests`，Assessment `AssessmentEndpointPermissionsTests`
 - AiGateway 与 Assessment 设置写入的 WAF 测试：**未补**（见 S02 完成标准）。
+
+## 5. 更正(2026-12-13,所有者决定)
+第 2 节"题库策展"行的依据不成立:练习素材、分类、会话都带 UserId 且查询按用户过滤,并非共享资产。User 角色现授予 `mock.manage`,管理自己的素材库;端点策略未改。系统角色权限在 Identity 启动时同步,已登录用户在访问令牌刷新后生效。

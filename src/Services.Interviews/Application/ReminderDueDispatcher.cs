@@ -32,6 +32,16 @@ public static class ReminderDueBatch
     public const int BatchSize = 100;
     public static readonly TimeSpan ChangeWindow = TimeSpan.FromMinutes(2);
 
+    /// <summary>"1 天前"邮件至少要在开场前这么久发出,否则文案"1 天后"已不成立,由"1 小时前"那封覆盖。</summary>
+    public static readonly TimeSpan DayBeforeMinimumNotice = TimeSpan.FromHours(12);
+
+    /// <summary>
+    /// 提前量已不成立的提醒不发邮件:面试已开场(含补录历史轮次),或临近开场才排期时的"1 天前"。
+    /// </summary>
+    public static bool IsTooLateToEmail(RoundReminderKind kind, DateTimeOffset startsAt, DateTimeOffset now)
+        => now >= startsAt
+           || (kind == RoundReminderKind.DayBefore && startsAt - now < DayBeforeMinimumNotice);
+
     public static async Task<int> DispatchOnceAsync(
         InterviewsDbContext db, IRoundReminderPublisher publisher, DateTimeOffset now,
         ILogger logger, CancellationToken ct)
@@ -76,6 +86,12 @@ public static class ReminderDueBatch
                 row.Id, row.UserId, row.EntryId, row.RoundId, row.Kind.ToString(),
                 startsAt, string.IsNullOrWhiteSpace(round.TimeZone) ? "UTC" : round.TimeZone,
                 entry.CompanyName, entry.Role, round.Stage, round.MeetingLink);
+            // 过期的那封直接记账跳过(不再重试);应用内提醒不受影响。
+            if (IsTooLateToEmail(row.Kind, startsAt, now))
+            {
+                await MarkDispatchedAsync(db, row, now, ct);
+                continue;
+            }
             try
             {
                 await publisher.PublishAsync(message, ct);
@@ -87,20 +103,23 @@ public static class ReminderDueBatch
                 continue;
             }
 
-            // 条件化记账:只有发布期间提醒未被改期/取消/确认(触发时刻、状态、派发标记都未变)才记。
-            // 用条件 UPDATE 而非整批 SaveChanges:与用户操作并发时不会让整批报并发冲突;
-            // 被改期的那条保持未记录,会按新时刻在之后的轮次再发。
-            var marked = await db.RoundReminders.IgnoreQueryFilters()
-                .Where(x => x.Id == row.Id
-                            && x.RemindAt == row.RemindAt
-                            && x.Status == RoundReminderStatus.Pending
-                            && x.EmailDispatchedAt == null)
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.EmailDispatchedAt, now), ct);
-            published += marked;
+            published += await MarkDispatchedAsync(db, row, now, ct);
         }
 
         return published;
     }
+
+    // 条件化记账:只有发布期间提醒未被改期/取消/确认(触发时刻、状态、派发标记都未变)才记。
+    // 用条件 UPDATE 而非整批 SaveChanges:与用户操作并发时不会让整批报并发冲突;
+    // 被改期的那条保持未记录,会按新时刻在之后的轮次再发。
+    private static Task<int> MarkDispatchedAsync(
+        InterviewsDbContext db, RoundReminder row, DateTimeOffset now, CancellationToken ct)
+        => db.RoundReminders.IgnoreQueryFilters()
+            .Where(x => x.Id == row.Id
+                        && x.RemindAt == row.RemindAt
+                        && x.Status == RoundReminderStatus.Pending
+                        && x.EmailDispatchedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.EmailDispatchedAt, now), ct);
 }
 
 /// <summary>轮次提醒派发器(BackgroundService):每分钟一轮,单轮失败不退出。</summary>

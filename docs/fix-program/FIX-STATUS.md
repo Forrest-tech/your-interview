@@ -1117,3 +1117,8 @@
 - E2E 中多处“早期输入被重置”只在用例侧规避，真实用户是否受影响未查。
 - 简历与词典界面未做浏览器人工走查；Logto 真实令牌未验。
 - `develop-new-features` 领先 main 的内容未开 develop→main PR。
+
+## module-review 真库状态核对（2026-12-13）
+
+只增不改。核对与重建记录见 `docs/plans/2026-12-module-review/evidence/realdb-status-2026-12-13.md`；PLAN §5 中 S10、S11、S30 改记 DONE-IN-CODE（非 VERIFIED），S03 仍 PARTIAL（主密钥备份与真实供应商密钥未确认）。旧表 `assessment.speech_settings` 的 1 行明文语音密钥经 Forrest 批准已于备份后清空（备份 `yourinterview-20261213-201047.dump`）。上文 186 / 187 行“真库对账未留证 / 回填未执行”以本节为准。
+同日真实库已由 `deploy` 工作树（`08e6ec0a`）重建运行，迁移前备份 `yourinterview-20261213-200628.dump`。

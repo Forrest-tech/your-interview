@@ -1122,3 +1122,8 @@
 
 只增不改。核对与重建记录见 `docs/plans/2026-12-module-review/evidence/realdb-status-2026-12-13.md`；PLAN §5 中 S10、S11、S30 改记 DONE-IN-CODE（非 VERIFIED），S03 仍 PARTIAL（主密钥备份与真实供应商密钥未确认）。旧表 `assessment.speech_settings` 的 1 行明文语音密钥经 Forrest 批准已于备份后清空（备份 `yourinterview-20261213-201047.dump`）。上文 186 / 187 行“真库对账未留证 / 回填未执行”以本节为准。
 同日真实库已由 `deploy` 工作树（`08e6ec0a`）重建运行，迁移前备份 `yourinterview-20261213-200628.dump`。
+
+## develop → main 合并登记（2026-12-13）
+
+只增不改。PR #141 合入 main：`35289b45`（源 `41082e2e`，时间 2026-12-14T01:39:14Z，合并账号 Forrest-tech；Claude 按 Forrest 指示执行，§8）。合并前 Backend / Frontend / E2E 全绿（CI run 49192212895）。合并后 main 与 develop-new-features 文件内容一致。
+另记：Forrest 2026-12-13 指示，CI 全绿的 PR 由 Claude 自行合并。

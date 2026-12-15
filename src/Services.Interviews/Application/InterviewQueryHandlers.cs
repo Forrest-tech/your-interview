@@ -186,8 +186,13 @@ public sealed class GetCompanyRoundsQueryHandler(InterviewsDbContext db)
             .SelectMany(e => e.Rounds, (e, r) => new { EntryId = e.Id, Round = r })
             .OrderBy(x => x.Round.ScheduledDate ?? DateOnly.MaxValue)
             .ThenBy(x => x.Round.Order)
-            .Select(x => new CompanyRoundDto(x.Round.Id, x.EntryId, x.Round.Order, x.Round.Stage, x.Round.ScheduledDate))
+            .Select(x => new CompanyRoundDto(x.Round.Id, x.EntryId, x.Round.Order, x.Round.Stage, x.Round.ScheduledDate, 0))
             .ToListAsync(ct);
+
+        var numbers = rounds.GroupBy(r => r.EntryId)
+            .SelectMany(g => RoundNumbering.Map(g.Select(r => new RoundNumbering.Key(r.RoundId, r.ScheduledDate, r.Order))))
+            .ToDictionary(x => x.Key, x => x.Value);
+        rounds = rounds.Select(r => r with { DisplayNo = numbers[r.RoundId] }).ToList();
 
         // 老数据兜底:有条目但无 Round 实体时,按 entry 的 RoundNo/日期合成一条
         if (rounds.Count == 0)
@@ -200,7 +205,7 @@ public sealed class GetCompanyRoundsQueryHandler(InterviewsDbContext db)
             if (fallback is not null)
             {
                 rounds.Add(new CompanyRoundDto(
-                    Guid.Empty, fallback.Id, fallback.RoundNo, string.Empty, fallback.InterviewDate));
+                    Guid.Empty, fallback.Id, fallback.RoundNo, string.Empty, fallback.InterviewDate, fallback.RoundNo));
             }
         }
 

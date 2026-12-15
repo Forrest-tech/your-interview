@@ -1000,7 +1000,7 @@ export class TechStackComponent implements OnInit, OnDestroy {
     const r = this.companyRounds().find((x) => x.roundId === roundId);
     if (!r) return;
     this.selectedEntryId.set(r.entryId);
-    this.newDetailSourceRound = r.order;
+    this.newDetailSourceRound = r.displayNo || r.order;
     this.newDetailSourceDate = r.scheduledDate ?? '';
   }
 
@@ -1011,7 +1011,7 @@ export class TechStackComponent implements OnInit, OnDestroy {
 
   /** 轮次下拉的各段:编号、阶段、日期 —— 供模板分行渲染。 */
   roundOptionParts(r: PlaybookCompanyRound): string[] {
-    const parts: string[] = [`Round ${r.order}`];
+    const parts: string[] = [`Round ${r.displayNo || r.order}`];
     if (r.stage) parts.push(r.stage);
     parts.push(r.scheduledDate ?? this.t('ts.source.noDate'));
     return parts;

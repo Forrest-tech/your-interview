@@ -238,7 +238,7 @@ public static class QuestionReviewJobs
             // 发布前最后确认仍持有租约:已丢失则停止,不发布(另一副本会重跑,下游按幂等处理)
             await GuardLeaseAsync(db, job, lease, ct);
             await publish(new WeakQuestionsIdentified(job.UserId, job.EntryId, job.RoundId,
-                entry.CompanyName, round.Order, round.Stage, round.ScheduledDate, entry.JobApplicationId,
+                entry.CompanyName, RoundNumbering.Of(entry.Rounds, round), round.Stage, round.ScheduledDate, entry.JobApplicationId,
                 suggestions), ct);
         }
 

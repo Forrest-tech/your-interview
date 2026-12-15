@@ -67,7 +67,7 @@ public sealed class AccountDeletionMailer(
     {
         var model = new Dictionary<string, string> { ["DisplayName"] = displayName };
         db.EmailOutbox.Add(new EmailOutboxMessage(
-            email, "account-deleted", culture ?? "en",
+            email, EmailOutboxMessage.AccountDeletedTemplate, culture ?? "en",
             JsonSerializer.Serialize(model), now,
             idempotencyKey: $"account-deleted:{userId:N}"));
     }

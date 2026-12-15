@@ -64,7 +64,7 @@ public sealed class GetRemindersQueryHandler(InterviewsDbContext db)
             if (round.ScheduledDate is null) continue;   // 防御:无日期轮次本不应有 Pending 提醒
             result.Add(new RoundReminderDto(
                 row.Id, row.EntryId, row.RoundId,
-                entry.CompanyName, entry.Role, round.Stage, round.Order,
+                entry.CompanyName, entry.Role, round.Stage, RoundNumbering.Of(entry.Rounds, round),
                 round.ScheduledDate, round.ScheduledTime,
                 ReminderSchedule.ComputeStart(round.ScheduledDate!.Value, round.ScheduledTime, round.TimeZone),
                 row.Kind.ToString(), row.RemindAt, row.RemindAt <= now, row.Status.ToString()));

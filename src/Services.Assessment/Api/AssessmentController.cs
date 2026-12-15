@@ -230,7 +230,16 @@ public sealed class AssessmentController(ISender sender, ICurrentUser currentUse
             return AiProblem(502, "speech.upstreamFailed", Msg.Get("assessment.voice.upstreamFailedTitle"),
                 Msg.Get("assessment.voice.upstreamFailed"));
         }
-        catch (AiGatewayException ex) { return MapAiError(ex, scoring: false); }
+        // 口述作答只向 AiGateway 取用户的 Speech 凭据:失败按语音服务口径报,不能说成「AI 出题失败」
+        catch (AiGatewayException ex)
+        {
+            logger.LogWarning(ex, "口述作答取 Speech 凭据失败");
+            return ex.IsConfigurationError
+                ? AiProblem(409, AnswerVoiceQuestionCommandHandler.NotConfiguredCode,
+                    Msg.Get("assessment.voice.notConfiguredTitle"), Msg.Get("assessment.voice.notConfigured"))
+                : AiProblem(502, "speech.upstreamFailed", Msg.Get("assessment.voice.upstreamFailedTitle"),
+                    Msg.Get("assessment.voice.upstreamFailed"));
+        }
     }
 
     /// <summary>评分:写回六维分数 + 明细问题 + 推荐答案。</summary>

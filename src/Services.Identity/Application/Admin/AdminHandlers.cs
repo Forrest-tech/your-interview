@@ -91,7 +91,9 @@ public sealed record AdminStatsQuery : IRequest<Result<AdminStats>>;
 public sealed record AdminStats(
     int TotalUsers, int ActiveUsers, int NewUsersLast7Days, int TotalRoles, int TotalAuditEvents,
     int FailedLoginsLast24h, int LockedAccounts, IReadOnlyList<DailyCount> SignupsTrend,
-    int PendingDeletion = 0, int Purging = 0, int PurgeFailures = 0); // S08:宽限期 / 清理中 / 某服务超过重试上限未确认
+    int PendingDeletion = 0, int Purging = 0, int PurgeFailures = 0,
+    int ContentGrantsLast24h = 0); // S09:24h 内签发的内容查看授权
+// S08:宽限期 / 清理中 / 某服务超过重试上限未确认
 
 public sealed record DailyCount(DateOnly Date, int Count);
 
@@ -561,6 +563,13 @@ public sealed class AdminRolesQueryHandler(IdentityDbContext db)
 public sealed class AdminUpsertRoleCommandHandler(IdentityDbContext db, ICurrentUser currentUser)
     : IRequestHandler<AdminUpsertRoleCommand, Result<Guid>>
 {
+    // 角色名不区分大小写唯一(「Editor」与「editor」不能并存)
+    private Task<bool> NameTakenAsync(string name, Guid? exceptId, CancellationToken ct)
+    {
+        var lowered = name.Trim().ToLower();
+        return db.Roles.AnyAsync(r => r.Name.ToLower() == lowered && r.Id != exceptId, ct);
+    }
+
     public async Task<Result<Guid>> Handle(AdminUpsertRoleCommand request, CancellationToken ct)
     {
         AppRole role;
@@ -577,6 +586,8 @@ public sealed class AdminUpsertRoleCommandHandler(IdentityDbContext db, ICurrent
                     IdentityMessages.Get("identity.role.systemReadOnly")));
             role = found;
             ConcurrencyPin.Pin(db, role, request.Version); // 票101:旧版本保存 → 409
+            if (await NameTakenAsync(request.Name, role.Id, ct))
+                return Result.Failure<Guid>(Error.Conflict("Role.Exists", IdentityMessages.Get("identity.role.exists")));
 
             if (role.IsSystemRole && role.Name != request.Name)
                 return Result.Failure<Guid>(Error.Conflict("Role.System", IdentityMessages.Get("identity.role.systemRename")));
@@ -599,7 +610,7 @@ public sealed class AdminUpsertRoleCommandHandler(IdentityDbContext db, ICurrent
         }
         else
         {
-            if (await db.Roles.AnyAsync(r => r.Name == request.Name, ct))
+            if (await NameTakenAsync(request.Name, null, ct))
                 return Result.Failure<Guid>(Error.Conflict("Role.Exists", IdentityMessages.Get("identity.role.exists")));
 
             role = new AppRole(request.Name, request.Description);
@@ -736,6 +747,7 @@ public sealed class AdminStatsQueryHandler(IdentityDbContext db, TimeProvider cl
             r => r.ConfirmedAt == null && (r.Attempts >= maxBroadcasts || r.Error != null), ct);
 
         return Result.Success(new AdminStats(totalUsers, activeUsers, newUsers, totalRoles,
-            totalAudit, failedLogins, locked, trend, pendingDeletion, purging, purgeFailures));
+            totalAudit, failedLogins, locked, trend, pendingDeletion, purging, purgeFailures,
+            await db.AdminContentGrants.CountAsync(g => g.IssuedAt >= since24h, ct)));
     }
 }

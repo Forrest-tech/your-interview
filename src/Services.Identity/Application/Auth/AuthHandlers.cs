@@ -287,7 +287,27 @@ public sealed class LoginCommandHandler(
     public Task<Result<AuthResult>> Handle(ServiceLoginCommand request, CancellationToken ct) =>
         AuthenticateAsync(request.Email, request.Password, request.Device, serviceAccountOnly: true, ct);
 
+    /// <summary>同一账号并发登录时的最大尝试次数。</summary>
+    private const int MaxLoginAttempts = 5;
+
     private async Task<Result<AuthResult>> AuthenticateAsync(string rawEmail, string password, string? device,
+        bool serviceAccountOnly, CancellationToken ct)
+    {
+        // 登录会写用户行(最后登录时间 / 失败计数),两处同时登录会撞 xmin:重读后重做,不把 409 抛给用户
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await AuthenticateOnceAsync(rawEmail, password, device, serviceAccountOnly, ct);
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < MaxLoginAttempts)
+            {
+                db.ChangeTracker.Clear();
+            }
+        }
+    }
+
+    private async Task<Result<AuthResult>> AuthenticateOnceAsync(string rawEmail, string password, string? device,
         bool serviceAccountOnly, CancellationToken ct)
     {
         var email = AppUser.Normalize(rawEmail);

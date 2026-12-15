@@ -86,13 +86,13 @@ public sealed class GeneratePrepPlanCommandHandler(InterviewsDbContext db, IAiGa
         try
         {
             var asset = e.AttachAsset(AssetKind.PrepDoc,
-                $"备考方案-Round{round.Order}.md",
+                $"备考方案-Round{RoundNumbering.Of(e.Rounds, round)}.md",
                 "text/markdown",
                 completion.Text.Length, null, null,
                 transcriptText: completion.Text,
                 roundId: round.Id, phase: AssetPhase.Pre);
             await db.SaveChangesAsync(ct);
-            return Result.Success(new PrepPlanDto(asset.Id, e.Id, round.Id, round.Order,
+            return Result.Success(new PrepPlanDto(asset.Id, e.Id, round.Id, RoundNumbering.Of(e.Rounds, round),
                 completion.Text, completion.Model, asset.UploadedAt));
         }
         catch (InvalidOperationException ex)
@@ -104,7 +104,7 @@ public sealed class GeneratePrepPlanCommandHandler(InterviewsDbContext db, IAiGa
     public static string BuildPrompt(InterviewEntry e, InterviewRound round, GeneratePrepPlanCommand req)
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"# 备考目标:{e.CompanyName} —— {e.Role}(第 {round.Order} 轮 / {round.Stage})");
+        sb.AppendLine($"# 备考目标:{e.CompanyName} —— {e.Role}(第 {RoundNumbering.Of(e.Rounds, round)} 轮 / {round.Stage})");
         if (!string.IsNullOrWhiteSpace(round.Interviewers))
             sb.AppendLine($"面试官:{round.Interviewers}");
         if (!string.IsNullOrWhiteSpace(round.Format))
@@ -134,7 +134,7 @@ public sealed class GeneratePrepPlanCommandHandler(InterviewsDbContext db, IAiGa
             sb.AppendLine("## 之前轮次复盘(重点:吸取教训,本轮针对性改进)");
             foreach (var r in prev)
             {
-                sb.AppendLine($"### 第 {r.Order} 轮({r.Stage},结果:{r.Outcome})");
+                sb.AppendLine($"### 第 {RoundNumbering.Of(e.Rounds, r)} 轮({r.Stage},结果:{r.Outcome})");
                 if (!string.IsNullOrWhiteSpace(r.Feedback))
                     sb.AppendLine($"反馈:{Trunc(r.Feedback, 2000)}");
                 if (!string.IsNullOrWhiteSpace(r.Transcript))
@@ -188,12 +188,13 @@ public sealed class GetPrepPlanQueryHandler(InterviewsDbContext db)
             .OrderByDescending(x => x.UploadedAt)
             .FirstOrDefaultAsync(ct);
         if (a is null) return Result.Failure<PrepPlanDto>(InterviewsErrors.NotFound("备考方案", "interviews.prepPlan.notFound"));
-        var order = await db.Entries.AsNoTracking()
+        var all = await db.Entries.AsNoTracking()
             .Where(e => e.Id == request.EntryId && e.UserId == request.UserId)
             .SelectMany(e => e.Rounds)
-            .Where(r => r.Id == request.RoundId)
-            .Select(r => r.Order)
-            .FirstOrDefaultAsync(ct);
+            .Select(r => new { r.Id, r.ScheduledDate, r.Order })
+            .ToListAsync(ct);
+        var order = RoundNumbering.Map(all.Select(r => new RoundNumbering.Key(r.Id, r.ScheduledDate, r.Order)))
+            .GetValueOrDefault(request.RoundId);
         return Result.Success(new PrepPlanDto(a.Id, request.EntryId, request.RoundId, order,
             a.TranscriptText ?? "", null, a.UploadedAt));
     }

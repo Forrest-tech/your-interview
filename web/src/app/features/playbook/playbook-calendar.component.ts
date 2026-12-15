@@ -6,6 +6,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { InterviewsApiService } from '../../core/api/interviews-api.service';
+import { AuthService } from '../../core/auth/auth.service';
+import { todayInTimeZone } from './redesign/v2.helpers';
 import { RoundRemindersService } from './redesign/round/round-reminders.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { weekDayHeaders } from '../../core/i18n/localized-messages.helpers';
@@ -50,6 +52,7 @@ export class PlaybookCalendarComponent implements OnInit {
   private readonly remindersSvc = inject(RoundRemindersService);
   private readonly i18n = inject(I18nService);
   private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
 
   /** CONF-CAL-2:已到期未确认的提醒(横幅数据源,与轮次卡共用同一份状态)。
       ★ ML-FIX-UI(W-UI-10):横幅按轮去重(每轮一条,最早到期),不再出现
@@ -98,7 +101,8 @@ export class PlaybookCalendarComponent implements OnInit {
   readonly weeks = computed<CalDay[][]>(() => {
     const month = this.viewMonth();
     const byDate = this.roundsByDate();
-    const todayKey = calendarDateKey(new Date());
+    // 与 Playbook 同口径:「今天」按账号时区,而不是浏览器时区
+    const todayKey = todayInTimeZone(this.auth.user()?.timeZone ?? 'America/Toronto');
     const { start } = calendarGridRange(month);
 
     const days: CalDay[] = [];

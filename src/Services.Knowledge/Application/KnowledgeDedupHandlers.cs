@@ -68,8 +68,16 @@ public sealed class GetSourceCompaniesQueryHandler(KnowledgeDbContext db, TimePr
 
         foreach (var r in rows)
         {
+            // 计数单位是卡片:同一张卡的单值来源与来源数组(或多轮)指向同一公司时只算一次,日期取最新
+            var companies = new Dictionary<string, DateOnly?>(StringComparer.OrdinalIgnoreCase);
+            void Note(string company, DateOnly? date)
+            {
+                var key = company.Trim();
+                companies.TryGetValue(key, out var seen);
+                companies[key] = seen is null || date > seen ? date ?? seen : seen;
+            }
             if (!string.IsNullOrWhiteSpace(r.OldCompany))
-                Add(r.OldCompany!, r.Mastered, r.Due, r.Date);
+                Note(r.OldCompany!, r.Date);
             if (!string.IsNullOrWhiteSpace(r.SourcesJson))
             {
                 try
@@ -85,13 +93,15 @@ public sealed class GetSourceCompaniesQueryHandler(KnowledgeDbContext db, TimePr
                                 DateOnly? d = null;
                                 if (!string.IsNullOrWhiteSpace(s.Date) && DateOnly.TryParse(s.Date, out var pd))
                                     d = pd;
-                                Add(s.CompanyName!, r.Mastered, r.Due, d ?? r.Date);
+                                Note(s.CompanyName!, d ?? r.Date);
                             }
                         }
                     }
                 }
                 catch { /* 坏 JSON 跳过,不影响聚合 */ }
             }
+            foreach (var (company, date) in companies)
+                Add(company, r.Mastered, r.Due, date);
         }
 
         var list = grouped

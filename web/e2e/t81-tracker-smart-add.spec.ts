@@ -52,12 +52,14 @@ test.describe('票89 E2E-2 · Tracker 智能粘贴建档', () => {
       }).toPass({ timeout: 15_000 });
 
       const jd = dialog.locator('textarea[matInput]').first();
-      await expect(async () => {
-        await jd.fill(JD_TEXT);
-        await expect(jd).toHaveValue(JD_TEXT);
-      }).toPass({ timeout: 15_000 });
+      // 文本框有值不代表 ngModel 已收到(弹窗初始化期间的 input 事件会丢),
+      // 所以以「解析按钮可点」为准重试输入
       const parseBtn = dialog.locator('button', { hasText: PARSE_BTN }).first();
-      await expect(parseBtn, '输入 JD 后解析按钮应可点').toBeEnabled();
+      await expect(async () => {
+        await jd.fill('');
+        await jd.fill(JD_TEXT);
+        await expect(parseBtn, '输入 JD 后解析按钮应可点').toBeEnabled({ timeout: 1_000 });
+      }).toPass({ timeout: 15_000 });
       await parseBtn.click();
 
       // 解析结果自动填表
@@ -98,12 +100,14 @@ test.describe('票89 E2E-2 · Tracker 智能粘贴建档', () => {
       }).toPass({ timeout: 15_000 });
 
       const jd = dialog.locator('textarea[matInput]').first();
-      await expect(async () => {
-        await jd.fill(GARBAGE);
-        await expect(jd).toHaveValue(GARBAGE);
-      }).toPass({ timeout: 15_000 });
+      // 文本框有值不代表 ngModel 已收到(弹窗初始化期间的 input 事件会丢),
+      // 所以以「解析按钮可点」为准重试输入
       const parseBtn = dialog.locator('button', { hasText: PARSE_BTN }).first();
-      await expect(parseBtn, '输入文本后解析按钮应可点').toBeEnabled();
+      await expect(async () => {
+        await jd.fill('');
+        await jd.fill(GARBAGE);
+        await expect(parseBtn, '输入文本后解析按钮应可点').toBeEnabled({ timeout: 1_000 });
+      }).toPass({ timeout: 15_000 });
       await parseBtn.click();
 
       // 解析失败(或部分失败)后,字段必须仍然渲染且为空 —— 手动回落的核心保证

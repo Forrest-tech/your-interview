@@ -35,7 +35,7 @@ public sealed record GetEntryIdsByApplicationsQuery(Guid UserId, IReadOnlyList<G
 public sealed record GetCompanySummariesQuery(Guid UserId) : IRequest<Result<IReadOnlyList<CompanySummaryDto>>>;
 
 /// <summary>某公司的全部轮次(跨该公司的所有面试条目,按时间排序)。供 Tech Stack 来源选择用。</summary>
-public sealed record CompanyRoundDto(Guid RoundId, Guid EntryId, int Order, string Stage, DateOnly? ScheduledDate);
+public sealed record CompanyRoundDto(Guid RoundId, Guid EntryId, int Order, string Stage, DateOnly? ScheduledDate, int DisplayNo = 0);
 public sealed record GetCompanyRoundsQuery(Guid UserId, Guid CompanyId) : IRequest<Result<IReadOnlyList<CompanyRoundDto>>>;
 
 public sealed record GetInterviewStatsQuery(Guid UserId) : IRequest<Result<InterviewStatsDto>>;

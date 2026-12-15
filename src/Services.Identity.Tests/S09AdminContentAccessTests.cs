@@ -148,6 +148,27 @@ public sealed class S09AdminContentAccessTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task RoleNames_AreUnique_IgnoringCase()
+    {
+        await using var db = NewDb();
+        var handler = new AdminUpsertRoleCommandHandler(db, new StubUser(Guid.NewGuid()));
+        var roleId = await SeedRoleAsync(system: false);
+        var existing = (await NewDb().Roles.SingleAsync(r => r.Id == roleId)).Name;
+        var otherId = await SeedRoleAsync(system: false);
+
+        var create = await handler.Handle(new AdminUpsertRoleCommand(null, existing.ToUpperInvariant(), "x",
+            [Permissions.JobsRead]), default);
+        var rename = await handler.Handle(new AdminUpsertRoleCommand(otherId, existing.ToUpperInvariant(), "x",
+            [Permissions.JobsRead]), default);
+        var recase = await handler.Handle(new AdminUpsertRoleCommand(roleId, existing.ToUpperInvariant(), "x",
+            [Permissions.JobsRead]), default);
+
+        create.Error.Code.Should().Be("Role.Exists");
+        rename.Error.Code.Should().Be("Role.Exists");
+        recase.IsSuccess.Should().BeTrue("只改自己名字的大小写是允许的");
+    }
+
+    [Fact]
     public async Task Issue_ReasonShorterThan10_Returns400()
     {
         var admin = Guid.NewGuid();

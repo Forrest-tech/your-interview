@@ -354,7 +354,8 @@ services:
       Credentials__AllowDevKey: "${Credentials__AllowDevKey:-false}"
       # 一次性数据迁移开关(默认关闭)。真实库执行前须先 pg_dump 并获 Forrest 确认。
       Credentials__ReencryptOnStartup: "${Credentials__ReencryptOnStartup:-false}"
-      # S03 结构迁移开关(默认关闭;真实库开启前须 pg_dump 并获 Forrest 确认,见 runbook §2.5)。
+      # S03 结构迁移开关:只对还有旧语音密钥的库起作用(全新安装无需打开)。
+      # 默认关闭;真实库开启前须 pg_dump 并获 Forrest 确认,见 runbook §2.5。
       Migrations__S03SpeechEnabled: "${Migrations__S03SpeechEnabled:-false}"
       # S08:appsettings 默认 Messaging:Enabled=false,不显式打开则 AiGateway 的账号清理消费者永不启动(静默缺席)
       Messaging__Enabled: "true"

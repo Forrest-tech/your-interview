@@ -121,7 +121,7 @@
               <span class="up-role">{{ r.role }}</span>
             </span>
             <span class="up-stage">
-              <span class="chip applied">{{ tn('pb.round', r.order) }}</span>
+              <span class="chip applied">{{ tn('pb.round', r.displayNo || r.order) }}</span>
               <span class="chip applied">{{ r.stage }}</span>
             </span>
             @if (r.interviewers) {

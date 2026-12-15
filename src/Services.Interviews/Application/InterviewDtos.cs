@@ -73,7 +73,7 @@ public sealed record UpcomingRoundDto(
     Guid RoundId, Guid EntryId, string CompanyName, string Role,
     int Order, string Stage, DateOnly? ScheduledDate, string? ScheduledTime,
     string? Interviewers, string? Format, string? Location,
-    string? MeetingLink, string Outcome);
+    string? MeetingLink, string Outcome, int DisplayNo = 0);
 
 public sealed record GetUpcomingRoundsQuery(Guid UserId, int Days = 30) : IRequest<Result<List<UpcomingRoundDto>>>;
 

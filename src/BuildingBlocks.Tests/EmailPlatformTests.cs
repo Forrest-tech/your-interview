@@ -127,6 +127,25 @@ public sealed class EmailOutboxMessageTests
         m.IsDue(T0.AddYears(1)).Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Account_deleted_notice_drops_the_address_once_delivery_ends(bool sent)
+    {
+        var m = new EmailOutboxMessage("gone@test.local", EmailOutboxMessage.AccountDeletedTemplate, "en",
+            "{\"DisplayName\":\"Gone\"}", T0);
+
+        m.RecordFailure("rejected gone@test.local", T0, maxAttempts: 2, TimeSpan.FromSeconds(1));
+        m.To.Should().Be("gone@test.local", "还要重试时必须保留地址");
+
+        if (sent) m.MarkSent("id", T0);
+        else m.RecordFailure("rejected gone@test.local", T0, maxAttempts: 2, TimeSpan.FromSeconds(1));
+
+        m.To.Should().Be(EmailOutboxMessage.RedactedRecipient);
+        m.ModelJson.Should().Be("{}");
+        m.LastError.Should().BeNull();
+    }
+
     [Fact]
     public void Last_error_is_truncated_to_the_column_limit()
     {

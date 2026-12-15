@@ -111,6 +111,26 @@ public sealed class KnowledgeHandlerBehaviorTests : IAsyncLifetime
         dto.Source.Should().Be("FromInterview");
     }
 
+    [Fact] // 计数单位是卡片:单值来源 + 来源数组指向同一公司不得重复计
+    public async Task SourceCompanies_CountEachCardOnce()
+    {
+        if (!_available) return;
+        var user = NewUser();
+        var id = await CreateAsync(user, company: "Acme");
+        await using (var db = NewDb(user))
+        {
+            var item = await db.Items.SingleAsync(x => x.Id == id);
+            item.SetSources("[{\"companyName\":\"acme\",\"roundNo\":1},{\"companyName\":\"Acme\",\"roundNo\":2}]");
+            await db.SaveChangesAsync();
+        }
+
+        await using var read = NewDb(user);
+        var r = await new GetSourceCompaniesQueryHandler(read, TimeProvider.System)
+            .Handle(new GetSourceCompaniesQuery(user), default);
+
+        r.Value.Should().ContainSingle().Which.Count.Should().Be(1);
+    }
+
     // ---------- Update / Delete / Restore ----------
 
     private static UpdateKnowledgeCommand Upd(Guid user, Guid id, string title = "改后标题")

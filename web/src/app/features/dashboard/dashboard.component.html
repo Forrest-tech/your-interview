@@ -123,7 +123,7 @@
                         <span class="ac-item-role">{{ r.role }}</span>
                         <span class="ac-item-sub">
                           <span class="ac-stage">
-                            <span class="chip applied">{{ roundLabel(r.order) }}</span>
+                            <span class="chip applied">{{ roundLabel(r.displayNo || r.order) }}</span>
                             <span class="chip applied">{{ stageText(r.stage) }}</span>
                           </span>
                           <span class="ac-when">

@@ -691,6 +691,7 @@ const DICT: Record<string, Record<Lang, string>> = {
   'admin.metricAudit': { zh: '审计事件', en: 'Audit events', fr: 'Événements' },
   'admin.metricFailed': { zh: '24h 失败登录', en: 'Failed logins (24h)', fr: 'Échecs (24h)' },
   'admin.metricLocked': { zh: '锁定账号', en: 'Locked accounts', fr: 'Comptes verrouillés' },
+  'admin.metricGrants': { zh: '24h 内容授权', en: 'Content grants (24h)', fr: 'Accès au contenu (24h)' },
   'admin.searchUser': { zh: '搜索邮箱 / 显示名', en: 'Search email / name', fr: 'Courriel / nom' },
   'admin.totalUsers': { zh: '共 {n} 个用户', en: '{n} users', fr: '{n} utilisateurs' },
   'admin.totalLogs': { zh: '共 {n} 条记录', en: '{n} records', fr: '{n} entrées' },

@@ -20,6 +20,9 @@ public enum EmailOutboxStatus
 public sealed class EmailOutboxMessage
 {
     public const int MaxLastErrorLength = 1000;
+    /// <summary>账号硬删后的最后一封信:投递结束(已发或放弃)即抹掉收件人与正文变量(S08)。</summary>
+    public const string AccountDeletedTemplate = "account-deleted";
+    public const string RedactedRecipient = "redacted";
 
     private EmailOutboxMessage() { }
 
@@ -64,6 +67,15 @@ public sealed class EmailOutboxMessage
         SentAt = now;
         NextAttemptAt = null;
         LastError = null;
+        RedactIfFinalNotice();
+    }
+
+    private void RedactIfFinalNotice()
+    {
+        if (Template != AccountDeletedTemplate) return;
+        To = RedactedRecipient;
+        ModelJson = "{}";
+        LastError = null;   // 发送方的错误原文可能带收件地址
     }
 
     /// <summary>
@@ -78,6 +90,7 @@ public sealed class EmailOutboxMessage
         {
             Status = EmailOutboxStatus.Dead;
             NextAttemptAt = null;
+            RedactIfFinalNotice();
             return;
         }
         Status = EmailOutboxStatus.Failed;

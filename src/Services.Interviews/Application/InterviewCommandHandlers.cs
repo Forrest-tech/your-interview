@@ -567,6 +567,25 @@ public sealed class AddRoundCommandHandler(InterviewsDbContext db)
 }
 
 /// <summary>全局 upcoming:未来 N 天内所有条目的轮次,按日期排序,供日历视图用。</summary>
+/// <summary>给日历/即将面试的行补展示编号(编号要看条目的全部轮次,不只查询窗口内的)。</summary>
+internal static class UpcomingRoundNumbers
+{
+    public static async Task<List<UpcomingRoundDto>> ApplyAsync(InterviewsDbContext db, Guid userId,
+        List<UpcomingRoundDto> rows, CancellationToken ct)
+    {
+        if (rows.Count == 0) return rows;
+        var entryIds = rows.Select(r => r.EntryId).Distinct().ToList();
+        var all = await db.Entries.AsNoTracking()
+            .Where(e => e.UserId == userId && entryIds.Contains(e.Id))
+            .SelectMany(e => e.Rounds, (e, r) => new { EntryId = e.Id, r.Id, r.ScheduledDate, r.Order })
+            .ToListAsync(ct);
+        var numbers = all.GroupBy(x => x.EntryId)
+            .SelectMany(g => RoundNumbering.Map(g.Select(x => new RoundNumbering.Key(x.Id, x.ScheduledDate, x.Order))))
+            .ToDictionary(x => x.Key, x => x.Value);
+        return rows.Select(r => r with { DisplayNo = numbers.GetValueOrDefault(r.RoundId, r.Order) }).ToList();
+    }
+}
+
 public sealed class GetUpcomingRoundsQueryHandler(InterviewsDbContext db)
     : IRequestHandler<GetUpcomingRoundsQuery, Result<List<UpcomingRoundDto>>>
 {
@@ -588,10 +607,10 @@ public sealed class GetUpcomingRoundsQueryHandler(InterviewsDbContext db)
                 x.r.Id, x.e.Id, x.e.CompanyName, x.e.Role,
                 x.r.Order, x.r.Stage, x.r.ScheduledDate, x.r.ScheduledTime,
                 x.r.Interviewers, x.r.Format, x.r.Location,
-                x.r.MeetingLink, x.r.Outcome.ToString()))
+                x.r.MeetingLink, x.r.Outcome.ToString(), 0))
             .ToListAsync(ct);
 
-        return Result.Success(rows);
+        return Result.Success(await UpcomingRoundNumbers.ApplyAsync(db, request.UserId, rows, ct));
     }
 }
 
@@ -622,10 +641,10 @@ public sealed class GetRoundsInRangeQueryHandler(InterviewsDbContext db)
                 x.r.Id, x.e.Id, x.e.CompanyName, x.e.Role,
                 x.r.Order, x.r.Stage, x.r.ScheduledDate, x.r.ScheduledTime,
                 x.r.Interviewers, x.r.Format, x.r.Location,
-                x.r.MeetingLink, x.r.Outcome.ToString()))
+                x.r.MeetingLink, x.r.Outcome.ToString(), 0))
             .ToListAsync(ct);
 
-        return Result.Success(rows);
+        return Result.Success(await UpcomingRoundNumbers.ApplyAsync(db, request.UserId, rows, ct));
     }
 }
 
@@ -644,10 +663,10 @@ public sealed class GetUndatedRoundsQueryHandler(InterviewsDbContext db)
                 x.r.Id, x.e.Id, x.e.CompanyName, x.e.Role,
                 x.r.Order, x.r.Stage, x.r.ScheduledDate, x.r.ScheduledTime,
                 x.r.Interviewers, x.r.Format, x.r.Location,
-                x.r.MeetingLink, x.r.Outcome.ToString()))
+                x.r.MeetingLink, x.r.Outcome.ToString(), 0))
             .ToListAsync(ct);
 
-        return Result.Success(rows);
+        return Result.Success(await UpcomingRoundNumbers.ApplyAsync(db, request.UserId, rows, ct));
     }
 }
 

@@ -108,9 +108,13 @@ test.describe('票73 / S16 · Tracker 收藏与停滞阈值', () => {
 
       await page.getByTestId('tracker-settings-gear').click();
       const input = page.getByTestId('pref-stale-days');
+      // 保存是防抖的:等写入落库后再开新上下文,否则新页面可能先于 PUT 读到旧值
+      const saved = page.waitForResponse(
+        (r) => r.url().includes('/api/jobs/preferences') && r.request().method() === 'PUT' && r.ok());
       await input.fill('3');
       await page.getByTestId('tracker-settings-gear').click(); // 关闭浮层
       await expect(row.locator('.stale-badge'), '阈值 3 天后应出现停滞徽标').toBeVisible({ timeout: 10_000 });
+      await saved;
 
       // 新上下文(无本地状态):阈值应从账号读回
       const ctx = await browser.newContext();

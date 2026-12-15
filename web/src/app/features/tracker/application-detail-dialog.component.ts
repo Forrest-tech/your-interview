@@ -26,6 +26,7 @@ import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-
 import { PdfContentViewerComponent } from '../../shared/pdf-viewer/pdf-content-viewer.component';
 import { extractPdfText } from '../../core/utils/pdf-text';
 import { fieldErrorFromServer, textLengthError } from '../../core/api/validation-errors.helpers';
+import { roundDisplayNo, sortRoundsByDate } from '../playbook/redesign/v2.helpers';
 import { commFormMode, commSaveChannel } from './comm-form.helpers';
 import { dedupSectionsAgainstSummary, isListPhraseLine, mergeSectionsForReparse, parseSectionsJson, prepareSectionsSave, visibleDetailSections, type SectionEditDraft } from './jd-sections.helpers';
 import { JdSection } from '../../core/models/api.models';
@@ -317,9 +318,9 @@ import { DRAWER_KEY_STEP, DRAWER_NARROW_BELOW, drawerWidthRange, initialDrawerWi
           <div class="sec-head"><span>{{ t('tracker.dRounds') }}</span></div>
           @if (pb.rounds.length > 0) {
             <ul class="rounds">
-              @for (r of pb.rounds; track r.id) {
+              @for (r of sortedRounds(); track r.id) {
                 <li>
-                  <strong>{{ tn('tracker.dRoundN', r.order) }}</strong>
+                  <strong>{{ tn('tracker.dRoundN', displayNo(r)) }}</strong>
                   @if (r.scheduledDate) {
                     <span>{{ r.scheduledDate | date: 'yyyy-MM-dd' }}</span>
                   } @else {
@@ -1296,6 +1297,11 @@ export class ApplicationDetailDialogComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   /** S10:Playbook 条目与轮次摘要(只读)。无条目(404)时为 null,不显示轮次区。 */
   readonly playbook = signal<PlaybookEntrySummary | null>(null);
+  /** 轮次按日期序展示,编号与 Playbook 一致(S12)。 */
+  readonly sortedRounds = computed(() => sortRoundsByDate(this.playbook()?.rounds ?? []));
+  displayNo(r: PlaybookEntrySummary['rounds'][number]): number {
+    return roundDisplayNo(this.sortedRounds(), r);
+  }
   private readonly prefs = inject(TrackerPreferencesService);
   private readonly i18n = inject(I18nService);
   private readonly dialog = inject(MatDialog);

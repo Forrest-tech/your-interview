@@ -185,6 +185,8 @@ export interface PlaybookCompanyRound {
   roundId: string;
   entryId: string;
   order: number;
+  /** 展示编号(条目内日期序)。 */
+  displayNo?: number;
   stage: string;
   scheduledDate?: string;
 }
@@ -374,6 +376,8 @@ export interface UpcomingRound {
   companyName: string;
   role: string;
   order: number;
+  /** 展示编号(条目内日期序)。 */
+  displayNo?: number;
   stage: string;
   scheduledDate?: string;
   scheduledTime?: string;
@@ -908,6 +912,7 @@ export interface AdminStats {
   totalAuditEvents: number;
   failedLoginsLast24h: number;
   lockedAccounts: number;
+  contentGrantsLast24h?: number;
   signupsTrend: DailyCount[];
 }
 

@@ -70,6 +70,32 @@ public sealed class CalendarRangeTests : IAsyncLifetime
     private async Task<Result<List<UpcomingRoundDto>>> UpcomingAsync(Guid user, int days) =>
         await new GetUpcomingRoundsQueryHandler(NewDb(user)).Handle(new GetUpcomingRoundsQuery(user, days), default);
 
+    // ---------------- 展示编号 ----------------
+
+    [Fact] // 编号按日期序,且要看条目的全部轮次(窗口外的轮次也占号)
+    public async Task Range_numbers_rounds_by_date_across_the_whole_entry()
+    {
+        if (!_available) return;
+        var me = NewUser();
+        Guid later, earlier;
+        await using (var db = NewDb(me))
+        {
+            var e = new InterviewEntry(Guid.NewGuid(), "NumberCo", "Dev", jobApplicationId: null, userId: me);
+            var a = e.AddRound("Technical");   // 先建 → 存储序 1,日期却更晚
+            var b = e.AddRound("Technical");
+            e.UpdateRound(a.Id, "Technical", Today.AddDays(5), null, null, null, InterviewRoundOutcome.Pending, null, null);
+            e.UpdateRound(b.Id, "Technical", Today.AddDays(-40), null, null, null, InterviewRoundOutcome.Pending, null, null);
+            db.Entries.Add(e);
+            await db.SaveChangesAsync();
+            (later, earlier) = (a.Id, b.Id);
+        }
+
+        var r = await RangeAsync(me, Today, Today.AddDays(10));
+
+        r.Value.Should().ContainSingle(x => x.RoundId == later).Which.DisplayNo.Should().Be(2);
+        r.Value.Should().NotContain(x => x.RoundId == earlier);
+    }
+
     // ---------------- 范围端点 ----------------
 
     [Fact]

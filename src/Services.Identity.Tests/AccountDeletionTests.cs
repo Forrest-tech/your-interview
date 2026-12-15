@@ -150,6 +150,17 @@ public sealed class AccountDeletionTests : IAsyncLifetime
 
     // ---------- 申请删除 / 撤销令牌 / 登录 409 / 恢复 ----------
 
+    [Fact] // 同一账号并发登录不得因乐观并发冲突而失败
+    public async Task Concurrent_sign_ins_to_one_account_all_succeed()
+    {
+        if (!_available) return;
+        var (_, email) = await SeedUserAsync();
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => LoginAsync(email, Password)));
+
+        results.Should().OnlyContain(r => r.IsSuccess);
+    }
+
     [Fact] // 恢复接口与登录同样防撞库:错密码计数并记审计
     public async Task Restore_WrongPassword_CountsAsFailedLogin()
     {

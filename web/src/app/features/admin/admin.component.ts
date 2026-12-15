@@ -150,7 +150,8 @@ export class AdminComponent implements OnInit {
       { label: this.t('admin.metricRoles'), value: s.totalRoles, icon: 'badge' },
       { label: this.t('admin.metricAudit'), value: s.totalAuditEvents, icon: 'history' },
       { label: this.t('admin.metricFailed'), value: s.failedLoginsLast24h, icon: 'gpp_maybe' },
-      { label: this.t('admin.metricLocked'), value: s.lockedAccounts, icon: 'lock_person' }
+      { label: this.t('admin.metricLocked'), value: s.lockedAccounts, icon: 'lock_person' },
+      { label: this.t('admin.metricGrants'), value: s.contentGrantsLast24h ?? 0, icon: 'visibility' }
     ];
   });
 

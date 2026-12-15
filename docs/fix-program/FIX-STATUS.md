@@ -74,7 +74,7 @@
 |---|---|---|---|---|---|
 | 176 | S00 | Baseline and governance | P0 | – | PUSHED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #13 合入 `ad9b6c5`，CI 48091837446 全绿；审计修正 PR #15/#16 已合入；未满足的 Done-when 项见计划 §6） |
 | 177 | S01 | Gateway auth, rate limits, 404 | P0 | S00 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #20 合入 `a929ac08`；无活体文件） |
-| 178 | S02 | Own-data permissions | P0 | S00 | BLOCKED-DECISION(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #17/#18/#24/#25/#26/#29 已合入；证据 `evidence/S02-policy-sweep.md`；普通用户 E2E 已存在：API 级 `web/e2e/s02-normal-user-crud.spec.ts`（活体见 `docs/plans/2026-12-module-review/evidence/verify-s02-s12-s15-s17-s20-s22-2026-12-11.md`，该文件本规格 1/1，合并跑 7/7）；界面级 `web/e2e/s02-normal-user-ui.spec.ts` 已补（未活体跑）） |
+| 178 | S02 | Own-data permissions | P0 | S00 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #17/#18/#24/#25/#26/#29 已合入；证据 `evidence/S02-policy-sweep.md`；普通用户 E2E 已存在：API 级 `web/e2e/s02-normal-user-crud.spec.ts`（活体见 `docs/plans/2026-12-module-review/evidence/verify-s02-s12-s15-s17-s20-s22-2026-12-11.md`，该文件本规格 1/1，合并跑 7/7）；界面级 `web/e2e/s02-normal-user-ui.spec.ts` 已补（未活体跑）） |
 | 179 | S03 | Encrypted credential vault | P0 | S02 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #41 合入 `e96e65cd`；活体 `evidence/S03-live.md`；真库迁移与密钥复制待 Forrest 批准） |
 | 180 | S04 | Worker uses the user's Speech key | P0 | S03 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #56 合入 `8926da92`；无活体文件） |
 | 181 | S05 | Email platform + verification | P0 | S01 | BLOCKED-EXTERNAL(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #42 合入 `9e3c18a1`；活体 `evidence/S05-live.md`；SES 真发/DNS/沙盒退出/收件箱 BLOCKED-EXTERNAL P3、P4） |
@@ -205,7 +205,7 @@
 |---|---|---|
 | 票 16 | 已关（第二道复验通过） | 81–84 全部落定后 T2/T5/D4b 复验通过，见台账末“票 16 关闭”条 |
 | 票 21 | 已关（第二道复验通过） | 见台账末“票 21 关闭”条 |
-| 票 68 | **待 Forrest 拍板** | Jobs 删除权限口径选择，不许自行实现 |
+| 票 68 | VERIFIED（2026-12-14 核验，S02） | Jobs 删除权限口径：已按裁决 2B 实现（`39f0d7be`） |
 | 票 73 | **待 Forrest 拍板** | Tracker 收藏入口，属呈现新需求，需先出效果图 |
 | 票 94 | 已推（聚合活体待 Mac/CI 验证） | 网关 /health/live 恒 503 已修（7 业务集群探活、OCR 排除）；原“OCR 集群无服务”为 stale 表述，现更正：OCR 服务存在（compose 有 ocr-service），是部分栈里 OCR 未起才拖垮旧探活；聚合活体待 Mac/CI 验证 |
 | 票 90/91/92 | **B 组暂停** | 剩余审查票清完前不开工 |

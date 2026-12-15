@@ -3,6 +3,8 @@
 生成依据：`grep 'Policy = PermissionPolicy.Prefix + Permissions.*' src/Services.*/Api`，在 develop 上（PR #18 与 S02 测试合并之后）。
 User 角色当前权限：JobsRead/Write、InterviewsRead/Write/Analyze、KnowledgeRead/Write、MockRead、MockAnswer、AnalyticsRead、SettingsWrite。
 
+> **2026-12-13 更新(PR #144,Forrest 决定)**:`User` 角色已加 `mock.manage`,下文把练习素材/分类列为"管理员/策展专用"的结论已作废。素材按 UserId 隔离。
+
 ## 1. User 角色已覆盖的全部端点
 Interviews（InterviewsRead/Write/Analyze）、Jobs（JobsRead/Write）、Knowledge（KnowledgeRead/Write）、Assessment MockRead/MockAnswer、AiGateway SettingsWrite 与 JobsWrite、Analytics AnalyticsRead。
 

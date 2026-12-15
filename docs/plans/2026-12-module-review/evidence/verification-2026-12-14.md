@@ -2,7 +2,7 @@
 
 Code: `develop-new-features` `07ca7615` plus the changes in the same PR as this file. Every "Done when" item has a verdict.
 
-**Result:** 24 VERIFIED, 5 BLOCKED-EXTERNAL, 2 BLOCKED-DECISION, 1 PUSHED. 159 of 169 items pass.
+**Result:** 25 VERIFIED, 5 BLOCKED-EXTERNAL, 1 BLOCKED-DECISION, 1 PUSHED. 161 of 169 items pass.
 
 ## What was run
 
@@ -60,16 +60,16 @@ One user owns Tech Stack cards. Before (2026-12-08 backup): 10 live cards in 6 d
 | 5 | Pass | no `GatewayAuthMiddleware` in src |
 | 6 | Pass | Gateway.Tests 29/29; browser run green |
 
-### S02: BLOCKED-DECISION
+### S02: VERIFIED
 
 | # | Result | Proof |
 |---|---|---|
 | 1 | Pass | SettingsPolicyTests |
 | 2 | Pass | OwnDataDeletePolicyTests in Interviews, Knowledge, Assessment |
 | 3 | Pass | SettingsWriteApiTests |
-| 4 | Your call | sweep recorded, but `PUT /api/assessment/materials` still returns 403 for `User` although materials are stored per user |
+| 4 | Pass | sweep recorded; its one open point (practice materials) was decided by the owner on 2026-12-13 (PR #144: `User` has `mock.manage`) |
 | 5 | Pass | authorization tests; s02 browser specs |
-| 6 | Your call | ticket 68 waits on the decision above |
+| 6 | Pass | ticket 68 marked VERIFIED in this PR |
 
 ### S03: VERIFIED
 

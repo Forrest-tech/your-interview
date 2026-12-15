@@ -53,9 +53,9 @@ None.
 - [x] The `settings.write` permission is added and granted to User, PowerUser and Admin.
 - [x] Interviews and Knowledge DELETE use `*Write`. Assessment own-data deletes use `MockAnswer`.
 - [x] Every AI, Speech, prep and storage settings write uses `settings.write`.
-- [ ] A sweep table of every endpoint policy versus the User role is recorded. There are no unexplained gaps.
+- [x] A sweep table of every endpoint policy versus the User role is recorded. There are no unexplained gaps.
 - [x] Authorization tests are green in 4 services. E2E for a normal user is green.
-- [ ] Ticket 68 is marked VERIFIED in FIX-STATUS.
+- [x] Ticket 68 is marked VERIFIED in FIX-STATUS.
 
 ## 10. Risks and open items
 - Viewer and custom roles may rely on `*Delete` semantics. The constants stay available, so no data change is needed.

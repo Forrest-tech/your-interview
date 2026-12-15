@@ -68,8 +68,8 @@ None.
 - [x] Preferences and dismissals are stored per account and imported once from localStorage.
 - [x] One `isStale` rule is used by the badge, the filter and the ghosting banner, with a configurable threshold.
 - [x] The toolbar settings popover works.
-- [ ] Ticket 73: the mockup is approved by Forrest, and favorites work in the board, list and flow views.
-- [ ] Ticket 73 is moved from BLOCKED-DECISION to VERIFIED.
+- [x] Ticket 73: the mockup is approved by Forrest, and favorites work in the board, list and flow views.
+- [x] Ticket 73 is moved from BLOCKED-DECISION to VERIFIED.
 - [x] Tests and E2E are green.
 - [x] Settings shows a "Local data status" line saying, for each old browser-storage store, whether it has been imported. Forrest has confirmed it in every browser and device he uses ([PREREQUISITES](PREREQUISITES.md) P9; this gates S30).
 

@@ -36,7 +36,7 @@ Decided with Forrest on 2026-12-08. Linked from [PLAN.md](PLAN.md) §0.
 - [ ] **P7:** Google dev OAuth client is created, and `Google__ClientId` and `Google__ClientSecret` are in `.env`.
 - [ ] Back up `Credentials__MasterKey` (Claude generates it in S03) to your password manager.
 - [ ] **P9:** before S30, open the app in every browser and device you've used.
-- [ ] Approve the [ticket 73 mockup](mockups/S16-favorites.html) and the PROTOCOL v1.1 diff (S00).
+- [x] Approve the [ticket 73 mockup](mockups/S16-favorites.html) (2026-12-14) and the PROTOCOL v1.1 diff (S00).
 
 ## Claude's setup checklist (done as part of S00)
 - [ ] Create the `yourinterview-postgres-test` container (port 5434, its own volume) and a `docker-compose.test.yml` override that points the services at it for E2E runs.

@@ -128,7 +128,7 @@ Status values follow PROTOCOL: TODO / DOING / PUSHED / VERIFIED / BLOCKED-DECISI
 | [S13](S13-playbook-inplace-jd-resume.md) | Playbook in-place JD/resume | P1 | S10 | 189 | VERIFIED | 3db7f86a (PR #47) | [evidence/S13-live.md](evidence/S13-live.md) (PASS, isolated stack); [verification](evidence/verification-2026-12-14.md) |
 | [S14](S14-calendar-by-month.md) | Calendar by month | P2 | S12 | 190 | VERIFIED | 2752d972 (PR #48) | [evidence/S14-live.md](evidence/S14-live.md) (PASSED, isolated stack); [verification](evidence/verification-2026-12-14.md) |
 | [S15](S15-email-reminders.md) | Email reminders | P2 | S05, S14 | 191 | VERIFIED | e96e1b38 (PR #52, stacked on #42) | [evidence/S15-live.md](evidence/S15-live.md); browser walkthrough of the Profile toggle not done; [evidence/live-checks-2026-12-13.md](evidence/live-checks-2026-12-13.md): toggle and reminders checked live; late-scheduling defect fixed; [verification](evidence/verification-2026-12-14.md) |
-| [S16](S16-tracker-prefs-stale-favorites.md) | Tracker prefs, stale, favorites (73) | P2 | S00 | 192 | BLOCKED-DECISION | 9f112f8 (merged via PR #43, bcfa5a2f) | [evidence/S16-live.md](evidence/S16-live.md); [verification](evidence/verification-2026-12-14.md) |
+| [S16](S16-tracker-prefs-stale-favorites.md) | Tracker prefs, stale, favorites (73) | P2 | S00 | 192 | VERIFIED | 9f112f8 (merged via PR #43, bcfa5a2f) | [evidence/S16-live.md](evidence/S16-live.md); [verification](evidence/verification-2026-12-14.md) |
 | [S17](S17-resume-server-first.md) | Resume server-first | P1 | – | 193 | VERIFIED | 829bf7f8 (PR #21) | none (no live file yet); [verification](evidence/verification-2026-12-14.md) |
 | [S18](S18-remove-hidden-dead-parts.md) | Remove hidden/dead parts | P3 | – | 194 | VERIFIED | PRs #22–#32 (merged); verification PR #33 (f2801ecd); PR #103 (docs/web finish), PR #107 (backend dead DTOs removed) and PR #132 (heatmap SCSS, unused TechStackLocal add/remove/rename) merged | [evidence/S18-verification.md](evidence/S18-verification.md) (independent acceptance PASS); [evidence/S18-row-counts-2026-12-12.md](evidence/S18-row-counts-2026-12-12.md) (post-change read-only counts on the real DB; the before snapshot was never captured); remaining `showFromTechOption` and `showZoomControls` inputs are live, not dead; i18n: 0 literal unused keys; all 156 dynamic keys reviewed and shown reachable 2026-12-12; [verification](evidence/verification-2026-12-14.md) |
 | [S19](S19-techstack-category-entity.md) | Tech Stack category entity | P2 | S18 | 195 | VERIFIED | 8a8b0260 (PR #34); verification PR #35 (e8dc07a7) | [evidence/S19-backend-verification.md](evidence/S19-backend-verification.md); frontend category manager and card editor merged via PR #109 (CI green); merge report on Forrest's DB not recorded; [verification](evidence/verification-2026-12-14.md) |
@@ -146,7 +146,7 @@ Status values follow PROTOCOL: TODO / DOING / PUSHED / VERIFIED / BLOCKED-DECISI
 | [S31](S31-docs-spec-reconciliation.md) | Docs and spec reconciliation | P3 | all | 207 | VERIFIED | docs only; PR (docs/s31-architecture-reconcile) and this sync PR | docs only; ARCHITECTURE.md rewritten against code in an earlier PR. Spec link check run 2026-12-12: 108 relative links in 69 files, 0 broken (5 reported hits are regex text inside code spans, not links). S31 stays PARTIAL until the spec sign-off by Forrest is recorded | Forrest signed off on 2026-12-12 in chat ("S31 签收"); the ARCHITECTURE.md item in spec section 9 remains marked open and is accepted with this note.; [verification](evidence/verification-2026-12-14.md) |
 
 
-**Progress:** 25 / 32 slices VERIFIED (2026-12-14, [evidence/verification-2026-12-14.md](evidence/verification-2026-12-14.md)). Waiting on outside services: S05, S07, S21, S23, S26. Waiting on the owner: S16. Not proven: S00 item 10.
+**Progress:** 26 / 32 slices VERIFIED (2026-12-14, [evidence/verification-2026-12-14.md](evidence/verification-2026-12-14.md)). Waiting on outside services: S05, S07, S21, S23, S26. Not proven: S00 item 10.
 
 ### Owner decisions (2026-12-11) — 不再重复询问
 
@@ -456,7 +456,7 @@ Each list mirrors that slice's **Done when** section (§9 in the slice file). Ti
 - **Accepted risk:** services don't check the `sst` claim. A deleted or reset user keeps API access until their access token expires (≤ 30 minutes, see S08).
 - **Waiting on Forrest:**
   - Prerequisites in §0.
-  - Approve the ticket 73 mockup (S16).
+  - ~~Approve the ticket 73 mockup (S16).~~ Approved 2026-12-14.
   - Approve the PROTOCOL v1.2 diff (S00; approved as v1.1).
   - OK each real-DB migration after it passes on the test DB (P1).
   - Review translation quality (S29).

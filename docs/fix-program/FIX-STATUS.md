@@ -88,7 +88,7 @@
 | 189 | S13 | Playbook in-place JD/resume | P1 | S10 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #47 合入 `3db7f86a`；活体 `evidence/S13-live.md` PASS 隔离栈） |
 | 190 | S14 | Calendar by month | P2 | S12 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #48 合入 `2752d972`；活体 `evidence/S14-live.md` PASSED 隔离栈） |
 | 191 | S15 | Email reminders | P2 | S05, S14 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #52 合入 `e96e1b38`；活体 `evidence/S15-live.md`；资料页开关浏览器走查未做） |
-| 192 | S16 | Tracker prefs, stale, favorites (73) | P2 | S00 | BLOCKED-DECISION(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PARTIAL（EXTERNAL：mockup 审批；PR #43 合入 `bcfa5a2f`，实现 `9f112f8`；活体 `docs/plans/2026-12-module-review/evidence/S16-live.md`；2026-12-11 审计由 VERIFIED 降为 PARTIAL） |
+| 192 | S16 | Tracker prefs, stale, favorites (73) | P2 | S00 | VERIFIED(2026-12-14 Forrest 认可收藏效果图;核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PARTIAL（EXTERNAL：mockup 审批；PR #43 合入 `bcfa5a2f`，实现 `9f112f8`；活体 `docs/plans/2026-12-module-review/evidence/S16-live.md`；2026-12-11 审计由 VERIFIED 降为 PARTIAL） |
 | 193 | S17 | Resume server-first | P1 | – | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #21 合入 `829bf7f8`；无活体文件） |
 | 194 | S18 | Remove hidden/dead parts | P3 | – | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #22–#32 合入；独立验收 PR #33 `f2801ecd`，`evidence/S18-verification.md` 结论 PASS；其他隐藏旗标、行数基线、i18n 见 PLAN §5 未闭项） |
 | 195 | S19 | Tech Stack category entity | P2 | S18 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（仅后端：PR #34 合入 `8a8b0260`，验收 PR #35 `e8dc07a7`，`evidence/S19-backend-verification.md`；**前端分类管理与卡片编辑器未开工**；Forrest 库合并报告未留证） |
@@ -206,7 +206,7 @@
 | 票 16 | 已关（第二道复验通过） | 81–84 全部落定后 T2/T5/D4b 复验通过，见台账末“票 16 关闭”条 |
 | 票 21 | 已关（第二道复验通过） | 见台账末“票 21 关闭”条 |
 | 票 68 | VERIFIED（2026-12-14 核验，S02） | Jobs 删除权限口径：已按裁决 2B 实现（`39f0d7be`） |
-| 票 73 | **待 Forrest 拍板** | Tracker 收藏入口，属呈现新需求，需先出效果图 |
+| 票 73 | VERIFIED（2026-12-14 Forrest 认可效果图，S16） | Tracker 收藏入口 |
 | 票 94 | 已推（聚合活体待 Mac/CI 验证） | 网关 /health/live 恒 503 已修（7 业务集群探活、OCR 排除）；原“OCR 集群无服务”为 stale 表述，现更正：OCR 服务存在（compose 有 ocr-service），是部分栈里 OCR 未起才拖垮旧探活；聚合活体待 Mac/CI 验证 |
 | 票 90/91/92 | **B 组暂停** | 剩余审查票清完前不开工 |
 

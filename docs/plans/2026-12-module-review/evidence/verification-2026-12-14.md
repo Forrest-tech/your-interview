@@ -2,7 +2,7 @@
 
 Code: `develop-new-features` `07ca7615` plus the changes in the same PR as this file. Every "Done when" item has a verdict.
 
-**Result:** 25 VERIFIED, 5 BLOCKED-EXTERNAL, 1 BLOCKED-DECISION, 1 PUSHED. 161 of 169 items pass.
+**Result:** 26 VERIFIED, 5 BLOCKED-EXTERNAL, 1 PUSHED. 163 of 169 items pass.
 
 ## What was run
 
@@ -204,15 +204,15 @@ One user owns Tech Stack cards. Before (2026-12-08 backup): 10 live cards in 6 d
 | 3 | Pass | s15 browser spec |
 | 4 | Pass | suites |
 
-### S16: BLOCKED-DECISION
+### S16: VERIFIED
 
 | # | Result | Proof |
 |---|---|---|
 | 1 | Pass | TrackerS16PreferencesTests |
 | 2 | Pass | tracker-stale helpers spec |
 | 3 | Pass | s16 browser spec |
-| 4 | Your call | approval of `mockups/S16-favorites.html` is not recorded for this slice; the views work |
-| 5 | Your call | follows from the mockup approval |
+| 4 | Pass | owner approved the `mockups/S16-favorites.html` design in chat on 2026-12-14; s16 browser spec |
+| 5 | Pass | ticket 73 recorded VERIFIED in FIX-STATUS |
 | 6 | Pass | suites and browser run |
 | 7 | Pass | Settings line exists; P9 confirmed 2026-12-12 (PLAN) |
 

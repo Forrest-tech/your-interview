@@ -2,7 +2,7 @@
 
 Code: `develop-new-features` `07ca7615` plus the changes in the same PR as this file. Every "Done when" item has a verdict.
 
-**Result:** 26 VERIFIED, 5 BLOCKED-EXTERNAL, 1 PUSHED. 163 of 169 items pass.
+**Result (updated 2026-12-15):** 27 VERIFIED, 5 BLOCKED-EXTERNAL. 164 of 169 items pass. S00 item 10 was proven on 2026-12-15 (see the S00 table).
 
 ## What was run
 
@@ -34,7 +34,7 @@ One user owns Tech Stack cards. Before (2026-12-08 backup): 10 live cards in 6 d
 
 ## Items by slice
 
-### S00: PUSHED
+### S00: VERIFIED (2026-12-15)
 
 | # | Result | Proof |
 |---|---|---|
@@ -47,7 +47,7 @@ One user owns Tech Stack cards. Before (2026-12-08 backup): 10 live cards in 6 d
 | 7 | Pass | `scripts/dotnet-in-docker.sh` |
 | 8 | Pass | no literal 5432 connection string in any test project |
 | 9 | Pass | `scripts/backup-real-db.sh`; dumps in `recordings/db-backups/` |
-| 10 | Not proven | test DB holds seeded accounts and one AI and one speech setting; that they are copies of the owner's keys, and that no log shows a key, was not checked |
+| 10 | Pass (2026-12-15) | Test DB `yourinterview-postgres-test` holds 1 AI key and 1 speech key, all encrypted (`v1:`); 0 of them have the same ciphertext as any key in the real database (per-row md5 compared, nothing printed). Logs of all 9 `yourinterview-*` containers plus the test database were searched for the 11 secret values in `deploy/.env`: 0 hits. Limit: keys saved inside the app are encrypted in the database, so they cannot be searched in plain text. |
 
 ### S01: VERIFIED
 

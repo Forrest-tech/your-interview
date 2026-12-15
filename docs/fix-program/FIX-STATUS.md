@@ -72,7 +72,7 @@
 
 | 票号 | Slice | 标题 | 优先级 | 依赖 | 状态 |
 |---|---|---|---|---|---|
-| 176 | S00 | Baseline and governance | P0 | – | PUSHED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #13 合入 `ad9b6c5`，CI 48091837446 全绿；审计修正 PR #15/#16 已合入；未满足的 Done-when 项见计划 §6） |
+| 176 | S00 | Baseline and governance | P0 | – | VERIFIED(2026-12-15 第 10 项补证;2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #13 合入 `ad9b6c5`，CI 48091837446 全绿；审计修正 PR #15/#16 已合入；未满足的 Done-when 项见计划 §6） |
 | 177 | S01 | Gateway auth, rate limits, 404 | P0 | S00 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #20 合入 `a929ac08`；无活体文件） |
 | 178 | S02 | Own-data permissions | P0 | S00 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #17/#18/#24/#25/#26/#29 已合入；证据 `evidence/S02-policy-sweep.md`；普通用户 E2E 已存在：API 级 `web/e2e/s02-normal-user-crud.spec.ts`（活体见 `docs/plans/2026-12-module-review/evidence/verify-s02-s12-s15-s17-s20-s22-2026-12-11.md`，该文件本规格 1/1，合并跑 7/7）；界面级 `web/e2e/s02-normal-user-ui.spec.ts` 已补（未活体跑）） |
 | 179 | S03 | Encrypted credential vault | P0 | S02 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #41 合入 `e96e65cd`；活体 `evidence/S03-live.md`；真库迁移与密钥复制待 Forrest 批准） |

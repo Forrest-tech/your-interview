@@ -24,7 +24,7 @@ Code: `develop-new-features` `07ca7615` plus the changes in the same PR as this 
 
 ## Noticed, not changed
 
-- With `Migrations__S03SpeechEnabled=false` (the compose default) the speech settings endpoints return 500 on a fresh install.
+- ~~The speech settings endpoints returned 500 on a fresh install with `Migrations__S03SpeechEnabled=false`.~~ Fixed later the same day: the table is now created when there are no old keys to copy (`StartupMigrationTests`; checked on an empty install, before and after a restart).
 - S11: one application on the real database has two live Playbook entries, and one entry has no application (seen 2026-12-13).
 - A dictionary word with an `Unknown` licence can show in the on-demand tier.
 

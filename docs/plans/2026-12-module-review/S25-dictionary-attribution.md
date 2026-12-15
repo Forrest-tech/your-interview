@@ -42,9 +42,9 @@ None.
 - **Playwright.** Open the dictionary popup for a seeded word and check that the credit text and link are present.
 
 ## 9. Done when
-- [ ] The DTO carries licence, artist and page URL for Wikimedia clips.
-- [ ] Every clip shows its credit and links, and public domain is labelled.
-- [ ] Tests are green.
+- [x] The DTO carries licence, artist and page URL for Wikimedia clips.
+- [x] Every clip shows its credit and links, and public domain is labelled.
+- [x] Tests are green.
 
 ## 10. Risks and open items
 None.

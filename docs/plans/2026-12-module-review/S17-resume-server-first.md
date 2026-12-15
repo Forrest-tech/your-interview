@@ -53,11 +53,11 @@ None.
   - The server text shows, along with the restore banner.
 
 ## 9. Done when
-- [ ] The server is always loaded first. Drafts are only used for recovery, behind a banner.
-- [ ] Saves are pinned to the version, and a 409 is handled.
-- [ ] The saved text can be edited in place.
-- [ ] Jest, backend and E2E tests are green.
-- [ ] CONF-RS-2 and CONF-RS-3 are marked resolved in the resume spec (S31).
+- [x] The server is always loaded first. Drafts are only used for recovery, behind a banner.
+- [x] Saves are pinned to the version, and a 409 is handled.
+- [x] The saved text can be edited in place.
+- [x] Jest, backend and E2E tests are green.
+- [x] CONF-RS-2 and CONF-RS-3 are marked resolved in the resume spec (S31).
 
 ## 10. Risks and open items
 None.

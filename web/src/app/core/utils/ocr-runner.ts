@@ -1,6 +1,5 @@
 import { firstValueFrom } from 'rxjs';
 import { OcrApiService, OcrServiceResult } from '../api/ocr-api.service';
-import { PracticeApiService } from '../api/practice-api.service';
 import { AiApiService } from '../api/ai-api.service';
 import { OcrDeps, SharedPageResult } from './ocr-image';
 
@@ -36,12 +35,11 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /**
  * 生产实现的 OcrDeps:
  * - 共享 OCR:单页同步,或(viaJob)提交异步 job 后轮询;
- * - 视觉兜底:PracticeApiService.extractImageText(用户自己的 LLM key,AiGateway 视觉通道);
+ * - 视觉兜底:AiApiService.extractImageText(用户自己的 LLM key,AiGateway 视觉通道);
  * - hasLlmKey:读 AiGateway 设置的 configured 位(只读状态,不取 key)。
  */
 export function buildOcrDeps(
   ocr: OcrApiService,
-  practice: PracticeApiService,
   ai: AiApiService,
 ): OcrDeps {
   return {
@@ -65,7 +63,7 @@ export function buildOcrDeps(
 
     async recognizeVision(blob) {
       const b64 = await blobToBase64(blob);
-      const r = await firstValueFrom(practice.extractImageText(b64, blob.type || 'image/png'));
+      const r = await firstValueFrom(ai.extractImageText(b64, blob.type || 'image/png'));
       const text = r?.text?.trim() ? r.text : '';
       return { ok: r?.status === 'ok' && text.length > 0, text: r?.status === 'ok' ? text : '' };
     },

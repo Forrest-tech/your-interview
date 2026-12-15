@@ -59,10 +59,10 @@ None.
 - **Playwright:** toggle the preference in Profile, reload, and check it is persisted. Email delivery itself is covered by backend tests.
 
 ## 9. Done when
-- [ ] Reminders are computed in the round's time zone.
-- [ ] The email copy is sent once per reminder, respects the preference, and shows local time.
-- [ ] The Profile toggle works.
-- [ ] Tests are green.
+- [x] Reminders are computed in the round's time zone.
+- [x] The email copy is sent once per reminder, respects the preference, and shows local time.
+- [x] The Profile toggle works.
+- [x] Tests are green.
 
 ## 10. Risks and open items
 - **Time zone IDs on Windows.** These are only an issue if containers run on Windows. Linux containers use IANA IDs.

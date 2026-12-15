@@ -74,11 +74,11 @@ None.
 - **Playwright `s09-admin-content.spec.ts`:** log in as admin, open View content, give a reason, see the target user's tracker item, and confirm the audit entry appears in the Audit tab.
 
 ## 9. Done when
-- [ ] System roles are read-only in the backend and the UI. Custom roles stay editable.
-- [ ] Grant issue, revoke and expiry work. Every grant and every view is audited.
-- [ ] Grant tokens are read-only in every service and refused by AiGateway.
-- [ ] The admin content viewer covers all modules, including recording playback.
-- [ ] Tests and E2E are green.
+- [x] System roles are read-only in the backend and the UI. Custom roles stay editable.
+- [x] Grant issue, revoke and expiry work. Every grant and every view is audited.
+- [x] Grant tokens are read-only in every service and refused by AiGateway.
+- [x] The admin content viewer covers all modules, including recording playback.
+- [x] Tests and E2E are green.
 
 ## 10. Risks and open items
 - **View-only perms:** the grant token copies the User role's read permissions. If a module later adds a read permission that the User role doesn't have, the viewer misses it. Mitigation: build the grant perms from `Roles.DefaultPermissions[User]` filtered to `*.read`.

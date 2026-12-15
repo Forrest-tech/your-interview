@@ -1,4 +1,4 @@
-import type { APIRequestContext, Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 /** 后端网关(gateway)。E2E 直连网关,不经前端代理 —— 失败时能直接区分是 API 挂了还是页面挂了。 */
 export const API = process.env['E2E_API'] ?? 'http://127.0.0.1:5200';
@@ -175,11 +175,15 @@ export async function createApplicationViaSmartAdd(
   await page.locator('.smart-btn').first().click();
   const dialog = page.locator('mat-dialog-container');
   await dialog.locator('.ai-toggle input[type="checkbox"]').uncheck().catch(() => undefined);
-  await dialog.locator('textarea[matInput]').first().fill(jdText);
-  await dialog
-    .locator('button', { hasText: /解析|Parse|Analyser/ })
-    .first()
-    .click();
+  // 弹窗初始化期间的输入会丢(文本框有值 ≠ ngModel 收到):以「解析按钮可点」为准重试
+  const jd = dialog.locator('textarea[matInput]').first();
+  const parse = dialog.locator('button', { hasText: /解析|Parse|Analyser/ }).first();
+  await expect(async () => {
+    await jd.fill('');
+    await jd.fill(jdText);
+    await expect(parse).toBeEnabled({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  await parse.click();
   await dialog.locator('input[name="jdRole"]').fill(role);
   await dialog
     .locator('button', { hasText: /保存为投递记录|Save as application|Enregistrer comme candidature/ })

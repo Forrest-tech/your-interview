@@ -66,12 +66,12 @@ None. The `authInterceptor` already handles 401 with a refresh (`web/src/app/cor
 - **E2E:** all existing specs stay green.
 
 ## 9. Done when
-- [ ] The gateway validates JWTs. Every non-allowlisted `/api` route returns 401 without a valid token.
-- [ ] The `auth` rate policy is attached. The global limiter partitions by user.
-- [ ] OCR requires a login and is limited to 30/min per user.
-- [ ] Unknown `/api` paths return a gateway 404 ProblemDetails. The Identity catch-all is removed.
-- [ ] `GatewayAuthMiddleware` is deleted.
-- [ ] `Services.Gateway.Tests` is in CI and green. E2E is green.
+- [x] The gateway validates JWTs. Every non-allowlisted `/api` route returns 401 without a valid token.
+- [x] The `auth` rate policy is attached. The global limiter partitions by user.
+- [x] OCR requires a login and is limited to 30/min per user.
+- [x] Unknown `/api` paths return a gateway 404 ProblemDetails. The Identity catch-all is removed.
+- [x] `GatewayAuthMiddleware` is deleted.
+- [x] `Services.Gateway.Tests` is in CI and green. E2E is green.
 
 ## 10. Risks and open items
 - **Anonymous paths outside the allowlist:** any endpoint that must stay anonymous and isn't listed breaks, for example Google callback redirects. Grep every `[AllowAnonymous]` in `src/Services.*` and mirror each one in the allowlist.

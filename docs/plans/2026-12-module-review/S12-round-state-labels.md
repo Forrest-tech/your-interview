@@ -62,10 +62,10 @@ None.
   - Seed an undated round. Set its date. The "Date TBD" badge goes away.
 
 ## 9. Done when
-- [ ] The helpers are in place with Jest tests that cover past, today, future and undated rounds.
-- [ ] The awaiting-result bar and the set-date action work, and the outcome flows to Tracker.
-- [ ] No label anywhere ends in an empty " · ". Source tags use the display number.
-- [ ] E2E is green.
+- [x] The helpers are in place with Jest tests that cover past, today, future and undated rounds.
+- [x] The awaiting-result bar and the set-date action work, and the outcome flows to Tracker.
+- [x] No label anywhere ends in an empty " · ". Source tags use the display number.
+- [x] E2E is green.
 
 ## 10. Risks and open items
 - **Time zone:** "Today" uses the user's profile time zone (`AppUser.TimeZone`). The frontend reads it from the `/me` cache.

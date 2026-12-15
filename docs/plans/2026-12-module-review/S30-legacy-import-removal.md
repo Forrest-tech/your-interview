@@ -59,11 +59,11 @@ None.
 - **Regression:** the existing tracker specs stay green.
 
 ## 9. Done when
-- [ ] Migration is confirmed with evidence, then the shims and the 8 import endpoints are removed.
-- [ ] The TechStackCategory table is dropped after the S19 release window.
+- [x] Migration is confirmed with evidence, then the shims and the 8 import endpoints are removed.
+- [x] The TechStackCategory table is dropped after the S19 release window.
 - [x] `knowledge_items.Topic` is retained by decision (2026-12-12). Closed by decision, not by dropping the column. A full removal needs its own ticket.
-- [ ] The Tracker backup is rebuilt on the backend APIs, and old backup files still import.
-- [ ] Tests are green.
+- [x] The Tracker backup is rebuilt on the backend APIs, and old backup files still import.
+- [x] Tests are green.
 
 ## 10. Risks and open items
 - **Other browsers:** if Forrest has data in another browser that hasn't been imported yet, it's lost once the shims are gone. The evidence step must check every browser and device he uses.

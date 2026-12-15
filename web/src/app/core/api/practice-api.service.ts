@@ -165,12 +165,6 @@ export interface VoiceTrackDto {
 
 // ---------- LLM 设置(2026-09-18 新增;M2.3 起收敛到 AiGateway:/api/ai/*) ----------
 
-/** 截图视觉 OCR 结果(AiGateway,2026-10-21):status ok 时 text 为识别全文。 */
-export interface ImageTextDto {
-  status: 'ok' | 'notConfigured' | 'unsupported' | 'failed' | string;
-  text: string | null;
-}
-
 /**
  * 共享 OCR 服务结果(平台能力,票59):本地 PaddleOCR,图片不出本地。
  * text = 服务处理层组装的全文(逐行、阅读序);droppedLines = 被置信过滤
@@ -577,21 +571,6 @@ export class PracticeApiService {
   /** 把已有录音搬到自选目录(相对路径不变,数据库记录不受影响)。 */
   migrateStorage(): Observable<StorageMigrationDto> {
     return this.api.post<StorageMigrationDto>(`${PracticeApiService.BASE}/storage/migrate`);
-  }
-
-  // ---------- 截图视觉 OCR(2026-10-21:AiGateway 视觉通道) ----------
-
-  /**
-   * 把截图经用户配置的视觉模型转成文字。status 如实返回:
-   * ok / notConfigured / unsupported / failed —— 失败时 text 为 null,不编造。
-   */
-  /** LLM 配置是否就绪(只看 configured,不含密钥)。OCR 运行器的视觉/补全可用性判断用。 */
-  getAiSettings(): Observable<{ configured: boolean }> {
-    return this.api.get<{ configured: boolean }>('/api/ai/settings');
-  }
-
-  extractImageText(imageBase64: string, mimeType: string): Observable<ImageTextDto> {
-    return this.api.post<ImageTextDto>('/api/ai/vision/extract-text', { imageBase64, mimeType });
   }
 
   // ---------- 共享 OCR 服务(2026-10-21:平台能力,票59) ----------

@@ -93,12 +93,12 @@ Priority **P0**. Depends on S01. Unblocks S06, S08 and S15.
 - **Jest:** a helper that extracts the token param.
 
 ## 9. Done when
-- [ ] The Email building block (SES and Log senders, templates, outbox dispatcher) is merged with tests.
-- [ ] Register requires verification. Login blocks unverified users. Verify and resend work.
-- [ ] Existing users and Google users count as verified.
-- [ ] The `/verify-email` page and the resend UX are in zh, en and fr.
+- [x] The Email building block (SES and Log senders, templates, outbox dispatcher) is merged with tests.
+- [x] Register requires verification. Login blocks unverified users. Verify and resend work.
+- [x] Existing users and Google users count as verified.
+- [x] The `/verify-email` page and the resend UX are in zh, en and fr.
 - [ ] The SES runbook is written, and the DNS records and sandbox exit are done in the real domain (an external step recorded with evidence).
-- [ ] The E2E register → verify flow is green in CI.
+- [x] The E2E register → verify flow is green in CI.
 
 ## 10. Risks and open items
 - **External:** Forrest must own the domain and the AWS account. Until SES production access is granted, mail goes only to verified addresses. Mark that **BLOCKED-EXTERNAL** if it is still pending.

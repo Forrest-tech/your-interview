@@ -54,11 +54,11 @@ None.
 - A new guard test fails on `/api/` literals outside `core/api`.
 
 ## 9. Done when
-- [ ] Each backend area has one client in `core/api/`.
-- [ ] `TrackerApi`, `MockApiService` and `PlaybookV2Api` are deleted.
-- [ ] Mock types are fixed, with no duplicate DTOs.
-- [ ] The guard against new API paths outside `core/api` is in place.
-- [ ] CI is green with no UI change.
+- [x] Each backend area has one client in `core/api/`.
+- [x] `TrackerApi`, `MockApiService` and `PlaybookV2Api` are deleted.
+- [x] Mock types are fixed, with no duplicate DTOs.
+- [x] The guard against new API paths outside `core/api` is in place.
+- [x] CI is green with no UI change.
 
 ## 10. Risks and open items
 - **Merge conflicts:** this is a large mechanical diff. Schedule it when no other frontend slice is in flight.

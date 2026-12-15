@@ -62,10 +62,10 @@ None.
 - **Playwright `s06-forgot-reset.spec.ts`:** forgot → read the outbox → reset → log in with the new password.
 
 ## 9. Done when
-- [ ] The forgot and reset endpoints are built, enumeration-safe and rate-limited.
-- [ ] A reset revokes every session and is audited.
-- [ ] The UI pages work in all 3 languages.
-- [ ] Identity tests and E2E are green.
+- [x] The forgot and reset endpoints are built, enumeration-safe and rate-limited.
+- [x] A reset revokes every session and is audited.
+- [x] The UI pages work in all 3 languages.
+- [x] Identity tests and E2E are green.
 
 ## 10. Risks and open items
 None.

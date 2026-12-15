@@ -84,12 +84,12 @@ None.
 - **Regression:** `t80-badge-group-consistency.spec.ts` stays green.
 
 ## 9. Done when
-- [ ] The reconcile has run on Forrest's DB and its counts are recorded as evidence.
-- [ ] The Jobs round projection, its endpoints and its handlers are removed. The table is dropped.
-- [ ] Status advancement works from events only. Stats use history.
-- [ ] The Tracker drawer shows Playbook rounds read-only with "Open in Playbook".
-- [ ] The Failed/Rejected mismatch and the interviewer field bug are fixed.
-- [ ] Ticket 114 and objection 11 are closed in FIX-STATUS.
+- [x] The reconcile has run on Forrest's DB and its counts are recorded as evidence.
+- [x] The Jobs round projection, its endpoints and its handlers are removed. The table is dropped.
+- [x] Status advancement works from events only. Stats use history.
+- [x] The Tracker drawer shows Playbook rounds read-only with "Open in Playbook".
+- [x] The Failed/Rejected mismatch and the interviewer field bug are fixed.
+- [x] Ticket 114 and objection 11 are closed in FIX-STATUS.
 
 ## 10. Risks and open items
 - **Forrest's data.** Real data has 7 rounds, 6 of them undated. The reconcile runs on a DB backup first, and the database is snapshotted before the drop.

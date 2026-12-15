@@ -73,9 +73,23 @@ export interface SpeechSettingStatusDto {
   endpoint: string | null;
 }
 
+/** 截图视觉 OCR 结果(AiGateway,2026-10-21):status ok 时 text 为识别全文。 */
+export interface ImageTextDto {
+  status: 'ok' | 'notConfigured' | 'unsupported' | 'failed' | string;
+  text: string | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AiApiService {
   private readonly api = inject(ApiClient);
+
+  /**
+   * 把截图经用户配置的视觉模型转成文字(AiGateway 视觉通道)。status 如实返回:
+   * ok / notConfigured / unsupported / failed —— 失败时 text 为 null,不编造。
+   */
+  extractImageText(imageBase64: string, mimeType: string): Observable<ImageTextDto> {
+    return this.api.post<ImageTextDto>('/api/ai/vision/extract-text', { imageBase64, mimeType });
+  }
 
   complete(body: unknown): Observable<{ text?: string; content?: string }> {
     return this.api.post<{ text?: string; content?: string }>('/api/ai/complete', body);

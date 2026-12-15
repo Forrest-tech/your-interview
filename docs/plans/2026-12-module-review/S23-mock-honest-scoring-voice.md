@@ -72,11 +72,11 @@ Priority **P1**. Depends on S03 (user Speech key) and S21 (`MockAnswerScored` ev
   - Voice path: use Chromium's fake media device (`--use-fake-device-for-media-stream`), mock the network for answer upload and score, and check that the speech dimensions show.
 
 ## 9. Done when
-- [ ] Speech scoring code is shared in BuildingBlocks; Worker results are unchanged.
+- [x] Speech scoring code is shared in BuildingBlocks; Worker results are unchanged.
 - [ ] Mock voice answers are transcribed with the user's key and scored by rules (speech) and the LLM (content).
-- [ ] Typed answers have null speaking dimensions; old guesses are cleared.
-- [ ] The UI shows the Speak/Type toggle and "—" for unmeasured dimensions.
-- [ ] Tests are green.
+- [x] Typed answers have null speaking dimensions; old guesses are cleared.
+- [x] The UI shows the Speak/Type toggle and "—" for unmeasured dimensions.
+- [x] Tests are green.
 
 ## 10. Risks and open items
 - **Upload format.** Azure STT REST needs WAV or OGG/Opus. Browser MediaRecorder produces webm/opus in Chromium. Either record ogg where the browser supports it or transcode on the server.

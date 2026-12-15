@@ -70,12 +70,12 @@ None.
 - Every backend test project must be green, and the coverage gate (`scripts/coverage-baseline.txt`) must still pass. If removing covered code lowers coverage, record the new baseline with the reason.
 
 ## 9. Done when
-- [ ] The ticket 166, 174 and 138 UI and code paths are removed. No hide-flags remain.
-- [ ] The 5 dead endpoints, the action endpoints and the review-activity record and read endpoints are removed.
-- [ ] The 2 unused dialogs are deleted.
-- [ ] The E2E specs are retired. The i18n keys are cleaned up.
-- [ ] Stored data is untouched (show row counts before and after as evidence).
-- [ ] CI is green, with the coverage gate handled.
+- [x] The ticket 166, 174 and 138 UI and code paths are removed. No hide-flags remain.
+- [x] The 5 dead endpoints, the action endpoints and the review-activity record and read endpoints are removed.
+- [x] The 2 unused dialogs are deleted.
+- [x] The E2E specs are retired. The i18n keys are cleaned up.
+- [x] Stored data is untouched (show row counts before and after as evidence).
+- [x] CI is green, with the coverage gate handled.
 
 ## 10. Risks and open items
 - **Hidden-only rule.** HANDOVER's "never hide" rule is explicitly overridden by Forrest's Step 1 decision. Record that in FIX-STATUS for the reviewer.

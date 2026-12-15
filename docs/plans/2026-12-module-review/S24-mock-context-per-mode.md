@@ -81,10 +81,10 @@ Priority **P2**. Depends on S23 and S16 (`lastActivityAt` is not needed; S16 is 
 - **Playwright** `s24-mock-context.spec.ts`: from the Tracker drawer, Start mock → the dialog is prefilled → create → the session shows the "Based on" chip. Generation is mocked with `page.route`.
 
 ## 9. Done when
-- [ ] CompanyStyle and FullLoop require an application, and the drawer and Playbook entry points work.
-- [ ] Context per mode works, including fetching JD links with SSRF protection and a 24-hour cache.
-- [ ] The prompt builder has a budget, and the context used is stored and viewable.
-- [ ] Tests are green.
+- [x] CompanyStyle and FullLoop require an application, and the drawer and Playbook entry points work.
+- [x] Context per mode works, including fetching JD links with SSRF protection and a 24-hour cache.
+- [x] The prompt builder has a budget, and the context used is stored and viewable.
+- [x] Tests are green.
 
 ## 10. Risks and open items
 - **Fetch quality.** Some job sites block bots. Each link's status shows in the preview, so users know what was used.

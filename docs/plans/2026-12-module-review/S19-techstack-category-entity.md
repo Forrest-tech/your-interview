@@ -69,11 +69,11 @@ None.
 - **Playwright** `s19-categories.spec.ts`: create, rename the casing, merge two categories, and check the counts.
 
 ## 9. Done when
-- [ ] The category entity and the migration are in place, and the merge report is recorded on Forrest's DB.
-- [ ] One set of category APIs exists. Topic endpoints are compatible and delegate to it.
-- [ ] The category manager and the card editor use categories.
-- [ ] Practice tree behaviour is unchanged.
-- [ ] Tests are green.
+- [x] The category entity and the migration are in place, and the merge report is recorded on Forrest's DB.
+- [x] One set of category APIs exists. Topic endpoints are compatible and delegate to it.
+- [x] The category manager and the card editor use categories.
+- [x] Practice tree behaviour is unchanged.
+- [x] Tests are green.
 
 ## 10. Risks and open items
 - **Dropping the Topic column** happens in a follow-up migration after one release, tracked in S30.

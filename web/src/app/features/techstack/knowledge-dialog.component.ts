@@ -14,7 +14,6 @@ import { KnowledgeApiService } from '../../core/api/knowledge-api.service';
 import { KnowledgeCategoryOption } from '../../core/models/api.models';
 import { OcrApiService } from '../../core/api/ocr-api.service';
 import { categoryIdForTopic } from './category-manager/category-manager.helpers';
-import { PracticeApiService } from '../../core/api/practice-api.service';
 import { AiApiService } from '../../core/api/ai-api.service';
 import { OcrEngine, ocrImages, splitScreenshotQuestion } from '../../core/utils/ocr-image';
 import { buildOcrDeps } from '../../core/utils/ocr-runner';
@@ -248,7 +247,6 @@ export class KnowledgeDialogComponent {
   ocrBusy = false;
   ocrNotice: OcrEngine | null = null;
   private readonly ocrApi = inject(OcrApiService);
-  private readonly practiceApi = inject(PracticeApiService);
   private readonly aiApi = inject(AiApiService);
 
   /** S19:分类实体列表(卡片分类下拉用);输入不在列表里 = 保存时由后端按名解析并新建。 */
@@ -371,7 +369,7 @@ export class KnowledgeDialogComponent {
     this.saveError = null;
     this.ocrNotice = null;
     try {
-      const r = await ocrImages([file], buildOcrDeps(this.ocrApi, this.practiceApi, this.aiApi));
+      const r = await ocrImages([file], buildOcrDeps(this.ocrApi, this.aiApi));
       if (!r.text.trim()) {
         this.saveError = this.t('ocr.failed');
         return;

@@ -62,11 +62,11 @@ None.
 - **Playwright** `s26-public-legal.spec.ts`: logged out, open `/privacy` directly, and check that the content renders with no redirect to login. Follow the footer link from login.
 
 ## 9. Done when
-- [ ] The legal pages are public and linked from every auth page.
-- [ ] The privacy text covers admin access, retention, deletion, BYO keys and processors in 3 languages.
-- [ ] CORS is handled only at the gateway, with production origins from env.
+- [x] The legal pages are public and linked from every auth page.
+- [x] The privacy text covers admin access, retention, deletion, BYO keys and processors in 3 languages.
+- [x] CORS is handled only at the gateway, with production origins from env.
 - [ ] A legal review by a qualified person is recorded as an external step (BLOCKED-EXTERNAL until done).
-- [ ] Tests are green.
+- [x] Tests are green.
 - [ ] **Production go-live** (BLOCKED-EXTERNAL until hosting is chosen): production `Cors__AllowedOrigins` and `App__PublicBaseUrl` are set and checked on the real domain ([PREREQUISITES](PREREQUISITES.md) P5).
 
 ## 10. Risks and open items

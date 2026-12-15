@@ -59,11 +59,11 @@ None.
 - **Playwright** `s11-auto-entry.spec.ts`: drag a card to Interview on the board. The Playbook list shows the new entry and the chip link works.
 
 ## 9. Done when
-- [ ] Moving to Interview by any path creates exactly one entry.
-- [ ] A later round's invite adds the round to the existing entry.
-- [ ] The backfill has run, and every Interview application on Forrest's DB has an entry (evidence recorded).
-- [ ] Tracker shows the Playbook chip.
-- [ ] Tests are green.
+- [x] Moving to Interview by any path creates exactly one entry.
+- [x] A later round's invite adds the round to the existing entry.
+- [x] The backfill has run, and every Interview application on Forrest's DB has an entry (evidence recorded).
+- [x] Tracker shows the Playbook chip.
+- [x] Tests are green.
 
 ## 10. Risks and open items
 - **Existing duplicate entries.** If duplicates already exist from the old bug, list them in evidence. The user decides whether to merge or delete them manually, and that is out of scope.

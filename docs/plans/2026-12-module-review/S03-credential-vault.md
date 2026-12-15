@@ -76,13 +76,13 @@ Priority **P0**. Depends on S02. Unblocks S04, S20 and S23.
 - **E2E:** extend the settings spec. Save AI and Speech settings with mocked provider tests, reload, and check that the values are masked.
 
 ## 9. Done when
-- [ ] `CredentialCipher` is in BuildingBlocks with tests.
-- [ ] All LLM, search and Speech keys are encrypted at rest, and existing rows are re-encrypted.
-- [ ] Speech settings live in AiGateway. The Assessment table is copied and its old endpoints return 410.
-- [ ] The internal credential endpoint is Service-only and unreachable through the gateway.
-- [ ] Assessment resolves the Speech key through AiGateway.
-- [ ] The frontend uses `AiApiService` for all key settings.
-- [ ] The master key backup procedure is documented.
+- [x] `CredentialCipher` is in BuildingBlocks with tests.
+- [x] All LLM, search and Speech keys are encrypted at rest, and existing rows are re-encrypted.
+- [x] Speech settings live in AiGateway. The Assessment table is copied and its old endpoints return 410.
+- [x] The internal credential endpoint is Service-only and unreachable through the gateway.
+- [x] Assessment resolves the Speech key through AiGateway.
+- [x] The frontend uses `AiApiService` for all key settings.
+- [x] The master key backup procedure is documented.
 
 ## 10. Risks and open items
 - Cross-schema copy SQL runs only on databases where both schemas exist. Guard it with `IF EXISTS`.

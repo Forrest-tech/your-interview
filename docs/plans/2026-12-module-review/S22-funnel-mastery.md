@@ -50,10 +50,10 @@ None.
 - **Playwright.** Seed applications through the API, move one back, and check the funnel shows reached ≥ current with the labels shown.
 
 ## 9. Done when
-- [ ] The stage-reached read model, its consumer and its rebuild work.
-- [ ] The funnel shows reached counts, current counts and conversion percentages, clearly labelled. The Dashboard and Tracker say "current".
-- [ ] Mastery aggregation uses the latest row per category.
-- [ ] Tests are green.
+- [x] The stage-reached read model, its consumer and its rebuild work.
+- [x] The funnel shows reached counts, current counts and conversion percentages, clearly labelled. The Dashboard and Tracker say "current".
+- [x] Mastery aggregation uses the latest row per category.
+- [x] Tests are green.
 
 ## 10. Risks and open items
 None.

@@ -54,15 +54,15 @@ None.
 - Record the baseline counts (passed/total per suite) in PLAN.md as the regression floor.
 
 ## 9. Done when
-- [ ] `develop-new-features` contains `7a355e9`, confirmed with `git ls-remote`.
-- [ ] PROTOCOL v1.1 is committed with a version note.
-- [ ] CI runs on `main` PRs and covers Identity.Tests, AiGateway.Tests and Jest.
-- [ ] A green CI run is recorded with baseline test counts.
-- [ ] Tickets 176–207 are registered in FIX-STATUS and objection 11 is closed.
-- [ ] Test DB `yourinterview-postgres-test` (port 5434, own volume) and `docker-compose.test.yml` exist, and E2E runs against them ([PREREQUISITES](PREREQUISITES.md) P1).
-- [ ] `scripts/dotnet-in-docker.sh` runs build, test and `dotnet ef` in `mcr.microsoft.com/dotnet/sdk:8.0` (P2).
-- [ ] Every test project's connection string reads an environment override; no hard-coded `localhost:5432` is left (P2).
-- [ ] `scripts/backup-real-db.sh` writes a timestamped `pg_dump` outside the repo, and it has been run once (P1).
+- [x] `develop-new-features` contains `7a355e9`, confirmed with `git ls-remote`.
+- [x] PROTOCOL v1.1 is committed with a version note.
+- [x] CI runs on `main` PRs and covers Identity.Tests, AiGateway.Tests and Jest.
+- [x] A green CI run is recorded with baseline test counts.
+- [x] Tickets 176–207 are registered in FIX-STATUS and objection 11 is closed.
+- [x] Test DB `yourinterview-postgres-test` (port 5434, own volume) and `docker-compose.test.yml` exist, and E2E runs against them ([PREREQUISITES](PREREQUISITES.md) P1).
+- [x] `scripts/dotnet-in-docker.sh` runs build, test and `dotnet ef` in `mcr.microsoft.com/dotnet/sdk:8.0` (P2).
+- [x] Every test project's connection string reads an environment override; no hard-coded `localhost:5432` is left (P2).
+- [x] `scripts/backup-real-db.sh` writes a timestamped `pg_dump` outside the repo, and it has been run once (P1).
 - [ ] The test DB is seeded with the admin, the service account, and test users holding copies of Forrest's keys. No key appears in any log (P6).
 
 ## 10. Risks and open items

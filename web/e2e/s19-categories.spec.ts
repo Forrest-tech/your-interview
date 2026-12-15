@@ -43,9 +43,11 @@ test.describe('S19 · Tech Stack 分类实体', () => {
 
       // 1. 新建空分类 C
       // 弹窗 ngModel 的初值异步写入,过早的 fill 可能被清空:重试直到输入值稳定
+      // 以「添加按钮可点」为准:输入框有值不代表 ngModel 收到
       await expect(async () => {
+        await dialog.getByTestId('cat-add-input').fill('');
         await dialog.getByTestId('cat-add-input').fill(nameC);
-        await expect(dialog.getByTestId('cat-add-input')).toHaveValue(nameC);
+        await expect(dialog.getByTestId('cat-add-button')).toBeEnabled({ timeout: 1_000 });
       }).toPass({ timeout: 15_000 });
       await dialog.getByTestId('cat-add-button').click();
       await expect(rowFor(nameC)).toBeVisible();

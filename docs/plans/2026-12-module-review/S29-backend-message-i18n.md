@@ -60,11 +60,11 @@ None.
 - **Playwright:** switch the UI to FR, trigger a validation error (for example, an empty required field), and check that the toast is in French.
 
 ## 9. Done when
-- [ ] The localisation infrastructure and interceptor are in place.
-- [ ] Every user-facing backend message is localised in en, zh and fr, service by service, with inventory evidence.
-- [ ] The resx completeness test passes.
-- [ ] Chinese fallbacks are removed from the frontend error path.
-- [ ] Tests are green.
+- [x] The localisation infrastructure and interceptor are in place.
+- [x] Every user-facing backend message is localised in en, zh and fr, service by service, with inventory evidence.
+- [x] The resx completeness test passes.
+- [x] Chinese fallbacks are removed from the frontend error path.
+- [x] Tests are green.
 
 ## 10. Risks and open items
 - **Translation quality:** fr and zh texts need review by Forrest. Sample them per service.

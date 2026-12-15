@@ -161,13 +161,15 @@ JWT 校验参数只有一个入口 `JwtValidation.Build`(SharedContracts),网关
 来源:`src/Services.Gateway/appsettings.json` 的 `ReverseProxy:Routes`。`anonymous` 表示显式匿名放行,其余为 `authenticated`(需有效 JWT)。
 
     路径前缀                                   → 集群 (宿主机地址)           鉴权
-    /api/auth/login|register|refresh|verify-email|resend-verification
+    /api/auth/login|register|verify-email|resend-verification
     /api/auth/forgot-password|reset-password|restore|client-config  → identity  匿名 + 限流 auth
+    /api/auth/refresh                          → identity                    匿名 + 限流 auth-refresh
     /api/auth/dev/**                           → identity                    匿名(仅 Gateway:AllowDevRoutes=true,否则 404)
-    /api/auth/google/**                        → identity                    匿名
+    /api/auth/google/**                        → identity                    匿名 + 限流 auth
     /api/webhooks/**                           → identity                    匿名
     /api/auth/**(其余)                         → identity                    authenticated
     /api/admin/**                              → identity                    authenticated
+    /api/logto/**                              → identity                    authenticated
     /api/jobs/companies/local-logos/**         → jobs                        匿名
     /api/jobs/**                               → jobs (5263)                 authenticated
     /api/interviews/mailbox/callback           → interviews                  匿名(OAuth 回调)
@@ -197,6 +199,7 @@ Identity 的 `/api/internal/**`(服务账号登录、内容授权核验)没有�
 - **限流**(`AddRateLimiter`,`RejectionStatusCode` = 429):
   - 全局:按已认证用户(否则按 IP)分区,固定窗口 300 次 / 10 秒,不排队。
   - `auth` 策略:按 IP,每分钟 `RateLimiting:AuthPermitPerMinute`(默认 20)次。
+  - `auth-refresh` 策略:按 IP,每分钟 `RateLimiting:AuthRefreshPermitPerMinute`(默认 60)次;与登录分桶。
   - `ocr` 策略:按用户,令牌桶容量 30,每分钟回填 30。
 - **CORS**:只有网关处理浏览器 Origin,白名单来自 `Cors:AllowedOrigins`。生产为空则启动失败;禁止通配符;开发环境回落到 localhost 三项。
 - **关联 ID**:`CorrelationIdMiddleware` 沿用或生成 `X-Correlation-Id`,写回响应并透传给下游。

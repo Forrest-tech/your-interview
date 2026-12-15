@@ -58,10 +58,10 @@ None. pdf.js is already used for preview.
   - Link an unlinked entry through the picker.
 
 ## 9. Done when
-- [ ] Empty JD and resume cells can be filled from Playbook, and the data is written to the Tracker application.
-- [ ] An unlinked entry can be linked to an existing application, or one can be created.
-- [ ] Both pages show the same data straight after saving.
-- [ ] E2E is green.
+- [x] Empty JD and resume cells can be filled from Playbook, and the data is written to the Tracker application.
+- [x] An unlinked entry can be linked to an existing application, or one can be created.
+- [x] Both pages show the same data straight after saving.
+- [x] E2E is green.
 
 ## 10. Risks and open items
 None.

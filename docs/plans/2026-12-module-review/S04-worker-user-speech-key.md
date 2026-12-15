@@ -49,12 +49,12 @@ None.
 - **E2E:** the existing OCR and playbook specs stay green. Add a case where uploading a recording with no Speech key shows the notice. Mock with `page.route`.
 
 ## 9. Done when
-- [ ] The Worker uses the user's key and never a global one.
-- [ ] A missing key gives a clear failure code and an inline UI notice with a link.
-- [ ] Interviews returns 409 before queuing when audio analysis has no key.
-- [ ] Transcript-only analysis is unaffected.
-- [ ] `AzureSpeech__Key` is removed from the compose worker and `.env.example`.
-- [ ] Worker and Interviews tests are green.
+- [x] The Worker uses the user's key and never a global one.
+- [x] A missing key gives a clear failure code and an inline UI notice with a link.
+- [x] Interviews returns 409 before queuing when audio analysis has no key.
+- [x] Transcript-only analysis is unaffected.
+- [x] `AzureSpeech__Key` is removed from the compose worker and `.env.example`.
+- [x] Worker and Interviews tests are green.
 
 ## 10. Risks and open items
 - Forrest's own existing analyses relied on the global key. Forrest must enter his key in Settings before the next recording. Put this in the release note.

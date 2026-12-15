@@ -74,11 +74,11 @@ Priority **P1**. Depends on S00. Unblocks S22 and S23.
 - **Playwright** `s21-radar-sources.spec.ts`: seed snapshots through the API, toggle the source chips, and check the series count and the "no data" labels.
 
 ## 9. Done when
-- [ ] Interview, mock and practice scores reach Analytics through events, each with its own source.
-- [ ] The dead Worker path and its duplicate POST are removed.
-- [ ] Queries return the latest value per source and dimension. The Chinese dimension names in the backend are gone.
-- [ ] The radar shows per-source overlays with "no data" handling. The dashboard's weakest areas prefer real interviews.
-- [ ] Tests and E2E are green.
+- [x] Interview, mock and practice scores reach Analytics through events, each with its own source.
+- [x] The dead Worker path and its duplicate POST are removed.
+- [x] Queries return the latest value per source and dimension. The Chinese dimension names in the backend are gone.
+- [x] The radar shows per-source overlays with "no data" handling. The dashboard's weakest areas prefer real interviews.
+- [x] Tests and E2E are green.
 
 ## 10. Risks and open items
 - **Old typed mock scores.** Mock pronunciation and fluency scores from typed answers are guesses. S23 nulls them, and scores published before S23 are tagged `AnswerMode=text` so Analytics can skip speaking dimensions for text answers. Implement that skip here.

@@ -102,12 +102,12 @@ Priority **P0**. Depends on S05. Unblocks S09 and S26.
 - **Playwright `s08-delete-restore.spec.ts`:** delete the account, log in to see the pending notice, restore, and the data is still there.
 
 ## 9. Done when
-- [ ] Self-service deletion with a 30-day grace period and restore works from the UI.
-- [ ] Admin delete uses the same path. Refresh tokens are revoked immediately.
-- [ ] Every service purges its rows and files on the event and confirms. Identity hard-deletes the user afterwards.
-- [ ] The email can be registered again after the purge. Audit entries are anonymised.
-- [ ] New Assessment recordings use full-GUID user folders.
-- [ ] All consumer tests and the E2E are green.
+- [x] Self-service deletion with a 30-day grace period and restore works from the UI.
+- [x] Admin delete uses the same path. Refresh tokens are revoked immediately.
+- [x] Every service purges its rows and files on the event and confirms. Identity hard-deletes the user afterwards.
+- [x] The email can be registered again after the purge. Audit entries are anonymised.
+- [x] New Assessment recordings use full-GUID user folders.
+- [x] All consumer tests and the E2E are green.
 
 ## 10. Risks and open items
 - **Shared folders:** files on `UserStorageSetting.RootPath` (a user-chosen host folder) are deleted too. State this clearly in the deletion dialog.

@@ -56,11 +56,11 @@ None. Audit entries go into the existing `audit_logs` table.
 - **Playwright:** the login and register specs run against the always-pass test keys. Update `e2e/helpers.ts` only if it logs in through the UI; it currently uses the API, which then needs a token in the body. Allow `Turnstile:Enabled=false` in the CI compose and say so in the slice evidence.
 
 ## 9. Done when
-- [ ] The fake human check is gone. Turnstile protects register, login and forgot, and is verified on the server.
-- [ ] The client-config endpoint is in place. Keys come from env.
-- [ ] The `auth.login.failed` audit entry is written. The admin stats now show real numbers.
-- [ ] The auth rate limit is verified.
-- [ ] Tests and E2E are green.
+- [x] The fake human check is gone. Turnstile protects register, login and forgot, and is verified on the server.
+- [x] The client-config endpoint is in place. Keys come from env.
+- [x] The `auth.login.failed` audit entry is written. The admin stats now show real numbers.
+- [x] The auth rate limit is verified.
+- [x] Tests and E2E are green.
 - [ ] **Production go-live** (BLOCKED-EXTERNAL until hosting is chosen): the real Turnstile site and keys are set for the production hostname ([PREREQUISITES](PREREQUISITES.md) P5).
 
 ## 10. Risks and open items

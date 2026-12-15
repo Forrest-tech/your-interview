@@ -50,11 +50,11 @@ None. Reuse the OCR service and the gateway route.
   - OCR is real in CI (the compose OCR service), or mocked if it's too slow. Decide by measuring runtime in CI.
 
 ## 9. Done when
-- [ ] Scanned PDF and image resumes get OCR text that can be edited.
-- [ ] Tracker smart-add accepts screenshots.
-- [ ] Tech Stack can create a card from a screenshot.
-- [ ] Vision fallback is labelled and only used with the user's key.
-- [ ] E2E is green.
+- [x] Scanned PDF and image resumes get OCR text that can be edited.
+- [x] Tracker smart-add accepts screenshots.
+- [x] Tech Stack can create a card from a screenshot.
+- [x] Vision fallback is labelled and only used with the user's key.
+- [x] E2E is green.
 
 ## 10. Risks and open items
 - **Assets:** a scanned-PDF fixture with no personal data is needed. Generate one from a synthetic resume.

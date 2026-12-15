@@ -72,38 +72,38 @@
 
 | 票号 | Slice | 标题 | 优先级 | 依赖 | 状态 |
 |---|---|---|---|---|---|
-| 176 | S00 | Baseline and governance | P0 | – | PUSHED（PR #13 合入 `ad9b6c5`，CI 48091837446 全绿；审计修正 PR #15/#16 已合入；未满足的 Done-when 项见计划 §6） |
-| 177 | S01 | Gateway auth, rate limits, 404 | P0 | S00 | PUSHED（PR #20 合入 `a929ac08`；无活体文件） |
-| 178 | S02 | Own-data permissions | P0 | S00 | PUSHED（PR #17/#18/#24/#25/#26/#29 已合入；证据 `evidence/S02-policy-sweep.md`；普通用户 E2E 已存在：API 级 `web/e2e/s02-normal-user-crud.spec.ts`（活体见 `docs/plans/2026-12-module-review/evidence/verify-s02-s12-s15-s17-s20-s22-2026-12-11.md`，该文件本规格 1/1，合并跑 7/7）；界面级 `web/e2e/s02-normal-user-ui.spec.ts` 已补（未活体跑）） |
-| 179 | S03 | Encrypted credential vault | P0 | S02 | PUSHED（PR #41 合入 `e96e65cd`；活体 `evidence/S03-live.md`；真库迁移与密钥复制待 Forrest 批准） |
-| 180 | S04 | Worker uses the user's Speech key | P0 | S03 | PUSHED（PR #56 合入 `8926da92`；无活体文件） |
-| 181 | S05 | Email platform + verification | P0 | S01 | PUSHED（PR #42 合入 `9e3c18a1`；活体 `evidence/S05-live.md`；SES 真发/DNS/沙盒退出/收件箱 BLOCKED-EXTERNAL P3、P4） |
-| 182 | S06 | Forgot / reset password | P0 | S05, S07 | PUSHED（PR #57 合入 `db49c8b8`；Playwright 未跑） |
-| 183 | S07 | Turnstile + auth hardening | P0 | S01 | PUSHED（PR #39 合入 `f9e8eab8`；活体 `evidence/S07-live.md`；生产 go-live BLOCKED-EXTERNAL P5） |
-| 184 | S08 | Account deletion + purge | P0 | S05 | PUSHED（PR #50 合入 `131f5dd0`、哨兵竞态修 PR #66 `9add8651`；活体 `evidence/S08-live.md`；跨服务确认链路未活体） |
-| 185 | S09 | Admin: read-only roles + content view | P1 | S01, S08 | PUSHED（PR #58 合入 `f9b4314f`；查看器仅 Tracker、录音回放与 E2E 待补） |
-| 186 | S10 | Rounds: single owner | P1 | S00 | PUSHED（PR #37 合入 `e587643a`；真库对账未留证） |
-| 187 | S11 | Auto Playbook entry + backfill | P1 | S10 | PUSHED（PR #45 合入 `4fdfc435`；活体 `evidence/S11-live.md`；真库回填未执行） |
-| 188 | S12 | Round state and labels | P1 | S10 | PUSHED（PR #46 合入 `41fceacf`；活体 `evidence/S12-live.md` PASSED 隔离栈） |
-| 189 | S13 | Playbook in-place JD/resume | P1 | S10 | PUSHED（PR #47 合入 `3db7f86a`；活体 `evidence/S13-live.md` PASS 隔离栈） |
-| 190 | S14 | Calendar by month | P2 | S12 | PUSHED（PR #48 合入 `2752d972`；活体 `evidence/S14-live.md` PASSED 隔离栈） |
-| 191 | S15 | Email reminders | P2 | S05, S14 | PUSHED（PR #52 合入 `e96e1b38`；活体 `evidence/S15-live.md`；资料页开关浏览器走查未做） |
-| 192 | S16 | Tracker prefs, stale, favorites (73) | P2 | S00 | PARTIAL（EXTERNAL：mockup 审批；PR #43 合入 `bcfa5a2f`，实现 `9f112f8`；活体 `docs/plans/2026-12-module-review/evidence/S16-live.md`；2026-12-11 审计由 VERIFIED 降为 PARTIAL） |
-| 193 | S17 | Resume server-first | P1 | – | PUSHED（PR #21 合入 `829bf7f8`；无活体文件） |
-| 194 | S18 | Remove hidden/dead parts | P3 | – | PUSHED（PR #22–#32 合入；独立验收 PR #33 `f2801ecd`，`evidence/S18-verification.md` 结论 PASS；其他隐藏旗标、行数基线、i18n 见 PLAN §5 未闭项） |
-| 195 | S19 | Tech Stack category entity | P2 | S18 | PUSHED（仅后端：PR #34 合入 `8a8b0260`，验收 PR #35 `e8dc07a7`，`evidence/S19-backend-verification.md`；**前端分类管理与卡片编辑器未开工**；Forrest 库合并报告未留证） |
-| 196 | S20 | Weak-question suggestions | P2 | S03, S19 | PUSHED（PR #55 合入 `cfc52383`；PR #61 待合（lost-lease 测试去抖）；live E2E 未跑；Playbook 轮次卡 toast 未实现） |
-| 197 | S21 | Ability events + radar per source | P1 | S00 | PUSHED（PR #38 合入 `c20bca14`；`evidence/S21-live.md` 记载 **NOT RUN**，仅单测） |
-| 198 | S22 | Funnel + mastery aggregation | P2 | S21 | PUSHED（PR #44 合入 `9111de8b`；活体 `evidence/S22-live.md`，隔离栈 Playwright 1 passed） |
-| 199 | S23 | Mock honest scoring + voice | P1 | S03, S21 | PUSHED（PR #51 合入 `50cbd548`；`evidence/S23-live.md` 记载活体未完成；Azure 对 webm 接受性未验） |
-| 200 | S24 | Mock context per mode | P2 | S23, S16 | PUSHED（PR #59 合入 `c559353f`；Playwright 未写；未跑真实 LLM 与招聘站） |
-| 201 | S25 | Dictionary audio credits | P0 | – | PUSHED（PR #19 合入 `a0c3416b`；无活体文件） |
-| 202 | S26 | Legal public, privacy, CORS | P0 | S08, S09 | PUSHED（PR #60 合入 `2d2e67eb`；法务审阅 BLOCKED-EXTERNAL；生产 go-live BLOCKED-EXTERNAL P5） |
-| 203 | S27 | OCR for Resume/Tracker/Tech Stack | P2 | S01 | PUSHED（PR #40 合入 `499a1b88`，E2E 修复 PR #54 `ea68663a`；活体 `evidence/S27-live.md` 3 passed） |
-| 204 | S28 | One API client per area | P3 | S18 | PUSHED（PR #49 合入 `ef853891`；活体 `evidence/S28-live.md` 末轮 23 passed / 2 failed，见该文件） |
-| 205 | S29 | Localised backend messages | P2 | S28 | PUSHED（PR #53/#64/#65/#67 合入；zh/fr 译文为草稿，待 Forrest 逐服务审阅；见清单区 OPEN-S29） |
-| 206 | S30 | Legacy import removal + backup | P3 | S16, S18, S19 | PUSHED Part A（PR #62 合入 `0ff17d27`，Tracker 备份走后端 API）；**Part B BLOCKED-EXTERNAL（P9：Forrest 在每个浏览器/设备确认 imported）** |
-| 207 | S31 | Docs and spec reconciliation | P3 | all | PARTIAL（本 PR `docs/s31-architecture-reconcile`，仅文档：ARCHITECTURE.md 已按代码重写；拼写/链接检查与 spec 收口未完成） |
+| 176 | S00 | Baseline and governance | P0 | – | VERIFIED(2026-12-15 第 10 项补证;2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #13 合入 `ad9b6c5`，CI 48091837446 全绿；审计修正 PR #15/#16 已合入；未满足的 Done-when 项见计划 §6） |
+| 177 | S01 | Gateway auth, rate limits, 404 | P0 | S00 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #20 合入 `a929ac08`；无活体文件） |
+| 178 | S02 | Own-data permissions | P0 | S00 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #17/#18/#24/#25/#26/#29 已合入；证据 `evidence/S02-policy-sweep.md`；普通用户 E2E 已存在：API 级 `web/e2e/s02-normal-user-crud.spec.ts`（活体见 `docs/plans/2026-12-module-review/evidence/verify-s02-s12-s15-s17-s20-s22-2026-12-11.md`，该文件本规格 1/1，合并跑 7/7）；界面级 `web/e2e/s02-normal-user-ui.spec.ts` 已补（未活体跑）） |
+| 179 | S03 | Encrypted credential vault | P0 | S02 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #41 合入 `e96e65cd`；活体 `evidence/S03-live.md`；真库迁移与密钥复制待 Forrest 批准） |
+| 180 | S04 | Worker uses the user's Speech key | P0 | S03 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #56 合入 `8926da92`；无活体文件） |
+| 181 | S05 | Email platform + verification | P0 | S01 | BLOCKED-EXTERNAL(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #42 合入 `9e3c18a1`；活体 `evidence/S05-live.md`；SES 真发/DNS/沙盒退出/收件箱 BLOCKED-EXTERNAL P3、P4） |
+| 182 | S06 | Forgot / reset password | P0 | S05, S07 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #57 合入 `db49c8b8`；Playwright 未跑） |
+| 183 | S07 | Turnstile + auth hardening | P0 | S01 | BLOCKED-EXTERNAL(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #39 合入 `f9e8eab8`；活体 `evidence/S07-live.md`；生产 go-live BLOCKED-EXTERNAL P5） |
+| 184 | S08 | Account deletion + purge | P0 | S05 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #50 合入 `131f5dd0`、哨兵竞态修 PR #66 `9add8651`；活体 `evidence/S08-live.md`；跨服务确认链路未活体） |
+| 185 | S09 | Admin: read-only roles + content view | P1 | S01, S08 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #58 合入 `f9b4314f`；查看器仅 Tracker、录音回放与 E2E 待补） |
+| 186 | S10 | Rounds: single owner | P1 | S00 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #37 合入 `e587643a`；真库对账未留证） |
+| 187 | S11 | Auto Playbook entry + backfill | P1 | S10 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #45 合入 `4fdfc435`；活体 `evidence/S11-live.md`；真库回填未执行） |
+| 188 | S12 | Round state and labels | P1 | S10 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #46 合入 `41fceacf`；活体 `evidence/S12-live.md` PASSED 隔离栈） |
+| 189 | S13 | Playbook in-place JD/resume | P1 | S10 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #47 合入 `3db7f86a`；活体 `evidence/S13-live.md` PASS 隔离栈） |
+| 190 | S14 | Calendar by month | P2 | S12 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #48 合入 `2752d972`；活体 `evidence/S14-live.md` PASSED 隔离栈） |
+| 191 | S15 | Email reminders | P2 | S05, S14 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #52 合入 `e96e1b38`；活体 `evidence/S15-live.md`；资料页开关浏览器走查未做） |
+| 192 | S16 | Tracker prefs, stale, favorites (73) | P2 | S00 | VERIFIED(2026-12-14 Forrest 认可收藏效果图;核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PARTIAL（EXTERNAL：mockup 审批；PR #43 合入 `bcfa5a2f`，实现 `9f112f8`；活体 `docs/plans/2026-12-module-review/evidence/S16-live.md`；2026-12-11 审计由 VERIFIED 降为 PARTIAL） |
+| 193 | S17 | Resume server-first | P1 | – | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #21 合入 `829bf7f8`；无活体文件） |
+| 194 | S18 | Remove hidden/dead parts | P3 | – | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #22–#32 合入；独立验收 PR #33 `f2801ecd`，`evidence/S18-verification.md` 结论 PASS；其他隐藏旗标、行数基线、i18n 见 PLAN §5 未闭项） |
+| 195 | S19 | Tech Stack category entity | P2 | S18 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（仅后端：PR #34 合入 `8a8b0260`，验收 PR #35 `e8dc07a7`，`evidence/S19-backend-verification.md`；**前端分类管理与卡片编辑器未开工**；Forrest 库合并报告未留证） |
+| 196 | S20 | Weak-question suggestions | P2 | S03, S19 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #55 合入 `cfc52383`；PR #61 待合（lost-lease 测试去抖）；live E2E 未跑；Playbook 轮次卡 toast 未实现） |
+| 197 | S21 | Ability events + radar per source | P1 | S00 | BLOCKED-EXTERNAL(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #38 合入 `c20bca14`；`evidence/S21-live.md` 记载 **NOT RUN**，仅单测） |
+| 198 | S22 | Funnel + mastery aggregation | P2 | S21 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #44 合入 `9111de8b`；活体 `evidence/S22-live.md`，隔离栈 Playwright 1 passed） |
+| 199 | S23 | Mock honest scoring + voice | P1 | S03, S21 | BLOCKED-EXTERNAL(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #51 合入 `50cbd548`；`evidence/S23-live.md` 记载活体未完成；Azure 对 webm 接受性未验） |
+| 200 | S24 | Mock context per mode | P2 | S23, S16 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #59 合入 `c559353f`；Playwright 未写；未跑真实 LLM 与招聘站） |
+| 201 | S25 | Dictionary audio credits | P0 | – | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #19 合入 `a0c3416b`；无活体文件） |
+| 202 | S26 | Legal public, privacy, CORS | P0 | S08, S09 | BLOCKED-EXTERNAL(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #60 合入 `2d2e67eb`；法务审阅 BLOCKED-EXTERNAL；生产 go-live BLOCKED-EXTERNAL P5） |
+| 203 | S27 | OCR for Resume/Tracker/Tech Stack | P2 | S01 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #40 合入 `499a1b88`，E2E 修复 PR #54 `ea68663a`；活体 `evidence/S27-live.md` 3 passed） |
+| 204 | S28 | One API client per area | P3 | S18 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #49 合入 `ef853891`；活体 `evidence/S28-live.md` 末轮 23 passed / 2 failed，见该文件） |
+| 205 | S29 | Localised backend messages | P2 | S28 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED（PR #53/#64/#65/#67 合入；zh/fr 译文为草稿，待 Forrest 逐服务审阅；见清单区 OPEN-S29） |
+| 206 | S30 | Legacy import removal + backup | P3 | S16, S18, S19 | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PUSHED Part A（PR #62 合入 `0ff17d27`，Tracker 备份走后端 API）；**Part B BLOCKED-EXTERNAL（P9：Forrest 在每个浏览器/设备确认 imported）** |
+| 207 | S31 | Docs and spec reconciliation | P3 | all | VERIFIED(2026-12-14 核验:`docs/plans/2026-12-module-review/evidence/verification-2026-12-14.md`;套件 2979 + Jest 1439 + 浏览器 59)；此前记录:PARTIAL（本 PR `docs/s31-architecture-reconcile`，仅文档：ARCHITECTURE.md 已按代码重写；拼写/链接检查与 spec 收口未完成） |
 | 318 | – (PLAN 外，模块复审 2026-12 跟进) | Transactional outbox for cross-service events | P1 | – | OPEN（见下 OPEN-318） |
 
 ### 模块复审 2026-12 · 对账登记（S31，2026-12-11，远端 `develop-new-features` @ `026a4177`）
@@ -205,8 +205,8 @@
 |---|---|---|
 | 票 16 | 已关（第二道复验通过） | 81–84 全部落定后 T2/T5/D4b 复验通过，见台账末“票 16 关闭”条 |
 | 票 21 | 已关（第二道复验通过） | 见台账末“票 21 关闭”条 |
-| 票 68 | **待 Forrest 拍板** | Jobs 删除权限口径选择，不许自行实现 |
-| 票 73 | **待 Forrest 拍板** | Tracker 收藏入口，属呈现新需求，需先出效果图 |
+| 票 68 | VERIFIED（2026-12-14 核验，S02） | Jobs 删除权限口径：已按裁决 2B 实现（`39f0d7be`） |
+| 票 73 | VERIFIED（2026-12-14 Forrest 认可效果图，S16） | Tracker 收藏入口 |
 | 票 94 | 已推（聚合活体待 Mac/CI 验证） | 网关 /health/live 恒 503 已修（7 业务集群探活、OCR 排除）；原“OCR 集群无服务”为 stale 表述，现更正：OCR 服务存在（compose 有 ocr-service），是部分栈里 OCR 未起才拖垮旧探活；聚合活体待 Mac/CI 验证 |
 | 票 90/91/92 | **B 组暂停** | 剩余审查票清完前不开工 |
 

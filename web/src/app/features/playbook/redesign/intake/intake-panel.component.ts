@@ -14,6 +14,7 @@ import { isValidCalendarDate, normalizeEmailDate, parsePastedEmail } from '../..
 import { InterviewsApiService } from '../../../../core/api/interviews-api.service';
 import { JobsApiService } from '../../../../core/api/jobs-api.service';
 import { PracticeApiService } from '../../../../core/api/practice-api.service';
+import { AiApiService } from '../../../../core/api/ai-api.service';
 import { OcrApiService } from '../../../../core/api/ocr-api.service';
 import { AssetMeta, TranscriptSegment } from '../v2.models';
 import { I18nService } from '../../../../core/i18n/i18n.service';
@@ -445,6 +446,7 @@ export class IntakePanelComponent {
   private readonly auth = inject(AuthService);
   private readonly jobsApi = inject(JobsApiService);
   private readonly aiApi = inject(PracticeApiService);
+  private readonly ai = inject(AiApiService);
   private readonly ocrApi = inject(OcrApiService);
   private readonly snack = inject(MatSnackBar);
   private readonly i18n = inject(I18nService);
@@ -834,7 +836,7 @@ export class IntakePanelComponent {
   private async ocrShotVision(s: ShotItem): Promise<{ status: string; text: string | null }> {
     try {
       const { b64, mime } = await fileToBase64(s.file);
-      const r = await this.aiApi.extractImageText(b64, mime).toPromise();
+      const r = await this.ai.extractImageText(b64, mime).toPromise();
       return { status: r?.status ?? 'failed', text: r?.text ?? null };
     } catch {
       return { status: 'failed', text: null };

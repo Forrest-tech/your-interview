@@ -75,11 +75,11 @@ None.
 - **Playwright** `s20-suggestions.spec.ts`: seed suggestions through the API, open the drawer, accept one and dismiss one, and check the counts and that the card exists.
 
 ## 9. Done when
-- [ ] Auto extract and review run after analysis when the user has an LLM key.
-- [ ] Weak technical questions, scoring below 60 on relevance, depth or expression, reach Tech Stack as suggestions.
-- [ ] Accept, dismiss and accept-all work. Accepting into an existing card adds a source.
-- [ ] The dead extraction event is removed.
-- [ ] Tests and E2E are green.
+- [x] Auto extract and review run after analysis when the user has an LLM key.
+- [x] Weak technical questions, scoring below 60 on relevance, depth or expression, reach Tech Stack as suggestions.
+- [x] Accept, dismiss and accept-all work. Accepting into an existing card adds a source.
+- [x] The dead extraction event is removed.
+- [x] Tests and E2E are green.
 
 ## 10. Risks and open items
 - **LLM cost.** The user pays for one LLM call per question, using their own key. The toast and suggestions page should state that auto-review runs. Consider adding a settings toggle later.

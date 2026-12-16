@@ -7,7 +7,10 @@
   padding: 24px 28px 16px;
   height: 100%;
   box-sizing: border-box;
-  overflow: hidden;
+  /* 页面本身可纵向滚动:卡片网格在 <section> 里(不是 .page 的直接 flex 子项),
+     其内部滚动从不触发,原先 overflow:hidden 会把首屏以下的卡片整个裁掉、无法到达。 */
+  overflow-x: hidden;
+  overflow-y: auto;
   /* 票123 R-7.1:内容度量统一到全站共享的 1240px(全局 .page 已声明),
      本地不再另设更宽的上限。 */
   max-width: 1240px;

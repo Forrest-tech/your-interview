@@ -30,3 +30,11 @@ test('footer link on the login page opens the privacy page', async ({ page }) =>
   await expect(page).toHaveURL(/\/privacy$/);
   await expect(page.getByTestId('legal-draft-flag')).toHaveCount(0);
 });
+
+// 回归:'/' 曾落进公开布局的空路由,登录后回到根路径是一片空白。
+test('root path sends a logged-out visitor to the login page, not a blank layout', async ({ page }) => {
+  await page.goto('/');
+
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole('button', { name: /sign in|登录|connexion/i })).toBeVisible();
+});

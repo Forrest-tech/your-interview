@@ -80,6 +80,13 @@ public sealed class MailboxRefreshScopeTests : IAsyncLifetime, IDisposable
         TaskCompletionSource<Result<RefreshMailboxResult>> gate, CancellationToken ct) =>
         gate.Task.WaitAsync(ct);
 
+    /// <summary>轮询等待条件成立(最多 10 秒),替代固定 Task.Delay:慢机器/CI 负载下固定睡眠会误判。</summary>
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!condition() && DateTime.UtcNow < deadline) await Task.Delay(20);
+    }
+
     private static Result<RefreshMailboxResult> DoneResult(int added = 0) =>
         Result.Success(new RefreshMailboxResult(added, 0, 0, 0, [], false, false, false, false));
 
@@ -105,12 +112,12 @@ public sealed class MailboxRefreshScopeTests : IAsyncLifetime, IDisposable
 
         // 取消全局槽不影响条目槽。
         tracker.TryCancel(userId, null).Cancelled.Should().BeTrue();
-        await Task.Delay(200);
+        await WaitUntilAsync(() => tracker.TryGet(userId, null)?.State == MailboxRefreshJobState.Cancelled);
         tracker.TryGet(userId, null)?.State.Should().Be(MailboxRefreshJobState.Cancelled);
         tracker.TryGet(userId, entryB)?.State.Should().Be(MailboxRefreshJobState.Running);
 
         tracker.TryCancel(userId, entryB).Cancelled.Should().BeTrue();
-        await Task.Delay(200);
+        await WaitUntilAsync(() => tracker.TryGet(userId, entryB)?.State == MailboxRefreshJobState.Cancelled);
         tracker.TryGet(userId, entryB)?.State.Should().Be(MailboxRefreshJobState.Cancelled);
     }
 
@@ -138,9 +145,12 @@ public sealed class MailboxRefreshScopeTests : IAsyncLifetime, IDisposable
         gate.SetResult(DoneResult());
         await Task.Delay(300);
         tracker.TryGet(userId, entryB).Should().BeNull();
-        var restarted = tracker.StartOrAttach(userId, entryB, _ => Task.FromResult(DoneResult(1)));
+        // 重启的任务先卡在 gate 上:否则它瞬间完成,"Running"断言取决于调度时序(原先的间歇失败点)。
+        var restartGate = new TaskCompletionSource<Result<RefreshMailboxResult>>();
+        var restarted = tracker.StartOrAttach(userId, entryB, ct => BlockedRun(restartGate, ct));
         restarted.State.Should().Be(MailboxRefreshJobState.Running);
-        await Task.Delay(300);
+        restartGate.SetResult(DoneResult(1));
+        await WaitUntilAsync(() => tracker.TryGet(userId, entryB)?.State == MailboxRefreshJobState.Done);
         tracker.TryGet(userId, entryB)?.State.Should().Be(MailboxRefreshJobState.Done);
     }
 

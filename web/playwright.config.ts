@@ -19,6 +19,9 @@ export default defineConfig({
   workers: 1,
   forbidOnly: !!process.env['CI'],
   retries: process.env['CI'] ? 1 : 0,
+  // 默认 5 秒的断言超时在 CI(冷启动 ng serve + 懒加载路由)上会把"慢"误判成"没有";
+  // 间歇失败的 s13 用例正是卡在 5 秒的 info-strip 可见性上。
+  expect: { timeout: 15_000 },
   reporter: [
     ['list'],
     ['html', { outputFolder: 'e2e/.report', open: 'never' }],

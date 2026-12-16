@@ -423,7 +423,9 @@
 
         <!-- 票253:未分析卡片的诚实说明 —— 分数空是因为还没分析,不是字段丢了;绝不编分数。 -->
         @if (e.overallScore == null) {
-          <p class="scores-hint">{{ t('pb.card.scoresAfterAnalysis') }}</p>
+          <p class="scores-hint">{{ t(e.status === 'Transcribed' ? 'pb.card.scoresRunAnalysis'
+                                       : e.status === 'Analyzing' ? 'pb.card.scoresAnalyzing'
+                                       : 'pb.card.scoresAfterAnalysis') }}</p>
         }
 
         <div class="entry-foot">

@@ -2470,6 +2470,7 @@ const DICT: Record<string, Record<Lang, string>> = {
   'mock.answerMode.speak': { zh: '口述', en: 'Speak', fr: 'Parler' },
   'mock.answerMode.type': { zh: '打字', en: 'Type', fr: 'Taper' },
   'mock.answerMode.needKey': { zh: '尚未配置语音密钥,已默认打字。在设置页保存 Azure Speech 密钥后即可口述作答。', en: 'No speech key yet, so typing is the default. Save an Azure Speech key in Settings to answer by speaking.', fr: "Aucune clé vocale configurée, saisie par défaut. Enregistrez une clé Azure Speech dans les paramètres pour répondre à l'oral." },
+  'mock.answerMode.recordUnavailable': { zh: '当前无法录音(浏览器不支持或录音通道被占用),请改用打字或稍后重试。', en: 'Recording is not available right now (unsupported browser or the recorder is busy). Type your answer or try again.', fr: "L'enregistrement n'est pas disponible pour le moment. Saisissez votre réponse ou réessayez." },
   'mock.answerMode.record': { zh: '开始录音', en: 'Start recording', fr: 'Démarrer l’enregistrement' },
   'mock.answerMode.stop': { zh: '停止并提交', en: 'Stop and submit', fr: 'Arrêter et envoyer' },
   'mock.notMeasured': { zh: '打字作答未测量此项', en: 'Not measured for typed answers', fr: 'Non mesuré pour les réponses écrites' },

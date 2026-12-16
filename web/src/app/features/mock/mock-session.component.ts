@@ -272,7 +272,9 @@ export class MockSessionComponent implements OnInit, OnDestroy {
     if (this.busy() !== null || this.recording()) return;
     const started = await this.recorder.startShadowRecording();
     if (started.status !== 'started') {
-      this.snack.open(this.t('mock.answerMode.needKey'), this.t('common.close'), { duration: 4000 });
+      // 失败原因要如实说:麦克风被拒 ≠ 没配密钥(密钥状态由 speechKeyReady 单独提示)。
+      const key = started.status === 'mic-denied' ? 'practice.shadow.micDenied' : 'mock.answerMode.recordUnavailable';
+      this.snack.open(this.t(key), this.t('common.close'), { duration: 6000 });
       return;
     }
     this.recording.set(true);

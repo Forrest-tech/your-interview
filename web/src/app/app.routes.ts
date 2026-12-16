@@ -46,6 +46,13 @@ export const routes: Routes = [
       import('./features/auth/logto-callback.component').then((m) => m.LogtoCallbackComponent)
   },
   {
+    // 根路径必须在公开布局之前显式重定向:否则 '/' 会落进下面 path:'' 的公开布局(其子路由都不匹配 '/'),
+    // 渲染出只有页眉页脚的空白页,登录后回到 '/' 就是一片空白。重定向后由 authGuard 决定去 /dashboard 还是 /login。
+    path: '',
+    pathMatch: 'full',
+    redirectTo: 'dashboard'
+  },
+  {
     // S26:法律页公开(无需登录),挂在公开布局下;不经 authGuard,已登录用户同样可见。
     path: '',
     component: PublicLayoutComponent,

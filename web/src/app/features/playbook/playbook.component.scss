@@ -239,8 +239,8 @@
 
 .scores-hint {
   margin: -4px 0 10px 56px;
-  font-size: 12px;
-  color: #64748b;
+  font-size: 13px;
+  color: #334155;
 }
 
 .filters .filter-row .view-toggle {
@@ -337,7 +337,7 @@
     }
 
     .overall-val { font-weight: 700; }
-    .overall-none { color: #94a3b8; }
+    .overall-none { color: #64748b; }
 
     .dims-cell {
       display: flex;
@@ -502,7 +502,7 @@
     gap: 12px;
     margin: 2px 0 14px 56px;
     font-size: 13px;
-    color: #e2e8f0;
+    color: #475569;
 
     span {
       display: inline-flex;
@@ -551,7 +551,7 @@
 
     .overall-lbl {
       font-size: 12px;
-      color: #e2e8f0;
+      color: #475569;
       margin-top: 5px;
     }
   }
@@ -574,7 +574,7 @@
 
   .bar-lbl {
     font-size: 12px;
-    color: #e2e8f0;
+    color: #334155;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -626,7 +626,7 @@
       gap: 4px;
     }
 
-    mat-icon { font-size: 15px; width: 15px; height: 15px; color: #e2e8f0; }
+    mat-icon { font-size: 15px; width: 15px; height: 15px; color: #64748b; }
 
     .has-transcript { color: #16a34a; }
     .has-transcript mat-icon { color: #16a34a; }

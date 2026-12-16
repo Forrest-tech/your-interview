@@ -299,10 +299,11 @@ jobs:
         working-directory: web
         run: npm run e2e
 
-      - name: 上传 E2E 报告（失败时）
-        if: failure()
+      - name: 上传 E2E 报告（总是上传:重试后才通过的间歇失败也要留下截图与 trace）
+        if: always()
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 7
           name: e2e-report
           path: |
             web/e2e/.report

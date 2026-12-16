@@ -1992,6 +1992,8 @@ const DICT: Record<string, Record<Lang, string>> = {
   'pb.section.completedEmpty': { zh: '暂无已结束条目 — 在条目详情页记录一轮结果（通过 / 拒绝 / 失联 / 取消 / 未到场）后，该条目会移入这里。', en: 'No finished entries yet — record a round outcome (Passed / Rejected / Ghosted / Cancelled / NoShow) on an entry’s detail page and it moves here.', fr: 'Aucune entrée terminée pour le moment — enregistrez un résultat de tour (Admis / Refusé / Sans nouvelles / Annulé / Absent) sur la page de l’entrée et elle apparaîtra ici.' },
   'pb.section.completedEmptyFiltered': { zh: '暂无符合当前筛选的已结束条目 — 清除筛选后可查看全部。', en: 'No finished entries match the current filter — clear the filter to see all.', fr: 'Aucune entrée terminée ne correspond au filtre actuel — effacez le filtre pour tout voir.' },
   'pb.section.filteredNote': { zh: '当前为筛选后计数', en: 'Counts reflect the active filter', fr: 'Les totaux reflètent le filtre actif' },
+  'pb.card.scoresRunAnalysis': { zh: '已转写,但还没运行分析。点「查看复盘」运行分析后显示六维分数', en: 'Transcribed, but analysis has not run yet. Open View review and run the analysis to see the six scores', fr: "Transcrit, mais l'analyse n'a pas encore été lancée. Ouvrez le bilan et lancez l'analyse pour voir les six notes" },
+  'pb.card.scoresAnalyzing': { zh: '正在分析,完成后这里会显示六维分数', en: 'Analysis in progress. Scores will appear here when it finishes', fr: "Analyse en cours. Les notes apparaîtront ici à la fin" },
   'pb.card.scoresAfterAnalysis': { zh: '分析完成后这里会显示六维分数', en: 'Scores appear here after analysis', fr: 'Les notes apparaîtront ici après l’analyse' },
   'pb.list.role': { zh: '岗位', en: 'Role', fr: 'Poste' },
   'pb.list.result': { zh: '结果', en: 'Result', fr: 'Résultat' },

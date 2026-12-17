@@ -181,6 +181,19 @@ public static class JdPasteParser
                     var pipeIdx = rest.IndexOf(" | ");
                     titleTagCompany = (pipeIdx > 0 ? rest.Substring(0, pipeIdx) : rest).Trim();
                 }
+                else
+                {
+                    // 2026-12:匿名访问的公开页标题是 "<公司> hiring <职位> in <地点> | LinkedIn"
+                    // ("<职位> hiring now" 是另一种形态,公司在前的才取公司)
+                    var hm = Regex.Match(title,
+                        @"^(?<co>.+?)\s+hiring\s+(?<role>(?!now\b).+?)(?:\s+in\s+.+?)?\s*\|\s*LinkedIn\s*$",
+                        RegexOptions.IgnoreCase);
+                    if (hm.Success)
+                    {
+                        titleTagCompany = hm.Groups["co"].Value.Trim();
+                        titleTagRole = hm.Groups["role"].Value.Trim();
+                    }
+                }
             }
             // LinkedIn pill 字段
             var salaryMatch = Regex.Match(raw, @"<meta name=""li-salary"" content=""(.*?)""", RegexOptions.IgnoreCase);
@@ -1043,6 +1056,9 @@ public static class JdPasteParser
         "about the role", "the role", "job overview", "position overview", "role overview",
         "requirements", "qualifications", "preferred qualifications", "minimum qualifications",
         "what you'll need", "what you bring", "must have", "nice to have", "key skills", "skills",
+        // 2026-12:猎头(Hays 式)帖的标题措辞
+        "what you'll need to succeed", "what you need to succeed",
+        "what you'll get in return", "what you get in return", "what you need to do now",
         "responsibilities", "what you'll do", "key responsibilities", "your responsibilities",
         "your day to day", "day to day",
         "benefits", "what we offer", "perks", "compensation and benefits", "why join us",
@@ -1057,12 +1073,14 @@ public static class JdPasteParser
     [
         "requirements", "qualifications", "preferred qualifications", "minimum qualifications",
         "what you'll need", "what you bring", "must have", "nice to have", "key skills",
+        "what you'll need to succeed", "what you need to succeed",
         "任职要求", "任职资格", "岗位要求", "技能要求",
     ];
 
     private static readonly string[] BenefitsHeaders =
     [
         "benefits", "what we offer", "perks", "compensation and benefits", "why join us",
+        "what you'll get in return", "what you get in return",
         "additional information", "advantages", "福利待遇", "薪资福利",
     ];
 

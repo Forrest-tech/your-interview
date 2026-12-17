@@ -46,6 +46,27 @@ public static class LinkedInFetchFailure
     /// 把 fetcher 的原始 error 分类。只认逐字哨兵 <see cref="NeedsLoginSentinel"/>;
     /// 其余一切(含 null/空、"empty" 哨兵、任意异常原文)一律 FetchFailed。
     /// </summary>
+    /// <summary>
+    /// 2026-12:LinkedIn 常把未登录访问"原地"换成登录墙页面(URL 不变、不跳 /login),
+    /// 旧逻辑只看 URL,于是把登录页当成职位解析,存出 company="&lt;/a&gt;" 之类的垃圾。
+    /// 判据:标题是登录/注册页,或页面含登录表单且没有职位描述容器。纯函数,单测锁定。
+    /// </summary>
+    public static bool IsLoginWall(string? pageTitle, string? html)
+    {
+        var t = pageTitle ?? string.Empty;
+        if (t.Contains("Log In or Sign Up", StringComparison.OrdinalIgnoreCase)
+            || t.Contains("Sign Up | LinkedIn", StringComparison.OrdinalIgnoreCase)
+            || t.Contains("Sign In | LinkedIn", StringComparison.OrdinalIgnoreCase)
+            || t.Contains("Join LinkedIn", StringComparison.OrdinalIgnoreCase)
+            || t.StartsWith("Security Verification", StringComparison.OrdinalIgnoreCase))
+            return true;
+        var h = html ?? string.Empty;
+        var hasJd = h.Contains("description__text", StringComparison.Ordinal)
+                    || h.Contains("jobs-description", StringComparison.Ordinal)
+                    || h.Contains("show-more-less-html", StringComparison.Ordinal);
+        return !hasJd && h.Contains("login-submit", StringComparison.Ordinal);
+    }
+
     public static Kind Classify(string? fetcherError)
         => fetcherError == NeedsLoginSentinel ? Kind.NeedsLogin : Kind.FetchFailed;
 

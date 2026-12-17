@@ -1143,3 +1143,7 @@
 ## S08 删除须验密码（2026-12-14）
 
 只增不改。Forrest 决定:有密码的账号删除时必须输入密码。新增 `users.HasPassword`(迁移 S08_HasPassword,Google 自动注册/Logto 导入回填为 false,密码登录成功即置 true);无密码账号仍用邮箱确认。Identity 176/176、Jest 1439;旧库升级回填已在临时库核对。真实库尚未应用。
+
+## helpers 单测补齐（2026-12-16）
+
+只增不改。`web/src/app` 下 11 个缺同名 spec 的 `*.helpers.ts`（page-title、techstack-local、tracker-preferences、localized-messages、resume、tracker-form、tracker-goal、waveform、sentence-select、material-trash、comm-items）补 Jest 单测共 191 例，只加测试、不改业务代码。PR #172 合入 develop-new-features：`f3014837`（`git ls-remote` 已确认）；CI run 49974671289 Backend / Frontend / E2E 全绿。本机 Jest 104 套件 1630/1630（基线 1439 + 191）、tsc 0、check-templates 34/34。证据：`docs/fix-program/evidence-helpers-specs/local-run.md`（含 4 条以测试锁定的现状特征，均不影响现有调用方，未登记待拍板）。

@@ -215,6 +215,9 @@ public sealed class LinkedInFetcher : IAsyncDisposable
                     Path = Path.Combine(_profileDir, "state.json")
                 });
 
+                // 2026-12:登录墙原地替换页面(URL 不变)—— 按内容识别,别当职位解析
+                if (LinkedInFetchFailure.IsLoginWall(pageTitle, html))
+                    return (false, null, LinkedInFetchFailure.NeedsLoginSentinel);
                 if (string.IsNullOrWhiteSpace(html))
                     return (false, null, "empty");
                 // 页面标题格式: "职位 @ 公司 | LinkedIn"，拼到 HTML 前面供解析器用

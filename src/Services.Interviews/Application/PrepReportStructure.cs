@@ -593,6 +593,23 @@ public static class PrepReportBuilders
                 var blocks = new List<JsonObject> { PrepReportSections.PointsBlock(null, t.TechQaGuide) };
                 if (!cls.IsDesign) blocks.Add(DesignCardBlock(t));
                 var questions = routed.TechQa.Select(Routed).ToList();
+                // 2026-12:没有机经/弱点题时,先按 JD 技术栈出题(进 Tech Stack),再退回通用默认题
+                if (questions.Count == 0)
+                {
+                    foreach (var jt in JdTechQuestions.From(d.Jd))
+                    {
+                        questions.Add(new JsonObject
+                        {
+                            ["question"] = jt.Question,
+                            ["category"] = "Technical",
+                            ["sourceTags"] = PrepReportSections.Tags("JD · " + jt.Tech),
+                            ["weaknessRelated"] = false,
+                            ["stdSpoken"] = JsonValue.Create((string?)null),
+                            ["stdTechnical"] = jt.Points,
+                            ["knowledgeId"] = JsonValue.Create((string?)null)
+                        });
+                    }
+                }
                 if (questions.Count == 0)
                 {
                     for (var i = 0; i < t.DefaultQuestions.Length; i++)

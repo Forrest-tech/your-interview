@@ -116,6 +116,8 @@ public static class JdSectionProjection
         "required qualifications & experience", "nice to have skills & experience",
         // 154：& 后缀形态的投影匹配（仅匹配时剥离，不改原标题）。
         "required qualifications", "nice to have skills",
+        // 2026-12:猎头帖措辞
+        "what you'll need to succeed", "what you need to succeed",
         // 今日 RequirementsHeaders 的中文 4 条（154 初版漏抄，致中文 JD 投影为 null —— 回归修补）。
         "任职要求", "任职资格", "岗位要求", "技能要求",
     };
@@ -126,6 +128,7 @@ public static class JdSectionProjection
         "benefits", "what we offer", "perks", "perks & benefits", "compensation and benefits",
         "why join us", "additional information", "advantages",
         "what we'll bring to full-time team members",
+        "what you'll get in return", "what you get in return",
         // 今日 BenefitsHeaders 的中文 2 条（同上回归修补）。
         "福利待遇", "薪资福利",
     };

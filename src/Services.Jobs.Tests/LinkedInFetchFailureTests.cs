@@ -103,4 +103,15 @@ public sealed class LinkedInFetchFailureTests
         LinkedInFetchFailure.NeedsLoginCode.Should().NotBe(LinkedInFetchFailure.FetchFailedCode);
         LinkedInFetchFailure.NeedsLoginSentinel.Should().Be("needs_login");
     }
+
+    [Theory]
+    [InlineData("LinkedIn: Log In or Sign Up", "<div>x</div>", true)]
+    [InlineData("Sign Up | LinkedIn", "", true)]
+    [InlineData("Security Verification | LinkedIn", "", true)]
+    [InlineData("Dev @ Acme | LinkedIn", "<form action=\"https://www.linkedin.com/uas/login-submit\"></form>", true)]
+    [InlineData("Dev @ Acme | LinkedIn", "<div class=\"description__text\">Real JD</div><form action=\"login-submit\"></form>", false)]
+    [InlineData("Dev @ Acme | LinkedIn", "<div class=\"description__text\">Real JD</div>", false)]
+    [InlineData(null, null, false)]
+    public void IsLoginWall_DetectsInPlaceLoginPage(string? title, string? html, bool expected)
+        => Assert.Equal(expected, LinkedInFetchFailure.IsLoginWall(title, html));
 }

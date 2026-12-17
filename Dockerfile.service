@@ -51,12 +51,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # 2026-10-19:Jobs 服务下载 Linux 版 Playwright 浏览器（宿主机是 macOS 版，不能用）
+# 2026-12:按 CPU 架构选包。Apple Silicon 上 Docker 容器是 arm64,x64 的 chromium 会在
+#   rosetta 下 SIGTRAP 崩溃(链接导入永远 502)。必须下 chromium-linux-arm64.zip。
+#   -f:下载失败要让构建失败,不许留空目录假装装好了。
 RUN if [ "$SERVICE" = "Services.Jobs" ]; then \
       apt-get update && apt-get install -y --no-install-recommends curl unzip && \
+      case "$(dpkg --print-architecture)" in \
+        arm64) PW_ZIP=chromium-linux-arm64.zip ;; \
+        *)     PW_ZIP=chromium-linux.zip ;; \
+      esac && \
       mkdir -p /root/.cache/ms-playwright/chromium-1117 && \
       cd /root/.cache/ms-playwright/chromium-1117 && \
-      curl -sL -o c.zip https://playwright.azureedge.net/builds/chromium/1117/chromium-linux.zip && \
-      unzip -q c.zip && rm c.zip && \
+      ( curl -fsSL -o c.zip "https://cdn.playwright.dev/dbazure/download/playwright/builds/chromium/1117/$PW_ZIP" \
+        || curl -fsSL -o c.zip "https://playwright.azureedge.net/builds/chromium/1117/$PW_ZIP" ) && \
+      unzip -q c.zip && rm c.zip && test -x chrome-linux/chrome && \
       apt-get remove -y curl unzip && rm -rf /var/lib/apt/lists/*; \
     fi
 

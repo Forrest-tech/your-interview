@@ -64,12 +64,16 @@ public sealed class GeneratePrepPlanCommandHandler(InterviewsDbContext db, IAiGa
         if (round is null) return Result.Failure<PrepPlanDto>(InterviewsErrors.RoundNotFound());
 
         var prompt = BuildPrompt(e, round, request);
+        // 2026-12:输出语言跟随 JD —— 英文 JD(北美用户)此前也被强制输出中文备考方案。
+        var english = PrepPlanLanguage.IsEnglish(request.JdText ?? e.JdText ?? e.JdSummary ?? e.Role);
 
         AiCompletionResult completion;
         try
         {
             completion = await ai.CompleteAsync("interview-prep-plan", prompt,
-                "你是资深面试教练。只输出中文 Markdown 备考方案,结构清晰、可直接执行,不要多余寒暄。",
+                english
+                    ? "You are a senior interview coach. Output ONLY an English Markdown prep plan: clear, actionable, no pleasantries. Write every heading and sentence in English."
+                    : "你是资深面试教练。只输出中文 Markdown 备考方案,结构清晰、可直接执行,不要多余寒暄。",
                 0.7, 6000, ct);
         }
         catch (AiGatewayException ex) when (ex.IsConfigurationError)
@@ -86,7 +90,9 @@ public sealed class GeneratePrepPlanCommandHandler(InterviewsDbContext db, IAiGa
         try
         {
             var asset = e.AttachAsset(AssetKind.PrepDoc,
-                $"备考方案-Round{RoundNumbering.Of(e.Rounds, round)}.md",
+                english
+                    ? $"Prep-plan-Round{RoundNumbering.Of(e.Rounds, round)}.md"
+                    : $"备考方案-Round{RoundNumbering.Of(e.Rounds, round)}.md",
                 "text/markdown",
                 completion.Text.Length, null, null,
                 transcriptText: completion.Text,
@@ -200,3 +206,20 @@ public sealed class GetPrepPlanQueryHandler(InterviewsDbContext db)
     }
 }
 
+
+/// <summary>2026-12:备考方案输出语言判定。JD 里汉字占比很低(含全英文)→ 英文输出;无文本时保持历史行为(中文)。</summary>
+public static class PrepPlanLanguage
+{
+    public static bool IsEnglish(string? jd)
+    {
+        if (string.IsNullOrWhiteSpace(jd)) return false;
+        int cjk = 0, letters = 0;
+        foreach (var ch in jd)
+        {
+            if (ch >= '\u4e00' && ch <= '\u9fff') cjk++;
+            else if (char.IsLetter(ch)) letters++;
+        }
+        var total = cjk + letters;
+        return total >= 20 && cjk * 20 < total;   // 汉字 < 5%
+    }
+}
